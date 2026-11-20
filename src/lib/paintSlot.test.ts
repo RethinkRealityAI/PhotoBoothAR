@@ -38,7 +38,13 @@ describe('mergePaintLayers', () => {
   it('turns a single-piece prop into one layer so it is not dropped', () => {
     const out = mergePaintLayers(singleProp, paint)!;
     expect(out.map((l) => l.id)).toEqual([SINGLE_PROP_LAYER_ID, 'l1']);
-    expect(out[0]).toEqual({ id: SINGLE_PROP_LAYER_ID, kind: '3d_attachment', asset_url: '/hat.glb', anchor: ANCHOR, occlusion: true });
+    // Occlusion is ON by default, so an occluding prop's layer carries no key.
+    expect(out[0]).toEqual({ id: SINGLE_PROP_LAYER_ID, kind: '3d_attachment', asset_url: '/hat.glb', anchor: ANCHOR });
+  });
+
+  it('keeps a prop whose occlusion was switched off as OFF', () => {
+    const off = exp('hat', { anchor: ANCHOR, occlusion: false }, '/hat.glb');
+    expect(mergePaintLayers(off, paint)![0].occlusion).toBe(false);
   });
 
   it('ignores a "paint" that is not a paint look', () => {
