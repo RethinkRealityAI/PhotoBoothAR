@@ -141,10 +141,17 @@ export const BUNDLED_PROPS: readonly BundledProp[] = [
      elf-ears is a mirrored PAIR baked in head-space centimetres (scale 1, one
      object instead of two left/right copies that could drift apart), and
      rudolph-nose is a procedural glossy sphere (radius 1). `finish:
-     'original'` keeps each bake — the colours ARE the asset. */
+     'original'` keeps each bake — the colours ARE the asset.
+
+     RETIRED 2026-11-30 (owner: "I don't like the current Santa hat or the one
+     with the candy cane … it looks terrible. Please get rid of those ones."):
+     the lumpy first Santa hat, its beard and the candy-cane elf hat. Their
+     names gained "(original)" only so the shelf's unique-name rule still holds
+     beside the HD replacements; a saved scene keeps the name it stored. */
   {
     id: 'prop-santa-hat',
-    name: 'Santa Hat',
+    retired: true,
+    name: 'Santa Hat (original)',
     url: '/models/props/santa-hat.glb',
     thumb: '/models/props/santa-hat.webp',
     anchor: 'crown',
@@ -157,7 +164,8 @@ export const BUNDLED_PROPS: readonly BundledProp[] = [
   },
   {
     id: 'prop-santa-beard',
-    name: 'Santa Beard',
+    retired: true,
+    name: 'Santa Beard (original)',
     url: '/models/props/santa-beard.glb',
     thumb: '/models/props/santa-beard.webp',
     anchor: 'chin',
@@ -167,8 +175,48 @@ export const BUNDLED_PROPS: readonly BundledProp[] = [
     scale: 3.4,
     collection: 'christmas',
   },
+  /* — HD SANTA (2026-11-30): Meshy image-to-3D from an approved product shot
+     (plush velvet hat with a fur brim and a pom-pom on a floppy tip; a full
+     curly beard with a moustache and an open mouth so the guest's smile
+     shows). Raw files were 7.6M / 2.8M triangles. The hat was split by texel
+     colour and each part simplified on its own budget with borders locked
+     (velvet 30k + fur 125k = 155k, 2.9 MB; one shared budget left the velvet
+     faceted), the beard to 45k; seams kept (meshopt's seam-crossing mode
+     smeared fur texels across the velvet), velvet texels repainted inside
+     the velvet triangles' UV
+     footprint and the atlas padded before the 1024 WebP downscale, then
+     EXT_meshopt_compression (the decoder is wired in glbCache). Placement
+     was fitted against the occluder's own head shapes and checked on a
+     tracked face. Offsets are authored against the v1 anchors, like every
+     prop above (bundledPropObject converts them). */
+  {
+    id: 'prop-santa-hat-hd',
+    name: 'Santa Hat',
+    url: '/models/props/santa-hat-hd.glb',
+    thumb: '/models/props/santa-hat-hd.webp',
+    anchor: 'crown',
+    finish: 'original',
+    offset: [0, 4.9, -5.7],
+    rotation: [-0.22, 0, 0],
+    scale: 3.9,
+    occlude: true,
+    collection: 'christmas',
+  },
+  {
+    id: 'prop-santa-beard-hd',
+    name: 'Santa Beard',
+    url: '/models/props/santa-beard-hd.glb',
+    thumb: '/models/props/santa-beard-hd.webp',
+    anchor: 'chin',
+    finish: 'original',
+    offset: [0, -3.4, 1.4],
+    rotation: [-0.12, 0, 0],
+    scale: 3.2,
+    collection: 'christmas',
+  },
   {
     id: 'prop-elf-hat',
+    retired: true,
     name: 'Elf Hat',
     url: '/models/props/elf-hat.glb',
     thumb: '/models/props/elf-hat.webp',
@@ -213,9 +261,15 @@ export const BUNDLED_PROPS: readonly BundledProp[] = [
     thumb: '/models/props/rudolph-nose.webp',
     anchor: 'noseTip',
     finish: 'original',
-    offset: [0, 0.2, 0.6],
+    // The GLB's winding was INSIDE-OUT until 2026-11-30 (signed volume -3.45
+    // with a single-sided material), so three culled the sphere's near half
+    // and drew its far inner wall — behind the nose tip and inside the head
+    // occluder the antlers switch on. That is the "embedded" red ring with the
+    // guest's own nose showing through. Rewound in the file; slightly smaller
+    // and seated so its back just meets the tip.
+    offset: [0, 0.1, 0.4],
     rotation: [0, 0, 0],
-    scale: 2,
+    scale: 1.7,
     collection: 'christmas',
   },
   {

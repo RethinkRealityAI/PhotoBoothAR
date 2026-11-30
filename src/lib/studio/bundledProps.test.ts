@@ -116,8 +116,12 @@ describe('the bundled prop catalogue is real', () => {
   });
 });
 
-describe('retired props (2026-11-23 showcase cleanup)', () => {
-  const RETIRED = ['prop-neon-shades', 'prop-queens-tiara', 'prop-halo-ring'];
+describe('retired props (2026-11-23 showcase cleanup; 2026-11-30 Christmas refresh)', () => {
+  const RETIRED = [
+    'prop-neon-shades', 'prop-queens-tiara', 'prop-halo-ring',
+    // Owner, 2026-11-30: the lumpy Santa hat (and its beard) and the candy-cane elf hat.
+    'prop-santa-hat', 'prop-santa-beard', 'prop-elf-hat',
+  ];
   it('stay resolvable so saved scenes keep rendering', () => {
     for (const id of RETIRED) expect(BUNDLED_PROP_MAP[id]?.url, id).toBeTruthy();
   });
@@ -128,6 +132,10 @@ describe('retired props (2026-11-23 showcase cleanup)', () => {
       expect(offered, id).not.toContain(id);
     }
     expect(offered).toContain('prop-royal-crown');
+    // The HD replacements ARE offered, and the pieces the owner kept stay.
+    for (const kept of ['prop-santa-hat-hd', 'prop-santa-beard-hd', 'prop-reindeer-antlers', 'prop-elf-ears', 'prop-rudolph-nose']) {
+      expect(offered, kept).toContain(kept);
+    }
     expect(offered.length).toBe(BUNDLED_PROPS.length - RETIRED.length);
   });
   it('every procedural head piece is retired from the shelf', () => {
