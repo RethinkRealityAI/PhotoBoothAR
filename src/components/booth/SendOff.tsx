@@ -32,7 +32,7 @@ import {
 import { sendOffFooterLines, pointsLabel } from '../../lib/guestFlow';
 import { isPlatformBooth } from '../../lib/boothViewport';
 import type { Challenge } from '../../types';
-import KeepShotButton from './KeepShotButton';
+import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
 
 interface Props {
@@ -46,7 +46,7 @@ interface Props {
   pendingApproval?: boolean;
   onTakeAnother: () => void;
   /* ── Platform-only extras (all optional; legacy passes none) ── */
-  /** In-memory capture bytes (videos), so "Save or share" skips a re-read. */
+  /** In-memory capture bytes (videos), so Download/Share skip a re-read. */
   blob?: Blob | null;
   /** The new post's id — "See yours on the wall" opens it there. */
   postId?: string | null;
@@ -612,10 +612,10 @@ export default function SendOff({
             >
               {platform ? (
                 <>
-                  {/* The shot is the reason they came: keep it first. On
-                      iPhone this opens the share sheet with the real file —
-                      that is where Save to Photos and Instagram live. */}
-                  <KeepShotButton dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
+                  {/* The shot is the reason they came: keep it first.
+                      Download and Share are separate buttons; Download never
+                      opens the share sheet (iPhone: see KeepShotActions). */}
+                  <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
                   <button
                     onClick={onTakeAnother}
                     className="glass min-h-12 rounded-xl px-6 font-label text-xs uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"

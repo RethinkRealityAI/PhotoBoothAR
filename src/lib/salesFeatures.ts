@@ -247,8 +247,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       },
       {
         id: 'keep-shot',
-        title: 'Straight to Photos and Instagram',
-        line: 'One Save or share button hands guests the real photo or clip, ready for Photos, Instagram or WhatsApp.',
+        title: 'Download or share, your pick',
+        line: 'Separate Download and Share buttons hand guests the real photo or clip: straight to their phone, or on to Instagram and WhatsApp.',
         detail: 'Every share carries the event’s name, so each post is free reach for the host.',
         icon: 'smartphone',
         tag: 'New',

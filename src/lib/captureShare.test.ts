@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   captureExtension,
   captureFileName,
-  keepMode,
-  keepLabel,
+  downloadPlan,
+  downloadNote,
   shareMessage,
-  keepOutcomeNote,
+  shareOutcomeNote,
 } from './captureShare';
 
 describe('captureExtension', () => {
@@ -36,16 +36,18 @@ describe('captureFileName', () => {
   });
 });
 
-describe('keepMode / keepLabel', () => {
-  it('shares when files can be shared, else downloads', () => {
-    expect(keepMode(true)).toBe('share');
-    expect(keepMode(false)).toBe('download');
+describe('downloadPlan / downloadNote', () => {
+  it('downloads the file everywhere except iPhone photos', () => {
+    expect(downloadPlan('image', false)).toBe('file');
+    expect(downloadPlan('video', false)).toBe('file');
+    expect(downloadPlan('video', true)).toBe('file');
+    expect(downloadPlan('image', true)).toBe('hold');
   });
-  it('names both halves of the share sheet', () => {
-    expect(keepLabel('share', 'image')).toBe('Save or share');
-    expect(keepLabel('share', 'video')).toBe('Save or share');
-    expect(keepLabel('download', 'image')).toBe('Save photo');
-    expect(keepLabel('download', 'video')).toBe('Save video');
+  it('says where an iPhone video lands and how to reach Photos', () => {
+    expect(downloadNote('video', true)).toMatch(/Files › Downloads/);
+    expect(downloadNote('video', true)).toMatch(/Save Video/);
+    expect(downloadNote('video', false)).toBe('Your video is downloading.');
+    expect(downloadNote('image', false)).toBe('Your photo is downloading.');
   });
 });
 
@@ -59,14 +61,12 @@ describe('shareMessage', () => {
   });
 });
 
-describe('keepOutcomeNote', () => {
-  it('stays quiet on success and on a cancelled sheet', () => {
-    expect(keepOutcomeNote('shared', 'image')).toBeNull();
-    expect(keepOutcomeNote('cancelled', 'video')).toBeNull();
+describe('shareOutcomeNote', () => {
+  it('stays quiet on success and on a closed sheet', () => {
+    expect(shareOutcomeNote('shared')).toBeNull();
+    expect(shareOutcomeNote('cancelled')).toBeNull();
   });
-  it('tells the truth about the fallback', () => {
-    expect(keepOutcomeNote('downloaded', 'video')).toBe('Your video is downloading.');
-    expect(keepOutcomeNote('failed', 'image')).toMatch(/saved the photo instead/);
-    expect(keepOutcomeNote('unsupported', 'video')).toMatch(/saved the video instead/);
+  it('points at Download instead of downloading behind the guest', () => {
+    expect(shareOutcomeNote('failed')).toMatch(/Use Download instead/);
   });
 });
