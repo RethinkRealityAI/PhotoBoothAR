@@ -98,9 +98,11 @@ export const DEMO_KITS: Record<string, DemoKit> = {
       { id: 'aurora-lumina', name: 'Aurora', hue: '#34D399' },
     ],
     props: [
-      P('santa-hat', 'Santa', '#D7142F'),
+      // 2026-11-30: the original Santa and elf hats were retired (owner: "it
+      // looks terrible"); the HD Meshy hat and the elf ears replace them.
+      P('santa-hat-hd', 'Santa', '#D7142F'),
       P('reindeer-antlers', 'Antlers', '#B45309'),
-      P('elf-hat', 'Elf', '#1F6B34'),
+      P('elf-ears', 'Elf', '#1F6B34'),
     ],
   },
   party: {
