@@ -73,6 +73,7 @@ const HostLayout = lazyRoute(() => import('./pages/host/HostLayout'));
 const EventsList = lazyRoute(() => import('./pages/host/EventsList'));
 const NewEvent = lazyRoute(() => import('./pages/host/NewEvent'));
 const EventWizard = lazyRoute(() => import('./pages/host/wizard/EventWizard'));
+const QuickCreate = lazyRoute(() => import('./pages/host/wizard/QuickCreate'));
 const Concierge = lazyRoute(() => import('./pages/host/Concierge'));
 const Billing = lazyRoute(() => import('./pages/host/Billing'));
 const HostSupport = lazyRoute(() => import('./pages/host/Support'));
@@ -423,10 +424,12 @@ export default function App() {
               <Route path="/qr-cards/try/:slug" element={<QrCardsDemo />} />
 
               {/* Host platform (session-gated) */}
-              {/* The setup wizard: full-screen, its own session gate. A new
-                  event starts here; /host/new/assistant keeps the AI
-                  concierge (the previous /host/new) one link away. */}
-              <Route path="/host/new" element={<EventWizard />} />
+              {/* A new event starts with a NAME only (QuickCreate: default
+                  booth, live, link + QR). The full-screen setup wizard is
+                  /host/new/full and /host/setup/…; /host/new/assistant keeps
+                  the AI concierge (admins only while host AI is off). */}
+              <Route path="/host/new" element={<QuickCreate />} />
+              <Route path="/host/new/full" element={<EventWizard />} />
               <Route path="/host/setup/:eventId/:step?" element={<EventWizard />} />
               <Route path="/host" element={<HostLayout />}>
                 <Route index element={<EventsList />} />

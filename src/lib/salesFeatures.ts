@@ -315,6 +315,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     intro: 'A host goes from sign-up to a live event on their phone without calling anyone.',
     features: [
       {
+        id: 'quick-start',
+        title: 'Live in seconds',
+        line: 'A host types the event name and gets a live booth, QR code and live wall straight away. Customising comes after, if they want.',
+        detail: 'The starter booth has gold frames, HD 3D props, face paint and effects, none with another client’s name on them.',
+        icon: 'sparkles',
+        image: 'setup-launch',
+        tag: 'New',
+      },
+      {
         id: 'wizard',
         title: 'Host setup wizard',
         line: 'A guided setup takes a host from name and date to Looks, challenges, live wall and launch in minutes.',
@@ -371,7 +380,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'studio',
         title: 'Studio',
         line: 'A pro editor to build bespoke 3D Props, scenes and Looks from scratch, for agencies and brands.',
-        detail: 'Sold as an enterprise add-on, not on the self-serve plans.',
+        detail: 'Our team runs it for enterprise clients and done-for-you work; hosts set up through the wizard and never open it themselves.',
         icon: 'studio',
         image: 'studio-editor',
         tag: 'Enterprise add-on',

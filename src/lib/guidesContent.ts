@@ -1094,7 +1094,7 @@ const FIRST_EVENT: GuideDoc = {
   slug: 'first-event',
   eyebrow: 'Start here',
   title: 'Your first event, start to finish',
-  hook: 'One sentence in, a live booth out. No design skills, no app for your guests to install.',
+  hook: 'A name in, a live booth out. No design skills, no app for your guests to install.',
   minutes: 9,
   hue: '#34D399',
   cover: 'setup-launch',
@@ -1108,9 +1108,10 @@ const FIRST_EVENT: GuideDoc = {
     {
       kind: 'prose',
       body: [
-        'Press New event and a short guided setup walks you through it, one screen at a time. Each step is one card with the steps across its top and a live preview inside it — your camera if you switch it on, or a 3D head wearing your picks if not — so you see what guests will see before you commit to anything.',
+        'Press New event and type the event’s name. That is the only thing we ask: your event is created on a ready-made booth (gold frames, 3D props, face paint and effects, none with anyone else’s name on them) and goes live straight away, with its link and QR code on the next screen. Guests can start taking photos and beaming them to your live wall right then.',
+        'Making it yours is optional. Press Customise my event and a short guided setup walks you through it, one screen at a time, while the booth stays live. Each step is one card with the steps across its top and a live preview inside it — your camera if you switch it on, or a 3D head wearing your picks if not — so you see what guests will see before you commit to anything.',
         'Everything saves as you go. Close the tab halfway through and your dashboard shows Continue setup on the event, with how far you got. Steps with several separate choices (the welcome page, power-ups and the live wall) walk you through them one part at a time with Next the first time; come back later and every part is a tap away.',
-        'Then you go live. Guests scan a QR code and their camera opens in the browser. Nothing to install, on any phone.',
+        'When you are happy, the Launch step shows a final checklist. Guests scan a QR code and their camera opens in the browser. Nothing to install, on any phone.',
       ],
     },
     {
@@ -1119,7 +1120,7 @@ const FIRST_EVENT: GuideDoc = {
       steps: [
         {
           title: 'Name it and pick a date',
-          body: 'Type the event’s name, say what you are celebrating (wedding, birthday, party, gala or a work event) and pick the date, or tick Not sure yet. That one choice sets sensible starting colours, frames and challenge ideas, so nothing starts blank. Rather describe it in a sentence? Use the assistant link on the first screen and the Concierge designs it for you instead.',
+          body: 'Check the event’s name and pick the date, or tick Not sure yet. Prefer to set everything up before going live? Choose Use the step-by-step setup instead of creating it from the name alone; that first screen also asks what you are celebrating (wedding, birthday, party, gala or a work event), which sets sensible starting colours, frames and challenge ideas.',
           screen: 'setup-basics',
         },
         {
@@ -1230,7 +1231,7 @@ const FIRST_EVENT: GuideDoc = {
       kind: 'cta',
       label: 'Create your event',
       to: '/signup',
-      blurb: 'One sentence is genuinely enough to start.',
+      blurb: 'A name is genuinely all it takes to start.',
     },
   ],
 };

@@ -77,7 +77,7 @@ type LoadState =
       /** The DB resolver's answer for this event, or null when it could not be
        *  read — in which case the tab row stays exactly as it always was. */
       features: FeatureSet | null;
-      /** The Studio add-on (studioAllowed: admin / legacy / flag / fail-open). */
+      /** The Studio (studioAllowed: platform admins and legacy slugs only). */
       studio: boolean;
     };
 
