@@ -66,6 +66,7 @@ import SendFailed from './booth/SendFailed';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
+  boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
   challengeFromRouterState, nextChallenge,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
@@ -510,7 +511,13 @@ export default function Booth() {
   const [started, setStarted] = useState(() =>
     skipBoothSplash(source === 'db', location.state)
     || arFrameId !== null
-    || (source === 'db' && new URLSearchParams(location.search).get(CAMERA_ON_PARAM) === '1'));
+    || (source === 'db' && new URLSearchParams(location.search).get(CAMERA_ON_PARAM) === '1')
+    // Back from the wall, challenges or any other page: straight to the camera.
+    || (source === 'db' && boothEnteredThisVisit(safeSessionStorage(), eventId)));
+  // Remember the step inside for this tab, however it happened (platform only).
+  useEffect(() => {
+    if (started && source === 'db') markBoothEntered(safeSessionStorage(), eventId);
+  }, [started, source, eventId]);
   // Legacy booths switch Photo / Video with a pill. Platform booths have no
   // switch: the shutter takes a photo on a tap and records while held
   // (lib/shutterHold), so their mode stays 'photo' and `recording` says when a
