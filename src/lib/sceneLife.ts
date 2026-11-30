@@ -416,6 +416,25 @@ export const DESIGN_LIFE: Record<CardDesignId, readonly LifeProp[]> = {
     { kind: 'glint', x: 610, y: 240, size: 0.6, phase: 0.2 },
     { kind: 'glint', x: 140, y: 380, size: 0.5, phase: 0.7 },
   ],
+  'christmas-eve': [
+    { kind: 'glint', x: 331, y: 303, size: 1.1, phase: 0, color: '#FFE3A3' },
+    { kind: 'glint', x: 201, y: 687, size: 0.6, phase: 0.3, color: '#FFE3A3' },
+    { kind: 'glint', x: 472, y: 883, size: 0.6, phase: 0.6, color: '#FFE3A3' },
+    { kind: 'glint', x: 131, y: 1061, size: 0.55, phase: 0.85, color: '#FFE3A3' },
+    { kind: 'glint', x: 512, y: 1067, size: 0.55, phase: 0.15, color: '#FFE3A3' },
+    { kind: 'flicker', x: 844, y: 1010, size: 1.4, color: '#FFB347' },
+    { kind: 'flicker', x: 800, y: 1050, size: 1, phase: 0.45, color: '#FFC978' },
+  ],
+  'holiday-sparkle': [
+    { kind: 'firework', x: 462, y: 323, size: 1.3, phase: 0, color: '#EBCB8B' },
+    { kind: 'firework', x: 201, y: 434, size: 0.9, phase: 0.4, color: '#F3D9A4' },
+    { kind: 'firework', x: 763, y: 465, size: 0.9, phase: 0.72, color: '#FFFFFF' },
+    { kind: 'glint', x: 80, y: 152, size: 0.55, phase: 0.1, color: '#FFE2A8' },
+    { kind: 'glint', x: 452, y: 71, size: 0.55, phase: 0.5, color: '#FFE2A8' },
+    { kind: 'glint', x: 814, y: 141, size: 0.55, phase: 0.8, color: '#FFE2A8' },
+    { kind: 'glint', x: 452, y: 778, size: 0.9, phase: 0.25 },
+    { kind: 'shimmer', x: 452, y: 950, size: 1, color: '#FFF1D6' },
+  ],
 };
 
 export function designLife(id: CardDesignId): readonly LifeProp[] {
