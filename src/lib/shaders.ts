@@ -575,6 +575,156 @@ void main(){
   },
 
   {
+    // Christmas, OPT-IN like snowfall-glow. One pass, no loops: phone-cheap.
+    id: 'winter-frost',
+    name: 'Winter Frost',
+    description: 'A crisp winter grade with frost creeping in from the edges, glinting crystals and light snow.',
+    animated: true,
+    seasonal: 'christmas',
+    fragment: compose(`
+float vnoise(vec2 p){
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0)), c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float l = luma(col);
+  // Winter grade: a little less saturation, cool shadows, silvery highlights.
+  vec3 cool = mix(vec3(l), col, 0.82) * vec3(0.94, 1.0, 1.07) + vec3(0.0, 0.012, 0.035) * (1.0 - l);
+  col = mix(col, cool, uIntensity);
+  col = screenBlend(col, vec3(0.78, 0.88, 1.0) * smoothstep(0.62, 1.0, l) * 0.18 * uIntensity);
+  // Frost creeping in from the edges: a noisy rim, thickest in the corners.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  float n = vnoise(uv * 14.0) * 0.6 + vnoise(uv * 37.0) * 0.4;
+  float r = length((vUv - 0.5) * vec2(1.0, 0.82));
+  float frost = smoothstep(0.34, 0.66, r + (n - 0.5) * 0.22) * uVignette;
+  // Fine crystalline grain inside the frost, so it reads as ice, not fog.
+  float grain = vnoise(uv * 110.0);
+  vec3 ice = vec3(0.86, 0.93, 1.0);
+  col = mix(col, screenBlend(col, ice), frost * (0.55 + 0.25 * grain));
+  // Glints twinkling in the frost.
+  vec2 g = uv * 46.0;
+  vec2 cell = floor(g);
+  float h = hash21(cell);
+  float tw = smoothstep(0.92, 1.0, sin(uTime * (1.5 + h * 3.0) + h * 30.0));
+  col += vec3(1.0) * step(0.93, h) * tw * smoothstep(0.18, 0.0, length(fract(g) - 0.5)) * frost;
+  // Light snow drifting down over everything (+y is down in vUv).
+  vec2 sp = uv * 9.0;
+  sp.y -= uTime * 0.07;
+  sp.x += sin(uTime * 0.5 + sp.y) * 0.2;
+  vec2 sc = floor(sp);
+  vec2 so = vec2(hash21(sc + 1.3), hash21(sc + 2.7)) - 0.5;
+  float flake = hash21(sc + 4.0) < 0.4 ? smoothstep(0.12, 0.03, length(fract(sp) - 0.5 - so * 0.6)) : 0.0;
+  col = screenBlend(col, vec3(1.0) * flake * uSparkle);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Winter tone', min: 0, max: 1, step: 0.05, default: 0.8 },
+      { key: 'uVignette', label: 'Frost', min: 0, max: 1, step: 0.05, default: 0.75 },
+      { key: 'uSparkle', label: 'Snow', min: 0, max: 1.2, step: 0.05, default: 0.7 },
+    ],
+  },
+
+  {
+    // Christmas, OPT-IN. One pass, no loops.
+    id: 'fireside-glow',
+    name: 'Fireside Glow',
+    description: 'Cosy firelight: a warm flickering grade, a hearth glow from below and embers drifting up.',
+    animated: true,
+    seasonal: 'christmas',
+    fragment: compose(`
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float l = luma(col);
+  // Firelight: warm everything, richest in the shadows, with a slow living flicker.
+  float flick = 0.92 + 0.05 * sin(uTime * 7.3) + 0.03 * sin(uTime * 13.1 + 1.7) + 0.02 * sin(uTime * 3.1);
+  vec3 warm = col * vec3(1.12, 0.98, 0.8) + vec3(0.06, 0.025, 0.0) * (1.0 - l);
+  col = mix(col, warm * flick, uWarmth);
+  // Glow rising from below, as if from a hearth just out of frame (+y is down).
+  float below = smoothstep(0.35, 1.05, vUv.y);
+  col = screenBlend(col, vec3(1.0, 0.45, 0.12) * below * 0.35 * uWarmth * flick);
+  float r = length((vUv - vec2(0.5, 0.45)) * vec2(1.1, 1.0));
+  col = mix(col, col * vec3(0.5, 0.34, 0.26), smoothstep(0.35, 0.95, r) * uVignette);
+  // Embers drifting up, swaying, winking in and out.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 e = vUv * aspect * 10.0;
+  e.y += uTime * 0.35;
+  e.x += sin(uTime * 0.9 + e.y * 1.3) * 0.25;
+  vec2 ec = floor(e);
+  float eh = hash21(ec + 9.0);
+  vec2 eo = vec2(hash21(ec + 2.2), hash21(ec + 5.9)) - 0.5;
+  float ember = eh < 0.22 ? smoothstep(0.09, 0.0, length(fract(e) - 0.5 - eo * 0.6)) : 0.0;
+  ember *= 0.6 + 0.4 * sin(uTime * (3.0 + eh * 9.0) + eh * 50.0);
+  ember *= smoothstep(0.1, 0.75, vUv.y);
+  float centre = smoothstep(0.1, 0.38, length((vUv - vec2(0.5, 0.42)) * vec2(1.0, 0.8)));
+  col = screenBlend(col, vec3(1.0, 0.55, 0.15) * ember * uSparkle * mix(0.35, 1.0, centre) * 1.4);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uWarmth', label: 'Firelight', min: 0, max: 1, step: 0.05, default: 0.75 },
+      { key: 'uSparkle', label: 'Embers', min: 0, max: 1.5, step: 0.05, default: 0.8 },
+      { key: 'uVignette', label: 'Vignette', min: 0, max: 1, step: 0.05, default: 0.55 },
+    ],
+  },
+
+  {
+    // Christmas, OPT-IN. One pass, no loops.
+    id: 'polar-lights',
+    name: 'Polar Lights',
+    description: 'An arctic night grade with green and violet aurora rippling across the top and twinkling stars.',
+    animated: true,
+    seasonal: 'christmas',
+    fragment: compose(`
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float l = luma(col);
+  // Arctic night: teal-blue shadows, highlights kept clean.
+  vec3 night = col * vec3(0.86, 0.96, 1.08) + vec3(0.0, 0.02, 0.05) * (1.0 - l);
+  col = mix(col, night, uIntensity * 0.8);
+  // Two aurora ribbons across the top, rippling sideways, combed into fine rays.
+  vec2 uv = vUv;
+  float x = uv.x;
+  float w1 = sin(x * 5.0 + uTime * 0.35) * 0.05 + sin(x * 11.0 - uTime * 0.6) * 0.025;
+  float w2 = sin(x * 4.0 - uTime * 0.28 + 1.7) * 0.06 + sin(x * 9.0 + uTime * 0.5) * 0.02;
+  float d1 = (uv.y - (0.12 + w1)) / 0.07;
+  float d2 = (uv.y - (0.21 + w2)) / 0.055;
+  // Curtains hang down from each ribbon: a longer fade below than above.
+  float b1 = exp(-d1 * d1 * (d1 < 0.0 ? 2.4 : 1.1));
+  float b2 = exp(-d2 * d2 * (d2 < 0.0 ? 2.4 : 1.2));
+  // Soft folds in the curtain, irregular rather than a comb of stripes.
+  float rays = 0.78 + 0.13 * sin(x * 47.0 + sin(x * 7.0 + uTime * 0.7) * 3.0) + 0.09 * sin(x * 83.0 - uTime * 0.4);
+  vec3 green = vec3(0.2, 1.0, 0.55);
+  vec3 tint = mix(vec3(0.1, 0.8, 0.9), vec3(0.6, 0.35, 1.0), 0.5 + 0.5 * sin(x * 3.0 + uTime * 0.2));
+  vec3 aur = (green * b1 + tint * b2 * 0.8) * rays;
+  aur *= 0.75 + 0.25 * sin(uTime * 0.9 + x * 4.0);
+  float top = 1.0 - smoothstep(0.26, 0.42, uv.y);
+  col = screenBlend(col, aur * top * uBloom * 0.85);
+  col = screenBlend(col, green * 0.05 * uBloom * top);
+  // Stars twinkling in the sky above.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 g = vUv * aspect * 60.0;
+  vec2 c = floor(g);
+  float h = hash21(c + 17.0);
+  float star = step(0.965, h) * smoothstep(0.16, 0.0, length(fract(g) - 0.5));
+  star *= 0.5 + 0.5 * sin(uTime * (1.0 + h * 4.0) + h * 70.0);
+  col = screenBlend(col, vec3(0.9, 0.95, 1.0) * star * (1.0 - smoothstep(0.2, 0.45, uv.y)) * uSparkle);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Night tone', min: 0, max: 1, step: 0.05, default: 0.7 },
+      { key: 'uBloom', label: 'Aurora', min: 0, max: 1.5, step: 0.05, default: 0.9 },
+      { key: 'uSparkle', label: 'Stars', min: 0, max: 1.5, step: 0.05, default: 0.8 },
+    ],
+  },
+
+  {
     id: 'golden-disintegration',
     name: 'Golden Disintegration',
     description: 'Magical dissolve into gold dust — used for the send-off.',

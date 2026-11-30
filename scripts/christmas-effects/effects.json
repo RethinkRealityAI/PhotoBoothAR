@@ -1,0 +1,7 @@
+{
+  "let-it-snow": {"name": "Let It Snow", "shaderId": "winter-frost", "category": "christmas", "triggers": [{"source": "smile", "action": {"type": "burst", "style": "snow"}}]},
+  "present-drop": {"name": "Present Drop", "shaderId": "fireside-glow", "category": "christmas", "triggers": [{"source": "mouthOpen", "action": {"type": "burst", "style": "gifts"}}]},
+  "candy-cane-rain": {"name": "Candy Cane Rain", "shaderId": "snowfall-glow", "category": "christmas", "triggers": [{"source": "smile", "action": {"type": "burst", "style": "candyCanes"}}]},
+  "jingle-sparkle": {"name": "Jingle Sparkle", "shaderId": "champagne-sparkle", "category": "christmas", "triggers": [{"source": "wink", "action": {"type": "burst", "style": "bells"}}]},
+  "polar-lights": {"name": "Polar Lights", "shaderId": "polar-lights", "category": "christmas", "triggers": [{"source": "browRaise", "action": {"type": "burst", "style": "starfall"}}]}
+}
