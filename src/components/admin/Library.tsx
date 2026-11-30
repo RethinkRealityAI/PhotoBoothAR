@@ -520,14 +520,14 @@ export default function Library({
 
   // Built-in presets in the admin's chosen order
   const presets = useMemo(() => {
-    const all = builtinExperiences(config.arContent);
+    const all = builtinExperiences(config.arContent, source === 'db');
     const rank = new Map(overrides.order.map((id, i) => [id, i]));
     return [...all].sort((a, b) => {
       const ra = rank.has(a.id) ? rank.get(a.id)! : 1e6 + a.sort_order;
       const rb = rank.has(b.id) ? rank.get(b.id)! : 1e6 + b.sort_order;
       return ra - rb;
     });
-  }, [config, overrides.order]);
+  }, [config, overrides.order, source]);
 
   const hiddenSet = useMemo(() => new Set(overrides.hidden), [overrides.hidden]);
   const dbSorted = useMemo(() => [...dbExps].sort((a, b) => a.sort_order - b.sort_order), [dbExps]);

@@ -56,9 +56,16 @@ export function builtinBorderExperiences(arContent: EventARContent): Experience[
  *
  * `platform` (a db event) applies each piece's `platformOffset`; without it the
  * anchor is exactly the one the legacy event sites have always rendered.
+ *
+ * Platform events never get a RETIRED piece (owner, 2026-11-30: the old
+ * procedural crown/tiara/halo/shades "are meant to be deleted from the
+ * platform, so they wouldn't accidentally show up anywhere"), not even from an
+ * empty "everything" allow-list. Only the three frozen legacy sites, which
+ * still name them, render them.
  */
 export function builtinHeadPieceExperiences(arContent: EventARContent, platform = false): Experience[] {
-  return pick(HEAD_PIECES, arContent.headPieceIds).map((p, i) => {
+  const pieces = platform ? HEAD_PIECES.filter((p) => p.retired !== true) : HEAD_PIECES;
+  return pick(pieces, arContent.headPieceIds).map((p, i) => {
     const o = platform ? p.platformOffset : undefined;
     const anchor = o === undefined ? p.config : { ...p.config, offset: { x: o[0], y: o[1], z: o[2] } };
     return {
