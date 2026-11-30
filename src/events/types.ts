@@ -102,6 +102,9 @@ export interface EventConfig {
    *  Host-only: guests never choose a keepsake style — the host sets the look
    *  once and every card of the event follows it unless overridden per card. */
   defaultCardTemplate?: string;
+  /** Illustrated card design new cards start from (events.config.default_card_design,
+   *  set by an event template; lib/cardDesigns). Absent = no design. */
+  defaultCardDesign?: string;
   arContent: EventARContent;
   /** Event palette as hex strings — for canvas/JS color needs (confetti, the
    *  captured-photo watermark) that can't read CSS variables. Brightest first. */

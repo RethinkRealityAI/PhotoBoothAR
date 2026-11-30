@@ -135,6 +135,166 @@ export const THEME_PACKS: readonly ThemePack[] = [
     // scene lays under the desktop title column.
     textFields: ['#2E1419', '#4A1F1C', '#5A2A20'],
   },
+  /* ── Event-kit packs (lib/wizard/eventKits): painted backdrops ─────────
+     PaintedBackdrop (components/theme/packs) paints public/theme-packs/<id>/.
+     textFields are sampled from each painting's upper sky, where the
+     welcome title sits. */
+  {
+    id: 'christmas-village',
+    name: 'Christmas Village',
+    blurb: 'A paper-cut snowy village on Christmas Eve, in evergreen, cranberry and gold.',
+    tone: 'dark',
+    colors: {
+      accent: '#E8BE62', // warm gold
+      accent2: '#F6DC9A', // candlelight
+      accent3: '#C8413F', // cranberry
+      brandBg: '#0C211F', // night pine
+      brandSurface: '#13302B', // evergreen
+      brandFg: '#FBF6EA', // snow
+      brandMuted: '#D9D3BE', // frost
+    },
+    chrome: {
+      glass: 'rgba(8, 30, 27, 0.55)',
+      glassStrong: 'rgba(6, 24, 22, 0.8)',
+      hair: 'rgba(246, 220, 154, 0.24)',
+      rim: 'rgba(255, 242, 210, 0.45)',
+      shadow: 'rgba(2, 12, 10, 0.55)',
+      scrim: 'rgba(5, 20, 18, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FAE3A6 0%, #EBC067 34%, #D4A04A 66%, #F3D489 100%)',
+      ctaSolid: '#D4A04A',
+      ctaInk: '#1C1306',
+      ctaGlow: 'rgba(235, 192, 103, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF1C4 0%, #E8BE62 38%, #B8862F 70%, #5A3E12 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(232, 190, 98, 0.32), transparent 62%), linear-gradient(180deg, #17372F 0%, #081814 100%)',
+    },
+    fonts: {
+      display: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      displayWeight: 600,
+      displayTracking: '0.01em',
+      accent: '"Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'christmas-village',
+    swatches: ['#0C211F', '#1F5A44', '#C8413F', '#E8BE62', '#FBF6EA'],
+    textFields: ['#0E2C2B', '#143532', '#1A3D38'],
+  },
+  {
+    id: 'garden-romance',
+    name: 'Garden Romance',
+    blurb: 'Paper-cut peonies and roses on deep sage, lit with champagne gold.',
+    tone: 'dark',
+    colors: {
+      accent: '#E6C88A', // champagne gold
+      accent2: '#F3E2B8', // ivory gold
+      accent3: '#E3A9A0', // blush
+      brandBg: '#101B16', // deep sage
+      brandSurface: '#182821', // eucalyptus
+      brandFg: '#FBF7EF', // ivory
+      brandMuted: '#D8D3C2', // linen
+    },
+    chrome: {
+      glass: 'rgba(14, 26, 20, 0.55)',
+      glassStrong: 'rgba(10, 20, 15, 0.8)',
+      hair: 'rgba(243, 226, 184, 0.24)',
+      rim: 'rgba(255, 246, 226, 0.45)',
+      shadow: 'rgba(4, 10, 7, 0.55)',
+      scrim: 'rgba(8, 16, 12, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FBEFCF 0%, #EBD29B 34%, #D6B472 66%, #F4E2B3 100%)',
+      ctaSolid: '#D6B472',
+      ctaInk: '#1E1709',
+      ctaGlow: 'rgba(230, 200, 138, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF6DE 0%, #E6C88A 40%, #B3904F 70%, #5E4A22 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(227, 169, 160, 0.3), transparent 62%), linear-gradient(180deg, #22342B 0%, #0B140F 100%)',
+    },
+    fonts: {
+      display: '"Pinyon Script", "Instrument Serif", Georgia, serif',
+      displayWeight: 400,
+      displayTracking: '0',
+      accent: '"Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'garden-romance',
+    swatches: ['#101B16', '#4F6B57', '#E3A9A0', '#E6C88A', '#FBF7EF'],
+    textFields: ['#131E18', '#1A2823', '#26342C'],
+  },
+  {
+    id: 'balloon-party',
+    name: 'Balloon Party',
+    blurb: 'Paper-cut balloons, streamers and a candlelit cake on festive plum.',
+    tone: 'dark',
+    colors: {
+      accent: '#FFC94D', // sunny gold
+      accent2: '#FF9CCB', // bubblegum
+      accent3: '#FF7A6B', // coral
+      brandBg: '#2A1430', // plum night
+      brandSurface: '#3A1D41', // plum
+      brandFg: '#FFFFFF',
+      brandMuted: '#F1DDEB', // lilac mist
+    },
+    chrome: {
+      glass: 'rgba(42, 16, 46, 0.58)',
+      glassStrong: 'rgba(32, 12, 36, 0.82)',
+      hair: 'rgba(255, 201, 77, 0.26)',
+      rim: 'rgba(255, 236, 246, 0.45)',
+      shadow: 'rgba(16, 4, 18, 0.55)',
+      scrim: 'rgba(30, 10, 34, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FFE7A3 0%, #FFCE5C 36%, #F2AE3A 68%, #FFDA7E 100%)',
+      ctaSolid: '#F2AE3A',
+      ctaInk: '#2A1206',
+      ctaGlow: 'rgba(255, 201, 77, 0.6)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF3C4 0%, #FFC94D 36%, #FF7A6B 70%, #7A2B4E 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(255, 111, 174, 0.38), transparent 62%), linear-gradient(180deg, #4B2550 0%, #1C0B21 100%)',
+    },
+    fonts: {
+      display: '"Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif',
+      displayWeight: 700,
+      displayTracking: '-0.01em',
+      accent: '"Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'balloon-party',
+    swatches: ['#2A1430', '#C9A8FF', '#FF7A6B', '#FF9CCB', '#FFC94D'],
+    textFields: ['#774C6C', '#724768', '#6F4363'],
+  },
+  {
+    id: 'midnight-sparkle',
+    name: 'Midnight Sparkle',
+    blurb: 'Paper-cut rooftop fireworks and string lights in midnight navy and champagne.',
+    tone: 'dark',
+    colors: {
+      accent: '#E9C877', // champagne
+      accent2: '#F7E3AE', // pale gold
+      accent3: '#B9C3D9', // silver
+      brandBg: '#0B1230', // midnight
+      brandSurface: '#131C42', // navy
+      brandFg: '#F8F6F0', // pearl
+      brandMuted: '#D3D7E6', // frost silver
+    },
+    chrome: {
+      glass: 'rgba(10, 16, 44, 0.56)',
+      glassStrong: 'rgba(8, 12, 34, 0.82)',
+      hair: 'rgba(247, 227, 174, 0.24)',
+      rim: 'rgba(240, 244, 255, 0.45)',
+      shadow: 'rgba(2, 4, 16, 0.55)',
+      scrim: 'rgba(6, 10, 30, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FBEAB9 0%, #EBCB7C 34%, #D3AC56 66%, #F5DD99 100%)',
+      ctaSolid: '#D3AC56',
+      ctaInk: '#171204',
+      ctaGlow: 'rgba(233, 200, 119, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF4CF 0%, #E9C877 38%, #A98A3E 70%, #2C2A3E 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(233, 200, 119, 0.3), transparent 62%), linear-gradient(180deg, #1C2756 0%, #070B22 100%)',
+    },
+    fonts: {
+      display: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      displayWeight: 500,
+      displayTracking: '0.04em',
+      accent: '"Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'midnight-sparkle',
+    swatches: ['#0B1230', '#2A3A78', '#B9C3D9', '#E9C877', '#F8F6F0'],
+    textFields: ['#021933', '#07213D', '#122033'],
+  },
 ];
 
 export function themePackById(id: unknown): ThemePack | undefined {

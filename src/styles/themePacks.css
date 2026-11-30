@@ -523,3 +523,81 @@
 .tp-replay[data-ready]:hover { opacity: 1; }
 .tp-replay:focus-visible { outline: 2px solid var(--color-accent-2, #f3d47a); outline-offset: 3px; opacity: 1; }
 .tp-replay:active svg { transform: rotate(-200deg); transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* ── Painted pack backdrops (components/theme/packs/PaintedBackdrop) ──────
+   One painting, a portrait cut for tall boxes and a landscape cut for wide
+   ones (the ROOT's own shape, so a phone-sized wall preview picks right),
+   a slow drift, and particles falling in front. Motion holds still under
+   reduced motion and in thumbnails (the generic rules above cover `*`). */
+[data-tp-backdrop][data-painted] .pb-drift,
+[data-tp-backdrop][data-painted] > .pb-art {
+  position: absolute;
+  inset: 0;
+}
+[data-tp-backdrop][data-painted] .pb-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  user-select: none;
+}
+[data-tp-backdrop][data-painted] .pb-landscape { display: none; }
+@container (min-aspect-ratio: 1 / 1) {
+  [data-tp-backdrop][data-painted] .pb-portrait { display: none; }
+  [data-tp-backdrop][data-painted] .pb-landscape { display: block; }
+}
+[data-tp-backdrop][data-painted] .pb-drift {
+  animation: pb-drift 38s ease-in-out infinite alternate;
+  transform-origin: 50% 90%;
+}
+@keyframes pb-drift {
+  from { transform: scale(1); }
+  to { transform: scale(1.05) translateY(-0.6%); }
+}
+[data-tp-backdrop][data-painted] .pb-particles { position: absolute; inset: 0; overflow: hidden; }
+[data-tp-backdrop][data-painted] .pb-particles span {
+  position: absolute;
+  top: -6%;
+  width: calc(1.6cqmin * var(--s, 1));
+  height: calc(1.6cqmin * var(--s, 1));
+  opacity: 0;
+  animation: pb-fall var(--t, 12s) linear var(--d, 0s) infinite;
+  will-change: transform;
+}
+[data-tp-backdrop][data-particles="confetti"] .pb-particles span { width: calc(1.5cqmin * var(--s, 1)); height: calc(0.9cqmin * var(--s, 1)); }
+[data-tp-backdrop][data-particles="sparkle"] .pb-particles span { animation-name: pb-twinkle-fall; }
+[data-tp-backdrop][data-painted] .pb-particles svg { display: block; width: 100%; height: 100%; }
+@keyframes pb-fall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  8% { opacity: 0.9; }
+  50% { transform: translate3d(calc(3cqw * var(--w, 0)), 55cqh, 0) rotate(200deg); }
+  92% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate3d(calc(-2cqw * var(--w, 0)), 112cqh, 0) rotate(420deg); }
+}
+@keyframes pb-twinkle-fall {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.6); }
+  20% { opacity: 1; transform: translate3d(0, 18cqh, 0) scale(1); }
+  40% { opacity: 0.35; }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(calc(2cqw * var(--w, 0)), 95cqh, 0) scale(0.7); }
+}
+/* A soft vignette so the page's text and glass sit on calm ground. */
+[data-tp-backdrop][data-painted] .pb-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-brand-bg) 38%, transparent) 0%, transparent 34%),
+    radial-gradient(120% 70% at 50% 100%, transparent 55%, color-mix(in srgb, var(--color-brand-bg) 40%, transparent) 100%);
+}
+/* The entrance: the painting settles from a gentle zoom, particles follow. */
+[data-tp-backdrop][data-painted][data-intro] :is(.pb-drift, .pb-particles) {
+  transition: opacity 1.4s var(--ig-ease), scale 2.2s var(--ig-ease);
+}
+[data-tp-backdrop][data-painted][data-intro] .pb-particles { transition-delay: 0.9s; }
+[data-tp-backdrop][data-painted][data-intro="pre"] :is(.pb-drift, .pb-particles) { opacity: 0; transition: none; }
+[data-tp-backdrop][data-painted][data-intro="pre"] .pb-drift { scale: calc(1 + 0.08 * var(--ig-m)); }
+@media (prefers-reduced-motion: reduce) {
+  [data-tp-backdrop][data-painted]:not([data-motion="full"]) .pb-particles { display: none; }
+}

@@ -45,7 +45,8 @@ import {
   scheduleProblem, scheduleProblemCopy, timeZoneChoices, type DeliveryFields,
 } from '../../lib/cardDelivery';
 import { buildCardTheme, normalizeCardTheme } from '../../lib/cardTheme';
-import { normalizeCardPresentation, type CardPresentation } from '../../lib/cardPresentation';
+import { DEFAULT_CARD_PRESENTATION, normalizeCardPresentation, type CardPresentation } from '../../lib/cardPresentation';
+import { normalizeCardDesign } from '../../lib/cardDesigns';
 import { mergePresentation, type PreviewPicks } from '../../lib/cardPreview';
 import CardPresentationSection from '../../components/cards/CardPresentationPicker';
 import CardPreviewModal from '../../components/cards/CardPreviewModal';
@@ -751,9 +752,11 @@ function DeliverySection({ card, canPublish, onPatch, onUpgrade }: {
 
 /* ── Create form ───────────────────────────────────────────────────── */
 
-function CreateCardForm({ eventSlug, defaultTemplate, themeSnapshot, onCreated, onClose }: {
+function CreateCardForm({ eventSlug, defaultTemplate, defaultDesign, themeSnapshot, onCreated, onClose }: {
   eventSlug: string;
   defaultTemplate: string;
+  /** The event template's illustrated design (config.default_card_design). */
+  defaultDesign?: string;
   themeSnapshot: Record<string, unknown>;
   onCreated: (card: CardRow) => void;
   onClose: () => void;
@@ -778,6 +781,11 @@ function CreateCardForm({ eventSlug, defaultTemplate, themeSnapshot, onCreated, 
       // The card carries the event's look so the public viewer — which renders
       // outside EventProvider — can wear it (see lib/cardTheme.ts).
       theme: themeSnapshot,
+      // An event template's design (e.g. Christmas Eve) starts every new card;
+      // the host can change it per card like any other presentation choice.
+      presentation: normalizeCardDesign(defaultDesign) !== 'none'
+        ? { ...DEFAULT_CARD_PRESENTATION, design: normalizeCardDesign(defaultDesign) }
+        : undefined,
       deadline: deadline ? new Date(`${deadline}T23:59:59`).toISOString() : undefined,
     });
     setBusy(false);
@@ -1193,6 +1201,7 @@ export default function CardsTab() {
           <CreateCardForm
             eventSlug={eventId}
             defaultTemplate={defaultTemplate}
+            defaultDesign={config.defaultCardDesign}
             themeSnapshot={themeSnapshot}
             onClose={() => setCreating(false)}
             onCreated={(card) => {
