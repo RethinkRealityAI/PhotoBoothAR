@@ -11,7 +11,7 @@ import type { Experience } from '../../types';
 import { createEvent, goLive, isSlugVisiblyTaken, updateEventConfig, type CreateEventError } from '../host';
 import { slugify } from '../slug';
 import { initialEventConfig, slugProblem } from './occasions';
-import { defaultBoothCount, defaultBoothPicks } from './defaultBooth';
+import { christmasLibraryIds, defaultBoothCount, defaultBoothPicks, isDecember } from './defaultBooth';
 import {
   createExperience, deleteExperience, fetchExperiences, fetchLibraryForEventResult, linkCatalogItem, unlinkCatalogItem,
 } from '../db';
@@ -218,7 +218,8 @@ export interface DefaultBoothResult {
 /**
  * Dress a just-created event in the default booth and take it live:
  *   1. the starting look (theme, welcome scene, wizard progress = basics done)
- *   2. the default Looks (lib/wizard/defaultBooth) through applyPicks
+ *   2. the default Looks (lib/wizard/defaultBooth) through applyPicks, plus
+ *      the Christmas Looks when it is December
  *   3. live, so the link and QR work straight away
  * Each stage runs even if the one before partly failed: the event exists, and
  * a booth with fewer Looks is still a booth. Going live is the one stage the
@@ -233,7 +234,12 @@ export async function setUpDefaultBooth(
   let looksFailures = 0;
   try {
     const data = await fetchLooksData(ev.slug);
-    const res = await applyPicks(ev, data, defaultBoothPicks(), paintThumb);
+    const now = new Date();
+    const picks = defaultBoothPicks({
+      now,
+      christmasLibrary: isDecember(now) ? christmasLibraryIds(data.library, data.categoryNames) : [],
+    });
+    const res = await applyPicks(ev, data, picks, paintThumb);
     ev = res.ev;
     looksFailures = res.failures;
   } catch (e) {

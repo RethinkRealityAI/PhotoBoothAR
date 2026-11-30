@@ -14,7 +14,8 @@
  * Rules for what goes in (tested in defaultBooth.test.ts):
  *  - no event, couple or client names, no occasion-specific words
  *    ("Happy Birthday", "Forever & Always" stay out — a work party would wear them)
- *  - nothing seasonal (Christmas) — it would be wrong eleven months a year
+ *  - nothing seasonal in the year-round set — Christmas joins in December only
+ *    (see the December section below)
  *  - no low-fidelity programmatic 3D: props are the HD shared-library models
  *    only (the bundled procedural pieces stay off — `headPieceIds` is set to
  *    none by picksConfigPatch)
@@ -25,6 +26,11 @@
  * it as one failure; every other Look still lands).
  */
 import type { LookPicks } from './looks';
+import { GENERIC_FRAMES } from '../borders';
+import { FILTER_SHADERS } from '../shaders';
+import { lookSeason } from '../themeMatch';
+import { FACE_PAINT_DESIGNS, categoryOf } from '../facePaint/designs';
+import { offeredBundledProps } from '../studio/bundledProps';
 
 /** One library row in the default set (the name is for people reading this, and the test). */
 export interface DefaultLibraryLook {
@@ -101,18 +107,88 @@ export const DEFAULT_LIBRARY: readonly DefaultLibraryLook[] = [
   { id: '816b8722-a6e0-4652-ab09-d96306e41f89', name: 'Brow Fireworks', tab: 'effects' },
 ];
 
-/** The default booth as the wizard's picks. A fresh copy every call (callers may mutate). */
-export function defaultBoothPicks(): LookPicks {
+/* ── December: the Christmas Looks join the default booth ─────────────
+ * Owner, 2026-11-30: Christmas Looks in the default booth for December only.
+ * Decided when the event is CREATED (the host's local month): an event made in
+ * December starts with them, one made in any other month never does. They are
+ * ordinary picks, so a host can untick them in Looks at any time.
+ * Whatever Christmas Looks exist are taken (built-in seasonal Frames/Effects,
+ * holiday Paints, the offered Christmas classics, and shared-library rows on
+ * the Christmas shelf), so a new Christmas pack joins without a code change. */
+
+/** Christmas classics the owner rejected (2026-11-30: the Santa hat, the
+ *  candy-cane Elf Hat, and the beard a better one is replacing). Retired props
+ *  are already dropped by offeredBundledProps. */
+export const DECEMBER_EXCLUDED_PROPS: readonly string[] = ['prop-santa-hat', 'prop-santa-beard', 'prop-elf-hat'];
+
+/** December in the host's local calendar. */
+export function isDecember(now: Date): boolean {
+  return now.getMonth() === 11;
+}
+
+/** The built-in Christmas Looks (no library rows — see christmasLibraryIds). */
+export function christmasBuiltins(): Pick<LookPicks, 'frames' | 'effects' | 'paints' | 'classics'> {
   return {
+    frames: GENERIC_FRAMES.map((f) => f.id).filter((id) => lookSeason('frame', id) === 'christmas'),
+    effects: FILTER_SHADERS.filter((f) => f.seasonal === 'christmas').map((f) => f.id),
+    paints: FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'holiday').map((d) => d.id),
+    classics: offeredBundledProps()
+      .filter((p) => p.collection === 'christmas' && !DECEMBER_EXCLUDED_PROPS.includes(p.id))
+      .map((p) => p.id),
+  };
+}
+
+/**
+ * Shared-library rows on the Christmas shelf (category named "Christmas", or a
+ * subcategory under it) that can be picked one at a time: props, frames and
+ * effects. Whole-look composites are filters, not picks, and drafts are never
+ * offered — the same rules as the wizard's catalogue.
+ */
+export function christmasLibraryIds(
+  rows: readonly { id: string; kind: string; is_published?: boolean | null; config?: unknown; library_category_id?: string | null }[],
+  categoryNames: ReadonlyMap<string, string>,
+): string[] {
+  const pickable = new Set(['3d_attachment', 'border', '2d_filter', 'shader']);
+  return rows.filter((r) => {
+    if (!pickable.has(r.kind) || r.is_published === false) return false;
+    const cfg = r.config !== null && typeof r.config === 'object' ? (r.config as Record<string, unknown>) : {};
+    const lib = cfg.library !== null && typeof cfg.library === 'object' ? (cfg.library as Record<string, unknown>) : {};
+    if (lib.draft === true) return false;
+    const name = r.library_category_id ? categoryNames.get(r.library_category_id) : undefined;
+    return typeof name === 'string' && /christmas/i.test(name);
+  }).map((r) => r.id);
+}
+
+/**
+ * The default booth as the wizard's picks. A fresh copy every call (callers
+ * may mutate). In December the Christmas Looks are added after the year-round
+ * set; pass the Christmas library ids found in the live library.
+ */
+export function defaultBoothPicks(opts: { now?: Date; christmasLibrary?: readonly string[] } = {}): LookPicks {
+  const picks: LookPicks = {
     frames: [...DEFAULT_FRAMES],
     effects: [...DEFAULT_EFFECTS],
     library: DEFAULT_LIBRARY.map((l) => l.id),
     classics: [],
     paints: [...DEFAULT_PAINTS],
   };
+  if (!isDecember(opts.now ?? new Date())) return picks;
+  const x = christmasBuiltins();
+  const add = (list: string[], more: readonly string[]) => { for (const id of more) if (!list.includes(id)) list.push(id); };
+  add(picks.frames, x.frames);
+  add(picks.effects, x.effects);
+  add(picks.paints, x.paints);
+  add(picks.classics, x.classics);
+  add(picks.library, opts.christmasLibrary ?? []);
+  return picks;
 }
 
-/** How many Looks a guest gets in the default booth (for the "N Looks ready" line). */
+/** How many Looks the picks offer (for the "Adding N Looks" line). */
+export function countPicks(p: LookPicks): number {
+  return p.frames.length + p.effects.length + p.paints.length + p.library.length + p.classics.length;
+}
+
+/** How many Looks the year-round default booth offers. */
 export function defaultBoothCount(): number {
   return DEFAULT_FRAMES.length + DEFAULT_EFFECTS.length + DEFAULT_PAINTS.length + DEFAULT_LIBRARY.length;
 }

@@ -4,9 +4,15 @@ import { FILTER_SHADERS } from '../shaders';
 import { lookSeason } from '../themeMatch';
 import { FACE_PAINT_DESIGN_MAP, categoryOf } from '../facePaint/designs';
 import {
-  DEFAULT_EFFECTS, DEFAULT_FRAMES, DEFAULT_LIBRARY, DEFAULT_PAINTS, defaultBoothCount, defaultBoothPicks,
+  DECEMBER_EXCLUDED_PROPS, DEFAULT_EFFECTS, DEFAULT_FRAMES, DEFAULT_LIBRARY, DEFAULT_PAINTS, christmasBuiltins,
+  christmasLibraryIds, countPicks, defaultBoothCount, defaultBoothPicks, isDecember,
 } from './defaultBooth';
+import { BUNDLED_PROP_MAP } from '../studio/bundledProps';
 import { NO_LOOKS, picksConfigPatch } from './looks';
+
+const NOV = new Date(2026, 10, 30, 12);
+const DEC = new Date(2026, 11, 1, 12);
+const JAN = new Date(2027, 0, 2, 12);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -53,7 +59,7 @@ describe('default booth — what a quick-created event offers', () => {
   });
 
   it('as picks: explicit allow-lists (never the empty "everything"), no bundled classics', () => {
-    const p = defaultBoothPicks();
+    const p = defaultBoothPicks({ now: NOV });
     expect(p.classics).toEqual([]);
     const patch = picksConfigPatch({}, p) as { arContent: { borderIds: string[]; shaderIds: string[]; headPieceIds: string[] } };
     expect(patch.arContent.borderIds).toEqual([...DEFAULT_FRAMES]);
@@ -63,8 +69,63 @@ describe('default booth — what a quick-created event offers', () => {
   });
 
   it('returns a fresh copy each call', () => {
-    const a = defaultBoothPicks();
+    const a = defaultBoothPicks({ now: NOV });
     a.frames.push('x');
-    expect(defaultBoothPicks().frames).not.toContain('x');
+    expect(defaultBoothPicks({ now: NOV }).frames).not.toContain('x');
+  });
+});
+
+describe('default booth — Christmas Looks in December only', () => {
+  it('December is month 12 in local time', () => {
+    expect(isDecember(DEC)).toBe(true);
+    expect(isDecember(NOV)).toBe(false);
+    expect(isDecember(JAN)).toBe(false);
+  });
+
+  it('outside December the booth is exactly the year-round set', () => {
+    for (const now of [NOV, JAN]) {
+      const p = defaultBoothPicks({ now, christmasLibrary: ['11111111-1111-4111-8111-111111111111'] });
+      expect(countPicks(p)).toBe(defaultBoothCount());
+      expect(p.classics).toEqual([]);
+    }
+  });
+
+  it('in December every built-in Christmas Look and the Christmas shelf join, after the year-round set', () => {
+    const lib = ['11111111-1111-4111-8111-111111111111'];
+    const p = defaultBoothPicks({ now: DEC, christmasLibrary: lib });
+    const x = christmasBuiltins();
+    expect(x.frames.length).toBeGreaterThan(0);
+    expect(x.paints.length).toBeGreaterThan(0);
+    expect(p.frames.slice(0, DEFAULT_FRAMES.length)).toEqual([...DEFAULT_FRAMES]);
+    for (const id of x.frames) expect(p.frames).toContain(id);
+    for (const id of x.effects) expect(p.effects).toContain(id);
+    for (const id of x.paints) expect(p.paints).toContain(id);
+    expect(p.classics).toEqual(x.classics);
+    expect(p.library).toContain(lib[0]);
+    expect(new Set(p.library).size).toBe(p.library.length);
+  });
+
+  it('never adds the rejected Santa hat, Santa beard or candy-cane Elf Hat, nor a retired prop', () => {
+    const { classics } = christmasBuiltins();
+    for (const id of DECEMBER_EXCLUDED_PROPS) expect(classics).not.toContain(id);
+    for (const id of classics) {
+      expect(BUNDLED_PROP_MAP[id]?.collection).toBe('christmas');
+      expect(BUNDLED_PROP_MAP[id]?.retired).not.toBe(true);
+    }
+    expect(classics).toContain('prop-reindeer-antlers');
+  });
+
+  it('the Christmas shelf: pickable, published, non-draft rows on a shelf named Christmas', () => {
+    const cats = new Map([['c-xmas', 'Christmas'], ['c-hats', 'Hats & caps']]);
+    const rows = [
+      { id: 'a', kind: '3d_attachment', library_category_id: 'c-xmas' },
+      { id: 'b', kind: 'composite', library_category_id: 'c-xmas' },
+      { id: 'c', kind: 'border', library_category_id: 'c-xmas', config: { library: { draft: true } } },
+      { id: 'd', kind: 'shader', library_category_id: 'c-xmas', is_published: false },
+      { id: 'e', kind: '3d_attachment', library_category_id: 'c-hats' },
+      { id: 'f', kind: 'border', library_category_id: null },
+      { id: 'g', kind: 'shader', library_category_id: 'c-xmas' },
+    ];
+    expect(christmasLibraryIds(rows, cats)).toEqual(['a', 'g']);
   });
 });

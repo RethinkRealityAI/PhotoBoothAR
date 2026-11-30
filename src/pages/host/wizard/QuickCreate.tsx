@@ -18,7 +18,7 @@ import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { goLive } from '../../../lib/host';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
-import { defaultBoothCount } from '../../../lib/wizard/defaultBooth';
+import { countPicks, defaultBoothPicks } from '../../../lib/wizard/defaultBooth';
 import { setupPath } from '../../../lib/wizard/wizardModel';
 import { facePaintThumbDataUrl } from '../../../components/studio/FacePaintBuilder';
 import ShareActions from '../../../components/host/ShareActions';
@@ -102,7 +102,7 @@ export default function QuickCreate() {
               {phase.k === 'creating' ? `Creating “${phase.name}”…` : 'Setting up your booth…'}
             </h1>
             <p className="text-[15px] text-brand-muted">
-              {phase.k === 'creating' ? 'This takes a few seconds.' : `Adding ${defaultBoothCount()} Looks and opening your live wall.`}
+              {phase.k === 'creating' ? 'This takes a few seconds.' : `Adding ${countPicks(defaultBoothPicks())} Looks and opening your live wall.`}
             </p>
           </section>
         )}
