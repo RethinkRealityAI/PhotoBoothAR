@@ -49,6 +49,12 @@ export const FACE_PAINT_DESIGN_IDS = [
   'wedding-rings',
   'gilded-lace',
   'hibiscus-bloom',
+  // Christmas, second wave
+  'holly-sprig',
+  'peppermint-swirl',
+  'fairy-lights',
+  'nutcracker',
+  'north-star',
 ] as const;
 export type FacePaintDesignId = (typeof FACE_PAINT_DESIGN_IDS)[number];
 
@@ -2003,6 +2009,510 @@ function hibiscusBloom(ctx: PaintContext, f: FaceFrame, colors: string[]): void 
   }
 }
 
+/* ── Christmas, second wave ────────────────────────────────────────────
+ * Five more holiday looks. Like the first set they start in fixed festive
+ * colours (never the event theme) and every slot stays recolourable. */
+
+/** A glossy holly leaf centred on `at`, long axis at `rot`, length 2·len. */
+function hollyLeaf(ctx: PaintContext, f: FaceFrame, at: Pt, len: number, rot: number, green: string): void {
+  withTransform(ctx, at, rot, () => {
+    const wid = len * 0.44;
+    soft(ctx, green, edge(f, 0.5));
+    ctx.fillStyle = green;
+    hollyLeafPath(ctx, len, wid);
+    ctx.fill();
+    hard(ctx);
+    // The leaf folds along its midrib: one half in shadow, the other catching light.
+    ctx.save();
+    hollyLeafPath(ctx, len, wid);
+    ctx.clip();
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = '#05220f';
+    ctx.fillRect(-len * 1.1, 0, len * 2.2, wid * 1.3);
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#ffffff';
+    ellipseAt(ctx, { x: -len * 0.1, y: -wid * 0.42 }, len * 0.6, wid * 0.14, -0.04);
+    ctx.fill();
+    ctx.restore();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(214,255,196,0.6)';
+    ctx.lineWidth = len * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.9, 0);
+    ctx.quadraticCurveTo(0, -len * 0.06, len * 0.9, 0);
+    ctx.stroke();
+    ctx.lineWidth = len * 0.025;
+    ctx.beginPath();
+    for (const t of [-0.5, -0.1, 0.3]) {
+      for (const s of [-1, 1]) {
+        ctx.moveTo(t * len, -len * 0.03);
+        ctx.lineTo((t + 0.24) * len, s * wid * 0.55);
+      }
+    }
+    ctx.stroke();
+  });
+}
+
+/** A glossy berry: a cast shadow, the berry, a shaded side, a catch-light and the calyx. */
+function berry(ctx: PaintContext, f: FaceFrame, p: Pt, r: number, red: string): void {
+  ctx.fillStyle = 'rgba(40,0,6,0.35)';
+  dot(ctx, { x: p.x + r * 0.18, y: p.y + r * 0.28 }, r * 1.02);
+  ctx.fill();
+  soft(ctx, red, edge(f, 0.4));
+  ctx.fillStyle = red;
+  dot(ctx, p, r);
+  ctx.fill();
+  hard(ctx);
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#3a0008';
+  ellipseAt(ctx, { x: p.x + r * 0.25, y: p.y + r * 0.3 }, r * 0.7, r * 0.55, -0.6);
+  ctx.fill();
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = '#ffffff';
+  ellipseAt(ctx, { x: p.x - r * 0.35, y: p.y - r * 0.38 }, r * 0.26, r * 0.15, -0.7);
+  ctx.fill();
+  ctx.globalAlpha = 0.6;
+  ctx.fillStyle = '#2b1a10';
+  dot(ctx, { x: p.x + r * 0.42, y: p.y + r * 0.42 }, r * 0.1);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A torn flake of gold leaf: an irregular foil shard with a crease of light. */
+function goldLeaf(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, gold: string, rand: () => number): void {
+  withTransform(ctx, at, rot, () => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+      const rr = r * (0.55 + rand() * 0.6);
+      if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.75);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.75);
+    }
+    ctx.closePath();
+    soft(ctx, gold, edge(f, 0.3));
+    ctx.fillStyle = gold;
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = '#fff6d6';
+    ellipseAt(ctx, { x: -r * 0.15, y: -r * 0.12 }, r * 0.5, r * 0.1, 0.4);
+    ctx.fill();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#7a4e0c';
+    ellipseAt(ctx, { x: r * 0.2, y: r * 0.22 }, r * 0.45, r * 0.08, 0.4);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+function hollySprig(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const green = c(colors, 0, '#1f7a3e');
+  const red = c(colors, 1, '#c8102e');
+  const gold = c(colors, 2, '#d9a93a');
+  const sprig = (s: Side, at: Pt, scale: number, seed: number) => {
+    const o = sided(f, s).out;
+    const len = E * 0.085 * scale;
+    const rand = rng(seed);
+    // Gold leaf first, so the sprig sits on top of it: flecks thrown up and out toward the temple.
+    const flakes: Pt[] = [];
+    for (let i = 0; i < Math.round(10 * scale); i++) {
+      const a = -Math.PI / 2 + o * (0.2 + rand() * 1.1);
+      const d = len * (1.5 + rand() * 1.7);
+      const p = { x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d };
+      flakes.push(p);
+      goldLeaf(ctx, f, p, E * (0.012 + rand() * 0.018) * scale, rand() * Math.PI, gold, rand);
+    }
+    // Three leaves: up and out, out and a touch down, down and in.
+    const leaves = [
+      { a: -Math.PI / 2 + o * 0.75, d: 1.0 },
+      { a: o > 0 ? 0.25 : Math.PI - 0.25, d: 0.95 },
+      { a: Math.PI / 2 + o * 0.5, d: 0.82 },
+    ];
+    for (const lf of leaves) {
+      hollyLeaf(ctx, f, { x: at.x + Math.cos(lf.a) * len * lf.d, y: at.y + Math.sin(lf.a) * len * lf.d }, len * lf.d, lf.a, green);
+    }
+    const r = E * 0.03 * scale;
+    for (const [dx, dy] of [[-0.9, 0.15], [0.8, 0.3], [-0.05, -0.75]]) {
+      berry(ctx, f, { x: at.x + dx * r * o, y: at.y + dy * r }, r, red);
+    }
+    // The light catching the foil.
+    ctx.fillStyle = '#ffffff';
+    flakes.filter((_, i) => i % 3 === 0).forEach((p, i) => glint(ctx, p, E * 0.018 * scale, i * 0.4));
+  };
+  const R = sided(f, 'R');
+  const at = lerpPt(R.underEye, R.cheek, 0.45);
+  sprig('R', { x: at.x + R.out * E * 0.05, y: at.y }, 1.3, 0x4011f);
+  const L = sided(f, 'L');
+  const echo = lerpPt(L.eyeOuter, L.browOuter, 0.55);
+  sprig('L', { x: echo.x + L.out * E * 0.02, y: echo.y }, 0.6, 0x4012f);
+}
+
+/** Cellophane twisted shut beside a wrapped sweet: pinched at the knot, crinkled at the edge. */
+function cellophaneTwist(ctx: PaintContext, r: number, side: 1 | -1): void {
+  const x0 = side * r * 0.92;
+  const xk = side * r * 1.12;
+  const x1 = side * r * 1.75;
+  ctx.beginPath();
+  ctx.moveTo(x0, -r * 0.35);
+  ctx.lineTo(xk, -r * 0.12);
+  ctx.lineTo(x1, -r * 0.6);
+  for (let j = 1; j <= 6; j++) ctx.lineTo(x1 - side * r * (j % 2 === 1 ? 0.12 : 0), -r * 0.6 + (j * r * 1.2) / 6);
+  ctx.lineTo(xk, r * 0.12);
+  ctx.lineTo(x0, r * 0.35);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = r * 0.035;
+  ctx.stroke();
+  ctx.beginPath();
+  for (const y of [-0.35, 0, 0.32]) {
+    ctx.moveTo(xk, y * 0.2 * r);
+    ctx.lineTo(x1 - side * r * 0.1, y * r);
+  }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ellipseAt(ctx, { x: xk, y: 0 }, r * 0.07, r * 0.15);
+  ctx.fill();
+}
+
+/** A wrapped peppermint: swirl vanes winding `dir`, pinstripes, a glossy dome. */
+function swirlMint(ctx: PaintContext, f: FaceFrame, p: Pt, r: number, tilt: number, dir: number, red: string, white: string): void {
+  withTransform(ctx, p, tilt, () => {
+    cellophaneTwist(ctx, r, 1);
+    cellophaneTwist(ctx, r, -1);
+  });
+  soft(ctx, white, edge(f, 0.8));
+  ctx.fillStyle = white;
+  dot(ctx, p, r);
+  ctx.fill();
+  hard(ctx);
+  ctx.save();
+  dot(ctx, p, r * 0.97);
+  ctx.clip();
+  const vanes = 7;
+  const sweep = 1.5 * dir;
+  const w = (Math.PI * 2) / vanes / 2;
+  const on = (a: number, rr: number): Pt => ({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr });
+  ctx.fillStyle = red;
+  for (let i = 0; i < vanes; i++) {
+    const a0 = (i / vanes) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    for (let j = 1; j <= 12; j++) { const q = on(a0 + sweep * (j / 12), r * (j / 12)); ctx.lineTo(q.x, q.y); }
+    for (let j = 12; j >= 1; j--) { const q = on(a0 + w * (j / 12) + sweep * (j / 12), r * 1.02 * (j / 12)); ctx.lineTo(q.x, q.y); }
+    ctx.closePath();
+    ctx.fill();
+  }
+  // A fine pinstripe in the middle of every white gap.
+  ctx.strokeStyle = red;
+  ctx.lineWidth = r * 0.03;
+  ctx.beginPath();
+  for (let i = 0; i < vanes; i++) {
+    const a0 = (i / vanes) * Math.PI * 2 + w * 1.5;
+    for (let j = 3; j <= 12; j++) {
+      const q = on(a0 + sweep * (j / 12) + (w * 0.5 * j) / 12, r * (j / 12));
+      if (j === 3) ctx.moveTo(q.x, q.y);
+      else ctx.lineTo(q.x, q.y);
+    }
+  }
+  ctx.stroke();
+  // Domed shading: the lower side of the sweet turns away from the light.
+  ctx.globalAlpha = 0.2;
+  ctx.fillStyle = '#5a0a10';
+  dot(ctx, { x: p.x + r * 0.32, y: p.y + r * 0.38 }, r * 0.95);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(90,0,10,0.35)';
+  ctx.lineWidth = r * 0.05;
+  dot(ctx, p, r * 0.98);
+  ctx.stroke();
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.globalAlpha = 0.85;
+  ellipseAt(ctx, { x: p.x - r * 0.38, y: p.y - r * 0.45 }, r * 0.32, r * 0.13, -0.7);
+  ctx.fill();
+  ctx.globalAlpha = 0.7;
+  dot(ctx, { x: p.x - r * 0.06, y: p.y - r * 0.66 }, r * 0.06);
+  ctx.fill();
+  ctx.globalAlpha = 0.95;
+  dot(ctx, p, r * 0.11);
+  ctx.fill();
+  ctx.restore();
+}
+
+function peppermintSwirl(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const red = c(colors, 0, '#d4141f');
+  const white = c(colors, 1, '#fbf8f3');
+  const blush = c(colors, 2, '#f08aa0');
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const at = lerpPt(k.cheek, k.cheekbone, 0.3);
+    const r = E * 0.09;
+    softBlob(ctx, at, r * 1.75, r * 1.4, blush, 0.45, 10, -k.out * 0.2);
+    swirlMint(ctx, f, at, r, -k.out * 0.3, k.out, red, white);
+    // Sugar sparkle round the sweet.
+    ctx.fillStyle = '#ffffff';
+    const rand = rng(s === 'L' ? 0x9e91 : 0x9e92);
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + k.out * (0.4 + i * 0.5) + (rand() - 0.5) * 0.3;
+      glint(ctx, { x: at.x + Math.cos(a) * r * 1.45, y: at.y + Math.sin(a) * r * 1.35 }, E * (0.012 + rand() * 0.008));
+    }
+  }
+}
+
+/** One C7 Christmas bulb hanging from (0,0) of the current transform: socket, glow, glass. */
+function bulb(ctx: PaintContext, f: FaceFrame, s: number, col: string): void {
+  softBlob(ctx, { x: 0, y: s * 1.4 }, s * 2.3, s * 2.3, col, 0.5, 8);
+  ctx.fillStyle = '#26332b';
+  ctx.beginPath();
+  ctx.rect(-s * 0.28, 0, s * 0.56, s * 0.55);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(200,220,200,0.45)';
+  ctx.beginPath();
+  ctx.rect(-s * 0.2, s * 0.08, s * 0.08, s * 0.4);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.36, s * 0.5);
+  ctx.bezierCurveTo(-s * 0.78, s * 1.0, -s * 0.46, s * 2.0, 0, s * 2.35);
+  ctx.bezierCurveTo(s * 0.46, s * 2.0, s * 0.78, s * 1.0, s * 0.36, s * 0.5);
+  ctx.closePath();
+  soft(ctx, col, edge(f, 1.4));
+  ctx.fillStyle = col;
+  ctx.fill();
+  hard(ctx);
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = '#ffffff';
+  ellipseAt(ctx, { x: 0, y: s * 1.35 }, s * 0.2, s * 0.5);
+  ctx.fill();
+  ctx.globalAlpha = 0.9;
+  ellipseAt(ctx, { x: -s * 0.24, y: s * 1.0 }, s * 0.08, s * 0.26, 0.3);
+  ctx.fill();
+  ctx.restore();
+}
+
+function fairyLights(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const bulbs = [c(colors, 0, '#ffc94d'), c(colors, 1, '#ff4f6a'), c(colors, 2, '#47c8ff')];
+  const L = sided(f, 'L');
+  const R = sided(f, 'R');
+  const H = f.browMid.y - f.foreheadTop.y;
+  const pinY = f.browMid.y - H * 0.5;
+  // The string is pinned at both temples and twice across the forehead, and
+  // swags down between the pins to sit just above the brows.
+  const pins: Pt[] = [
+    lerpPt(L.temple, L.browOuter, 0.3),
+    { x: lerpPt(L.browOuter, f.browMid, 0.5).x, y: pinY },
+    { x: f.browMid.x, y: f.browMid.y - H * 0.55 },
+    { x: lerpPt(R.browOuter, f.browMid, 0.5).x, y: pinY },
+    lerpPt(R.temple, R.browOuter, 0.3),
+  ];
+  const browTop = Math.min(L.brow.y, R.brow.y, L.browOuter.y, R.browOuter.y);
+  const swags = pins.slice(0, -1).map((a, i) => {
+    const b = pins[i + 1];
+    const low = Math.min((a.y + b.y) / 2 + E * 0.09, browTop - E * 0.06);
+    const ctrl = { x: (a.x + b.x) / 2, y: 2 * low - (a.y + b.y) / 2 };
+    return { a, b, ctrl };
+  });
+  const wire = swags.flatMap((sw, i) => quadPts(sw.a, sw.ctrl, sw.b, 18).slice(i === 0 ? 0 : 1));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#1d2b22';
+  ctx.lineWidth = E * 0.012;
+  polylinePath(ctx, wire);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,180,150,0.5)';
+  ctx.lineWidth = E * 0.003;
+  polylinePath(ctx, offsetPts(wire, -E * 0.002));
+  ctx.stroke();
+  ctx.fillStyle = '#1d2b22';
+  for (const p of pins) {
+    dot(ctx, p, E * 0.009);
+    ctx.fill();
+  }
+  const rand = rng(0xf417);
+  let n = 0;
+  swags.forEach((sw) => {
+    for (const t of [0.22, 0.5, 0.78]) {
+      const p = quadPt(sw.a, sw.ctrl, sw.b, t);
+      withTransform(ctx, p, (rand() - 0.5) * 0.5, () => bulb(ctx, f, E * 0.042, bulbs[n++ % 3]));
+    }
+  });
+}
+
+function nutcracker(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const cheeks = c(colors, 0, '#d3263a');
+  const ink = c(colors, 1, '#1a1414');
+  const gold = c(colors, 2, '#d9a93a');
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const o = k.out;
+    // A bold painted brow above the real one, arched high like a toy soldier's.
+    const inner = lerpPt(f.browMid, k.brow, 0.55);
+    const a = { x: inner.x, y: inner.y - E * 0.02 };
+    const b = { x: k.browOuter.x + o * E * 0.02, y: k.browOuter.y - E * 0.03 };
+    const cc = { x: k.brow.x + o * E * 0.02, y: k.brow.y - E * 0.1 };
+    soft(ctx, ink, edge(f, 0.5));
+    ctx.fillStyle = ink;
+    ribbonPath(ctx, quadPts(a, cc, b, 26), (t) => E * 0.05 * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.9))));
+    ctx.fill();
+    hard(ctx);
+
+    // Rosy circle cheeks, crisp like lacquered wood, ringed in gold.
+    const at = lerpPt(k.cheek, k.cheekbone, 0.3);
+    const r = E * 0.078;
+    soft(ctx, cheeks, edge(f, 0.6));
+    ctx.fillStyle = cheeks;
+    dot(ctx, at, r);
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    dot(ctx, at, r);
+    ctx.clip();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#5c0010';
+    dot(ctx, { x: at.x + r * 0.35, y: at.y + r * 0.4 }, r);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#ffffff';
+    ellipseAt(ctx, { x: at.x - r * 0.35, y: at.y - r * 0.4 }, r * 0.3, r * 0.13, -0.6);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = E * 0.011;
+    dot(ctx, at, r * 1.2);
+    ctx.stroke();
+    ctx.fillStyle = gold;
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      dot(ctx, { x: at.x + Math.cos(ang) * r * 1.42, y: at.y + Math.sin(ang) * r * 1.42 }, E * 0.007);
+      ctx.fill();
+    }
+
+    // Handlebar moustache: from the philtrum, out over the lip, curling up at the tip.
+    const m = lerpPt(f.mouthTop, f.noseTip, 0.42);
+    const tip = { x: k.mouth.x + o * E * 0.1, y: m.y - E * 0.005 };
+    const arc = cubicPts(
+      { x: m.x + o * E * 0.005, y: m.y },
+      { x: m.x + o * E * 0.06, y: m.y + E * 0.05 },
+      { x: tip.x - o * E * 0.03, y: tip.y + E * 0.05 },
+      tip,
+      26,
+    );
+    const curl = curlFrom(arc, E * 0.025, { x: tip.x, y: tip.y - E }, 0.75, 16);
+    const path = [...arc, ...curl.pts];
+    const width = (t: number) => E * 0.055 * (t < 0.15 ? 0.6 + (t / 0.15) * 0.4 : Math.max(0.12, 1 - ((t - 0.15) / 0.85) * 0.95));
+    soft(ctx, ink, edge(f, 0.5));
+    ctx.fillStyle = ink;
+    ribbonPath(ctx, path, width);
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#9a9a9a';
+    ribbonPath(ctx, offsetPts(path.slice(2, 24), -o * E * 0.012), (t) => E * 0.009 * Math.sin(Math.PI * t));
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function northStar(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const gold = c(colors, 0, '#e3a72f');
+  const glitter = c(colors, 1, '#ffe9a8');
+  const sparkle = c(colors, 2, '#ffffff');
+  const R = sided(f, 'R');
+  const L = sided(f, 'L');
+  const above = lerpPt(R.brow, R.browOuter, 0.55);
+  const S = { x: above.x, y: above.y - E * 0.13 };
+  // A comet tail of glitter sweeping from the star down along the cheekbone:
+  // dense and fine by the star, scattering and fading toward the cheek.
+  const tail = quadPts(S, { x: R.eyeOuter.x + R.out * E * 0.12, y: R.eyeOuter.y }, lerpPt(R.cheekbone, R.cheek, 0.5), 30);
+  const rand = rng(0x57a12);
+  const palette = [glitter, gold, sparkle];
+  for (let i = 0; i < 90; i++) {
+    const t = rand() ** 1.6;
+    const p = tail[Math.round(t * 30)];
+    const spread = E * (0.012 + t * 0.05);
+    const at = { x: p.x + (rand() - 0.5) * spread * 2, y: p.y + (rand() - 0.5) * spread * 2 };
+    const col = palette[i % 3];
+    soft(ctx, col, edge(f, 0.3));
+    ctx.fillStyle = col;
+    ctx.globalAlpha = (0.95 - t * 0.5) * (0.6 + rand() * 0.4);
+    dot(ctx, at, E * (0.014 - t * 0.007) * (0.5 + rand()));
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  hard(ctx);
+  softBlob(ctx, S, E * 0.2, E * 0.2, glitter, 0.55, 10);
+  // Eight points, the vertical pair long like the star over the stable.
+  const rays = [0.22, 0.11, 0.16, 0.11, 0.25, 0.11, 0.16, 0.11].map((k) => k * E);
+  const inner = E * 0.062;
+  const tipOf = (i: number): Pt => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 4;
+    return { x: S.x + Math.cos(a) * rays[i], y: S.y + Math.sin(a) * rays[i] };
+  };
+  const notch = (i: number, side: 1 | -1): Pt => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 4 + (side * Math.PI) / 8;
+    return { x: S.x + Math.cos(a) * inner, y: S.y + Math.sin(a) * inner };
+  };
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const t = tipOf(i);
+    const nn = notch(i, 1);
+    if (i === 0) ctx.moveTo(t.x, t.y);
+    else ctx.lineTo(t.x, t.y);
+    ctx.lineTo(nn.x, nn.y);
+  }
+  ctx.closePath();
+  soft(ctx, gold, edge(f, 1.2));
+  ctx.fillStyle = gold;
+  ctx.fill();
+  hard(ctx);
+  ctx.strokeStyle = 'rgba(122,74,8,0.7)';
+  ctx.lineWidth = E * 0.005;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  // Bevelled facets: each ray lit on one flank, shaded on the other.
+  ctx.save();
+  for (let i = 0; i < 8; i++) {
+    const t = tipOf(i);
+    for (const side of [-1, 1] as const) {
+      const nn = notch(i, side);
+      ctx.globalAlpha = side === -1 ? 0.4 : 0.22;
+      ctx.fillStyle = side === -1 ? '#fff8dc' : '#6b4205';
+      ctx.beginPath();
+      ctx.moveTo(S.x, S.y);
+      ctx.lineTo(t.x, t.y);
+      ctx.lineTo(nn.x, nn.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  softBlob(ctx, S, E * 0.04, E * 0.04, '#ffffff', 0.8, 6);
+  ctx.fillStyle = sparkle;
+  dot(ctx, S, E * 0.012);
+  ctx.fill();
+  // Little stars keeping it company.
+  const small: [Pt, number][] = [
+    [{ x: S.x - R.out * E * 0.16, y: S.y - E * 0.04 }, 0.022],
+    [{ x: S.x + R.out * E * 0.11, y: S.y + E * 0.1 }, 0.016],
+    [tail[24], 0.018],
+    [tail[14], 0.013],
+    [{ x: L.eyeOuter.x - E * 0.07, y: L.eyeOuter.y - E * 0.03 }, 0.02],
+  ];
+  small.forEach(([p, r], i) => glint(ctx, p, E * r, i * 0.3));
+}
+
 const draw = { gameDay, flagCheeks, eyeBlack, glitterFreckles, hearts, stars, tiger, sugarSkull, candyCane, rudolph, snowflakes, frostQueen, gingerbread };
 
 export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
@@ -2033,6 +2543,12 @@ export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'wedding-rings', name: 'Wedding Rings', blurb: 'Two linked gold rings with a diamond glint and tiny hearts', slots: [{ label: 'Rings', source: 'accent2' }, { label: 'Hearts', source: '#d9573b' }, { label: 'Sparkle', source: '#ffffff' }], draw: weddingRings, category: 'celebration', shimmer: true },
   { id: 'gilded-lace', name: 'Gilded Lace', blurb: 'Gold filigree and pearls framing the eyes', slots: [{ label: 'Lace', source: 'accent2' }, { label: 'Pearls', source: '#fff6e6' }, { label: 'Accent', source: 'accent' }], draw: gildedLace, category: 'celebration', shimmer: true },
   { id: 'hibiscus-bloom', name: 'Hibiscus Bloom', blurb: 'A hibiscus in bloom by the eye, leaves and pollen', slots: [{ label: 'Petals', source: '#d9573b' }, { label: 'Pollen', source: '#f3c24e' }, { label: 'Leaves', source: '#2f7f73' }], draw: hibiscusBloom, category: 'celebration' },
+  // Christmas, second wave — fixed festive colours like the first set.
+  { id: 'holly-sprig', name: 'Holly Sprig', blurb: 'A glossy holly sprig and berries on the cheekbone, flecked with gold leaf', slots: [{ label: 'Leaves', source: '#1f7a3e' }, { label: 'Berries', source: '#c8102e' }, { label: 'Gold leaf', source: '#d9a93a' }], draw: hollySprig, category: 'holiday', shimmer: true },
+  { id: 'peppermint-swirl', name: 'Peppermint Swirl', blurb: 'Wrapped peppermint swirls on rosy cheeks', slots: [{ label: 'Swirl', source: '#d4141f' }, { label: 'Candy', source: '#fbf8f3' }, { label: 'Blush', source: '#f08aa0' }], draw: peppermintSwirl, category: 'holiday' },
+  { id: 'fairy-lights', name: 'Fairy Lights', blurb: 'A string of glowing Christmas bulbs draped across the brow', slots: [{ label: 'Bulb 1', source: '#ffc94d' }, { label: 'Bulb 2', source: '#ff4f6a' }, { label: 'Bulb 3', source: '#47c8ff' }], draw: fairyLights, category: 'holiday', shimmer: true },
+  { id: 'nutcracker', name: 'Nutcracker', blurb: 'Toy-soldier rosy cheeks, painted brows and a curled moustache', slots: [{ label: 'Cheeks', source: '#d3263a' }, { label: 'Paint', source: '#1a1414' }, { label: 'Trim', source: '#d9a93a' }], draw: nutcracker, category: 'holiday' },
+  { id: 'north-star', name: 'North Star', blurb: 'A radiant gold star by the eye with a glitter comet tail', slots: [{ label: 'Star', source: '#e3a72f' }, { label: 'Glitter', source: '#ffe9a8' }, { label: 'Sparkle', source: '#ffffff' }], draw: northStar, category: 'holiday', shimmer: true },
 ];
 
 export const FACE_PAINT_DESIGN_MAP: Record<string, FacePaintDesign> = Object.fromEntries(
