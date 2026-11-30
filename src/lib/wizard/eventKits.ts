@@ -293,6 +293,10 @@ export function kitConfigPatch(kit: EventKit, base: Record<string, unknown>): Re
   if (kit.card.design !== 'none') out.default_card_design = kit.card.design;
   const copy = (base.copy !== null && typeof base.copy === 'object' ? base.copy : {}) as Record<string, unknown>;
   if (kit.tagline) out.copy = { ...copy, tagline: kit.tagline };
+  // The booth opens on the kit's lead Frame (the occasion's own default may
+  // not be one of the kit's Frames, e.g. a party's neon frame at Christmas).
+  const lead = kit.id === 'general' ? undefined : kitPicks(kit).frames[0];
+  if (lead) out.defaultExperienceId = `builtin:border:${lead}`;
   const pack = kit.pack ? themePackById(kit.pack) : undefined;
   if (!pack) return out;
   out.theme = { pack: pack.id };

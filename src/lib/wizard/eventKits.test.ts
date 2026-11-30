@@ -97,6 +97,14 @@ describe('event kits — the quick-create templates', () => {
     expect(base.look).toBe('beamwall');
   });
 
+  it('every themed kit opens its booth on one of its own Frames', () => {
+    for (const k of EVENT_KITS.filter((x) => x.id !== 'general')) {
+      const cfg = kitConfigPatch(k, { defaultExperienceId: 'builtin:border:jj-neon-frame' });
+      expect(cfg.defaultExperienceId, k.id).toBe(`builtin:border:${kitPicks(k).frames[0]}`);
+    }
+    expect(kitConfigPatch(eventKitById('general'), { defaultExperienceId: 'x' }).defaultExperienceId).toBe('x');
+  });
+
   it('every pack thumbnail, portrait and landscape ships', () => {
     for (const k of EVENT_KITS.filter((x) => x.pack)) {
       for (const f of ['thumb.webp', 'portrait.webp', 'landscape.webp']) {
