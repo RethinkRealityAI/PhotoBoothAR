@@ -1253,14 +1253,20 @@ export default function Booth() {
     && !hasSkippedGuestName(eventId);
   const [askName, setAskName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  // Picking a name-wearing prop asks for the name right away, so the guest sees
-  // it on the piece while framing instead of an empty front until they shoot.
+  /** The picked Frame prints the guest's own name (platform events only). */
+  const frameWantsName = source === 'db' && letteringSpec?.token === 'guestName';
+  // Picking a name-wearing prop OR name Frame asks for the name right away, so
+  // the guest sees it on the look while framing instead of an empty plate
+  // until they shoot. Skipping is remembered per event (needsGuestName). Waits
+  // until the guest has stepped inside and closed the intro, so a name Look
+  // that is the opening Look never asks over the welcome screen.
   useEffect(() => {
-    if (!propWantsName || !needsGuestName || phase !== 'camera') return;
+    if (!(propWantsName || frameWantsName) || !needsGuestName || phase !== 'camera') return;
+    if (!started || onboardingVisible) return;
     setNameDraft('');
     setAskName(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachExp?.id]);
+  }, [attachExp?.id, frameExp?.id, started, onboardingVisible]);
   const stageLettering = useMemo(
     () => (letteringSpec ? { spec: letteringSpec, name: guestLetteringName } : null),
     [letteringSpec, guestLetteringName],
@@ -3046,17 +3052,19 @@ export default function Booth() {
                     </span>
                   </button>
                 )}
-                {propWantsName && phase === 'camera' && !askName && (
+                {(propWantsName || frameWantsName) && phase === 'camera' && !askName && (
                   <button
                     type="button"
-                    onClick={() => { setNameDraft(propWantsInitials ? crestInitials : guestName); setAskName(true); }}
+                    onClick={() => { setNameDraft(propWantsInitials && !frameWantsName ? crestInitials : guestName); setAskName(true); }}
                     className="pressable liquid-glass-raised pointer-events-auto flex min-h-11 items-center gap-2 px-4 py-2 rounded-full"
                   >
                     <Pencil className="w-4 h-4 text-gold-300" aria-hidden />
                     <span className="font-sans text-[13px] text-ivory">
-                      {propWantsInitials
-                        ? (crestInitials ? `Initials on your mask: ${crestInitials}` : 'Tap to add your initials')
-                        : guestName.trim() ? `Name on your cap: ${guestName.trim()}` : 'Tap to put your name on it'}
+                      {frameWantsName
+                        ? (guestName.trim() ? `Name on your frame: ${guestName.trim()}` : 'Tap to put your name on the frame')
+                        : propWantsInitials
+                          ? (crestInitials ? `Initials on your mask: ${crestInitials}` : 'Tap to add your initials')
+                          : guestName.trim() ? `Name on your cap: ${guestName.trim()}` : 'Tap to put your name on it'}
                     </span>
                   </button>
                 )}

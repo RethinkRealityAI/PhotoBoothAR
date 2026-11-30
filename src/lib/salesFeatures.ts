@@ -81,7 +81,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'frames',
         title: 'Frames',
-        line: 'Branded 2D frames around every shot, so the event’s name, colours and logo travel with every photo.',
+        line: 'Branded 2D frames around every shot, so the event’s name, colours and logo travel with every photo. Some print each guest’s name.',
         detail: 'Hosts pick from the library; for a custom one, our team designs it with AI in minutes.',
         icon: 'frame',
         image: 'guest-frame',
