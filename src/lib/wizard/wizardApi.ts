@@ -8,7 +8,10 @@
  */
 import { supabase } from '../supabase';
 import type { Experience } from '../../types';
-import { updateEventConfig } from '../host';
+import { createEvent, goLive, isSlugVisiblyTaken, updateEventConfig, type CreateEventError } from '../host';
+import { slugify } from '../slug';
+import { initialEventConfig, slugProblem } from './occasions';
+import { christmasLibraryIds, defaultBoothCount, defaultBoothPicks, isDecember } from './defaultBooth';
 import {
   createExperience, deleteExperience, fetchExperiences, fetchLibraryForEventResult, linkCatalogItem, unlinkCatalogItem,
 } from '../db';
@@ -153,6 +156,98 @@ export async function applyPicks(
   if (saved) nextEv = saved;
   else failures++;
   return { ev: nextEv, data: { ...data, linkedIds: [...linked], eventRows: rows }, failures };
+}
+
+/* ── Quick create (/host/new): a name is all it takes ──────────────── */
+
+export interface QuickCreateResult {
+  ev: WizardEvent | null;
+  error: CreateEventError | null;
+}
+
+/**
+ * Create the event from a name alone (as a draft, like the wizard's step 1):
+ * the link comes from the name, quietly stepping past a taken one; a name with
+ * nothing usable for a link ("🎉🎉") gets `event-xxxx`.
+ *
+ * HANDLED FAILURES: every create-event error comes back as `error`; a taken
+ * link is retried with a short random tail (twice) instead of a dead end.
+ */
+export async function quickCreateEvent(name: string): Promise<QuickCreateResult> {
+  const trimmed = name.trim();
+  const tail = () => Math.random().toString(36).slice(2, 6);
+  const base = slugify(trimmed);
+  const stem = base !== '' && slugProblem(base) === null ? base : `event-${tail()}`;
+  let slug = stem;
+  for (let i = 2; i < 6 && (await isSlugVisiblyTaken(slug)); i++) slug = `${stem}-${i}`.slice(0, 63);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await createEvent({ eventName: trimmed, slug, eventType: QUICK_OCCASION });
+    if (res.event) {
+      return {
+        ev: {
+          id: res.event.id,
+          slug: res.event.slug,
+          name: res.event.name,
+          status: res.event.status,
+          event_type: res.event.event_type,
+          starts_at: null,
+          config: (res.event.config ?? {}) as Record<string, unknown>,
+        },
+        error: null,
+      };
+    }
+    if (res.error !== 'slug_taken' && res.error !== 'reserved_slug' && res.error !== 'invalid_slug') {
+      return { ev: null, error: res.error };
+    }
+    slug = `${stem.slice(0, 57)}-${tail()}`;
+  }
+  return { ev: null, error: 'slug_taken' };
+}
+
+/** A quick-created event's occasion: the neutral one (theme + welcome scene). */
+const QUICK_OCCASION = 'party' as const;
+
+export interface DefaultBoothResult {
+  ev: WizardEvent;
+  /** The event went live (guests can use the link now). */
+  live: boolean;
+  /** Looks that did not land (0 = the whole default booth is there). */
+  looksFailures: number;
+}
+
+/**
+ * Dress a just-created event in the default booth and take it live:
+ *   1. the starting look (theme, welcome scene, wizard progress = basics done)
+ *   2. the default Looks (lib/wizard/defaultBooth) through applyPicks, plus
+ *      the Christmas Looks when it is December
+ *   3. live, so the link and QR work straight away
+ * Each stage runs even if the one before partly failed: the event exists, and
+ * a booth with fewer Looks is still a booth. Going live is the one stage the
+ * caller must surface (the link does not work for guests until it lands).
+ */
+export async function setUpDefaultBooth(
+  created: WizardEvent,
+  paintThumb?: (spec: NonNullable<ReturnType<typeof paintSpec>>) => string | null,
+): Promise<DefaultBoothResult> {
+  const seed = initialEventConfig(QUICK_OCCASION, created.name, new Date().toISOString());
+  let ev = (await saveConfig(created, seed)) ?? (await saveConfig(created, seed)) ?? created;
+  let looksFailures = 0;
+  try {
+    const data = await fetchLooksData(ev.slug);
+    const now = new Date();
+    const picks = defaultBoothPicks({
+      now,
+      christmasLibrary: isDecember(now) ? christmasLibraryIds(data.library, data.categoryNames) : [],
+    });
+    const res = await applyPicks(ev, data, picks, paintThumb);
+    ev = res.ev;
+    looksFailures = res.failures;
+  } catch (e) {
+    console.error('[wizard] setUpDefaultBooth looks', e);
+    looksFailures = defaultBoothCount();
+  }
+  const live = await goLive(ev.id);
+  return { ev: live ? { ...ev, status: 'live' } : ev, live, looksFailures };
 }
 
 /* ── Filters ───────────────────────────────────────────────────────── */

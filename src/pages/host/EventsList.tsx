@@ -26,6 +26,7 @@ import { useToast } from '../../components/ui/Toast';
 import { copyText } from '../../lib/clipboard';
 import SpotlightTour from '../../components/ui/SpotlightTour';
 import FirstPhotoMoment from '../../components/host/FirstPhotoMoment';
+import QuickCreateForm from '../../components/host/QuickCreateForm';
 import { coverWithPost, firstPhotoWatchSlugs, isCelebratablePost } from '../../lib/firstPhoto';
 import { subscribeToPosts } from '../../lib/db';
 import type { Post } from '../../types';
@@ -638,7 +639,7 @@ export default function EventsList() {
   const hasEvents = newest !== null;
   const anyLive = (events ?? []).some((e) => e.status === 'live');
   const guideSteps = [
-    { n: '1', title: 'Create your event', rest: 'a few quick steps, saved as you go', done: hasEvents, to: '/host/new' },
+    { n: '1', title: 'Create your event', rest: 'just a name, ready in seconds', done: hasEvents, to: '/host/new' },
     { n: '2', title: 'Go live & share the QR', rest: 'guests need no app', done: anyLive, to: newest ? `/host/events/${newest.id}/share` : '/host/new' },
     { n: '3', title: 'Make it yours (optional)', rest: 'frames, props, effects & challenges', done: false, to: newest ? `/host/events/${newest.id}/library` : '/host/new' },
   ];
@@ -1019,12 +1020,12 @@ export default function EventsList() {
           <h2 className="font-serif text-[30px] leading-tight text-brand-fg mb-2">
             Welcome to Beamwall{firstName ? `, ${firstName}` : ''}
           </h2>
-          <p className="text-[15px] text-brand-muted leading-relaxed mb-8">
-            Your first event takes about 5 minutes. Everything saves as you go.
+          <p className="text-[15px] text-brand-muted leading-relaxed mb-7">
+            Name your event and your photo booth, QR code and live wall are ready in seconds. Make it yours whenever you like.
           </p>
-          <Link to="/host/new" className="bg-foil pressable inline-flex items-center gap-2 whitespace-nowrap rounded-full px-7 min-h-12 text-[15px] font-semibold transition active:scale-[0.98]">
-            <Plus className="w-4 h-4" /> Create my first event
-          </Link>
+          {/* One field: the name goes to /host/new, which creates the event,
+              dresses it in the default booth and takes it live. */}
+          <QuickCreateForm autoFocus={false} onSubmit={(name) => navigate('/host/new', { state: { quickName: name } })} />
         </div>
       ) : (
         <>
