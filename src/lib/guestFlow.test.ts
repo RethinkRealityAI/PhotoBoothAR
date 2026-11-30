@@ -6,6 +6,9 @@ import {
   markCameraHintSeen,
   sendOffFooterLines,
   skipBoothSplash,
+  BOOTH_ENTERED_KEY,
+  boothEnteredThisVisit,
+  markBoothEntered,
   challengeLinkState,
   challengeFromRouterState,
   nextChallenge,
@@ -112,5 +115,27 @@ describe('challenge hand-off', () => {
     expect(pointsLabel(1)).toBe('+1 pt');
     expect(pointsLabel(2.6)).toBe('+3 pts');
     for (const p of [0, -4, NaN, Infinity, null, undefined]) expect(pointsLabel(p as number)).toBeNull();
+  });
+});
+
+describe('booth entered this visit (skip the splash on the way back)', () => {
+  it('is false until the guest steps inside, then true for that event only', () => {
+    const s = memStorage();
+    expect(boothEnteredThisVisit(s, 'foreverwedo')).toBe(false);
+    markBoothEntered(s, 'foreverwedo');
+    expect(boothEnteredThisVisit(s, 'foreverwedo')).toBe(true);
+    expect(boothEnteredThisVisit(s, 'lynxxx-birthday')).toBe(false);
+    expect(s.getItem(BOOTH_ENTERED_KEY + 'foreverwedo')).toBe('1');
+  });
+
+  it('missing, blocked or keyless storage means the splash shows (never a throw)', () => {
+    expect(boothEnteredThisVisit(null, 'e')).toBe(false);
+    expect(boothEnteredThisVisit(throwing, 'e')).toBe(false);
+    expect(() => markBoothEntered(throwing, 'e')).not.toThrow();
+    expect(() => markBoothEntered(null, 'e')).not.toThrow();
+    const s = memStorage();
+    markBoothEntered(s, '');
+    expect(s.length).toBe(0);
+    expect(boothEnteredThisVisit(s, '')).toBe(false);
   });
 });
