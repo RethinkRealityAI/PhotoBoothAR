@@ -86,6 +86,9 @@ export function useCameraStream(
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [micTrack, setMicTrack] = useState<MediaStreamTrack | null>(null);
   const [ready, setReady] = useState(false);
+  /** `ready` for the watchdog, which must not restart (and lose its mute clock) when it flips. */
+  const readyRef = useRef(false);
+  readyRef.current = ready;
   const [error, setError] = useState<CameraError | null>(null);
   const [facingMode, setFacingMode] = useState<Facing>(opts.source?.facing ?? opts.initialFacing ?? 'user');
   const [canFlip, setCanFlip] = useState(false);
@@ -268,8 +271,11 @@ export function useCameraStream(
   // lib/cameraHealth.ts decides (play() first, then re-open, spaced out and
   // capped; never while hidden). Our own camera only: a camera another engine
   // owns (world mode's 8th Wall) is left to that engine.
+  // Runs from the moment the stream exists, not from `ready`: a track the OS
+  // mutes right after opening never delivers the metadata that sets `ready`,
+  // so a watchdog waiting for it never ran (iOS Safari, 2026-11-30 triage).
   useEffect(() => {
-    if (!enabled || !ready || !stream || sourceKey !== '') return;
+    if (!enabled || !stream || sourceKey !== '') return;
     const track = stream.getVideoTracks()[0];
     if (!track) return;
     const video = videoRef.current;
@@ -300,8 +306,10 @@ export function useCameraStream(
       lastTick = now;
       const visible = nowVisible();
       if (!hasRvfc && video && video.currentTime !== lastTime) { lastTime = video.currentTime; lastFrameAt = now; sawFrame = true; }
-      // Hidden time and a late tick never count as a frozen camera.
-      if (!visible || !onTime) { lastFrameAt = now; if (!visible) return; }
+      const pictureStarted = readyRef.current;
+      // Hidden time, a late tick and the wait for the first picture never
+      // count as a frozen camera.
+      if (!visible || !onTime || !pictureStarted) { lastFrameAt = now; if (!visible) return; }
       const h = healRef.current;
       const mutedForMs = mutedSince === 0 ? 0 : now - mutedSince;
       const stalled = now - lastFrameAt;
@@ -311,6 +319,7 @@ export function useCameraStream(
         track: track.readyState,
         mutedForMs,
         frameStalledMs: stalled,
+        pictureStarted,
         sinceReacquireMs: now - h.lastReacquireAt,
         reacquiresInARow: h.inARow,
       });
@@ -331,7 +340,7 @@ export function useCameraStream(
       track.removeEventListener('unmute', onUnmute);
       if (hasRvfc && rvfc) video!.cancelVideoFrameCallback(rvfc);
     };
-  }, [enabled, ready, stream, sourceKey, reacquire, playVideo]);
+  }, [enabled, stream, sourceKey, reacquire, playVideo]);
 
   const flipCamera = useCallback(() => {
     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));

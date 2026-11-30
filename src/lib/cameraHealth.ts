@@ -34,6 +34,13 @@ export interface CameraHealthSample {
   mutedForMs: number;
   /** How long since the element last showed a new frame. */
   frameStalledMs: number;
+  /**
+   * The <video> has its first metadata (the hook's `ready`). Before that a
+   * missing frame is normal startup, so a stall never acts; a muted or ended
+   * track still does: iOS Safari can mute a camera right after it opens, and
+   * that picture never reaches `ready` on its own (2026-11-30 triage).
+   */
+  pictureStarted: boolean;
   /** Time since the last re-open (Infinity = never). */
   sinceReacquireMs: number;
   /** Re-opens since the picture was last healthy. */
@@ -58,11 +65,12 @@ export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict 
   let reason: CameraReacquireReason | undefined;
   if (s.track === null || s.track === 'ended') reason = 'ended';
   else if (s.mutedForMs >= MUTE_GRACE_MS) reason = 'muted';
-  else if (s.mutedForMs === 0 && s.frameStalledMs >= STALL_REACQUIRE_MS) reason = 'stalled';
+  else if (s.pictureStarted && s.mutedForMs === 0 && s.frameStalledMs >= STALL_REACQUIRE_MS) reason = 'stalled';
 
   if (reason === undefined) {
     // Muted but within grace: the OS usually hands it back on its own.
     if (s.mutedForMs > 0) return { action: 'wait' };
+    if (!s.pictureStarted) return { action: 'wait' };
     return s.frameStalledMs >= STALL_PLAY_MS ? { action: 'play' } : { action: 'ok' };
   }
   if (s.reacquiresInARow >= MAX_REACQUIRES_IN_A_ROW) return { action: 'give-up', reason };
