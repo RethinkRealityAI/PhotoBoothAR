@@ -30,7 +30,7 @@ import { Challenge } from '../../types';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 import { isPlatformBooth } from '../../lib/boothViewport';
-import KeepShotButton from './KeepShotButton';
+import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
 
 interface Props {
@@ -49,8 +49,8 @@ export default function ReviewPanel({
   onRetake, onSend, selectedChallenge, blob,
 }: Props) {
   const { eventId, config, basePath, source } = useEvent();
-  /** Platform booths get the one labelled "Save or share" button (real file,
-   *  share sheet on iPhone so it reaches Photos) and the 10px type floor.
+  /** Platform booths get separate labelled Download and Share buttons (real
+   *  file; see KeepShotActions for iPhone) and the 10px type floor.
    *  Legacy events keep the two icon buttons exactly as shipped. */
   const platform = isPlatformBooth(source);
   /** Platform micro-type floor: 10px. Legacy keeps its original sizes. */
@@ -238,6 +238,12 @@ export default function ReviewPanel({
               : `Everyone at ${copy.eventName} will see it on the live wall.`}
         </p>
 
+        {/* Keep it: Download and Share, side by side, never one forced into
+            the other. Its own row so both labels fit on a 390px phone. */}
+        {platform && (
+          <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={mediaType} tone="glass" />
+        )}
+
         {/* Everything optional, behind one control. */}
         <div className="flex items-center gap-2">
           <button
@@ -248,9 +254,7 @@ export default function ReviewPanel({
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${extrasOpen ? 'rotate-180' : ''}`} />
             {extrasOpen ? 'Hide extras' : 'Add a name or note'}
           </button>
-          {platform ? (
-            <KeepShotButton dataUrl={dataUrl} blob={blob} mediaType={mediaType} tone="glass" className="flex-1" />
-          ) : (
+          {!platform && (
           <button
             onClick={handleDownload}
             className="pressable glass rounded-xl min-h-11 min-w-11 flex items-center justify-center text-champagne/70 hover:text-gold-400 transition-colors"
