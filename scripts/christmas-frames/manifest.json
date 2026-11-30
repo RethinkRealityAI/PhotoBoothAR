@@ -1,0 +1,64 @@
+{
+  "xmas-office-party": {
+    "name": "Holiday Party",
+    "category": "christmas",
+    "lettering": { "token": "eventText", "text": "Your Company", "style": "label", "color": "#F4DC9A", "placement": "top" },
+    "sample": "ACME Corp",
+    "layers": [
+      { "file": "base", "name": "Gilded border", "intro": "fade" },
+      { "file": "ornamentsL", "name": "Baubles left", "intro": "drop", "introDelayMs": 150, "animation": "sway", "pivot": { "x": 0.165, "y": 0.13 } },
+      { "file": "ornamentsR", "name": "Baubles right", "intro": "drop", "introDelayMs": 300, "animation": "sway", "pivot": { "x": 0.835, "y": 0.13 } },
+      { "file": "sparkles", "name": "Sparkles", "intro": "bloom", "introDelayMs": 450, "animation": "twinkle" },
+      { "file": "title", "name": "Holiday Party", "intro": "rise", "introDelayMs": 600 }
+    ]
+  },
+  "xmas-postcard": {
+    "name": "Season's Greetings Postcard",
+    "category": "christmas",
+    "lettering": { "token": "guestName", "style": "script", "color": "#8E1527", "placement": "bottom" },
+    "sample": "Ada",
+    "layers": [
+      { "file": "base", "name": "Postcard", "intro": "fade" },
+      { "file": "headline", "name": "Season's Greetings", "intro": "rise", "introDelayMs": 200 },
+      { "file": "stamp", "name": "Stamp", "intro": "drop", "introDelayMs": 400, "animation": "sway", "pivot": { "x": 0.854, "y": 0.027 } },
+      { "file": "postmark", "name": "Postmark", "intro": "bloom", "introDelayMs": 700 },
+      { "file": "holly", "name": "Holly", "intro": "fade", "introDelayMs": 300 },
+      { "file": "snow", "name": "Snow", "intro": "fade", "introDelayMs": 500, "animation": "twinkle" }
+    ]
+  },
+  "xmas-best-party": {
+    "name": "Best End of Year Party",
+    "category": "christmas",
+    "lettering": { "token": "eventText", "text": "Our Team", "style": "label", "color": "#F6D98B", "placement": "bottom" },
+    "sample": "ACME Corp",
+    "layers": [
+      { "file": "base", "name": "Gold laurels", "intro": "fade" },
+      { "file": "spotlights", "name": "Spotlights", "intro": "fade", "introDelayMs": 100, "animation": "twinkle" },
+      { "file": "masthead", "name": "Best End of Year Party", "intro": "drop", "introDelayMs": 250 },
+      { "file": "rosette", "name": "Award rosette", "intro": "spinIn", "introDelayMs": 600, "animation": "sway", "pivot": { "x": 0.906, "y": 0.219 } },
+      { "file": "confetti", "name": "Confetti", "intro": "fade", "introDelayMs": 450, "animation": "drift" }
+    ]
+  },
+  "xmas-knit": {
+    "name": "Cozy Knit Sweater",
+    "category": "christmas",
+    "layers": [
+      { "file": "band", "name": "Knit border", "intro": "fade" },
+      { "file": "bellsL", "name": "Jingle bells left", "intro": "drop", "introDelayMs": 200, "animation": "sway", "pivot": { "x": 0.13, "y": 0.156 } },
+      { "file": "bellsR", "name": "Jingle bells right", "intro": "drop", "introDelayMs": 350, "animation": "sway", "pivot": { "x": 0.87, "y": 0.156 } },
+      { "file": "snow", "name": "Snow", "intro": "fade", "introDelayMs": 500, "animation": "drift" }
+    ]
+  },
+  "xmas-gift-wrap": {
+    "name": "Gift Wrapped",
+    "category": "christmas",
+    "layers": [
+      { "file": "paper", "name": "Wrapping paper", "intro": "fade" },
+      { "file": "ribbon", "name": "Ribbon", "intro": "slideLeft", "introDelayMs": 150 },
+      { "file": "bow", "name": "Bow", "intro": "drop", "introDelayMs": 350, "animation": "sway", "pivot": { "x": 0.5, "y": 0.093 } },
+      { "file": "tag", "name": "Gift tag", "intro": "fade", "introDelayMs": 650, "animation": "sway", "pivot": { "x": 0.648, "y": 0.102 } },
+      { "file": "title", "name": "Merry Christmas", "intro": "rise", "introDelayMs": 500 },
+      { "file": "sparkles", "name": "Sparkles", "intro": "bloom", "introDelayMs": 800, "animation": "twinkle" }
+    ]
+  }
+}

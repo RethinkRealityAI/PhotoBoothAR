@@ -36,6 +36,7 @@ import {
   addFilterRow, applyPicks, currentPicks, fetchLooksData, removeFilterRow, saveConfig, type LooksData,
 } from '../../../../lib/wizard/wizardApi';
 import { coverDateFrom, coversConfigPatch, normalizeCovers, type CoverSettings } from '../../../../lib/cover/spec';
+import { FRAME_TEXT_MAX, frameTextConfigPatch, normalizeFrameText, wantsEventText } from '../../../../lib/frameText';
 import type { CoverTemplateId } from '../../../../lib/cover/templates';
 import CoverTiles from '../../../../components/host/cover/CoverTiles';
 import CoverEditor from '../../../../components/host/cover/CoverEditor';
@@ -130,6 +131,50 @@ function Shelf({ label, meta, rows, children }: { label: string; meta?: string; 
         )}
       </div>
       <div ref={ref} onScroll={sync} className={rows === 2 ? 'wz-strip-2' : 'wz-strip-1'}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The host's own line on a picked Frame that prints one (a company name on a
+ * holiday-party frame: lib/frameText.ts). Saves itself a moment after typing
+ * stops; empty = the frame prints the event's name.
+ */
+function FrameTextField({ look, value, eventName, onSave }: {
+  look: WizardLook;
+  value: string;
+  eventName: string;
+  onSave: (id: string, text: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [failed, setFailed] = useState(false);
+  const last = useRef(value);
+  useEffect(() => {
+    if (draft === last.current) return;
+    const t = setTimeout(() => {
+      last.current = draft;
+      void onSave(look.ref, draft).then((ok) => setFailed(!ok));
+    }, 700);
+    return () => clearTimeout(t);
+  }, [draft, look.ref, onSave]);
+  const id = `wz-frametext-${look.ref}`;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/7 p-2 pr-3 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]">
+      <span className="relative h-16 w-9 rounded-lg overflow-hidden bg-white/10 shrink-0" aria-hidden>
+        {look.thumb && <img src={look.thumb} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="block text-[13px] font-medium truncate">{look.name}</label>
+        <input
+          id={id}
+          value={draft}
+          maxLength={FRAME_TEXT_MAX}
+          placeholder={eventName || 'Your company or party name'}
+          onChange={(e) => setDraft(e.target.value)}
+          className="mt-1 w-full rounded-xl bg-white/10 px-3 min-h-11 text-[14.5px] text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-[color:var(--color-accent)]"
+        />
+        {failed && <p role="alert" className="mt-1 text-[12px] text-[#FFE1A8]">That didn’t save. Keep typing to try again.</p>}
+      </div>
     </div>
   );
 }
@@ -329,6 +374,11 @@ export default function LooksStep() {
   }, [w]);
   const dataRef = useRef(data);
   dataRef.current = data;
+  /** The host's line per 'eventText' Frame (arContent.frameText). */
+  const frameText = useMemo(() => {
+    const ar = ev.config.arContent as { frameText?: unknown } | undefined;
+    return normalizeFrameText(ar?.frameText);
+  }, [ev.config]);
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -350,6 +400,19 @@ export default function LooksStep() {
 
   const catalog = useMemo(() => (data ? buildLookCatalog(data.library, data.categoryNames) : null), [data]);
   const libRows = useMemo(() => new Map((data?.library ?? []).map((r) => [r.id, r as Experience])), [data]);
+
+  /* A Frame's own line. Waits out any picks save first: both rewrite the whole
+   * arContent object, so they must not overlap. */
+  const saveFrameText = useCallback(async (id: string, text: string): Promise<boolean> => {
+    if (saving.current) await saving.current;
+    w.reportSave('saving');
+    const res = await saveConfig(evRef.current, frameTextConfigPatch(evRef.current.config, id, text));
+    w.reportSave(res ? 'saved' : 'error');
+    if (!res) return false;
+    evRef.current = res;
+    w.setEv(res);
+    return true;
+  }, [w]);
 
   /* Picks autosave: serialised, so two quick taps never race each other. */
   const saving = useRef<Promise<boolean> | null>(null);
@@ -575,6 +638,8 @@ export default function LooksStep() {
     { id: 'filters', label: 'Combos', count: filters.length, ariaLabel: `Combos, ${filters.length} on` },
   ];
   const view: FilterView = filterView ?? (filters.length > 0 ? 'booth' : 'add');
+  /** Picked Frames that print a line the host types (a company name). */
+  const wordFrames = catalog.frames.filter((l) => l.source === 'library' && isPicked(picks, l) && wantsEventText(libRows.get(l.ref)?.config));
   const startBuilder = () => onBuilderChange({
     name: '',
     frame: lastTryOn.current.frame,
@@ -641,6 +706,17 @@ export default function LooksStep() {
                   <Shelf rows={1} label="Magazine covers" meta={covers.length > 0 ? `${covers.length} on · tap to edit` : 'New · tap one to set it up'}>
                     <CoverTiles eventName={ev.name} covers={covers} onOpen={setCoverEdit} />
                   </Shelf>
+                )}
+                {wordFrames.length > 0 && (
+                  <div>
+                    <p className="text-[13px] font-semibold text-white/85">Your words on frames</p>
+                    <p className="mt-0.5 mb-2 text-[12.5px] text-white/60">These frames print a line you choose, like your company or party name. Leave it empty to use your event’s name.</p>
+                    <div className="flex flex-col gap-2">
+                      {wordFrames.map((l) => (
+                        <FrameTextField key={l.key} look={l} value={frameText[l.ref] ?? ''} eventName={ev.name} onSave={saveFrameText} />
+                      ))}
+                    </div>
+                  </div>
                 )}
                 {groupLooks(list).map((g) => (
                   <Shelf key={g.group} rows={g.looks.length > 4 ? 2 : 1} label={g.group} meta={`${countPicked(picks, g.looks)} of ${g.looks.length} on`}>

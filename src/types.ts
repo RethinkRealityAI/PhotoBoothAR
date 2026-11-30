@@ -5,7 +5,7 @@
  * Shared domain types for the AR Photo Booth.
  */
 import type { OnboardingStep } from './events/types';
-import type { GuestLetteringStyle } from './lib/letteringFit';
+import type { GuestLetteringStyle, GuestLetteringToken } from './lib/letteringFit';
 import type { FaceTrackingMode } from './lib/faceEngine/types';
 import type { WallLook } from './lib/sceneThemes';
 import type { WallMusic } from './lib/wallMusic';
@@ -233,15 +233,17 @@ export interface AssetCustomization {
 
 /**
  * Text drawn LIVE onto the booth canvas over a frame — the guest's own name
- * ('guestName') or one fixed line for everybody ('fixed'). Free, per-guest, and
+ * ('guestName'), one fixed line for everybody ('fixed'), or a line the host
+ * types for their own event ('eventText', lib/frameText.ts). Free, per-guest, and
  * baked into the preview, the photo and the recorded video alike.
  *
  * Written only by the studio (db-sourced events); legacy coded events never
  * carry the key, so their booth output is unchanged.
  */
 export interface GuestLetteringConfig {
-  token: 'guestName' | 'fixed';
-  /** The line to draw when token is 'fixed' (ignored for 'guestName'). */
+  token: GuestLetteringToken;
+  /** The line to draw when token is 'fixed'; the sample line for 'eventText'
+   *  (shown only when the host typed nothing); ignored for 'guestName'. */
   text?: string;
   style: GuestLetteringStyle;
   /** Any CSS colour the canvas accepts. Default '#FFFFFF'. */

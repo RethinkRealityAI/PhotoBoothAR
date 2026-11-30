@@ -706,7 +706,7 @@ const MAKE_A_FRAME: GuideDoc = {
         {
           title: 'Pick a ready-made one',
           body: 'Open your event and go to the Looks tab. At the top, Pick your looks shows the frames that come with every event: tap one to switch it on or off for guests, press Open with this on the one the booth should start with, and Save. Above them, Ready-made looks adds complete designs from Beamwall, best fit for your event first — tap one to add it to your booth straight away, tap again to take it off. Nothing to design, nothing to upload. This is the two-minute route.',
-          tip: 'Even if you plan to make your own, add one first so your booth is never empty while you experiment.',
+          tip: 'Even if you plan to make your own, add one first so your booth is never empty while you experiment. Some frames print a line of your own, like your company name on a holiday-party frame: once one is on, a Your words on frames box appears in the Frames tab. Type your line there and it saves itself; leave it empty and the frame prints your event’s name.',
           screen: 'setup-looks',
         },
         {
@@ -729,7 +729,7 @@ const MAKE_A_FRAME: GuideDoc = {
       kind: 'prose',
       title: 'Or let guests step onto a magazine cover',
       body: [
-        'Magazine covers are frames that fill themselves in. Open Looks, go to Frames, and the Magazine covers row at the top has one for every big occasion: wedding, anniversary, birthday, retirement, corporate, product launch, Christmas, Halloween, graduation, baby shower, New Year and gala. Tap one to open it, press Add to booth, and it is on. Every title is our own made-up magazine name, and you can change it.',
+        'Magazine covers are frames that fill themselves in. Open Looks, go to Frames, and the Magazine covers row at the top has one for every big occasion: wedding, anniversary, birthday, retirement, corporate, product launch, Christmas, Halloween, graduation, baby shower, New Year, an end-of-year office party and gala. Tap one to open it, press Add to booth, and it is on. Every title is our own made-up magazine name, and you can change it.',
         'Three tabs set it up. Style picks the occasion. Words sets the title across the top (up to 18 letters, because it is cut in 3D letters, so a couple’s names fit), the lead headline, the issue date and a hashtag printed along the bottom. Names takes up to three names the cover celebrates, so a line like “Guests of Ada & Tunde’s wedding” writes itself. The preview switches between the selfie frame and the cover standing in a room.',
         'For guests it works two ways. In the Frames tab it is a selfie frame with a clear middle, so nobody gets cut off. In Props it has a 3D tile: pick it and the back camera stands a life-size cover up in the room, with a thick frame, the title hanging from the top in 3D letters, the cover lines floating in front, and real 3D flowers, balloons or stars on the corners. Guests can put up to three of their own names on it as the cover stars when they pick it, and change them any time from the chip at the top of the screen. Leave Ask guests for their names on in the Names tab for that.',
       ],

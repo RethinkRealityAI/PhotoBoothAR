@@ -187,7 +187,7 @@ function transformOf(v: unknown): Transform2D {
 function letteringOf(v: unknown): GuestLetteringConfig | undefined {
   if (!isObj(v)) return undefined;
   const token = str(v.token);
-  if (token !== 'guestName' && token !== 'fixed') return undefined;
+  if (token !== 'guestName' && token !== 'fixed' && token !== 'eventText') return undefined;
   const placement = v.placement === 'top' ? 'top' : 'bottom';
   const style = ['script', 'serif', 'block', 'label'].includes(str(v.style)) ? (v.style as GuestLetteringConfig['style']) : 'script';
   const out: GuestLetteringConfig = { token: token as GuestLetteringConfig['token'], style, color: str(v.color, '#FFFFFF').slice(0, 32), placement };

@@ -65,6 +65,11 @@ export interface EventARContent {
    *  CoverSettings, read through normalizeCovers). Written only by the
    *  platform Looks step; absent on every legacy event. */
   covers?: unknown[];
+  /** The host's own line on library Frames whose lettering token is
+   *  'eventText' (a company name on a holiday-party frame), keyed by the
+   *  experience id. Read through lib/frameText.ts normalizeFrameText; written
+   *  only by the platform Looks step; absent on every legacy event. */
+  frameText?: unknown;
 }
 
 export interface EventConfig {
