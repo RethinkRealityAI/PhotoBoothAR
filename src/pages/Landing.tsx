@@ -59,9 +59,10 @@ import challengesFeatureVideo from '../assets/landing/challenges-feature.mp4';
 import challengesFeaturePoster from '../assets/landing/challenges-feature-poster.jpg';
 import cardsFeatureVideo from '../assets/landing/cards-feature.mp4';
 import cardsFeaturePoster from '../assets/landing/cards-feature-poster.jpg';
-import { ENTITLEMENTS, formatPostCap, formatRetention, formatVideoLength } from '../lib/plans';
+import { PLANS_BUSINESS_LINE, planCards, type PlanCard } from '../lib/plans';
 import { BETA_FREE, pricingCopy } from '../lib/beta';
 import ReportIssueButton from '../components/support/ReportIssueButton';
+import PricingCards, { HolidayDealBanner } from '../components/pricing/PricingCards';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -145,98 +146,13 @@ const FEATURES: FeaturePresentation[] = [
   },
 ];
 
-interface Tier {
-  name: string;
-  price: string;
-  unit: string;
-  blurb: string;
-  features: string[];
-  popular?: boolean;
-}
-
-/* Features are written against ENTITLEMENTS, not from memory.
- *
- * Two things were wrong here originally: Essentials advertised a "Video
- * guestbook" while ENTITLEMENTS.essentials.cardsStandard is false, and no tier
- * disclosed retention at all — so a prospect chose Free without being told
- * photos expire after a week, and only met "7-day storage" once inside.
- *
- * On the two service promises that used to be absent: there was no contact or
- * support route anywhere on the marketing surface, so "Priority support" and
- * "White-glove setup" were both claims we could not honour.
- *
- * "Priority support" is BACK, because it is now true: there is a real desk
- * (/host/support, /admin/support), tickets carry a priority the operator sets,
- * and the footer has a contact route. "White-glove setup" stays OUT — that is
- * a promise about a human doing the setup for you, and shipping a ticket
- * system does not make it true. Put it back when somebody is actually
- * committed to doing it, not before.
- *
- * AI: every event on EVERY tier gets 3 free AI frames (ai-generate-image
- * FREE_IMAGES_PER_EVENT), and aiStudio itself is on from Essentials — so an
- * "AI event studio" bullet on Premium alone was false. Frames are not gated at
- * all, so "Every frame & effect" on Essentials implied Free lacked them; video
- * capture is on every tier since 2026-11-19; clip LENGTH (videoMaxSec
- * 30 → 60 → 90) is the step up. The "+N AI credits" lines are the billing catalogue's
- * credits_granted (migration 029: 20 / 100 / 130; Pro 300 a month). */
-const TIERS: Tier[] = [
-  {
-    name: 'Free',
-    price: '$0',
-    unit: 'to try it',
-    blurb: 'Spin up a booth and see the magic.',
-    features: [
-      '1 live event',
-      'Photo booth + live wall',
-      formatPostCap(ENTITLEMENTS.free.maxPosts, ENTITLEMENTS.free.videoEnabled),
-      formatRetention(ENTITLEMENTS.free.retentionDays),
-      '3 free AI frames per event',
-      'Small Beamwall watermark on photos',
-    ],
-  },
-  {
-    name: 'Essentials',
-    price: '$49',
-    unit: 'per event',
-    blurb: 'Everything a small celebration needs.',
-    features: [
-      formatPostCap(ENTITLEMENTS.essentials.maxPosts, ENTITLEMENTS.essentials.videoEnabled),
-      formatVideoLength(ENTITLEMENTS.essentials.videoMaxSec),
-      'No watermark',
-      formatRetention(ENTITLEMENTS.essentials.retentionDays),
-      '+20 AI credits',
-    ],
-  },
-  {
-    name: 'Premium',
-    price: '$99',
-    unit: 'per event',
-    blurb: 'The full experience, cards included.',
-    features: [
-      formatPostCap(ENTITLEMENTS.premium.maxPosts, ENTITLEMENTS.premium.videoEnabled),
-      formatVideoLength(ENTITLEMENTS.premium.videoMaxSec),
-      'Keepsake cards',
-      formatRetention(ENTITLEMENTS.premium.retentionDays),
-      'Priority support',
-      '+100 AI credits',
-    ],
-    popular: true,
-  },
-  {
-    name: 'Deluxe',
-    price: '$169',
-    unit: 'per event',
-    blurb: 'A keepsake film, and every finishing touch.',
-    features: [
-      'Everything in Premium',
-      formatVideoLength(ENTITLEMENTS.deluxe.videoMaxSec),
-      'Keepsake highlight film',
-      'Premium card renders',
-      formatRetention(ENTITLEMENTS.deluxe.retentionDays),
-      '+130 AI credits',
-    ],
-  },
-];
+/* The plan cards live in plans.ts planCards() — ONE definition shared with
+ * /beamy, with limits formatted from ENTITLEMENTS and prices pinned by
+ * plans.test.ts to the billing catalogue (migration 058). History that still
+ * applies: retention is always disclosed on the card (a prospect once chose
+ * Free without being told photos expire), and "White-glove setup" stays OUT
+ * until somebody is committed to doing it. */
+const TIERS: PlanCard[] = planCards();
 
 const PRICING = pricingCopy(BETA_FREE);
 
@@ -918,52 +834,15 @@ export default function Landing() {
             <div data-reveal>
               <h2 className="font-serif text-3xl text-foil-static sm:text-4xl">{PRICING.heading}</h2>
               <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-brand-muted/70">
-                {PRICING.intro} Frequent host? Beamwall Pro is <span className="text-brand-fg">$79/month</span> —
-                Premium on every event, plus 300 AI credits a month.
+                {PRICING.intro} {PLANS_BUSINESS_LINE}
               </p>
             </div>
 
-            <div data-reveal-stagger className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {TIERS.map((t) => (
-                <div
-                  key={t.name}
-                  className={`relative flex flex-col rounded-2xl border p-6 text-left transition ${
-                    t.popular
-                      ? 'border-[color:var(--color-accent)]/50 bg-[color:var(--color-accent)]/[0.06] shadow-[0_20px_70px_-20px_rgba(0,0,0,0.6)]'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  {t.popular && (
-                    <span className="absolute -top-2.5 left-6 rounded-full bg-foil px-3 py-1 font-label uppercase tracking-luxe text-[10px] font-bold text-[color:var(--on-accent)]">
-                      Recommended
-                    </span>
-                  )}
-                  <h3 className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{t.name}</h3>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="font-serif text-4xl text-foil-static">{t.price}</span>
-                    <span className="font-sans text-xs text-brand-muted/70">{t.unit}</span>
-                  </div>
-                  <p className="mt-2 font-sans text-[12px] leading-relaxed text-brand-muted/70">{t.blurb}</p>
-                  <ul className="mt-5 flex flex-1 flex-col gap-2.5">
-                    {t.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2 text-[13px] text-brand-fg/90">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    to="/signup"
-                    className={`mt-6 rounded-full px-5 py-3 text-center font-label uppercase tracking-luxe text-[10px] font-bold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)] ${
-                      t.popular
-                        ? 'bg-foil text-white glow-accent'
-                        : 'border border-white/15 bg-white/[0.04] text-brand-fg hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {PRICING.cta(t.name)}
-                  </Link>
-                </div>
-              ))}
+            <div data-reveal>
+              <HolidayDealBanner cards={TIERS} />
+            </div>
+            <div data-reveal>
+              <PricingCards cards={TIERS} ctaFor={PRICING.cta} />
             </div>
 
             {/* Studio add-on. The creative Studio (custom AR filters, 3D

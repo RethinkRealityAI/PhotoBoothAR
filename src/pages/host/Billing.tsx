@@ -21,6 +21,7 @@ import {
 } from '../../lib/providerKeys';
 import { splitCombinedKey, validateKeyInput, KEY_FIELD_MAX } from '../../lib/providerKeysModel';
 import { BillingPendingNotice } from './UpgradeCard';
+import { PLUS, formatUsd } from '../../lib/plans';
 import { useToast } from '../../components/ui/Toast';
 
 const CREDIT_PACKS: { pack: '50' | '120' | '300'; credits: number; price: string }[] = [
@@ -34,7 +35,7 @@ const REASON_BADGES: Record<string, { label: string; cls: string }> = {
   signup_grant: { label: 'Signup', cls: 'bg-sky-500/15 text-sky-300' }, // legacy pre-011 rows
   plan_grant: { label: 'Package', cls: 'bg-accent/15 text-accent-2' },
   pack: { label: 'Pack', cls: 'bg-emerald-500/15 text-emerald-400' },
-  pro_grant: { label: 'Pro', cls: 'bg-purple-500/15 text-purple-300' },
+  pro_grant: { label: 'Plus', cls: 'bg-purple-500/15 text-purple-300' },
   promo: { label: 'Promo', cls: 'bg-pink-500/15 text-pink-300' },
 };
 
@@ -332,7 +333,7 @@ export default function Billing() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-brand-muted/60">
               <Sparkles className="w-4 h-4 text-accent/80" />
-              <span className="font-label uppercase tracking-luxe text-[10px]">Beamwall Pro</span>
+              <span className="font-label uppercase tracking-luxe text-[10px]">Beamwall Plus</span>
             </div>
             {subscription && (
               <span className={`px-2.5 py-1 rounded-full text-[9px] font-label uppercase tracking-widest ${subStatusPill(subscription.status)}`}>
@@ -341,12 +342,13 @@ export default function Billing() {
             )}
           </div>
           <p className="font-serif text-4xl text-brand-fg">
-            $79<span className="ml-1 font-sans text-xs text-brand-muted/50">/ month</span>
+            {formatUsd(PLUS.monthlyCents)}<span className="ml-1 font-sans text-xs text-brand-muted/50">/ month, or {formatUsd(PLUS.yearlyCents)} a year</span>
           </p>
           <ul className="font-sans text-[11px] text-brand-muted/70 space-y-1 leading-snug">
-            <li>· Premium-level entitlements on every event</li>
-            <li>· 300 credits every month</li>
-            <li>· For planners, venues &amp; booth operators</li>
+            <li>· Unlimited events, each at Event Pass level</li>
+            <li>· {PLUS.storageGb} GB of photos &amp; videos</li>
+            <li>· {PLUS.monthlyCredits} credits every month</li>
+            <li>· For your own parties. Hosting for clients? Ask us about planner plans.</li>
           </ul>
           {subscription?.current_period_end && subActive && (
             <p className="font-sans text-[10px] text-brand-muted/50">
@@ -360,13 +362,22 @@ export default function Billing() {
                 to set up your organization — then you can subscribe here.
               </p>
             ) : !subActive && (
-              <button
-                onClick={() => checkout('pro', { kind: 'pro_subscription', returnUrl })}
-                disabled={busy !== null || !org}
-                className="flex-1 rounded-full bg-foil px-5 py-2.5 font-label uppercase tracking-luxe text-[10px] font-bold text-white glow-accent transition active:scale-[0.98] disabled:opacity-40"
-              >
-                {busy === 'pro' ? 'Redirecting…' : 'Subscribe'}
-              </button>
+              <>
+                <button
+                  onClick={() => checkout('pro', { kind: 'pro_subscription', interval: 'month', returnUrl })}
+                  disabled={busy !== null || !org}
+                  className="flex-1 rounded-full bg-foil px-5 min-h-11 py-2.5 font-label uppercase tracking-luxe text-[10px] font-bold text-white glow-accent transition active:scale-[0.98] disabled:opacity-40"
+                >
+                  {busy === 'pro' ? 'Redirecting…' : 'Monthly'}
+                </button>
+                <button
+                  onClick={() => checkout('pro-year', { kind: 'pro_subscription', interval: 'year', returnUrl })}
+                  disabled={busy !== null || !org}
+                  className="flex-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] px-5 min-h-11 py-2.5 font-label uppercase tracking-luxe text-[10px] font-bold text-brand-fg transition active:scale-[0.98] disabled:opacity-40"
+                >
+                  {busy === 'pro-year' ? 'Redirecting…' : 'Yearly'}
+                </button>
+              </>
             )}
             {subscription?.stripe_subscription_id && (
               <button

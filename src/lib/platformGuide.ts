@@ -28,7 +28,7 @@ HOST STUDIO (/host/events/<id>, tabs):
 - Assets (Studio add-on only): every file uploaded to the event's asset bucket (browse, copy URL, delete).
 - Wall: moderation + wall settings (QR, leaderboard, challenges toggle).
 - Challenges: create/edit/delete photo missions (title, emoji, points, active).
-- Cards: greeting cards / video guestbook — create a card, share its contribution link (/c/<publicId>/contribute?t=<token>) so anyone can add photos/videos/notes; publish makes the card viewable at /c/<publicId>; publishing/email requires a premium+ event (or org Pro subscription); Deluxe adds a rendered MP4 keepsake film (30 credits).
+- Cards: greeting cards / video guestbook — create a card, share its contribution link (/c/<publicId>/contribute?t=<token>) so anyone can add photos/videos/notes; publish makes the card viewable at /c/<publicId>; publishing/email requires an Event Pass (premium) event or a Beamwall Plus subscription; older Deluxe events also have the rendered MP4 keepsake film (30 credits).
 - Share: QR kit for every guest surface + print signage mode.
 - Branding: theme colours, background, fonts, copy. Settings: landing route, defaults. Manager access: mint day-of staff links.
 
@@ -38,7 +38,7 @@ CREATING EVENTS:
 - Remote/virtual celebrations: guests contribute to a greeting card from anywhere; the card can be pinned as the event landing.
 
 PLANS & CREDITS:
-- Tiers per event: free (25 posts, photos + 30s video clips, watermark, 7-day retention) → essentials (500 posts, 30s clips, no watermark, AI studio, 90 days) → premium (unlimited posts, 60s clips, cards, 1 year) → deluxe (90s clips, premium render/keepsake film, 2 years). "Unlimited" has a fair-use line of 2,000 new posts a day per event. An org-level Pro subscription raises every event to premium-level.
+- Plans (holiday 2026): Free = ONE event per account, ever (deleting it does not give another), up to 500 photos & videos, 30s clips, every Look + live wall + 3 free AI frames, small Beamwall badge, kept 30 days. Event Pass = $29 one-time per event ($19 until Jan 6 2027): unlimited photos & videos, 90s clips, no badge, keepsake cards, kept 1 year, 50 credits. Beamwall Plus = $10/month or $79/year: unlimited events at Event Pass level, 15 GB, 60 credits a month, personal use. A second free event cannot go live: offer the Event Pass or Plus (upgrade from the event's studio or /host/billing). Older events may still show essentials/deluxe; they keep what they bought. "Unlimited" has a fair-use line of 2,000 new posts a day per event. Businesses hosting for clients: point them to support for planner plans.
 - Credits: AI generation currency (1 credit ≈ one AI image; 3D and film cost more). Bought in packs; first 3 images per event are free. Billing lives at /host/billing.
 
 COMMON HOW-TOS:

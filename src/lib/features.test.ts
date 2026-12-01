@@ -62,10 +62,10 @@ describe('resolveFeatures — precedence', () => {
   });
 
   it('an org override grants a paid capability', () => {
-    const f = resolveFeatures({ orgOverrides: { aiStudio: true }, now: NOW });
-    expect(f.aiStudio).toBe(true);
+    const f = resolveFeatures({ orgOverrides: { cardsStandard: true }, now: NOW });
+    expect(f.cardsStandard).toBe(true);
     expect(f.watermark).toBe(true); // untouched keys still inherit
-    expect(f.cardsStandard).toBe(false);
+    expect(f.cardsPremiumRender).toBe(false);
   });
 
   it('an event override beats an org override', () => {
@@ -159,7 +159,7 @@ describe('selectors — the preview reads the SAME functions the app does', () =
     expect(free.video).toBe(true);       // Free records video since 2026-11-19
     expect(free.videoMaxSec).toBe(30);
     expect(free.watermark).toBe(true);
-    expect(free.postCap).toBe(25);
+    expect(free.postCap).toBe(500);
     const deluxe = guestCapabilities(ENTITLEMENTS.deluxe);
     expect(deluxe.video).toBe(true);
     expect(deluxe.videoMaxSec).toBe(90);

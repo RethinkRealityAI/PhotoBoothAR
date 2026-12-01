@@ -16,7 +16,8 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Camera, Check, LayoutGrid, Loader2, Monitor, RefreshCw, Wand2 } from 'lucide-react';
 import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
-import { goLive } from '../../../lib/host';
+import { goLiveResult } from '../../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../../lib/plans';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
 import { countPicks } from '../../../lib/wizard/defaultBooth';
 import { DEFAULT_KIT_ID, eventKitById, kitPicks, type EventKit, type EventKitId } from '../../../lib/wizard/eventKits';
@@ -32,7 +33,7 @@ type Phase =
   | { k: 'name'; error: string | null }
   | { k: 'creating'; name: string; kit: EventKit }
   | { k: 'setup'; ev: WizardEvent; kit: EventKit }
-  | { k: 'ready'; ev: WizardEvent; live: boolean; looksFailures: number };
+  | { k: 'ready'; ev: WizardEvent; live: boolean; freeEventUsed: boolean; looksFailures: number };
 
 const errorText = (code: string | null): string =>
   code === 'unauthorized' ? 'Your session expired. Sign in again and retry.'
@@ -60,7 +61,7 @@ export default function QuickCreate() {
     }
     setPhase({ k: 'setup', ev: res.ev, kit });
     const booth = await setUpDefaultBooth(res.ev, kit, facePaintThumbDataUrl);
-    setPhase({ k: 'ready', ev: booth.ev, live: booth.live, looksFailures: booth.looksFailures });
+    setPhase({ k: 'ready', ev: booth.ev, live: booth.live, freeEventUsed: booth.freeEventUsed, looksFailures: booth.looksFailures });
   };
 
   // A name typed on the /host first-run card arrives as router state: start
@@ -85,7 +86,7 @@ export default function QuickCreate() {
         {loading ? (
           <Loader2 className="h-6 w-6 animate-spin text-white/80" aria-label="Loading" />
         ) : phase.k === 'ready' ? (
-          <Ready ev={phase.ev} live={phase.live} looksFailures={phase.looksFailures} onLive={(ev) => setPhase({ ...phase, ev, live: true })} />
+          <Ready ev={phase.ev} live={phase.live} freeEventUsed={phase.freeEventUsed} looksFailures={phase.looksFailures} onLive={(ev) => setPhase({ ...phase, ev, live: true, freeEventUsed: false })} />
         ) : phase.k === 'name' ? (
           <section aria-labelledby="qc-title" className="liquid-glass rounded-[28px] w-full max-w-xl px-6 py-9 sm:p-11 text-center">
             <img src={beamyCutout} alt="" aria-hidden className="mx-auto mb-3 h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
@@ -117,9 +118,10 @@ export default function QuickCreate() {
   );
 }
 
-function Ready({ ev, live, looksFailures, onLive }: {
+function Ready({ ev, live, freeEventUsed, looksFailures, onLive }: {
   ev: WizardEvent;
   live: boolean;
+  freeEventUsed: boolean;
   looksFailures: number;
   onLive: (ev: WizardEvent) => void;
 }) {
@@ -127,15 +129,18 @@ function Ready({ ev, live, looksFailures, onLive }: {
   const welcomeUrl = `${origin}/e/${ev.slug}/welcome`;
   const [retrying, setRetrying] = useState(false);
   const [retryFailed, setRetryFailed] = useState(false);
+  // The account's one free event is used: retrying cannot help, a plan can.
+  const [needsPlan, setNeedsPlan] = useState(freeEventUsed);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus(); }, []);
 
   const retryLive = async () => {
     setRetrying(true);
     setRetryFailed(false);
-    const ok = await goLive(ev.id);
+    const result = await goLiveResult(ev.id);
     setRetrying(false);
-    if (ok) onLive({ ...ev, status: 'live' });
+    if (result === 'ok') onLive({ ...ev, status: 'live' });
+    else if (result === 'free_event_used') setNeedsPlan(true);
     else setRetryFailed(true);
   };
 
@@ -150,6 +155,13 @@ function Ready({ ev, live, looksFailures, onLive }: {
           <p className="text-[15px] text-brand-muted leading-relaxed mb-6">
             Guests scan the QR, pick a Look, snap a photo and it lands on your live wall. No app, no sign-in.
           </p>
+        ) : needsPlan ? (
+          <div role="alert" className="mb-6 rounded-2xl bg-white/[0.06] px-4 py-3 text-[14.5px]">
+            <p className="mb-3">{FREE_EVENT_USED_MESSAGE} Your booth is saved and ready for when you do.</p>
+            <Link to={`/host/events/${ev.id}`} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
+              See plans <ArrowRight className="w-4 h-4" aria-hidden />
+            </Link>
+          </div>
         ) : (
           <div role="alert" className="mb-6 rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">
             <p className="mb-2">We couldn’t switch it on yet, so the link won’t work for guests until it’s live.</p>

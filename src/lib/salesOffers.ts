@@ -5,9 +5,9 @@
  * Every package the partnerships hub can put on an `offer` slide.
  *
  * Two kinds of entry, and the split is load-bearing:
- *  - the four SELF-SERVE tiers (`placeholder: false`) mirror the live pricing
- *    on the landing page (src/pages/Landing.tsx TIERS, written against
- *    src/lib/plans.ts ENTITLEMENTS). If those change, change these.
+ *  - the three SELF-SERVE plans (`placeholder: false`) mirror the live pricing
+ *    on the landing page (src/lib/plans.ts planCards(), written against
+ *    ENTITLEMENTS). If those change, change these.
  *  - the SALES-LED offers (Beamwall Signature, Beamwall Partner) carry the
  *    prices Dapo approved as the starting point (`placeholder: false`). Any
  *    future unconfirmed offer goes in with `placeholder: true` and prospects
@@ -24,18 +24,20 @@ import type { Market, Offer } from './salesTypes';
 
 export const OFFERS: Offer[] = [
   // ── Self-serve (live on the site) ────────────────────────────────────────
+  // Holiday 2026 plans (owner decision 2026-12-01, migration 058). The landing
+  // renders these from src/lib/plans.ts planCards(); keep these lines in step.
   {
     id: 'free',
     name: 'Free',
     price: '$0',
-    unit: 'to try it',
-    blurb: 'Spin up a booth and see the magic.',
+    unit: 'your first party',
+    blurb: 'Their first party is on us. Every feature included.',
     features: [
-      '1 live event',
-      'Photo booth + live wall',
-      'Up to 25 photos & videos',
-      'Photos kept for 7 days',
-      'A subtle Beamwall credit',
+      '1 event per account',
+      'Every Look, the live wall and AI frames',
+      'Up to 500 photos & videos',
+      'Photos kept for 30 days',
+      'Small Beamwall badge on photos',
     ],
     placeholder: false,
     fallbackPrice: '$0',
@@ -43,58 +45,40 @@ export const OFFERS: Offer[] = [
     market: 'na',
   },
   {
-    id: 'essentials',
-    name: 'Essentials',
-    price: '$49',
-    unit: 'per event',
-    blurb: 'Everything a small celebration needs.',
-    features: [
-      'Up to 500 photos & videos',
-      '30-second video clips',
-      'Every frame & effect',
-      'No watermark',
-      'Photos kept for 90 days',
-    ],
-    placeholder: false,
-    fallbackPrice: '$49',
-    icp: ['planners', 'creators'],
-    market: 'na',
-  },
-  {
     id: 'premium',
-    name: 'Premium',
-    price: '$99',
-    unit: 'per event',
-    blurb: 'The full experience — most hosts pick this.',
+    name: 'Event Pass',
+    price: '$29',
+    unit: 'per event ($19 until Jan 6)',
+    blurb: 'One party, one payment, no subscription.',
     features: [
-      'Unlimited photos & video',
-      '60-second video clips',
-      'AI event studio',
-      'Greeting cards',
+      'Unlimited photos & videos',
+      '90-second video clips',
+      'No badge',
+      'Keepsake cards',
       'Photos kept for 1 year',
-      'Priority support',
+      '+50 AI credits',
     ],
     placeholder: false,
-    fallbackPrice: '$99',
+    fallbackPrice: '$29',
     icp: ['planners', 'brands', 'creators'],
     market: 'na',
   },
   {
-    id: 'deluxe',
-    name: 'Deluxe',
-    price: '$169',
-    unit: 'per event',
-    blurb: 'A keepsake film, and every finishing touch.',
+    id: 'plus',
+    name: 'Beamwall Plus',
+    price: '$10',
+    unit: 'a month, or $79 a year',
+    blurb: 'For hosts with more than one party a year. Personal use.',
     features: [
-      'Everything in Premium',
-      '90-second video clips',
-      'Keepsake highlight film',
-      'Premium card renders',
-      'Photos kept for 2 years',
+      'Unlimited events',
+      'Everything in the Event Pass',
+      '15 GB of photos & videos',
+      '+60 AI credits a month',
+      'Cancel anytime',
     ],
     placeholder: false,
-    fallbackPrice: '$169',
-    icp: ['planners', 'brands', 'creators'],
+    fallbackPrice: '$10',
+    icp: ['creators'],
     market: 'na',
   },
 
@@ -259,4 +243,4 @@ export function offersFor(market: Market): Offer[] {
 }
 
 /** The USD self-serve checkout tiers (NA only). NG decks must never show these. */
-export const SELF_SERVE_OFFER_IDS: readonly string[] = ['free', 'essentials', 'premium', 'deluxe'];
+export const SELF_SERVE_OFFER_IDS: readonly string[] = ['free', 'premium', 'plus'];

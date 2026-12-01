@@ -153,7 +153,7 @@ const NA_PLANNERS_DECK: Deck = {
         { title: 'Moderation built in', body: 'Approve photos before they hit the wall.', icon: 'ShieldCheck', showcase: 'moderation' },
       ],
       notes:
-        'Match features to their client types: weddings love keepsake cards, corporate clients love branded frames and challenges. AI frames are in Premium and above; greeting cards are Premium and above.',
+        'Match features to their client types: weddings love keepsake cards, corporate clients love branded frames and challenges. Every plan has AI frames; keepsake cards come with the Event Pass and Plus.',
     },
     {
       id: 'offer',
@@ -170,19 +170,19 @@ const NA_PLANNERS_DECK: Deck = {
       kind: 'roi',
       eyebrow: 'Illustrative maths',
       title: 'What a season could look like',
-      body: 'Example only, using our real $99 Premium tier. Your price, your margin, your call.',
+      body: 'Example only, using our real $29 Event Pass. Your price, your margin, your call.',
       bullets: [
         'Assumption: 20 events a year',
-        'Your cost: $99 Premium per event',
+        'Your cost: $29 Event Pass per event',
         'Example client price: $450 per event',
-        'Margin: $351 per event, $7,020 a year',
+        'Margin: $421 per event, $8,420 a year',
       ],
       stats: [
         { value: '$886', label: 'median wedding booth booking', source: SRC_CHECKCHERRY },
-        { value: '$99', label: 'Beamwall Premium, per event', source: SRC_BEAMWALL },
+        { value: '$29', label: 'Beamwall Event Pass, per event', source: SRC_BEAMWALL },
       ],
       notes:
-        'These numbers are ILLUSTRATIVE — say so out loud. 20 events and a $450 client price are assumptions to swap for theirs; only the $99 self-serve tier and the $886 median are real. For a Partner prospect, rerun it with the $499/month licence spread across their events.',
+        'These numbers are ILLUSTRATIVE — say so out loud. 20 events and a $450 client price are assumptions to swap for theirs; only the $29 Event Pass and the $886 median are real. For a Partner prospect, rerun it with the $499/month licence spread across their events.',
     },
     {
       id: 'quote',
@@ -321,29 +321,29 @@ const NA_BRANDS_DECK: Deck = {
       kind: 'offer',
       eyebrow: 'Packages',
       title: 'Self-serve or fully built for you',
-      body: 'Run it yourself from $99, or let our team design and build it, ready to share.',
-      offerIds: ['premium', 'deluxe', 'signature-400', 'signature-custom'],
+      body: 'Run it yourself with an Event Pass, or let our team design and build it, ready to share.',
+      offerIds: ['premium', 'signature-400', 'signature-custom'],
       notes:
-        'Most marketing teams with a small event go Premium. Busy teams or big rooms want Signature ($795 up to 400 guests, from $1,495 above) — take guest count and date, then book a scoping call.',
+        'A small internal event can run on an Event Pass. Busy teams or big rooms want Signature ($795 up to 400 guests, from $1,495 above) — take guest count and date, then book a scoping call.',
     },
     {
       id: 'roi',
       kind: 'roi',
       eyebrow: 'Illustrative maths',
-      title: 'Content for under a dollar a shot',
+      title: 'Content for under 30 cents a shot',
       body: 'Example only. Swap in your own attendance and take-up.',
       bullets: [
         'Assumption: 200 attendees, half take a photo',
         'That is 100 branded shots',
-        'Premium at $99: about $0.99 per shot',
+        'Event Pass at $29: about 29 cents a shot',
         'Versus a $899 median booth booking',
       ],
       stats: [
-        { value: '$99', label: 'Beamwall Premium, per event', source: SRC_BEAMWALL },
+        { value: '$29', label: 'Beamwall Event Pass, per event', source: SRC_BEAMWALL },
         { value: '$899', label: 'median corporate booth booking', source: SRC_CHECKCHERRY },
       ],
       notes:
-        'Illustrative only — the 200 attendees and 50% take-up are assumptions, say so. Premium includes unlimited photos and video, so more take-up only lowers the per-shot cost.',
+        'Illustrative only — the 200 attendees and 50% take-up are assumptions, say so. The Event Pass includes unlimited photos and video, so more take-up only lowers the per-shot cost.',
     },
     {
       id: 'quote',
@@ -463,10 +463,10 @@ const NA_CREATORS_DECK: Deck = {
       kind: 'offer',
       eyebrow: 'Pick a plan',
       title: 'Start free, upgrade per event',
-      body: 'Real prices, per event. No subscription needed.',
-      offerIds: ['free', 'essentials', 'premium', 'deluxe'],
+      body: 'Real prices. The first party is free, and no subscription is needed.',
+      offerIds: ['free', 'premium', 'plus'],
       notes:
-        'Creators buy self-serve. Free to test, Premium for the full night, Deluxe if they want the highlight film. Offer to set up the first event with them on a call.',
+        'Creators buy self-serve. Free for the first party, an Event Pass for the next one, Plus if they host often. Offer to set up the first event with them on a call.',
     },
     {
       id: 'roi',
@@ -475,14 +475,14 @@ const NA_CREATORS_DECK: Deck = {
       title: 'One sponsor covers the night',
       body: 'Example only. Any sponsor paying more than the plan covers it.',
       bullets: [
-        'Premium: $99 for the whole event',
-        'Deluxe with highlight film: $169',
+        'Event Pass: $29 for the whole event',
+        'Or Signature, built for you: from $495',
         'Assumption: one sponsor frame on every photo',
         'Break-even: a sponsor fee above your plan',
       ],
       stats: [
-        { value: '$99', label: 'Beamwall Premium, per event', source: SRC_BEAMWALL },
-        { value: '$169', label: 'Beamwall Deluxe, per event', source: SRC_BEAMWALL },
+        { value: '$29', label: 'Beamwall Event Pass, per event', source: SRC_BEAMWALL },
+        { value: '$495', label: 'Beamwall Signature, from', source: SRC_BEAMWALL },
       ],
       notes:
         'Illustrative — we do not know their sponsor rates, so never name one. Ask what they charge for an integration, then show the plan is a fraction of it.',
@@ -982,7 +982,7 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
       'You know how a booth serves one guest at a time? We put the booth in every guest’s pocket.',
       'Guests scan one QR code, take branded AR photos and videos in their browser, and watch them land on a live wall in real time.',
       'Hosts get AI-designed frames in minutes, photo challenges with a leaderboard, moderation, a gallery link, and keepsake cards or a highlight film afterwards.',
-      'North America: starts free, $49–$169 per event self-serve, or Signature from $495 and we build it for you. Nigeria: Signature from ₦200,000, invoiced.',
+      'North America: the first party is free, then $29 per event self-serve (or $10 a month for frequent hosts), or Signature from $495 and we build it for you. Nigeria: Signature from ₦200,000, invoiced.',
     ],
   },
   {
@@ -1136,7 +1136,7 @@ export const OBJECTIONS: Objection[] = [
   {
     objection: 'It’s too expensive.',
     answer:
-      'In North America self-serve starts free and a full Premium event is $99; done-for-you Signature starts at $495. In Nigeria, Signature starts at ₦200,000 — and planners get five events for the price of four.',
+      'In North America the first party is free and a full event is a $29 Event Pass; done-for-you Signature starts at $495. In Nigeria, Signature starts at ₦200,000 — and planners get five events for the price of four.',
   },
   {
     objection: 'The venue network is bad.',

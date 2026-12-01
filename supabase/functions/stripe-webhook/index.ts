@@ -53,9 +53,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const TOLERANCE_SECONDS = 5 * 60;
 
 /* Credit grants per purchase (must match PRICES in stripe-checkout). */
-const PACKAGE_CREDITS: Record<string, number> = { essentials: 20, premium: 100, deluxe: 130 };
+const PACKAGE_CREDITS: Record<string, number> = { essentials: 20, premium: 50, deluxe: 130 };
 const PACK_CREDITS: Record<string, number> = { '50': 50, '120': 120, '300': 300 };
-const PRO_MONTHLY_CREDITS = 300;
+const PRO_MONTHLY_CREDITS = 60;
+const PRO_YEARLY_CREDITS = 720;
+/** orders.tier for a Plus subscription: 'pro' (monthly, the historical value)
+ *  or 'yearly' (migration 058). */
+function proOrderTier(yearly: boolean): string {
+  return yearly ? 'yearly' : 'pro';
+}
 
 /* FALLBACK ONLY for the event_plans.features snapshot: plan_feature_defaults
  * (migration 028) is read first and is the authority. Kept so a purchase can
@@ -66,7 +72,7 @@ const ENTITLEMENTS: Record<string, Record<string, unknown>> = {
     cardsStandard: false, cardsPremiumRender: false, projectionMode: true, retentionDays: 90,
   },
   premium: {
-    maxPosts: null, videoEnabled: true, videoMaxSec: 60, watermark: false, aiStudio: true,
+    maxPosts: null, videoEnabled: true, videoMaxSec: 90, watermark: false, aiStudio: true,
     cardsStandard: true, cardsPremiumRender: false, projectionMode: true, retentionDays: 365,
   },
   deluxe: {
@@ -241,7 +247,9 @@ async function findOrderByRefs(sb: SupabaseClient, refs: unknown[]): Promise<Ord
  * PRICES in the first place.
  */
 function catalogIdFor(kind: string, tier: string | null): string | null {
-  if (kind === 'pro_subscription') return 'pro_subscription.monthly';
+  if (kind === 'pro_subscription') {
+    return tier === 'yearly' ? 'pro_subscription.yearly' : 'pro_subscription.monthly';
+  }
   if (kind === 'event_package' && tier) return `event_package.${tier}`;
   if (kind === 'credit_pack' && tier) return `credit_pack.${tier}`;
   return null;
@@ -301,7 +309,9 @@ async function snapshotFeatures(sb: SupabaseClient, tier: string): Promise<Recor
 /** Credits the original purchase granted, derived from the order row.
  *  null when the kind/tier no longer maps to a known grant. */
 function creditsGrantedFor(order: OrderRow): number | null {
-  if (order.kind === 'pro_subscription') return PRO_MONTHLY_CREDITS;
+  if (order.kind === 'pro_subscription') {
+    return order.tier === 'yearly' ? PRO_YEARLY_CREDITS : PRO_MONTHLY_CREDITS;
+  }
   if (order.kind === 'event_package') return PACKAGE_CREDITS[order.tier ?? ''] ?? null;
   if (order.kind === 'credit_pack') return PACK_CREDITS[order.tier ?? ''] ?? null;
   return null;
@@ -375,6 +385,11 @@ async function handleCheckoutCompleted(
     });
     await grantCredits(sb, orgId, credits, 'pack', { ...ref, pack: meta.pack });
   } else if (kind === 'pro_subscription') {
+    const yearly = meta.tier === 'yearly';
+    const orderTier = proOrderTier(yearly);
+    const credits = await catalogCredits(
+      sb, 'pro_subscription', orderTier, yearly ? PRO_YEARLY_CREDITS : PRO_MONTHLY_CREDITS,
+    );
     const subscriptionId = (session.subscription as string) ?? null;
     const periodEnd = subscriptionId ? await fetchPeriodEnd(subscriptionId) : null;
     const { error: subErr } = await sb.from('subscriptions').upsert(
@@ -393,12 +408,12 @@ async function handleCheckoutCompleted(
       org_id: orgId,
       event_id: null,
       kind: 'pro_subscription',
-      tier: 'pro',
+      tier: orderTier,
       amount_total: amountTotal,
       currency,
       stripe_ref: subscriptionId ?? (session.id as string),
     });
-    await grantCredits(sb, orgId, PRO_MONTHLY_CREDITS, 'pro_grant', { ...ref, subscription: subscriptionId });
+    await grantCredits(sb, orgId, credits ?? PRO_MONTHLY_CREDITS, 'pro_grant', { ...ref, subscription: subscriptionId });
   } else {
     console.warn('[stripe-webhook] unknown checkout kind', kind, session.id);
   }
@@ -432,11 +447,21 @@ async function handleInvoicePaymentSucceeded(
   }
 
   const invoiceId = typeof invoice.id === 'string' ? invoice.id : null;
+  // Yearly or monthly, read off the invoice's first line (price.recurring is
+  // current; plan.interval is the older shape Stripe still sends).
+  const line = ((invoice.lines as { data?: Record<string, unknown>[] } | undefined)?.data ?? [])[0] ?? {};
+  const interval = ((line.price as Record<string, unknown> | undefined)?.recurring as Record<string, unknown> | undefined)?.interval
+    ?? (line.plan as Record<string, unknown> | undefined)?.interval;
+  const yearly = interval === 'year';
+  const orderTier = proOrderTier(yearly);
+  const credits = await catalogCredits(
+    sb, 'pro_subscription', orderTier, yearly ? PRO_YEARLY_CREDITS : PRO_MONTHLY_CREDITS,
+  );
   await insertOrder(sb, {
     org_id: sub.org_id as string,
     event_id: null,
     kind: 'pro_subscription',
-    tier: 'pro',
+    tier: orderTier,
     amount_total: typeof invoice.amount_paid === 'number' ? invoice.amount_paid : 0,
     currency: (invoice.currency as string) ?? 'usd',
     stripe_ref: invoiceId,
@@ -444,7 +469,7 @@ async function handleInvoicePaymentSucceeded(
   // Monthly credit re-grant — deliberately LAST: if the grant fails mid-handler
   // the Stripe retry re-runs everything, and the op that can double-apply is
   // then the visible/reconcilable orders row, never spendable credits.
-  await grantCredits(sb, sub.org_id as string, PRO_MONTHLY_CREDITS, 'pro_grant', {
+  await grantCredits(sb, sub.org_id as string, credits ?? PRO_MONTHLY_CREDITS, 'pro_grant', {
     stripe_event: eventId,
     invoice: invoiceId,
     subscription: subscriptionId,

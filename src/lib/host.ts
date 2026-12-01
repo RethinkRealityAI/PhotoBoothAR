@@ -12,6 +12,7 @@ import { setWallSettings, type ListResult } from './db';
 import { sha256Hex } from './hash';
 import { openingLookStores, type OpeningLookResult, type OpeningLookTarget } from './openingLook';
 import { mapBytesToChars, TOKEN_ALPHABET, TOKEN_LENGTH } from './token';
+import { isFreeEventUsedError, type GoLiveResult } from './plans';
 
 /* ------------------------------------------------------------------ */
 /* Orgs & credits                                                      */
@@ -227,7 +228,7 @@ export function invalidateProSubscriptionCache(): void {
 export type CheckoutBody =
   | { kind: 'event_package'; tier: 'essentials' | 'premium' | 'deluxe'; eventUuid: string; returnUrl: string }
   | { kind: 'credit_pack'; pack: '50' | '120' | '300'; returnUrl: string }
-  | { kind: 'pro_subscription'; returnUrl: string };
+  | { kind: 'pro_subscription'; interval?: 'month' | 'year'; returnUrl: string };
 
 export interface BillingSessionResult {
   /** Stripe-hosted URL to redirect to; null on error. */
@@ -546,14 +547,31 @@ export async function setOpeningLook(
  * slow AI call can neither block nor undo going live.
  */
 export async function goLive(eventUuid: string): Promise<boolean> {
-  const ok = await updateEventStatus(eventUuid, 'live');
-  if (ok) {
-    // fire-and-forget — copy is a nicety, the status flip is the job
-    void import('./eventCopy')
-      .then(({ generateEventCopy }) => generateEventCopy(eventUuid))
-      .catch((e) => console.warn('[host] goLive copy', e));
+  return (await goLiveResult(eventUuid)) === 'ok';
+}
+
+/**
+ * goLive with the reason it failed. 'free_event_used' = the account already
+ * ran its one free event (migration 058's events_free_slot_trg), so this event
+ * needs an Event Pass or Plus — callers show FREE_EVENT_USED_MESSAGE then, not
+ * a "check your connection" line that would send the host retrying forever.
+ */
+export async function goLiveResult(eventUuid: string): Promise<GoLiveResult> {
+  const { data, error } = await supabase
+    .from('events')
+    .update({ status: 'live', archived_at: null })
+    .eq('id', eventUuid)
+    .select('id');
+  if (error) {
+    console.error('[host] goLive', error);
+    return isFreeEventUsedError(error) ? 'free_event_used' : 'failed';
   }
-  return ok;
+  if ((data?.length ?? 0) === 0) return 'failed'; // zero rows is not success (see updateEventStatus)
+  // fire-and-forget — copy is a nicety, the status flip is the job
+  void import('./eventCopy')
+    .then(({ generateEventCopy }) => generateEventCopy(eventUuid))
+    .catch((e) => console.warn('[host] goLive copy', e));
+  return 'ok';
 }
 
 /**

@@ -4,7 +4,7 @@
  * POST (deployed with verify_jwt ON — requires a real user JWT in Authorization)
  *   { kind: 'event_package', tier: 'essentials'|'premium'|'deluxe', eventUuid, returnUrl }
  * | { kind: 'credit_pack',   pack: '50'|'120'|'300',                returnUrl }
- * | { kind: 'pro_subscription',                                     returnUrl }
+ * | { kind: 'pro_subscription', interval?: 'month'|'year',            returnUrl }
  *
  * 200 → { url }                       Stripe-hosted checkout URL
  * 400 → { error: 'invalid_json' | 'invalid_body' | 'invalid_return_url' }
@@ -40,7 +40,7 @@ const corsHeaders = {
 const PRICES = {
   event_package: {
     essentials: { amount: 4900, credits: 20, name: 'Essentials event package' },
-    premium: { amount: 9900, credits: 100, name: 'Premium event package' },
+    premium: { amount: 2900, credits: 50, name: 'Event Pass' },
     deluxe: { amount: 16900, credits: 130, name: 'Deluxe event package' },
   },
   credit_pack: {
@@ -48,7 +48,8 @@ const PRICES = {
     '120': { amount: 1000, credits: 120, name: '120 credit pack' },
     '300': { amount: 2000, credits: 300, name: '300 credit pack' },
   },
-  pro_subscription: { amount: 7900, credits: 300, name: 'Beamwall Pro subscription' },
+  pro_subscription: { amount: 1000, credits: 60, name: 'Beamwall Plus' },
+  pro_subscription_yearly: { amount: 7900, credits: 720, name: 'Beamwall Plus (yearly)' },
 } as const;
 
 function json(status: number, body: unknown): Response {
@@ -175,6 +176,10 @@ Deno.serve(async (req: Request) => {
           return json(400, { error: 'invalid_body' });
         }
       }
+      if (kind === 'pro_subscription' && body.interval !== undefined
+        && body.interval !== 'month' && body.interval !== 'year') {
+        return json(400, { error: 'invalid_body' });
+      }
       const { data: member, error: memErr } = await sb
         .from('org_members')
         .select('org_id')
@@ -223,11 +228,12 @@ Deno.serve(async (req: Request) => {
       ? `event_package.${body.tier as string}`
       : kind === 'credit_pack'
         ? `credit_pack.${body.pack as string}`
-        : 'pro_subscription.monthly';
+        : body.interval === 'year' ? 'pro_subscription.yearly' : 'pro_subscription.monthly';
+    const yearly = kind === 'pro_subscription' && body.interval === 'year';
 
     const { data: catalogRow, error: catErr } = await sb
       .from('billing_catalog')
-      .select('id, name, amount_cents, currency, recurring_interval, stripe_price_id, active')
+      .select('id, name, amount_cents, currency, recurring_interval, stripe_price_id, active, sale_amount_cents, sale_ends_at')
       .eq('id', catalogId)
       .maybeSingle();
     if (catErr) throw catErr;
@@ -244,7 +250,12 @@ Deno.serve(async (req: Request) => {
       'metadata[catalog_id]': catalogId,
     };
 
-    const provisionedPrice = (catalogRow?.stripe_price_id as string | null) ?? null;
+    // A sale price (migration 058) is charged inline while it runs, so a
+    // provisioned Price (which carries the full amount) is skipped until then.
+    const saleEnds = Date.parse((catalogRow?.sale_ends_at as string | null) ?? '');
+    const saleAmount = catalogRow?.sale_amount_cents;
+    const onSale = typeof saleAmount === 'number' && Number.isFinite(saleEnds) && Date.now() < saleEnds;
+    const provisionedPrice = onSale ? null : ((catalogRow?.stripe_price_id as string | null) ?? null);
     if (provisionedPrice !== null) {
       params['line_items[0][price]'] = provisionedPrice;
     } else {
@@ -256,8 +267,9 @@ Deno.serve(async (req: Request) => {
      *  constants this function shipped with. */
     function inlinePrice(fallbackAmount: number, fallbackName: string) {
       if (provisionedPrice !== null) return;
-      params['line_items[0][price_data][unit_amount]'] =
-        String((catalogRow?.amount_cents as number | undefined) ?? fallbackAmount);
+      params['line_items[0][price_data][unit_amount]'] = onSale
+        ? String(saleAmount)
+        : String((catalogRow?.amount_cents as number | undefined) ?? fallbackAmount);
       params['line_items[0][price_data][product_data][name]'] =
         (catalogRow?.name as string | undefined) ?? fallbackName;
     }
@@ -277,10 +289,12 @@ Deno.serve(async (req: Request) => {
       params['metadata[pack]'] = pack;
     } else {
       params.mode = 'subscription';
-      inlinePrice(PRICES.pro_subscription.amount, PRICES.pro_subscription.name);
+      const plan = yearly ? PRICES.pro_subscription_yearly : PRICES.pro_subscription;
+      inlinePrice(plan.amount, plan.name);
       if (provisionedPrice === null) {
-        params['line_items[0][price_data][recurring][interval]'] = 'month';
+        params['line_items[0][price_data][recurring][interval]'] = yearly ? 'year' : 'month';
       }
+      params['metadata[tier]'] = yearly ? 'yearly' : 'monthly';
       // Also stamp the subscription object so subscription.* events carry it.
       params['subscription_data[metadata][org_id]'] = orgId;
     }

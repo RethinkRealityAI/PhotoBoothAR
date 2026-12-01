@@ -807,10 +807,14 @@ export async function executeAction(action: CopilotAction, ctx: CopilotCtx): Pro
       case 'go_live': {
         // The ONE go-live path (host.goLive): flips status, then generates the
         // guest copy once, fire-and-forget — same as every go-live button.
-        const { goLive } = await import('./host');
-        const ok = await goLive(ctx.eventUuid);
-        return ok
-          ? { ok: true, summary: 'Your event is LIVE — guests can now take pictures and post to the wall.', status: 'live' }
+        const { goLiveResult } = await import('./host');
+        const { FREE_EVENT_USED_MESSAGE } = await import('./plans');
+        const result = await goLiveResult(ctx.eventUuid);
+        if (result === 'ok') {
+          return { ok: true, summary: 'Your event is LIVE — guests can now take pictures and post to the wall.', status: 'live' };
+        }
+        return result === 'free_event_used'
+          ? fail(FREE_EVENT_USED_MESSAGE, 'upgrade_required', false)
           : fail('Going live failed — try again in a moment.', 'unknown', true);
       }
       // Handoffs: no navigation and no dialog here — the chat reads `handoff`
