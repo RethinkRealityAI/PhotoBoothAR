@@ -274,6 +274,22 @@ export const PLUS = {
   storageGb: 15,
 };
 
+/** Billing's Plus storage bar: share used, a short label and how loud to be.
+ *  'near' from 90%, 'full' at the limit (guest uploads stop: submit-post's
+ *  storage_full). Decimal-free GB under 10 reads as "3.2 GB". */
+export function plusStorageState(usedBytes: number, limitBytes: number): {
+  pct: number; label: string; level: 'ok' | 'near' | 'full';
+} {
+  const GB = 1024 ** 3;
+  const safeLimit = limitBytes > 0 ? limitBytes : 1;
+  const used = Math.max(0, usedBytes);
+  const pct = Math.min(100, (used / safeLimit) * 100);
+  const gb = used / GB;
+  const usedLabel = gb === 0 ? '0' : gb < 0.1 ? '<0.1' : gb < 10 ? gb.toFixed(1) : String(Math.round(gb));
+  const level = used >= limitBytes ? 'full' : pct >= 90 ? 'near' : 'ok';
+  return { pct, label: `${usedLabel} GB of ${Math.round(limitBytes / GB)} GB used`, level };
+}
+
 /** Whole dollars when exact ("$19"), else two decimals ("$9.50"). */
 export function formatUsd(cents: number): string {
   return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;

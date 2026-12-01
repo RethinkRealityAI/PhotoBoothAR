@@ -12,8 +12,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Coins, CreditCard, ExternalLink, Link2, RefreshCw, Sparkles } from 'lucide-react';
 import {
   fetchMyOrgResult, fetchCreditBalance, fetchSubscription, fetchLedgerResult,
-  startCheckout, openPortal, invalidateProSubscriptionCache,
-  type HostOrg, type SubscriptionRow, type LedgerRow, type CheckoutBody,
+  startCheckout, openPortal, invalidateProSubscriptionCache, fetchPlusStorage,
+  type HostOrg, type PlusStorage, type SubscriptionRow, type LedgerRow, type CheckoutBody,
 } from '../../lib/host';
 import {
   fetchProviderKeyStatus, setProviderKey, clearProviderKey, providerKeyErrorMessage,
@@ -21,7 +21,7 @@ import {
 } from '../../lib/providerKeys';
 import { splitCombinedKey, validateKeyInput, KEY_FIELD_MAX } from '../../lib/providerKeysModel';
 import { BillingPendingNotice } from './UpgradeCard';
-import { AI_IN_PLANS, PLUS, formatUsd } from '../../lib/plans';
+import { AI_IN_PLANS, PLUS, formatUsd, plusStorageState } from '../../lib/plans';
 import { useAiAccess } from '../../lib/aiAccess';
 import { useToast } from '../../components/ui/Toast';
 
@@ -83,6 +83,8 @@ export default function Billing() {
   const [orgLoadFailed, setOrgLoadFailed] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
+  /** Plus storage use (060); null = not loaded or the read failed (no bar). */
+  const [plusStorage, setPlusStorage] = useState<PlusStorage | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   /** The ledger read failed — not a record of zero purchases. */
   const [ledgerFailed, setLedgerFailed] = useState(false);
@@ -112,13 +114,15 @@ export default function Billing() {
     setOrgLoadFailed(failed);
     setOrg(myOrg);
     if (myOrg) {
-      const [bal, sub, ledgerResult, keyResult] = await Promise.all([
+      const [bal, sub, ledgerResult, keyResult, storage] = await Promise.all([
         fetchCreditBalance(myOrg.orgId),
         fetchSubscription(myOrg.orgId),
         fetchLedgerResult(myOrg.orgId, 20),
         fetchProviderKeyStatus('higgsfield', myOrg.orgId),
+        fetchPlusStorage(myOrg.orgId),
       ]);
       setBalance(bal);
+      setPlusStorage(storage);
       setSubscription(sub);
       // Same rule as the ledger below: a failed read is not a record of "no key".
       if (keyResult.error !== null || keyResult.data === null) {
@@ -357,6 +361,35 @@ export default function Billing() {
             {AI_IN_PLANS && <li>· {PLUS.monthlyCredits} credits every month</li>}
             <li>· For your own parties. Hosting for clients? Ask us about planner plans.</li>
           </ul>
+          {subActive && plusStorage?.plus && (() => {
+            const st = plusStorageState(plusStorage.usedBytes, plusStorage.limitBytes);
+            const bar = st.level === 'full' ? 'bg-red-400' : st.level === 'near' ? 'bg-amber-300' : 'bg-[color:var(--color-accent)]';
+            return (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between font-sans text-[11px] text-brand-muted/80">
+                  <span>Photos &amp; videos</span>
+                  <span>{st.label}</span>
+                </div>
+                <div
+                  className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden"
+                  role="progressbar"
+                  aria-label="Plus storage used"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(st.pct)}
+                >
+                  <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(st.pct, st.pct > 0 ? 2 : 0)}%` }} />
+                </div>
+                {st.level !== 'ok' && (
+                  <p className={`font-sans text-[11px] leading-snug ${st.level === 'full' ? 'text-red-300' : 'text-amber-200'}`}>
+                    {st.level === 'full'
+                      ? 'Storage is full: guests can’t add new photos to your Plus events. Download and delete some, or get an Event Pass for a big event.'
+                      : 'Nearly full. Download photos you want to keep, or get an Event Pass for your next big event (it has its own storage).'}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           {subscription?.current_period_end && subActive && (
             <p className="font-sans text-[10px] text-brand-muted/50">
               Renews {new Date(subscription.current_period_end).toLocaleDateString()}

@@ -25,6 +25,7 @@ import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useToast } from '../../components/ui/Toast';
 import { copyText } from '../../lib/clipboard';
 import { goLiveResult } from '../../lib/host';
+import { UpgradeModal } from './UpgradeCard';
 import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { useSession } from '../../lib/auth';
 import { fetchPostsResult } from '../../lib/db';
@@ -121,6 +122,8 @@ export default function ShareKit() {
   const { config, basePath, status, eventId, eventUuid, refreshConfig } = useEvent();
   const { push } = useToast();
   const [goingLive, setGoingLive] = useState(false);
+  /** The free event is used up: going live needs a plan, so the plans open. */
+  const [plansOpen, setPlansOpen] = useState(false);
   const handleGoLive = async () => {
     if (eventUuid === null || goingLive) return;
     setGoingLive(true);
@@ -133,6 +136,7 @@ export default function ShareKit() {
       : result === 'free_event_used'
         ? FREE_EVENT_USED_MESSAGE
         : 'Couldn’t go live. Check your connection and try again.', ok ? 'success' : 'error');
+    if (result === 'free_event_used') setPlansOpen(true);
   };
   /** Draft is the state where the codes below are genuinely broken for guests.
    *  This used to be `status !== 'live'`, which put a "will show Event not
@@ -169,6 +173,10 @@ export default function ShareKit() {
 
   return (
     <div className="absolute inset-0 overflow-y-auto hide-scrollbar">
+      {plansOpen && eventUuid !== null && (
+        // free_event_used only ever comes back for an event on the free tier.
+        <UpgradeModal eventUuid={eventUuid} currentTier="free" onClose={() => setPlansOpen(false)} />
+      )}
       <EventBackground density={30} />
       <div className="relative z-10 min-h-full p-6 md:p-10 flex flex-col gap-6 max-w-5xl mx-auto w-full">
 

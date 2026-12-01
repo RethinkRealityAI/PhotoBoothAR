@@ -4,7 +4,7 @@ import {
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
   isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
   EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL, planCards, saleCountdown,
-  AI_IN_PLANS, adminPlanLabel,
+  AI_IN_PLANS, adminPlanLabel, plusStorageState,
 } from './plans';
 import { readFileSync } from 'node:fs';
 
@@ -221,5 +221,36 @@ describe('pricing gates audit (059)', () => {
     expect(sql).toContain("then 'event_pass'");
     const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\bdrop\s+(table|trigger|function|policy)\b/i);
+  });
+});
+
+describe('Plus storage (060)', () => {
+  const GB = 1024 ** 3;
+  it('the SQL limit and the sold number agree', () => {
+    const sql = readFileSync(new URL('../../supabase/migrations/060_plus_storage.sql', import.meta.url), 'utf8');
+    expect(sql).toContain(`'limitBytes', ${PLUS.storageGb}::bigint * 1024 * 1024 * 1024`);
+    // the raw sum is never callable from a browser
+    expect(sql).toMatch(/revoke all on function public\.org_plus_storage_raw\(uuid\) from anon, authenticated/);
+    // an event with its own Event Pass never counts against Plus
+    expect(sql).toContain("coalesce(e.plan_tier, 'free') = 'free'");
+  });
+
+  it('submit-post stops guest uploads with storage_full only on Plus, failing open', () => {
+    const fn = readFileSync(new URL('../../supabase/functions/submit-post/index.ts', import.meta.url), 'utf8');
+    expect(fn).toContain("rpc('org_plus_storage_raw'");
+    expect(fn).toMatch(/s\.plus === true[\s\S]{0,200}storage_full/);
+    expect(fn).toContain('failing open');
+  });
+
+  it('reads usage honestly', () => {
+    const lim = 15 * GB;
+    expect(plusStorageState(0, lim)).toEqual({ pct: 0, label: '0 GB of 15 GB used', level: 'ok' });
+    expect(plusStorageState(0.05 * GB, lim).label).toBe('<0.1 GB of 15 GB used');
+    expect(plusStorageState(3.24 * GB, lim).label).toBe('3.2 GB of 15 GB used');
+    expect(plusStorageState(12.6 * GB, lim).label).toBe('13 GB of 15 GB used');
+    expect(plusStorageState(13.5 * GB, lim).level).toBe('near');
+    expect(plusStorageState(15 * GB, lim).level).toBe('full');
+    expect(plusStorageState(20 * GB, lim).pct).toBe(100);
+    expect(plusStorageState(-5, lim).pct).toBe(0);
   });
 });
