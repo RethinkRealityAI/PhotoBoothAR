@@ -241,7 +241,24 @@ export const STARTER_SCENES: StarterScene[] = [
      head-wrapping prop turns on the head occluder, so the back of a hat or
      the far antler disappears behind the guest's own head. */
   {
+    // The HD hat + beard as ONE look (owner, 2026-11-30: "It doesn't have to
+    // be connected but it can be part of one prop experience where we have
+    // the hat and beard all at one"). Replaces santa-claus below.
+    id: 'father-christmas',
+    name: 'Father Christmas',
+    blurb: 'A plush velvet Santa hat with a fur brim and pom-pom, and a full curly beard.',
+    preview: '/starters/father-christmas.webp',
+    swatch: ['#b3121f', '#f6f1e7'],
+    frameId: 'xmas-holly',
+    stickers: [{ borderId: 'xmas-snowfall' }],
+    props: ['prop-santa-hat-hd', 'prop-santa-beard-hd'],
+    shaderId: 'golden-hour-bloom',
+  },
+  {
+    // Retired 2026-11-30 with its hat and beard (see bundledProps.ts); kept so
+    // an event built from it still resolves. Father Christmas replaces it.
     id: 'santa-claus',
+    retired: true,
     name: 'Santa Claus',
     blurb: 'A plush velvet Santa hat and a full snowy beard — instant Father Christmas.',
     preview: '/starters/santa-claus.webp',
@@ -252,7 +269,11 @@ export const STARTER_SCENES: StarterScene[] = [
     shaderId: 'golden-hour-bloom',
   },
   {
+    // Retired 2026-11-30: the look IS the candy-cane elf hat the owner asked
+    // to remove, and ears + paint + frame alone read as a half-finished elf.
+    // The elf ears stay offered on their own.
     id: 'santas-elf',
+    retired: true,
     name: "Santa's Elf",
     blurb: 'A candy-stripe elf hat with a jingle bell and pointed elf ears.',
     preview: '/starters/santas-elf.webp',

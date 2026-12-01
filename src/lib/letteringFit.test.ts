@@ -149,6 +149,11 @@ describe('normalizeGuestLettering', () => {
     expect(normalizeGuestLettering({ ...ok, token: 'fixed', text: '   ' })).toBeNull();
   });
 
+  it('accepts an eventText line, with or without a sample', () => {
+    expect(normalizeGuestLettering({ ...ok, token: 'eventText' })).toEqual({ ...ok, token: 'eventText', text: '' });
+    expect(normalizeGuestLettering({ ...ok, token: 'eventText', text: ' Your Company ' })?.text).toBe('Your Company');
+  });
+
   it('caps a stored line at 60 characters', () => {
     expect(normalizeGuestLettering({ ...ok, token: 'fixed', text: 'x'.repeat(200) })?.text).toHaveLength(60);
   });
