@@ -49,16 +49,22 @@ export interface Entitlements {
 }
 
 export const ENTITLEMENTS: Record<PlanTier, Entitlements> = {
+  // Holiday 2026 plans (owner decision 2026-12-01): every host gets every
+  // feature; plans differ on how much media, how long it is kept and the
+  // badge. Free = one event per account, up to 500 photos & videos, kept 30
+  // days, with the Beamwall badge (the watermark) as the free tier's marketing.
   free: {
-    maxPosts: 25,
+    maxPosts: 500,
     videoEnabled: true,
     videoMaxSec: 30,
     watermark: true,
-    aiStudio: false,
+    aiStudio: true, // AI frames: 3 free per event, then credits
+    // Keepsake cards stay a paid capability: they email and render, which
+    // costs per send. The post-event recap page (/r/:slug) is free for all.
     cardsStandard: false,
     cardsPremiumRender: false,
     projectionMode: true,
-    retentionDays: 7,
+    retentionDays: 30,
     studio: false,
   },
   essentials: {
@@ -73,10 +79,11 @@ export const ENTITLEMENTS: Record<PlanTier, Entitlements> = {
     retentionDays: 90,
     studio: false,
   },
+  // Sold as the "Event Pass" ($29 one-time) since 2026-12-01.
   premium: {
     maxPosts: null,
     videoEnabled: true,
-    videoMaxSec: 60,
+    videoMaxSec: 90,
     watermark: false,
     aiStudio: true,
     cardsStandard: true,

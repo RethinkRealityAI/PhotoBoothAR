@@ -22,7 +22,7 @@ describe('plan copy formatters', () => {
   it('names video on Free, which records it since 2026-11-19', () => {
     expect(ENTITLEMENTS.free.videoEnabled).toBe(true);
     expect(formatPostCap(ENTITLEMENTS.free.maxPosts, ENTITLEMENTS.free.videoEnabled)).toBe(
-      'Up to 25 photos & videos',
+      'Up to 500 photos & videos',
     );
   });
 
@@ -57,10 +57,10 @@ describe('plan copy formatters', () => {
 });
 
 describe('video clip length tiers (owner decision 2026-11-19)', () => {
-  it('steps 30 → 30 → 60 → 90 seconds', () => {
+  it('steps 30 → 30 → 90 → 90 seconds (Event Pass = premium gets 90 s since 2026-12-01)', () => {
     expect(ENTITLEMENTS.free.videoMaxSec).toBe(30);
     expect(ENTITLEMENTS.essentials.videoMaxSec).toBe(30);
-    expect(ENTITLEMENTS.premium.videoMaxSec).toBe(60);
+    expect(ENTITLEMENTS.premium.videoMaxSec).toBe(90);
     expect(ENTITLEMENTS.deluxe.videoMaxSec).toBe(90);
   });
 
@@ -104,8 +104,8 @@ describe('entitlements the pricing page relies on', () => {
     expect(ENTITLEMENTS.premium.cardsStandard).toBe(true);
   });
 
-  it('expires free-tier photos in a week', () => {
-    // The number the landing table has to disclose.
-    expect(ENTITLEMENTS.free.retentionDays).toBe(7);
+  it('expires free-tier photos after 30 days', () => {
+    // The number the landing table has to disclose (holiday 2026 plans).
+    expect(ENTITLEMENTS.free.retentionDays).toBe(30);
   });
 });

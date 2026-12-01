@@ -19,8 +19,9 @@ const frame: CopilotAction = { tool: 'generate_frame', proposal: { prompt: 'snow
 
 describe('hostEntitlementsFrom', () => {
   it('a brand-new free host without the Studio add-on can neither generate 3D nor open the Director', () => {
-    expect(FREE_NO_STUDIO).toEqual({ studio: false, ai3d: false, aiFrames: false, video: true });
-    expect(NO_VIDEO).toEqual({ studio: false, ai3d: false, aiFrames: false, video: false });
+    // Free includes AI frames since the holiday 2026 plans (3 free per event).
+    expect(FREE_NO_STUDIO).toEqual({ studio: false, ai3d: false, aiFrames: true, video: true });
+    expect(NO_VIDEO).toEqual({ studio: false, ai3d: false, aiFrames: true, video: false });
   });
 
   it('fails OPEN on an unknown answer (not read yet / resolver failed)', () => {
