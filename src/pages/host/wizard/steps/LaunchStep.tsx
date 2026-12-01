@@ -13,6 +13,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import ShareActions from '../../../../components/host/ShareActions';
 import { goLiveResult } from '../../../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../../../lib/plans';
+import { UpgradeModal } from '../../UpgradeCard';
 import { fetchChallengesResult, getWallSettingsResult } from '../../../../lib/db';
 import { WALL_LAYOUT_META, normalizeWallLook } from '../../../../lib/sceneThemes';
 import { normalizePowerUps } from '../../../../lib/wizard/powerUps';
@@ -100,6 +101,9 @@ export default function LaunchStep() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [going, setGoing] = useState(false);
   const [goError, setGoError] = useState<string | null>(null);
+  /** The free event is used up: offer the plans right here. */
+  const [needsPlan, setNeedsPlan] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
   /** True only for the go-live that happened on this screen, not a revisit. */
   const [justLive, setJustLive] = useState(false);
@@ -137,6 +141,7 @@ export default function LaunchStep() {
   const doGoLive = async () => {
     setGoing(true);
     setGoError(null);
+    setNeedsPlan(false);
     const result = await goLiveResult(ev.id);
     const ok = result === 'ok';
     setGoing(false);
@@ -145,7 +150,11 @@ export default function LaunchStep() {
       setFrameKey((k) => k + 1);
       setJustLive(true);
       if (reduceMotion !== true) setBurst(true);
-    } else if (result === 'free_event_used') setGoError(FREE_EVENT_USED_MESSAGE);
+    } else if (result === 'free_event_used') {
+      setGoError(FREE_EVENT_USED_MESSAGE);
+      setNeedsPlan(true);
+      setPlansOpen(true);
+    }
     else setGoError('We couldn’t take your event live. Check your connection and try again.');
   };
 
@@ -209,6 +218,12 @@ export default function LaunchStep() {
                   {going ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <PartyPopper className="h-4 w-4" aria-hidden />} Go live
                 </button>
                 {goError && <p role="alert" className="mt-2 text-[13.5px] text-[#FFD2DA]">{goError}</p>}
+                {needsPlan && (
+                  <button type="button" onClick={() => setPlansOpen(true)} className="mt-3 pressable glass inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
+                    <Sparkles className="h-4 w-4" aria-hidden /> See plans
+                  </button>
+                )}
+                {plansOpen && <UpgradeModal eventUuid={ev.id} currentTier="free" onClose={() => setPlansOpen(false)} />}
               </>
             )}
         </section>

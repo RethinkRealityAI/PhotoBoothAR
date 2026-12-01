@@ -18,7 +18,7 @@ import { Check, Copy, ExternalLink, Loader2, PartyPopper, Pencil, Settings2, Spa
 import { fetchMyEvents, goLiveResult, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { loadEventSnapshot, snapshotMetaFromRow, type EventSnapshot } from '../../lib/eventSnapshot';
-import { TierPill } from './UpgradeCard';
+import { EventTierPill } from './UpgradeCard';
 import StatusPill from '../../components/ui/StatusPill';
 import CopilotChat from '../../components/copilot/CopilotChat';
 import { useToast } from '../../components/ui/Toast';
@@ -104,7 +104,7 @@ function EventCard({
           <p className="font-sans text-[11px] capitalize text-brand-muted/60 mt-0.5">{ev.event_type}</p>
         </div>
         <div className="shrink-0 flex items-center gap-1">
-          <TierPill tier={ev.plan_tier} />
+          <EventTierPill eventUuid={ev.id} tier={ev.plan_tier} />
           <StatusPill status={ev.status} />
         </div>
       </div>

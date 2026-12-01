@@ -4,6 +4,7 @@ import {
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
   isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
   EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL, planCards, saleCountdown,
+  AI_IN_PLANS, adminPlanLabel,
 } from './plans';
 import { readFileSync } from 'node:fs';
 
@@ -188,5 +189,37 @@ describe('holiday deal on the plan cards', () => {
     expect(saleCountdown(ends, ends)).toBeNull();
     expect(saleCountdown(new Date('2027-02-01T00:00:00Z'), ends)).toBeNull();
     expect(saleCountdown(new Date('invalid'), ends)).toBeNull();
+  });
+});
+
+describe('pricing gates audit (059)', () => {
+  it('plan cards promise no AI while AI_IN_PLANS is off', () => {
+    if (AI_IN_PLANS) return;
+    for (const card of planCards(new Date('2026-12-15T00:00:00Z'))) {
+      for (const f of card.features) expect(f).not.toMatch(/\bAI\b|credit/i);
+    }
+  });
+
+  it('admin labels never show a retired name as if it were on sale', () => {
+    expect(adminPlanLabel('premium')).toBe('Event Pass (premium)');
+    expect(adminPlanLabel('plus')).toBe('Beamwall Plus');
+    expect(adminPlanLabel('event_pass')).toBe('Event Pass');
+    expect(adminPlanLabel('pro')).toBe('Plus monthly');
+    expect(adminPlanLabel('yearly')).toBe('Plus yearly');
+    expect(adminPlanLabel('essentials')).toMatch(/retired/);
+    expect(adminPlanLabel('deluxe')).toMatch(/retired/);
+    expect(adminPlanLabel('something')).toBe('something');
+    expect(adminPlanLabel(null)).toBe('');
+  });
+
+  it('059 guards a browser INSERT of an already-live event', () => {
+    const sql = readFileSync(new URL('../../supabase/migrations/059_pricing_gates.sql', import.meta.url), 'utf8');
+    expect(sql).toMatch(/create trigger events_free_slot_ins_trg\s+before insert on public\.events/);
+    expect(sql).toContain("if tg_op = 'INSERT' then");
+    // the usage report counts what hosts bought, not orgs.plan_tier alone
+    expect(sql).toContain("then 'plus'");
+    expect(sql).toContain("then 'event_pass'");
+    const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+    expect(code).not.toMatch(/\bdrop\s+(table|trigger|function|policy)\b/i);
   });
 });

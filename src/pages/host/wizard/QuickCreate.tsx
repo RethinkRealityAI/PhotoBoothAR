@@ -18,6 +18,7 @@ import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { goLiveResult } from '../../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../../lib/plans';
+import { UpgradeModal } from '../UpgradeCard';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
 import { countPicks } from '../../../lib/wizard/defaultBooth';
 import { DEFAULT_KIT_ID, eventKitById, kitPicks, type EventKit, type EventKitId } from '../../../lib/wizard/eventKits';
@@ -131,6 +132,7 @@ function Ready({ ev, live, freeEventUsed, looksFailures, onLive }: {
   const [retryFailed, setRetryFailed] = useState(false);
   // The account's one free event is used: retrying cannot help, a plan can.
   const [needsPlan, setNeedsPlan] = useState(freeEventUsed);
+  const [plansOpen, setPlansOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => { headingRef.current?.focus(); }, []);
 
@@ -158,9 +160,10 @@ function Ready({ ev, live, freeEventUsed, looksFailures, onLive }: {
         ) : needsPlan ? (
           <div role="alert" className="mb-6 rounded-2xl bg-white/[0.06] px-4 py-3 text-[14.5px]">
             <p className="mb-3">{FREE_EVENT_USED_MESSAGE} Your booth is saved and ready for when you do.</p>
-            <Link to={`/host/events/${ev.id}`} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
+            <button type="button" onClick={() => setPlansOpen(true)} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
               See plans <ArrowRight className="w-4 h-4" aria-hidden />
-            </Link>
+            </button>
+            {plansOpen && <UpgradeModal eventUuid={ev.id} currentTier="free" returnPath={`/host/events/${ev.id}`} onClose={() => setPlansOpen(false)} />}
           </div>
         ) : (
           <div role="alert" className="mb-6 rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">
