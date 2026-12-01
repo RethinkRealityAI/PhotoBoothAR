@@ -359,3 +359,36 @@ a.qc-device-link:focus-visible { outline-offset: 6px; }
 .qc-rise { animation: qc-rise 0.7s cubic-bezier(0.16, 0.84, 0.3, 1) both; animation-delay: var(--qc-delay, 0s); }
 @keyframes qc-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 [data-content-motion="soft"] .qc-rise { animation-name: qc-fade; }
+
+/* ── Event-skinned components (owner, 2026-12-01: "these components should
+   also be the same color, theme, and vibe as the actual event") ───────────
+   When the kit wears a theme pack, the cards and buttons take the pack's own
+   chrome (--tp-*, set on the page root by themePackVars), the same tokens the
+   guest pages use, so the host's screen already feels like their event. The
+   plain brand look keeps liquid-glass. */
+.qc-card {
+  position: relative;
+  background: var(--tp-glass);
+  border: 1px solid var(--tp-hair);
+  box-shadow:
+    inset 0 1px 0 var(--tp-rim),
+    0 34px 70px -34px var(--tp-shadow),
+    0 0 60px -30px var(--tp-cta-glow);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+}
+.qc-cta {
+  background: var(--tp-cta-bg);
+  color: var(--tp-cta-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 30px -10px var(--tp-cta-glow);
+}
+.qc-cta:hover { filter: brightness(1.06); }
+.qc-ghost {
+  background: color-mix(in srgb, var(--tp-glass-strong) 60%, transparent);
+  color: var(--color-brand-fg);
+  box-shadow: inset 0 0 0 1px var(--tp-hair), inset 0 1px 0 var(--tp-rim);
+}
+.qc-ghost:hover { background: var(--tp-glass-strong); }
+/* The QR tile, link field and the share buttons inside a skinned card. */
+.qc-card .rounded-xl.border { border-color: var(--tp-hair); }
+.qc-card .bg-white\/\[0\.06\] { background: color-mix(in srgb, var(--tp-glass-strong) 70%, transparent); }

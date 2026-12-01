@@ -241,7 +241,7 @@ function Making({ kit, name, phase }: { kit: EventKit; name: string; phase: Magi
           {kit.pack ? `${kit.label} template` : 'Your new event'}
         </p>
         <h1 className="mt-1 text-[clamp(30px,6vw,44px)] leading-[1.05] font-serif break-words" style={displayFont}>{name}</h1>
-        <ol className="mt-6 w-full flex flex-col gap-3 rounded-[24px] liquid-glass p-5 text-left">
+        <ol className={`mt-6 w-full flex flex-col gap-3 rounded-[24px] ${skin(kit).card} p-5 text-left`}>
           {steps.map((s) => (
             <li key={s.id} data-state={s.state} className="qc-step flex items-center gap-3 text-[15px]">
               <span className="qc-tick" aria-hidden>
@@ -274,6 +274,16 @@ function useIsDesktop(): boolean {
 
 const rise = (delay: number): CSSProperties => ({ ['--qc-delay' as string]: `${delay}s` });
 
+/** Card / primary / secondary classes: the event's own chrome when the kit wears a theme pack. */
+function skin(kit: EventKit) {
+  const themed = themePackById(kit.pack) !== undefined;
+  return {
+    card: themed ? 'qc-card' : 'liquid-glass',
+    cta: themed ? 'qc-cta' : 'bg-foil',
+    ghost: themed ? 'qc-ghost' : 'glass',
+  };
+}
+
 function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   kit: EventKit;
   ev: WizardEvent;
@@ -303,6 +313,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
     else setRetryFailed(true);
   };
 
+  const sk = skin(kit);
   const pack = themePackById(kit.pack);
   const displayFont: CSSProperties = pack ? { fontFamily: pack.fonts.display, fontWeight: pack.fonts.displayWeight, letterSpacing: pack.fonts.displayTracking } : { letterSpacing: '-0.035em' };
   const bubble = live ? 'Ta-da! Your booth is live. Go on, try it!' : 'Nearly there! One more step and you’re live.';
@@ -323,14 +334,14 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   );
 
   const shareCard = (
-    <section aria-labelledby="qc-share" className="qc-rise liquid-glass rounded-[28px] p-5 sm:p-7" style={rise(0.12)}>
+    <section aria-labelledby="qc-share" className={`qc-rise ${sk.card} rounded-[28px] p-5 sm:p-7`} style={rise(0.12)}>
       <h2 id="qc-share" className="text-[17px] font-semibold mb-4">Share it with your guests</h2>
       <ShareActions url={welcomeUrl} eventName={ev.name} slug={ev.slug} qrSize={148} layout="stacked" />
       <div className="mt-4 grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
-        <a href={`${origin}/e/${ev.slug}`} target="_blank" rel="noopener noreferrer" className="bg-foil pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold">
+        <a href={`${origin}/e/${ev.slug}`} target="_blank" rel="noopener noreferrer" className={`${sk.cta} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold`}>
           <Camera className="w-4 h-4 shrink-0" aria-hidden /> Try your booth
         </a>
-        <a href={wallUrl} target="_blank" rel="noopener noreferrer" className="glass pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-medium">
+        <a href={wallUrl} target="_blank" rel="noopener noreferrer" className={`${sk.ghost} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-medium`}>
           <Monitor className="w-4 h-4 shrink-0" aria-hidden /> Open the live wall
         </a>
       </div>
@@ -343,18 +354,18 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   );
 
   const nextCard = (
-    <section aria-labelledby="qc-next" className="qc-rise liquid-glass rounded-[28px] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center gap-5" style={rise(0.24)}>
-      <div className="flex-1">
+    <section aria-labelledby="qc-next" className={`qc-rise ${sk.card} rounded-[28px] p-5 sm:p-7 flex flex-col gap-4`} style={rise(0.24)}>
+      <div>
         <h2 id="qc-next" className="text-[18px] font-semibold leading-tight mb-1">Want to make it yours?</h2>
         <p className="text-[14.5px] text-brand-muted leading-relaxed">
           Add your colours and photo, pick your own Looks, set challenges. All optional, and your booth stays live while you do it.
         </p>
       </div>
-      <div className="flex flex-col gap-2.5 sm:w-[220px] sm:shrink-0">
-        <Link to={setupPath(ev.id)} className="bg-foil pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
+        <Link to={setupPath(ev.id)} className={`${sk.cta} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold`}>
           <Wand2 className="w-4 h-4 shrink-0" aria-hidden /> Customise my event
         </Link>
-        <Link to={`/host/events/${ev.id}`} className="glass pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-11 text-[14px] font-medium">
+        <Link to={`/host/events/${ev.id}`} className={`${sk.ghost} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[14px] font-medium`}>
           <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden /> Dashboard <ArrowRight className="w-4 h-4 shrink-0 opacity-70" aria-hidden />
         </Link>
       </div>
@@ -381,12 +392,12 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   return (
     <div className="relative w-full max-w-[1240px]">
       <MagicBurst magic={kitMagic(kit)} count={36} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-14 lg:items-center">
-        <div className="flex min-w-0 flex-col gap-5">
-          <div className="qc-rise" style={rise(0)}>
-            <div className="flex items-center gap-3">
+      {/* The event's name across the top; the left is the actions, the right
+          the preview devices alone (owner, 2026-12-01). */}
+      <div className="qc-rise mb-6 lg:mb-8 lg:text-center" style={rise(0)}>
+            <div className="flex items-center gap-3 lg:justify-center">
               {!desktop && <img src="/mascot/beamy-greet.webp" alt="" aria-hidden className="qc-beamy h-14 w-auto" />}
-              <div className="flex flex-col items-start gap-2">
+              <div className="flex flex-col items-start gap-2 lg:items-center">
                 {!desktop && <p className="qc-bubble relative !py-1.5 !px-3 !text-[13.5px]" data-tail="left">{live ? 'Ta-da! Go on, try it!' : bubble}</p>}
                 {status}
               </div>
@@ -395,24 +406,24 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
               id="qc-ready"
               ref={headingRef}
               tabIndex={-1}
-              className="qc-focus-quiet mt-4 text-[clamp(36px,7vw,60px)] leading-[1.02] font-serif font-semibold break-words text-white [text-shadow:0_6px_30px_rgba(0,0,0,0.35)]"
+              className="qc-focus-quiet mt-4 lg:mx-auto lg:max-w-[24ch] text-[clamp(36px,7vw,58px)] leading-[1.02] font-serif font-semibold break-words text-white [text-shadow:0_6px_30px_rgba(0,0,0,0.35)]"
               style={displayFont}
             >
               {ev.name}
             </h1>
             {live ? (
-              <p className="mt-3 text-[15.5px] text-brand-fg/85 leading-relaxed max-w-[42ch]">
+              <p className="mt-3 text-[15.5px] text-brand-fg/85 leading-relaxed max-w-[42ch] lg:mx-auto lg:max-w-none">
                 Guests scan the QR, pick a Look, snap a photo and it lands on your live wall. No app, no sign-in.
               </p>
             ) : needsPlan ? (
-              <div role="alert" className="mt-4 rounded-2xl bg-white/[0.08] px-4 py-3 text-[14.5px]">
+              <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-white/[0.08] px-4 py-3 text-[14.5px]">
                 <p className="mb-3">{FREE_EVENT_USED_MESSAGE} Your booth is saved and ready for when you do.</p>
                 <Link to={`/host/events/${ev.id}`} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
                   See plans <ArrowRight className="w-4 h-4" aria-hidden />
                 </Link>
               </div>
             ) : (
-              <div role="alert" className="mt-4 rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">
+              <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">
                 <p className="mb-2">We couldn’t switch it on yet, so the link won’t work for guests until it’s live.</p>
                 <button type="button" onClick={() => void retryLive()} disabled={retrying} className="glass pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold disabled:opacity-50">
                   {retrying ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <RefreshCw className="w-4 h-4" aria-hidden />} Go live
@@ -420,18 +431,18 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
                 {retryFailed && <p className="mt-2 text-[13.5px]">Still not working. Check your connection, or go live later from your dashboard.</p>}
               </div>
             )}
-          </div>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:gap-14 lg:items-center">
+        <div className="flex min-w-0 flex-col gap-5">
           {shareCard}
           {!desktop && <div className="qc-rise px-2 pt-2" style={rise(0.18)}>{devices}{caption}</div>}
-          {!desktop && nextCard}
+          {nextCard}
         </div>
+        {/* The right-hand side is the preview devices alone (owner, 2026-12-01). */}
         {desktop && (
-          <div className="relative min-w-0 flex flex-col gap-8">
-            <div className="qc-rise pt-[11%]" style={rise(0.1)}>
-              {devices}
-              {caption}
-            </div>
-            {nextCard}
+          <div className="qc-rise relative min-w-0 pt-[11%]" style={rise(0.1)}>
+            {devices}
+            {caption}
           </div>
         )}
       </div>
