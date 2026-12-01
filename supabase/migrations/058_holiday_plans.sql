@@ -110,7 +110,7 @@ on conflict (id) do nothing;
 -- org_free_event has RLS ON and NO policies: only this trigger (SECURITY
 -- DEFINER) and the service role can write it, so a host cannot reset it.
 -- Only browser writers ('anon'/'authenticated', the same rule as 040) are
--- checked; admin-api and other service-role paths are exempt.
+-- checked; admin-api and other service-role paths, and platform admins, are exempt.
 --
 -- Error: 'free_event_used' (errcode P0001 -> PostgREST HTTP 400), matched by
 -- src/lib/host.ts goLiveResult.
@@ -161,6 +161,12 @@ begin
     nullif(current_setting('role', true), 'none')
   );
   if v_role is null or v_role not in ('anon', 'authenticated') then
+    return new;
+  end if;
+
+  -- Platform admins (the Beamwall team building demos and done-for-you
+  -- events) are never limited.
+  if public.is_platform_admin(auth.uid()) then
     return new;
   end if;
 
