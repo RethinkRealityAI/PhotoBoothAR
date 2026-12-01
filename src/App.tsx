@@ -86,6 +86,7 @@ const EventRecap = lazyRoute(() => import('./pages/recap/EventRecap'));
 const BeamDemoPhone = lazyRoute(() => import('./pages/BeamDemoPhone'));
 const AdminLayout = lazyRoute(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazyRoute(() => import('./pages/admin/Overview'));
+const AdminUsage = lazyRoute(() => import('./pages/admin/Usage'));
 const AdminCustomers = lazyRoute(() => import('./pages/admin/Customers'));
 const AdminCustomerDetail = lazyRoute(() => import('./pages/admin/CustomerDetail'));
 const AdminEvents = lazyRoute(() => import('./pages/admin/Events'));
@@ -447,6 +448,7 @@ export default function App() {
               {/* Platform super-admin — session + platform_admins gated, NOT event-scoped */}
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<AdminOverview />} />
+                <Route path="usage" element={<AdminUsage />} />
                 <Route path="customers" element={<AdminCustomers />} />
                 <Route path="customers/:orgId" element={<AdminCustomerDetail />} />
                 <Route path="events" element={<AdminEvents />} />
