@@ -4,6 +4,7 @@ import { hopeGala } from '../events/hope-gala/config';
 import { getEventConfig } from '../events/registry';
 import { BUILTIN_BORDERS } from './borders';
 import { FILTER_SHADERS } from './shaders';
+import { HEAD_PIECES } from './headPieces';
 import type { Experience } from '../types';
 import type { EventARContent } from '../events/types';
 
@@ -20,16 +21,25 @@ describe('builtin catalog (hope-gala pinned)', () => {
   it('includes Hope Gala\'s 4 pinned head-pieces', () => {
     expect(builtinHeadPieceExperiences(hopeGala.arContent).length).toBe(4);
   });
-  it('keeps the legacy placement unless the caller is a platform event', () => {
+  it('keeps the legacy placement on the frozen legacy sites', () => {
     const all = { headPieceIds: [] } as unknown as typeof hopeGala.arContent;
     const offsetOf = (list: Experience[], id: string) => list.find((e) => e.id === id)?.config?.anchor?.offset;
     const legacy = builtinHeadPieceExperiences(all);
-    const platform = builtinHeadPieceExperiences(all, true);
     expect(offsetOf(legacy, 'builtin:3d:neon-shades')).toEqual({ x: 0, y: 1.4, z: 1.2 });
-    expect(offsetOf(platform, 'builtin:3d:neon-shades')).toEqual({ x: 0, y: 0.15, z: 1.2 });
     expect(offsetOf(legacy, 'builtin:3d:royal-crown')).toEqual({ x: 0, y: -1.0, z: -0.6 });
-    // A piece with no platform correction is identical on both.
-    expect(offsetOf(platform, 'builtin:3d:queen-tiara')).toEqual(offsetOf(legacy, 'builtin:3d:queen-tiara'));
+  });
+  it('a platform event never gets a retired procedural piece, whatever its allow-list says', () => {
+    const retired = HEAD_PIECES.filter((p) => p.retired === true).map((p) => p.id);
+    expect(retired).toEqual(expect.arrayContaining(['queen-tiara', 'hope-halo', 'royal-crown', 'neon-shades']));
+    for (const ids of [undefined, [], retired]) {
+      const ar = { headPieceIds: ids } as unknown as EventARContent;
+      const platform = buildCatalog(ar, [], undefined, [], true).map((e) => e.id);
+      for (const id of retired) expect(platform, id).not.toContain(`builtin:3d:${id}`);
+    }
+    // The legacy sites that name them still render exactly their four.
+    expect(builtinHeadPieceExperiences(hopeGala.arContent).map((e) => e.id)).toEqual([
+      'builtin:3d:royal-crown', 'builtin:3d:queen-tiara', 'builtin:3d:cheek-stars', 'builtin:3d:hope-halo',
+    ]);
   });
 });
 

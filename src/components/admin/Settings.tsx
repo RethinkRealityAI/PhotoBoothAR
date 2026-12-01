@@ -224,7 +224,7 @@ export default function Settings() {
   useEffect(() => { fetchExperiences(true); fetchPresetOverrides(); }, [fetchExperiences, fetchPresetOverrides]);
 
   // Catalog grouped for the "default booth filter" picker
-  const catalog = useMemo(() => buildCatalog(config.arContent, experiences, presetOverrides, linkedGlobals), [config, experiences, presetOverrides, linkedGlobals]);
+  const catalog = useMemo(() => buildCatalog(config.arContent, experiences, presetOverrides, linkedGlobals, source === 'db'), [config, experiences, presetOverrides, linkedGlobals, source]);
   const effects = catalog.filter((e) => e.kind === 'shader');
   const frames = catalog.filter((e) => e.kind === 'border' || e.kind === '2d_filter');
   const pieces3d = catalog.filter((e) => e.kind === '3d_attachment');
