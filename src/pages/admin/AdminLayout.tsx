@@ -193,7 +193,8 @@ export default function AdminLayout() {
   }, [session, loading]);
 
   if (loading || (session && adminState === 'checking')) return <Spinner />;
-  if (!session) return <Navigate to="/login" replace />;
+  // Carry the deep link through sign-in (Login reads state.from via safeReturnPath).
+  if (!session) return <Navigate to="/login" replace state={{ from: pathname }} />;
   if (adminState !== 'yes') return <Navigate to="/host" replace />;
 
   const handleSignOut = async () => { await signOut(); navigate('/'); };
