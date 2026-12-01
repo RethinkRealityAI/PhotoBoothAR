@@ -3,7 +3,7 @@ import {
   ENTITLEMENTS, LEGACY_ENTITLEMENTS, VIDEO_CLIP_BYTE_BUDGET, FAIR_USE_LINE,
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
   isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
-  EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL,
+  EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL, planCards, saleCountdown,
 } from './plans';
 import { readFileSync } from 'node:fs';
 
@@ -170,3 +170,23 @@ describe('holiday 2026 prices (migration 057)', () => {
   });
 });
 
+describe('holiday deal on the plan cards', () => {
+  it('the Event Pass card carries the deal while the sale runs, and drops it after', () => {
+    const during = planCards(new Date('2026-12-10T12:00:00Z')).find((c) => c.name === 'Event Pass');
+    expect(during?.price).toBe('$19');
+    expect(during?.deal).toEqual({ label: 'Holiday deal', wasPrice: '$29', savePct: 34, endsAt: '2027-01-07T05:00:00.000Z' });
+    const after = planCards(new Date('2027-01-07T05:00:00Z')).find((c) => c.name === 'Event Pass');
+    expect(after?.price).toBe('$29');
+    expect(after?.deal).toBeUndefined();
+    expect(planCards(new Date('2026-12-10T12:00:00Z')).filter((c) => c.deal).length).toBe(1);
+  });
+
+  it('counts down in whole days, hours and minutes, and is null once over', () => {
+    const ends = new Date('2027-01-07T05:00:00Z');
+    expect(saleCountdown(new Date('2027-01-06T03:58:30Z'), ends)).toEqual({ days: 1, hours: 1, minutes: 1 });
+    expect(saleCountdown(new Date('2027-01-07T04:59:30Z'), ends)).toEqual({ days: 0, hours: 0, minutes: 0 });
+    expect(saleCountdown(ends, ends)).toBeNull();
+    expect(saleCountdown(new Date('2027-02-01T00:00:00Z'), ends)).toBeNull();
+    expect(saleCountdown(new Date('invalid'), ends)).toBeNull();
+  });
+});

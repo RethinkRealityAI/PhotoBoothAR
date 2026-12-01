@@ -186,7 +186,7 @@ describe('copy', () => {
     // by a string-matching drift test. Both now render plans.ts planCards(),
     // so the guard is structural: the landing must call it and keep no copy.
     const src = readFileSync(new URL('../pages/Landing.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('const TIERS: Tier[] = planCards();');
+    expect(src).toContain('const TIERS: PlanCard[] = planCards();');
     expect(src).not.toMatch(/price: '\$/);
     expect(src).toContain('{PLANS_BUSINESS_LINE}');
     const cards = planCards();

@@ -59,9 +59,10 @@ import challengesFeatureVideo from '../assets/landing/challenges-feature.mp4';
 import challengesFeaturePoster from '../assets/landing/challenges-feature-poster.jpg';
 import cardsFeatureVideo from '../assets/landing/cards-feature.mp4';
 import cardsFeaturePoster from '../assets/landing/cards-feature-poster.jpg';
-import { PLANS_BUSINESS_LINE, planCards } from '../lib/plans';
+import { PLANS_BUSINESS_LINE, planCards, type PlanCard } from '../lib/plans';
 import { BETA_FREE, pricingCopy } from '../lib/beta';
 import ReportIssueButton from '../components/support/ReportIssueButton';
+import PricingCards, { HolidayDealBanner } from '../components/pricing/PricingCards';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -145,22 +146,13 @@ const FEATURES: FeaturePresentation[] = [
   },
 ];
 
-interface Tier {
-  name: string;
-  price: string;
-  unit: string;
-  blurb: string;
-  features: string[];
-  popular?: boolean;
-}
-
 /* The plan cards live in plans.ts planCards() — ONE definition shared with
  * /beamy, with limits formatted from ENTITLEMENTS and prices pinned by
  * plans.test.ts to the billing catalogue (migration 057). History that still
  * applies: retention is always disclosed on the card (a prospect once chose
  * Free without being told photos expire), and "White-glove setup" stays OUT
  * until somebody is committed to doing it. */
-const TIERS: Tier[] = planCards();
+const TIERS: PlanCard[] = planCards();
 
 const PRICING = pricingCopy(BETA_FREE);
 
@@ -846,47 +838,11 @@ export default function Landing() {
               </p>
             </div>
 
-            <div data-reveal-stagger className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {TIERS.map((t) => (
-                <div
-                  key={t.name}
-                  className={`relative flex flex-col rounded-2xl border p-6 text-left transition ${
-                    t.popular
-                      ? 'border-[color:var(--color-accent)]/50 bg-[color:var(--color-accent)]/[0.06] shadow-[0_20px_70px_-20px_rgba(0,0,0,0.6)]'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  {t.popular && (
-                    <span className="absolute -top-2.5 left-6 rounded-full bg-foil px-3 py-1 font-label uppercase tracking-luxe text-[10px] font-bold text-[color:var(--on-accent)]">
-                      Recommended
-                    </span>
-                  )}
-                  <h3 className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{t.name}</h3>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="font-serif text-4xl text-foil-static">{t.price}</span>
-                    <span className="font-sans text-xs text-brand-muted/70">{t.unit}</span>
-                  </div>
-                  <p className="mt-2 font-sans text-[12px] leading-relaxed text-brand-muted/70">{t.blurb}</p>
-                  <ul className="mt-5 flex flex-1 flex-col gap-2.5">
-                    {t.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2 text-[13px] text-brand-fg/90">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    to="/signup"
-                    className={`mt-6 rounded-full px-5 py-3 text-center font-label uppercase tracking-luxe text-[10px] font-bold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)] ${
-                      t.popular
-                        ? 'bg-foil text-white glow-accent'
-                        : 'border border-white/15 bg-white/[0.04] text-brand-fg hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {PRICING.cta(t.name)}
-                  </Link>
-                </div>
-              ))}
+            <div data-reveal>
+              <HolidayDealBanner cards={TIERS} />
+            </div>
+            <div data-reveal>
+              <PricingCards cards={TIERS} ctaFor={PRICING.cta} />
             </div>
 
             {/* Studio add-on. The creative Studio (custom AR filters, 3D

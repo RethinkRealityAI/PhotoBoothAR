@@ -297,7 +297,22 @@ export const PLAN_LABEL: Record<PlanTier, string> = {
 
 /* ── The plan cards (landing pricing + /beamy) ───────────────────────── */
 
-export interface PlanCard { name: string; price: string; unit: string; blurb: string; features: string[]; popular?: boolean; }
+/** A time-boxed deal on a card: the struck-through price and when it ends. */
+export interface PlanDeal { label: string; wasPrice: string; savePct: number; endsAt: string; }
+
+export interface PlanCard { name: string; price: string; unit: string; blurb: string; features: string[]; popular?: boolean; deal?: PlanDeal; }
+
+/**
+ * Whole days / hours / minutes left until `ends`, floored, never negative —
+ * for the "ends in 36d 4h 12m" countdown on the holiday deal. null once over,
+ * so the page drops the countdown instead of showing 0d 0h 0m.
+ */
+export function saleCountdown(now: Date, ends: Date): { days: number; hours: number; minutes: number } | null {
+  const ms = ends.getTime() - now.getTime();
+  if (!(ms > 0)) return null;
+  const totalMin = Math.floor(ms / 60000);
+  return { days: Math.floor(totalMin / 1440), hours: Math.floor((totalMin % 1440) / 60), minutes: totalMin % 60 };
+}
 
 /** The line under the cards that points businesses at the sales-led plans. */
 export const PLANS_BUSINESS_LINE = 'Hosting events for clients? Ask us about planner and agency plans.';
@@ -321,7 +336,15 @@ export function planCards(now: Date = new Date()): PlanCard[] {
     },
     {
       name: PLAN_LABEL.premium, price: formatUsd(pass.cents),
-      unit: pass.wasCents !== null ? `per event, then ${formatUsd(pass.wasCents)} after Jan 6` : 'per event',
+      unit: 'per event, one payment',
+      ...(pass.wasCents !== null && pass.saleEnds !== null ? {
+        deal: {
+          label: 'Holiday deal',
+          wasPrice: formatUsd(pass.wasCents),
+          savePct: Math.round((1 - pass.cents / pass.wasCents) * 100),
+          endsAt: pass.saleEnds.toISOString(),
+        },
+      } : {}),
       blurb: 'One party, one payment, no subscription.',
       features: [
         formatPostCap(E.premium.maxPosts, E.premium.videoEnabled), 'No badge', formatVideoLength(E.premium.videoMaxSec),

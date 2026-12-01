@@ -13,7 +13,8 @@
  * notice is shown instead.
  */
 import { useState } from 'react';
-import { ArrowUpRight, Check, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Check, Sparkles, Timer, X } from 'lucide-react';
+import { useSaleCountdown } from '../../components/pricing/useSaleCountdown';
 import {
   ENTITLEMENTS, EVENT_PASS, PLUS, PLAN_LABEL, eventPassPrice, formatPostCap, formatRetention, formatUsd,
   formatVideoLength, normalizeTier, type PlanTier,
@@ -98,6 +99,7 @@ export function UpgradeModal({
   const current = normalizeTier(currentTier);
   const passOwned = TIER_ORDER.indexOf(current) >= TIER_ORDER.indexOf('premium');
   const pass = eventPassPrice();
+  const saleLeft = useSaleCountdown(pass.saleEnds?.toISOString());
 
   const go = async (which: 'pass' | 'month' | 'year') => {
     if (busy) return;
@@ -133,11 +135,17 @@ export function UpgradeModal({
         )}
 
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl p-5 flex flex-col gap-3 border border-accent/40 bg-accent/[0.06]">
+          <div className={`rounded-2xl p-5 flex flex-col gap-3 border ${pass.wasCents !== null ? 'border-[#FF6B81]/50 bg-[linear-gradient(165deg,rgba(255,77,109,0.10),rgba(255,200,87,0.05))]' : 'border-accent/40 bg-accent/[0.06]'}`}>
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <p className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{PLAN_LABEL.premium}</p>
-                <Sparkles className="w-3.5 h-3.5 text-accent-2" aria-hidden />
+                {pass.wasCents !== null ? (
+                  <span className="holiday-shimmer rounded-full px-2.5 py-1 font-label uppercase tracking-luxe text-[10px] font-bold text-[#1a0b10]">
+                    Holiday deal · Save {Math.round((1 - pass.cents / pass.wasCents) * 100)}%
+                  </span>
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-accent-2" aria-hidden />
+                )}
               </div>
               <p className="font-serif text-3xl text-brand-fg mt-1">
                 {formatUsd(pass.cents)}
@@ -151,6 +159,11 @@ export function UpgradeModal({
                 One payment, this event only
                 {pass.saleEnds !== null && ` · holiday price until ${pass.saleEnds.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
               </p>
+              {saleLeft !== null && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[rgba(255,200,87,0.14)] px-2.5 py-1 font-sans text-[11px] font-semibold text-[#FFD98A]">
+                  <Timer className="w-3 h-3" aria-hidden /> Ends in <span className="tabular-nums">{saleLeft}</span>
+                </p>
+              )}
             </div>
             <ul className="flex-1 space-y-1.5">
               {EVENT_PASS_BULLETS.map((b) => (

@@ -383,6 +383,24 @@ body {
   50%      { transform: translateY(-12px); }
 }
 
+/* Holiday pricing (components/pricing/PricingCards.tsx): a slowly turning
+   red/gold/beam border, a shimmer on the deal ribbon, drifting snowflakes. */
+@keyframes holiday-border-spin { to { background-position: 200% 50%; } }
+@keyframes pricing-snow-fall {
+  0%   { transform: translateY(0) rotate(0deg); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translateY(560px) rotate(200deg); opacity: 0; }
+}
+.holiday-border {
+  background: linear-gradient(110deg, #FF4D6D, #FFC857 25%, var(--color-accent) 50%, #FFC857 75%, #FF4D6D) 0 50% / 200% 100%;
+  animation: holiday-border-spin 6s linear infinite;
+}
+.holiday-shimmer {
+  background: linear-gradient(110deg, #FFC857, #FFE7AE 30%, #FF8FA3 55%, #FFC857 80%) 0 50% / 200% 100%;
+  animation: holiday-border-spin 3.5s linear infinite;
+}
+.pricing-snow { animation: pricing-snow-fall 10s linear infinite; }
+
 .animate-rise-in { animation: rise-in 0.7s cubic-bezier(0.16,1,0.3,1) both; }
 .animate-pulse-glow { animation: pulse-glow 3.2s ease-in-out infinite; }
 .animate-float { animation: float-y 6s ease-in-out infinite; }
@@ -394,6 +412,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
   .animate-pulse-glow,
+  .holiday-border,
+  .holiday-shimmer,
   .text-foil,
   .gold-foil {
     animation: none;
@@ -405,6 +425,7 @@ body {
   .pressable { transition: filter 120ms ease; }
   .pressable:active { transform: none; }
   .sheen::after { display: none; }
+  .pricing-snow { display: none; }
 }
 @keyframes rise-in-reduced {
   from { opacity: 0; }
