@@ -11,7 +11,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { CalendarDays, Camera, Check, ExternalLink, Gift, Image as ImageIcon, LayoutGrid, Loader2, Monitor, PartyPopper, Pencil, Printer, RefreshCw, Sparkles, Trophy, Zap, type LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import ShareActions from '../../../../components/host/ShareActions';
-import { goLive } from '../../../../lib/host';
+import { goLiveResult } from '../../../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../../../lib/plans';
 import { fetchChallengesResult, getWallSettingsResult } from '../../../../lib/db';
 import { WALL_LAYOUT_META, normalizeWallLook } from '../../../../lib/sceneThemes';
 import { normalizePowerUps } from '../../../../lib/wizard/powerUps';
@@ -136,14 +137,16 @@ export default function LaunchStep() {
   const doGoLive = async () => {
     setGoing(true);
     setGoError(null);
-    const ok = await goLive(ev.id);
+    const result = await goLiveResult(ev.id);
+    const ok = result === 'ok';
     setGoing(false);
     if (ok) {
       w.setEv({ ...ev, status: 'live' });
       setFrameKey((k) => k + 1);
       setJustLive(true);
       if (reduceMotion !== true) setBurst(true);
-    } else setGoError('We couldn’t take your event live. Check your connection and try again.');
+    } else if (result === 'free_event_used') setGoError(FREE_EVENT_USED_MESSAGE);
+    else setGoError('We couldn’t take your event live. Check your connection and try again.');
   };
 
   // ONE panel (owner, 2026-11-21): the checklist and the go-live / share

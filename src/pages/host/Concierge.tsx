@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Check, Copy, ExternalLink, Loader2, PartyPopper, Pencil, Settings2, Sparkles, X } from 'lucide-react';
-import { fetchMyEvents, goLive, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
+import { fetchMyEvents, goLiveResult, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { loadEventSnapshot, snapshotMetaFromRow, type EventSnapshot } from '../../lib/eventSnapshot';
 import { TierPill } from './UpgradeCard';
 import StatusPill from '../../components/ui/StatusPill';
@@ -226,12 +227,16 @@ export default function Concierge() {
     setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, status } : e))); // optimistic
     // Going live is the ONE path every button shares (host.goLive — it also
     // generates the guest copy once); other statuses stay a plain flip.
-    const ok = status === 'live' ? await goLive(ev.id) : await updateEventStatus(ev.id, status);
-    if (ok) {
+    const result = status === 'live'
+      ? await goLiveResult(ev.id)
+      : ((await updateEventStatus(ev.id, status)) ? 'ok' : 'failed');
+    if (result === 'ok') {
       push(status === 'live' ? 'You’re live — guests can scan now' : 'Event ended', 'success');
     } else {
       setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, status: prev } : e)));
-      push(`Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
+      push(result === 'free_event_used'
+        ? FREE_EVENT_USED_MESSAGE
+        : `Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
     }
     setBusyId(null);
   };

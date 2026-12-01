@@ -24,7 +24,8 @@ import EventBackground from '../../components/ui/EventBackground';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useToast } from '../../components/ui/Toast';
 import { copyText } from '../../lib/clipboard';
-import { goLive } from '../../lib/host';
+import { goLiveResult } from '../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { useSession } from '../../lib/auth';
 import { fetchPostsResult } from '../../lib/db';
 import { uploadAsset } from '../../lib/db';
@@ -123,10 +124,15 @@ export default function ShareKit() {
   const handleGoLive = async () => {
     if (eventUuid === null || goingLive) return;
     setGoingLive(true);
-    const ok = await goLive(eventUuid);
+    const result = await goLiveResult(eventUuid);
+    const ok = result === 'ok';
     if (ok) await refreshConfig();
     setGoingLive(false);
-    push(ok ? 'You’re live — every code on this page works now.' : 'Couldn’t go live. Check your connection and try again.', ok ? 'success' : 'error');
+    push(ok
+      ? 'You’re live — every code on this page works now.'
+      : result === 'free_event_used'
+        ? FREE_EVENT_USED_MESSAGE
+        : 'Couldn’t go live. Check your connection and try again.', ok ? 'success' : 'error');
   };
   /** Draft is the state where the codes below are genuinely broken for guests.
    *  This used to be `status !== 'live'`, which put a "will show Event not

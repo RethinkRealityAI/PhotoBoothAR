@@ -228,3 +228,22 @@ export function formatVideoLength(videoMaxSec: number): string {
 export const FAIR_USE_DAILY_POSTS = 2000;
 export const FAIR_USE_LINE =
   `Unlimited means no cap on photos or videos. Fair use is up to ${FAIR_USE_DAILY_POSTS.toLocaleString('en-US')} new shots a day per event.`;
+
+/* ── One free event per account (migration 057) ─────────────────────── */
+
+/** What a go-live attempt came to. */
+export type GoLiveResult = 'ok' | 'free_event_used' | 'failed';
+
+/**
+ * true when a failed go-live was refused because the account already used its
+ * one free event (events_free_slot_trg raises 'free_event_used'). PostgREST
+ * puts the exception text in `message`; matched exactly so an unrelated error
+ * mentioning the words is never mistaken for it.
+ */
+export function isFreeEventUsedError(err: { message?: unknown } | null | undefined): boolean {
+  return typeof err?.message === 'string' && err.message.trim() === 'free_event_used';
+}
+
+/** The line every go-live button shows when the free event is used up. */
+export const FREE_EVENT_USED_MESSAGE =
+  'Your free event is used up. Get an Event Pass for this event, or Beamwall Plus for unlimited events, to go live.';

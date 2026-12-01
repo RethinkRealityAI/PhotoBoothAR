@@ -98,3 +98,109 @@ values
    'Unlimited events, 15 GB of photos & videos, no badge, 720 AI credits a year. Personal use.',
    7900, 'year', 720, 71)
 on conflict (id) do nothing;
+
+-- ── One free event per account, ever ─────────────────────────────────────
+-- The free tier is "your first party's on us": ONE event per org may go live
+-- on the free plan. The slot is claimed the first time a free event goes
+-- live and is never released — deleting or archiving that event does not
+-- give the org another free event (the delete-and-recreate loophole).
+-- A second event goes live after an Event Pass (plan_tier changes through
+-- stripe-webhook) or while the org has an active Plus subscription / org plan.
+--
+-- org_free_event has RLS ON and NO policies: only this trigger (SECURITY
+-- DEFINER) and the service role can write it, so a host cannot reset it.
+-- Only browser writers ('anon'/'authenticated', the same rule as 040) are
+-- checked; admin-api and other service-role paths are exempt.
+--
+-- Error: 'free_event_used' (errcode P0001 -> PostgREST HTTP 400), matched by
+-- src/lib/host.ts goLiveResult.
+--
+-- VERIFY (read-only):
+--   select count(*) from public.org_free_event;   -- backfilled orgs
+--   select tgname from pg_trigger where tgrelid = 'public.events'::regclass
+--    and tgname = 'events_free_slot_trg';
+
+create table if not exists public.org_free_event (
+  org_id uuid primary key references public.orgs(id) on delete cascade,
+  -- No FK on purpose: the claim must outlive the event it was claimed by.
+  event_id uuid not null,
+  claimed_at timestamptz not null default now()
+);
+alter table public.org_free_event enable row level security;
+revoke all on public.org_free_event from anon, authenticated;
+
+-- Backfill: an org that already ran a free event has used its slot (oldest
+-- non-draft free event wins).
+insert into public.org_free_event (org_id, event_id, claimed_at)
+select distinct on (e.org_id) e.org_id, e.id, coalesce(e.created_at, now())
+  from public.events e
+ where e.plan_tier = 'free' and e.status <> 'draft' and e.org_id is not null
+ order by e.org_id, e.created_at
+on conflict (org_id) do nothing;
+
+create or replace function public.events_free_slot_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+  v_claimed uuid;
+begin
+  if new.status is distinct from 'live' or old.status = 'live' then
+    return new;
+  end if;
+  if coalesce(new.plan_tier, 'free') <> 'free' or new.org_id is null then
+    return new;
+  end if;
+
+  v_role := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+    nullif(current_setting('role', true), 'none')
+  );
+  if v_role is null or v_role not in ('anon', 'authenticated') then
+    return new;
+  end if;
+
+  -- Plus subscribers and orgs on a paid org plan host unlimited events.
+  if exists (
+    select 1 from public.subscriptions s
+     where s.org_id = new.org_id and s.status = 'active'
+       and (s.current_period_end is null or s.current_period_end > now())
+  ) or exists (
+    select 1 from public.orgs o
+     where o.id = new.org_id and coalesce(o.plan_tier, 'free') <> 'free'
+       and (o.plan_expires_at is null or o.plan_expires_at > now())
+  ) then
+    return new;
+  end if;
+
+  insert into public.org_free_event (org_id, event_id)
+  values (new.org_id, new.id)
+  on conflict (org_id) do nothing;
+
+  select event_id into v_claimed from public.org_free_event where org_id = new.org_id;
+  if v_claimed is distinct from new.id then
+    raise exception 'free_event_used'
+      using errcode = 'P0001',
+            hint = 'This account has used its free event. Get an Event Pass or Beamwall Plus to go live.';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.events_free_slot_guard() from public, anon, authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+     where tgrelid = 'public.events'::regclass and tgname = 'events_free_slot_trg'
+  ) then
+    create trigger events_free_slot_trg
+      before update of status on public.events
+      for each row execute function public.events_free_slot_guard();
+  end if;
+end $$;

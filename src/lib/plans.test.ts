@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ENTITLEMENTS, LEGACY_ENTITLEMENTS, VIDEO_CLIP_BYTE_BUDGET, FAIR_USE_LINE,
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
+  isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
 } from './plans';
 
 describe('plan copy formatters', () => {
@@ -107,5 +108,22 @@ describe('entitlements the pricing page relies on', () => {
   it('expires free-tier photos after 30 days', () => {
     // The number the landing table has to disclose (holiday 2026 plans).
     expect(ENTITLEMENTS.free.retentionDays).toBe(30);
+  });
+});
+
+describe('one free event per account (migration 057)', () => {
+  it('recognises the trigger error exactly', () => {
+    expect(isFreeEventUsedError({ message: 'free_event_used' })).toBe(true);
+    expect(isFreeEventUsedError({ message: ' free_event_used ' })).toBe(true);
+    expect(isFreeEventUsedError({ message: 'events_plan_tier_locked' })).toBe(false);
+    expect(isFreeEventUsedError({ message: 'not free_event_used at all' })).toBe(false);
+    expect(isFreeEventUsedError(null)).toBe(false);
+    expect(isFreeEventUsedError({})).toBe(false);
+  });
+
+  it('tells the host what to buy, not to retry', () => {
+    expect(FREE_EVENT_USED_MESSAGE).toContain('Event Pass');
+    expect(FREE_EVENT_USED_MESSAGE).toContain('Beamwall Plus');
+    expect(FREE_EVENT_USED_MESSAGE).not.toMatch(/connection|try again/i);
   });
 });

@@ -11,7 +11,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import Modal from '../../components/ui/Modal';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { Archive, ArchiveRestore, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Copy, CopyPlus, ExternalLink, Images, LayoutGrid, List, Loader2, MoreHorizontal, Play, Plus, QrCode, Radio, RefreshCw, Search, Settings2, Square, Trash2 } from 'lucide-react';
-import { fetchMyEvents, goLive, updateEventStatus, deleteEvent, duplicateEvent, eventOrgHasActivePro, invalidateProSubscriptionCache, type HostEventRow } from '../../lib/host';
+import { fetchMyEvents, goLiveResult, updateEventStatus, deleteEvent, duplicateEvent, eventOrgHasActivePro, invalidateProSubscriptionCache, type HostEventRow } from '../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { accentOf, filterEvents, firstNameOf, formatEventDate, greetingFor, nextAction, sortEvents, spotlightOf, statusBucket, type NextAction, type SortKey, type StatusFilter } from '../../lib/eventList';
 import { EVENT_TEMPLATES } from '../../lib/eventTemplates';
 import PostImage from '../../components/ui/PostImage';
@@ -506,12 +507,16 @@ export default function EventsList() {
     setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, ...next } : e))); // optimistic
     // Going live is the ONE path every button shares (host.goLive — it also
     // generates the guest copy once); archive/restore/end stay a plain flip.
-    const ok = status === 'live' ? await goLive(ev.id) : await updateEventStatus(ev.id, status);
-    if (ok) {
+    const result = status === 'live'
+      ? await goLiveResult(ev.id)
+      : ((await updateEventStatus(ev.id, status)) ? 'ok' : 'failed');
+    if (result === 'ok') {
       push(done, 'success');
     } else {
       setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, ...prev } : e))); // revert
-      push(`Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
+      push(result === 'free_event_used'
+        ? FREE_EVENT_USED_MESSAGE
+        : `Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
     }
     setBusyId(null);
   };
