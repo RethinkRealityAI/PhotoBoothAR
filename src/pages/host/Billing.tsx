@@ -433,6 +433,9 @@ export default function Billing() {
         </div>
       </div>
 
+      {/* AI-only: provider keys and the credit ledger mean nothing while AI is
+          off for this host (platform switch, 054). */}
+      {aiAllowed && (<>
       {/* Connected accounts — bring your own provider credentials */}
       <div className="liquid-glass rounded-2xl p-5 mb-6 flex flex-col gap-4">
         <div className="flex items-center gap-2 text-brand-muted/60">
@@ -621,6 +624,7 @@ export default function Billing() {
           </div>
         )}
       </div>
+      </>)}
     </div>
   );
 }
