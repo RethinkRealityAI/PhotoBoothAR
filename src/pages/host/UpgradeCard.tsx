@@ -4,7 +4,7 @@
  *
  * UpgradeCard — per-event package upsell. Exports:
  *   • TierPill        — small plan-tier badge (EventsList cards, studio bar)
- *   • UpgradeModal    — the 3 packages (price + entitlement bullets) → Stripe
+ *   • UpgradeModal    — Event Pass (this event) + Beamwall Plus (every event) → Stripe
  *   • UpgradeCard     — compact studio banner (tier pill + Upgrade button)
  *
  * Checkout redirects to Stripe and returns to the current page
@@ -14,60 +14,38 @@
  */
 import { useState } from 'react';
 import { ArrowUpRight, Check, Sparkles, X } from 'lucide-react';
-import { ENTITLEMENTS, formatPostCap, formatRetention, formatVideoLength, normalizeTier, type PlanTier } from '../../lib/plans';
+import {
+  ENTITLEMENTS, EVENT_PASS, PLUS, PLAN_LABEL, eventPassPrice, formatPostCap, formatRetention, formatUsd,
+  formatVideoLength, normalizeTier, type PlanTier,
+} from '../../lib/plans';
 import { startCheckout } from '../../lib/host';
 import Modal from '../../components/ui/Modal';
-
-type PaidTier = 'essentials' | 'premium' | 'deluxe';
 
 /* Shared with the landing pricing table (src/lib/entitlements.ts) so the two
    descriptions of the same plan cannot drift apart again. */
 const fmtPosts = formatPostCap;
 const fmtRetention = formatRetention;
 
-/** Price + credit grant + entitlement-derived bullets per package. */
-export const PACKAGES: { tier: PaidTier; price: string; credits: number; tagline: string; bullets: string[] }[] = [
-  {
-    tier: 'essentials',
-    price: '$49',
-    credits: 20,
-    tagline: 'The must-haves',
-    bullets: [
-      fmtPosts(ENTITLEMENTS.essentials.maxPosts, ENTITLEMENTS.essentials.videoEnabled),
-      'No watermark',
-      formatVideoLength(ENTITLEMENTS.essentials.videoMaxSec),
-      'AI studio (basic)',
-      fmtRetention(ENTITLEMENTS.essentials.retentionDays),
-      '20 credits included',
-    ],
-  },
-  {
-    tier: 'premium',
-    price: '$99',
-    credits: 100,
-    tagline: 'Most popular',
-    bullets: [
-      'Everything in Essentials',
-      fmtPosts(ENTITLEMENTS.premium.maxPosts, ENTITLEMENTS.premium.videoEnabled),
-      formatVideoLength(ENTITLEMENTS.premium.videoMaxSec),
-      'Standard photo cards',
-      fmtRetention(ENTITLEMENTS.premium.retentionDays),
-      '100 credits included',
-    ],
-  },
-  {
-    tier: 'deluxe',
-    price: '$169',
-    credits: 130,
-    tagline: 'The full experience',
-    bullets: [
-      'Everything in Premium',
-      formatVideoLength(ENTITLEMENTS.deluxe.videoMaxSec),
-      'Premium MP4 card render',
-      fmtRetention(ENTITLEMENTS.deluxe.retentionDays),
-      '130 credits included',
-    ],
-  },
+/**
+ * What the upgrade modal sells (holiday 2026 plans, migration 057): the
+ * one-time Event Pass for THIS event. Plus (unlimited events) sits beside it
+ * as a subscription. Essentials and Deluxe are retired from sale; events
+ * already on them keep what they bought.
+ */
+export const EVENT_PASS_BULLETS: string[] = [
+  fmtPosts(ENTITLEMENTS.premium.maxPosts, ENTITLEMENTS.premium.videoEnabled),
+  'No Beamwall badge',
+  formatVideoLength(ENTITLEMENTS.premium.videoMaxSec),
+  'Keepsake photo cards',
+  fmtRetention(ENTITLEMENTS.premium.retentionDays),
+  `${EVENT_PASS.credits} AI credits included`,
+];
+
+export const PLUS_BULLETS: string[] = [
+  'Unlimited events, every one at Event Pass level',
+  `${PLUS.storageGb} GB of photos & videos (about 6,000)`,
+  `${PLUS.monthlyCredits} AI credits every month`,
+  'For your own parties (businesses: see our planner plans)',
 ];
 
 const TIER_ORDER: PlanTier[] = ['free', 'essentials', 'premium', 'deluxe'];
@@ -85,7 +63,7 @@ export function TierPill({ tier }: { tier: string }) {
   const t = normalizeTier(tier);
   return (
     <span className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-label uppercase tracking-widest ${tierPillClass(t)}`}>
-      {t}
+      {PLAN_LABEL[t]}
     </span>
   );
 }
@@ -115,26 +93,25 @@ export function UpgradeModal({
   currentTier: string;
   onClose: () => void;
 }) {
-  const [busyTier, setBusyTier] = useState<PaidTier | null>(null);
+  const [busy, setBusy] = useState<'pass' | 'month' | 'year' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = normalizeTier(currentTier);
-  const currentIdx = TIER_ORDER.indexOf(current);
+  const passOwned = TIER_ORDER.indexOf(current) >= TIER_ORDER.indexOf('premium');
+  const pass = eventPassPrice();
 
-  const buy = async (tier: PaidTier) => {
-    if (busyTier) return;
+  const go = async (which: 'pass' | 'month' | 'year') => {
+    if (busy) return;
     setError(null);
-    setBusyTier(tier);
-    const { url, error: err } = await startCheckout({
-      kind: 'event_package',
-      tier,
-      eventUuid,
-      returnUrl: window.location.href,
-    });
+    setBusy(which);
+    const returnUrl = window.location.href;
+    const { url, error: err } = which === 'pass'
+      ? await startCheckout({ kind: 'event_package', tier: EVENT_PASS.tier, eventUuid, returnUrl })
+      : await startCheckout({ kind: 'pro_subscription', interval: which, returnUrl });
     if (url) {
       window.location.assign(url);
       return; // keep the busy state while the browser navigates away
     }
-    setBusyTier(null);
+    setBusy(null);
     setError(err ?? 'internal');
   };
 
@@ -145,7 +122,7 @@ export function UpgradeModal({
     <Modal title="Upgrade this event" onClose={onClose} maxWidthClass="max-w-3xl">
       <div>
         <p className="font-sans text-xs text-brand-muted/60 mb-5">
-          One-time purchase for this event only. Current plan: <TierPill tier={current} />
+          Every plan has every Look, the live wall and AI frames. Current plan: <TierPill tier={current} />
         </p>
 
         {(error === 'billing_not_configured' || error === 'billing_test_mode') && (
@@ -155,44 +132,74 @@ export function UpgradeModal({
           <p className="mb-4 font-sans text-xs text-red-400">Couldn't start checkout ({error}). Please try again.</p>
         )}
 
-        <div className="grid gap-4 md:grid-cols-3">
-          {PACKAGES.map((pkg) => {
-            const owned = TIER_ORDER.indexOf(pkg.tier) <= currentIdx;
-            const highlight = pkg.tier === 'premium';
-            return (
-              <div
-                key={pkg.tier}
-                className={`rounded-2xl p-5 flex flex-col gap-3 border ${
-                  highlight ? 'border-accent/40 bg-accent/[0.06]' : 'border-white/10 bg-white/[0.03]'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <p className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{pkg.tier}</p>
-                    {highlight && <Sparkles className="w-3.5 h-3.5 text-accent-2" />}
-                  </div>
-                  <p className="font-serif text-3xl text-brand-fg mt-1">{pkg.price}</p>
-                  <p className="font-sans text-[11px] text-brand-muted/50">{pkg.tagline} · per event</p>
-                </div>
-                <ul className="flex-1 space-y-1.5">
-                  {pkg.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-1.5 font-sans text-[11px] text-brand-muted/80 leading-snug">
-                      <Check className="w-3 h-3 mt-0.5 shrink-0 text-emerald-400/80" /> {b}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  onClick={() => buy(pkg.tier)}
-                  disabled={owned || busyTier !== null}
-                  className={`w-full rounded-full py-2.5 font-label uppercase tracking-luxe text-[11px] font-bold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100 ${
-                    highlight ? 'bg-foil text-white glow-accent' : 'bg-white/[0.08] hover:bg-white/[0.14] text-brand-fg'
-                  }`}
-                >
-                  {owned ? 'Current plan' : busyTier === pkg.tier ? 'Redirecting…' : `Get ${pkg.tier}`}
-                </button>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl p-5 flex flex-col gap-3 border border-accent/40 bg-accent/[0.06]">
+            <div>
+              <div className="flex items-center justify-between">
+                <p className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{PLAN_LABEL.premium}</p>
+                <Sparkles className="w-3.5 h-3.5 text-accent-2" aria-hidden />
               </div>
-            );
-          })}
+              <p className="font-serif text-3xl text-brand-fg mt-1">
+                {formatUsd(pass.cents)}
+                {pass.wasCents !== null && (
+                  <span className="ml-2 font-sans text-sm text-brand-muted/60 line-through">
+                    <span className="sr-only">was </span>{formatUsd(pass.wasCents)}
+                  </span>
+                )}
+              </p>
+              <p className="font-sans text-[11px] text-brand-muted/70">
+                One payment, this event only
+                {pass.saleEnds !== null && ` · holiday price until ${pass.saleEnds.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
+              </p>
+            </div>
+            <ul className="flex-1 space-y-1.5">
+              {EVENT_PASS_BULLETS.map((b) => (
+                <li key={b} className="flex items-start gap-1.5 font-sans text-[11px] text-brand-muted/80 leading-snug">
+                  <Check className="w-3 h-3 mt-0.5 shrink-0 text-emerald-400/80" aria-hidden /> {b}
+                </li>
+              ))}
+            </ul>
+            <button
+              onClick={() => void go('pass')}
+              disabled={passOwned || busy !== null}
+              className="w-full rounded-full min-h-11 py-2.5 font-label uppercase tracking-luxe text-[11px] font-bold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100 bg-foil text-white glow-accent"
+            >
+              {passOwned ? 'Current plan' : busy === 'pass' ? 'Redirecting…' : `Get the Event Pass · ${formatUsd(pass.cents)}`}
+            </button>
+          </div>
+
+          <div className="rounded-2xl p-5 flex flex-col gap-3 border border-white/10 bg-white/[0.03]">
+            <div>
+              <p className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">Beamwall Plus</p>
+              <p className="font-serif text-3xl text-brand-fg mt-1">
+                {formatUsd(PLUS.monthlyCents)}<span className="ml-1 font-sans text-xs text-brand-muted/60">/ month</span>
+              </p>
+              <p className="font-sans text-[11px] text-brand-muted/70">or {formatUsd(PLUS.yearlyCents)} a year · cancel anytime</p>
+            </div>
+            <ul className="flex-1 space-y-1.5">
+              {PLUS_BULLETS.map((b) => (
+                <li key={b} className="flex items-start gap-1.5 font-sans text-[11px] text-brand-muted/80 leading-snug">
+                  <Check className="w-3 h-3 mt-0.5 shrink-0 text-emerald-400/80" aria-hidden /> {b}
+                </li>
+              ))}
+            </ul>
+            <div className="flex gap-2">
+              <button
+                onClick={() => void go('month')}
+                disabled={busy !== null}
+                className="flex-1 rounded-full min-h-11 py-2.5 font-label uppercase tracking-luxe text-[11px] font-bold transition active:scale-[0.98] disabled:opacity-40 bg-white/[0.08] hover:bg-white/[0.14] text-brand-fg"
+              >
+                {busy === 'month' ? 'Redirecting…' : 'Monthly'}
+              </button>
+              <button
+                onClick={() => void go('year')}
+                disabled={busy !== null}
+                className="flex-1 rounded-full min-h-11 py-2.5 font-label uppercase tracking-luxe text-[11px] font-bold transition active:scale-[0.98] disabled:opacity-40 bg-white/[0.08] hover:bg-white/[0.14] text-brand-fg"
+              >
+                {busy === 'year' ? 'Redirecting…' : 'Yearly'}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </Modal>
@@ -208,12 +215,12 @@ export default function UpgradeCard({ eventUuid, planTier }: { eventUuid: string
   const tier = normalizeTier(planTier);
   if (tier === 'deluxe') return null;
 
+  // Event Pass and above have nothing left to sell on this event.
+  if (tier === 'premium') return null;
   const pitch =
     tier === 'free'
-      ? '25 posts, watermark on — unlock the full booth for this event.'
-      : tier === 'essentials'
-        ? 'Unlock unlimited posts and photo cards with Premium.'
-        : 'Add the rendered MP4 keepsake film with Deluxe.';
+      ? `Free: ${ENTITLEMENTS.free.maxPosts} photos & videos with the Beamwall badge. Event Pass: unlimited, no badge, kept a year.`
+      : 'Get unlimited photos & videos and keepsake cards with the Event Pass.';
 
   return (
     <>

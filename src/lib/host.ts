@@ -228,7 +228,7 @@ export function invalidateProSubscriptionCache(): void {
 export type CheckoutBody =
   | { kind: 'event_package'; tier: 'essentials' | 'premium' | 'deluxe'; eventUuid: string; returnUrl: string }
   | { kind: 'credit_pack'; pack: '50' | '120' | '300'; returnUrl: string }
-  | { kind: 'pro_subscription'; returnUrl: string };
+  | { kind: 'pro_subscription'; interval?: 'month' | 'year'; returnUrl: string };
 
 export interface BillingSessionResult {
   /** Stripe-hosted URL to redirect to; null on error. */

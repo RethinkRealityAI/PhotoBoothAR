@@ -181,29 +181,22 @@ describe('copy', () => {
     for (const s of landingCopy()) expect(s, s).not.toMatch(/\u2014/);
   });
 
-  it('shows the original landing’s plan cards, fact for fact', () => {
-    // Drift guard: every price, unit, blurb and literal feature line must also
-    // appear in Landing.tsx's TIERS (the derived limits are checked below).
+  it('shows the same plan cards as the landing, from ONE definition', () => {
+    // The two pages used to keep their own copies of the cards, held together
+    // by a string-matching drift test. Both now render plans.ts planCards(),
+    // so the guard is structural: the landing must call it and keep no copy.
     const src = readFileSync(new URL('../pages/Landing.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('const TIERS: Tier[] = planCards();');
+    expect(src).not.toMatch(/price: '\$/);
+    expect(src).toContain('{PLANS_BUSINESS_LINE}');
     const cards = planCards();
-    const derived = new Set(Object.values(ENTITLEMENTS).flatMap((e) => [formatPostCap(e.maxPosts, e.videoEnabled), formatRetention(e.retentionDays), formatVideoLength(e.videoMaxSec)]));
-    expect(cards.map((c) => c.name)).toEqual(['Free', 'Essentials', 'Premium', 'Deluxe']);
-    for (const c of cards) {
-      for (const lit of [`name: '${c.name}'`, `price: '${c.price}'`, `unit: '${c.unit}'`, `blurb: '${c.blurb}'`]) expect(src, lit).toContain(lit);
-      for (const f of c.features) {
-        if (derived.has(f)) continue;
-        expect(src, f).toContain(`'${f}'`);
-      }
-    }
-    expect(cards.filter((c) => c.popular).map((c) => c.name)).toEqual(['Premium']);
+    expect(cards.map((c) => c.name)).toEqual(['Free', 'Event Pass', 'Beamwall Plus']);
+    expect(cards.filter((c) => c.popular).map((c) => c.name)).toEqual(['Event Pass']);
     expect(cards[0].features).toContain(`Up to ${ENTITLEMENTS.free.maxPosts} photos & videos`);
-    expect(cards[2].features).toContain('Photos kept for 1 year');
-    expect(cards[2].features).toContain(`${ENTITLEMENTS.premium.videoMaxSec}-second video clips`);
-    expect(cards[3].features).toContain(`${ENTITLEMENTS.deluxe.videoMaxSec}-second video clips`);
-    expect(src).toContain('formatVideoLength(ENTITLEMENTS.deluxe.videoMaxSec)');
-    expect(src).toContain('$79/month');
-    expect(src).toContain('300 AI credits a month');
-    expect(pricingSection().pro).toContain('$79/month');
+    expect(cards[0].features).toContain(formatRetention(ENTITLEMENTS.free.retentionDays));
+    expect(cards[1].features).toContain('Photos kept for 1 year');
+    expect(cards[1].features).toContain(`${ENTITLEMENTS.premium.videoMaxSec}-second video clips`);
+    expect(pricingSection().pro).not.toMatch(/\$79|300 AI/);
   });
 
   it('offers looks that exist, covering every audience kit', () => {

@@ -1001,7 +1001,7 @@ const USE_THE_STUDIO: GuideDoc = {
         'Assets (add-on) — your uploads and your AI generations. Frames, stickers and 3D files all land here, and the chip you have active decides which kind an upload becomes.',
         'Wall — the big screen. Choose how photos arrive and how they are laid out, and get the link you open on the projector.',
         'Challenges — little missions for guests, worth points, optionally checked by AI from the photo itself, with a running count of how many passed.',
-        'Cards — keepsake cards: a shareable page friends and family contribute photos and messages to, which can be rendered into a short film. It appears on Premium and above, and on every remote celebration.',
+        'Cards — keepsake cards: a shareable page friends and family contribute photos and messages to, which can be rendered into a short film. It appears with the Event Pass and Beamwall Plus, and on every remote celebration.',
         'Share — the print kit. QR signage, table cards and the links you hand to your venue.',
       ],
     },
@@ -1047,7 +1047,7 @@ const USE_THE_STUDIO: GuideDoc = {
         {
           label: 'Tabs in an event',
           value: `${GUIDE_COUNTS.studioTabs}`,
-          why: 'Dashboard, Studio, Looks, Assets, Wall, Challenges, Cards and Share. Studio and Assets come with the Studio add-on; Cards appears on Premium and above.',
+          why: 'Dashboard, Studio, Looks, Assets, Wall, Challenges, Cards and Share. Studio and Assets come with the Studio add-on; Cards appears with the Event Pass and Beamwall Plus.',
         },
         {
           label: 'Pieces in one scene',
@@ -1325,7 +1325,7 @@ const RUN_THE_NIGHT: GuideDoc = {
       body: [
         'When the party is over, hit End on the event. The booth shuts to new photos immediately — anyone who scans the QR after that gets your thank-you screen instead of a camera, so give guests their last call before you press it.',
         'Later, once an old event is just taking up room in Your events, open its ⋯ menu and choose Archive. It slides into a collapsed Archived shelf at the bottom of the page and nothing is deleted — the wall, every photo, the keepsake cards and the credits you spent are all exactly where you left them, and one click brings it back.',
-        'Your plan keeps guest photos and videos for a set time, counted from the end of the event: 7 days on Free, 90 days on Essentials, a year on Premium and two years on Deluxe. The Dashboard shows the exact date under Your photos, with a Download everything button that saves the lot as a zip (a big event comes in a few parts). We email you two weeks before anything is removed, and nothing goes without that email.',
+        'Your plan keeps guest photos and videos for a set time, counted from the end of the event: 30 days on Free and a year with the Event Pass or Beamwall Plus (events bought on an older plan keep what they bought). The Dashboard shows the exact date under Your photos, with a Download everything button that saves the lot as a zip (a big event comes in a few parts). We email you two weeks before anything is removed, and nothing goes without that email.',
       ],
     },
     {
@@ -1393,12 +1393,12 @@ const RUN_THE_NIGHT: GuideDoc = {
         },
         {
           label: 'Photos and videos',
-          value: 'Unlimited on Premium and up',
-          why: 'No cap on how many your guests take. Fair use is up to 2,000 new shots a day per event, more than a big gala takes. Free carries 25 and Essentials 500.',
+          value: 'Unlimited with the Event Pass or Plus',
+          why: 'No cap on how many your guests take. Fair use is up to 2,000 new shots a day per event, more than a big gala takes. Free carries 500, plenty for most parties.',
         },
         {
           label: 'Video clip length',
-          value: '30 s · 60 s on Premium · 90 s on Deluxe',
+          value: '30 s on Free · 90 s with the Event Pass or Plus',
           why: 'Every plan records video, Free included. Longer clips come with the bigger plans, and every clip stays small enough to upload on busy venue wifi.',
         },
       ],

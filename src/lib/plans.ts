@@ -247,3 +247,96 @@ export function isFreeEventUsedError(err: { message?: unknown } | null | undefin
 /** The line every go-live button shows when the free event is used up. */
 export const FREE_EVENT_USED_MESSAGE =
   'Your free event is used up. Get an Event Pass for this event, or Beamwall Plus for unlimited events, to go live.';
+
+/* ── Holiday 2026 prices (migration 057) ─────────────────────────────── */
+/*
+ * Display copy for the pricing page, the upgrade modal and Billing. The
+ * billing_catalog rows are what Stripe actually charges; plans.test.ts reads
+ * supabase/migrations/057_holiday_plans.sql and fails if these drift from it.
+ */
+
+/** The one-time Event Pass = the 'premium' event package. */
+export const EVENT_PASS = {
+  tier: 'premium' as const,
+  priceCents: 2900,
+  saleCents: 1900,
+  /** End of Jan 6 2027, US Eastern. */
+  saleEndsAt: '2027-01-07T05:00:00Z',
+  credits: 50,
+};
+
+/** Beamwall Plus = the Pro subscription. Personal use. */
+export const PLUS = {
+  monthlyCents: 1000,
+  yearlyCents: 7900,
+  monthlyCredits: 60,
+  yearlyCredits: 720,
+  storageGb: 15,
+};
+
+/** Whole dollars when exact ("$19"), else two decimals ("$9.50"). */
+export function formatUsd(cents: number): string {
+  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+}
+
+/** What the Event Pass costs right now; `wasCents` is set only during the sale. */
+export function eventPassPrice(now: Date = new Date()): { cents: number; wasCents: number | null; saleEnds: Date | null } {
+  const ends = new Date(EVENT_PASS.saleEndsAt);
+  return now.getTime() < ends.getTime()
+    ? { cents: EVENT_PASS.saleCents, wasCents: EVENT_PASS.priceCents, saleEnds: ends }
+    : { cents: EVENT_PASS.priceCents, wasCents: null, saleEnds: null };
+}
+
+/** Customer-facing plan names (the tier keys are internal). */
+export const PLAN_LABEL: Record<PlanTier, string> = {
+  free: 'Free',
+  essentials: 'Essentials',
+  premium: 'Event Pass',
+  deluxe: 'Deluxe',
+};
+
+/* ── The plan cards (landing pricing + /beamy) ───────────────────────── */
+
+export interface PlanCard { name: string; price: string; unit: string; blurb: string; features: string[]; popular?: boolean; }
+
+/** The line under the cards that points businesses at the sales-led plans. */
+export const PLANS_BUSINESS_LINE = 'Hosting events for clients? Ask us about planner and agency plans.';
+
+/**
+ * The three consumer plans (holiday 2026, migration 057), written once for
+ * every pricing surface so they cannot drift. Limits are formatted from
+ * ENTITLEMENTS; prices come from EVENT_PASS / PLUS, which plans.test.ts pins
+ * to the catalogue rows Stripe charges.
+ */
+export function planCards(now: Date = new Date()): PlanCard[] {
+  const E = ENTITLEMENTS;
+  const pass = eventPassPrice(now);
+  return [
+    {
+      name: 'Free', price: '$0', unit: 'your first party', blurb: 'Your first party is on us. Every feature included.',
+      features: [
+        '1 event per account', 'Every Look, the live wall and AI frames', formatPostCap(E.free.maxPosts, E.free.videoEnabled),
+        formatVideoLength(E.free.videoMaxSec), formatRetention(E.free.retentionDays), 'Small Beamwall badge on photos',
+      ],
+    },
+    {
+      name: PLAN_LABEL.premium, price: formatUsd(pass.cents),
+      unit: pass.wasCents !== null ? `per event, then ${formatUsd(pass.wasCents)} after Jan 6` : 'per event',
+      blurb: 'One party, one payment, no subscription.',
+      features: [
+        formatPostCap(E.premium.maxPosts, E.premium.videoEnabled), 'No badge', formatVideoLength(E.premium.videoMaxSec),
+        'Keepsake cards', formatRetention(E.premium.retentionDays), `+${EVENT_PASS.credits} AI credits`,
+      ],
+      popular: true,
+    },
+    {
+      name: 'Beamwall Plus', price: formatUsd(PLUS.monthlyCents), unit: `a month, or ${formatUsd(PLUS.yearlyCents)} a year`,
+      blurb: 'For hosts with more than one party a year.',
+      features: [
+        'Unlimited events', `Everything in the ${PLAN_LABEL.premium}`, `${PLUS.storageGb} GB of photos & videos`,
+        `+${PLUS.monthlyCredits} AI credits a month`, 'Cancel anytime',
+      ],
+    },
+  ];
+}
+

@@ -168,7 +168,9 @@ describe('offers', () => {
   });
 
   it('self-serve tiers are the real NA prices, confirmed', () => {
-    const expected: Record<string, string> = { free: '$0', essentials: '$49', premium: '$99', deluxe: '$169' };
+    // Holiday 2026 plans (owner decision 2026-12-01, migration 057).
+    const expected: Record<string, string> = { free: '$0', premium: '$29', plus: '$10' };
+    expect([...SELF_SERVE_OFFER_IDS].sort()).toEqual(Object.keys(expected).sort());
     for (const id of SELF_SERVE_OFFER_IDS) {
       const o = getOffer(id)!;
       expect(o.price).toBe(expected[id]);

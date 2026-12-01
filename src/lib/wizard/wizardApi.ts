@@ -8,7 +8,7 @@
  */
 import { supabase } from '../supabase';
 import type { Experience } from '../../types';
-import { createEvent, goLive, isSlugVisiblyTaken, updateEventConfig, type CreateEventError } from '../host';
+import { createEvent, goLiveResult, isSlugVisiblyTaken, updateEventConfig, type CreateEventError } from '../host';
 import { slugify } from '../slug';
 import { initialEventConfig, slugProblem } from './occasions';
 import { christmasLibraryIds, defaultBoothCount, defaultBoothPicks, isDecember } from './defaultBooth';
@@ -211,6 +211,8 @@ export interface DefaultBoothResult {
   ev: WizardEvent;
   /** The event went live (guests can use the link now). */
   live: boolean;
+  /** Going live was refused because the account's one free event is used (migration 057). */
+  freeEventUsed: boolean;
   /** Looks that did not land (0 = the whole default booth is there). */
   looksFailures: number;
 }
@@ -246,8 +248,9 @@ export async function setUpDefaultBooth(
     console.error('[wizard] setUpDefaultBooth looks', e);
     looksFailures = defaultBoothCount();
   }
-  const live = await goLive(ev.id);
-  return { ev: live ? { ...ev, status: 'live' } : ev, live, looksFailures };
+  const result = await goLiveResult(ev.id);
+  const live = result === 'ok';
+  return { ev: live ? { ...ev, status: 'live' } : ev, live, freeEventUsed: result === 'free_event_used', looksFailures };
 }
 
 /* ── Filters ───────────────────────────────────────────────────────── */

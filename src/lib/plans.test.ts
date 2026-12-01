@@ -3,7 +3,9 @@ import {
   ENTITLEMENTS, LEGACY_ENTITLEMENTS, VIDEO_CLIP_BYTE_BUDGET, FAIR_USE_LINE,
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
   isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
+  EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL,
 } from './plans';
+import { readFileSync } from 'node:fs';
 
 describe('plan copy formatters', () => {
   it('describes an unlimited cap without a number', () => {
@@ -127,3 +129,44 @@ describe('one free event per account (migration 057)', () => {
     expect(FREE_EVENT_USED_MESSAGE).not.toMatch(/connection|try again/i);
   });
 });
+
+describe('holiday 2026 prices (migration 057)', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/057_holiday_plans.sql', import.meta.url), 'utf8');
+
+  it('match the catalogue rows Stripe charges', () => {
+    expect(sql).toContain(`amount_cents = ${EVENT_PASS.priceCents},`);
+    expect(sql).toContain(`sale_amount_cents = ${EVENT_PASS.saleCents},`);
+    expect(sql).toContain(`credits_granted = ${EVENT_PASS.credits},`);
+    expect(sql).toContain(`amount_cents = ${PLUS.monthlyCents},`);
+    expect(sql).toContain(`credits_granted = ${PLUS.monthlyCredits},`);
+    expect(sql).toContain(`${PLUS.yearlyCents}, 'year', ${PLUS.yearlyCredits}`);
+    const ends = sql.match(/sale_ends_at = '([^']+)'/)?.[1] ?? '';
+    expect(new Date(ends.replace(' ', 'T').replace('+00', 'Z')).toISOString())
+      .toBe(new Date(EVENT_PASS.saleEndsAt).toISOString());
+  });
+
+  it('match the plan defaults the resolver reads', () => {
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.free.maxPosts}'::jsonb\n where tier = 'free' and flag_key = 'maxPosts'`);
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.free.retentionDays}'::jsonb\n where tier = 'free' and flag_key = 'retentionDays'`);
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.premium.videoMaxSec}'::jsonb\n where tier = 'premium' and flag_key = 'videoMaxSec'`);
+  });
+
+  it('shows the $19 holiday price until the end of Jan 6, then $29', () => {
+    const during = eventPassPrice(new Date('2026-12-24T12:00:00Z'));
+    expect(formatUsd(during.cents)).toBe('$19');
+    expect(during.wasCents).toBe(2900);
+    expect(eventPassPrice(new Date('2027-01-07T04:59:59Z')).cents).toBe(1900);
+    const after = eventPassPrice(new Date('2027-01-07T05:00:00Z'));
+    expect(formatUsd(after.cents)).toBe('$29');
+    expect(after.wasCents).toBeNull();
+    expect(after.saleEnds).toBeNull();
+  });
+
+  it('formats prices and names plans for customers', () => {
+    expect(formatUsd(1000)).toBe('$10');
+    expect(formatUsd(950)).toBe('$9.50');
+    expect(PLAN_LABEL.premium).toBe('Event Pass');
+    expect(PLAN_LABEL.free).toBe('Free');
+  });
+});
+
