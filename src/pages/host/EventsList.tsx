@@ -1024,8 +1024,8 @@ export default function EventsList() {
             Name your event and your photo booth, QR code and live wall are ready in seconds. Make it yours whenever you like.
           </p>
           {/* One field: the name goes to /host/new, which creates the event,
-              dresses it in the default booth and takes it live. */}
-          <QuickCreateForm autoFocus={false} onSubmit={(name) => navigate('/host/new', { state: { quickName: name } })} />
+              dresses it in the chosen template's booth and takes it live. */}
+          <QuickCreateForm autoFocus={false} onSubmit={(name, kit) => navigate('/host/new', { state: { quickName: name, quickKit: kit } })} />
         </div>
       ) : (
         <>

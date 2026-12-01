@@ -11,9 +11,26 @@ import { useCallback, useEffect, useState, type ComponentType, type ReactElement
 import { RotateCcw } from 'lucide-react';
 import { themePackById, type EventTheme } from '../../lib/themePacks';
 import IslandGoldenHour, { type BackdropProps } from './packs/IslandGoldenHour';
+import PaintedBackdrop, { type PaintedScene } from './packs/PaintedBackdrop';
+
+/** Painted packs (the event kits): art in public/theme-packs/<dir>/. */
+export const PAINTED_SCENES: Record<string, PaintedScene> = {
+  'christmas-village': { dir: 'christmas-village', particles: 'snow', colors: ['#FFFFFF', '#F4F1E6', '#E3EEF0'] },
+  'garden-romance': { dir: 'garden-romance', particles: 'petals', colors: ['#FBEFE8', '#F2C9C4', '#FFFFFF', '#E9D7A6'] },
+  'balloon-party': { dir: 'balloon-party', particles: 'confetti', colors: ['#FFD166', '#FF6FAE', '#FF8F6B', '#C9A8FF', '#FFFFFF'] },
+  'midnight-sparkle': { dir: 'midnight-sparkle', particles: 'sparkle', colors: ['#F6DC9A', '#FFFFFF', '#E2C27A', '#DCE3F2'] },
+};
+
+const painted = (id: string): ComponentType<BackdropProps> => {
+  const scene = PAINTED_SCENES[id];
+  const Painted = (props: BackdropProps) => <PaintedBackdrop id={id} scene={scene} {...props} />;
+  Painted.displayName = `PaintedBackdrop(${id})`;
+  return Painted;
+};
 
 const BACKDROPS: Record<string, ComponentType<BackdropProps>> = {
   'island-golden-hour': IslandGoldenHour,
+  ...Object.fromEntries(Object.keys(PAINTED_SCENES).map((id) => [id, painted(id)])),
 };
 
 /** True when the theme's pack has a backdrop to paint. */

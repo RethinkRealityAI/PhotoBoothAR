@@ -18,7 +18,8 @@ import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { goLive } from '../../../lib/host';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
-import { countPicks, defaultBoothPicks } from '../../../lib/wizard/defaultBooth';
+import { countPicks } from '../../../lib/wizard/defaultBooth';
+import { DEFAULT_KIT_ID, eventKitById, kitPicks, type EventKit, type EventKitId } from '../../../lib/wizard/eventKits';
 import { setupPath } from '../../../lib/wizard/wizardModel';
 import { facePaintThumbDataUrl } from '../../../components/studio/FacePaintBuilder';
 import ShareActions from '../../../components/host/ShareActions';
@@ -29,8 +30,8 @@ const NAME_MAX = QUICK_NAME_MAX;
 
 type Phase =
   | { k: 'name'; error: string | null }
-  | { k: 'creating'; name: string }
-  | { k: 'setup'; ev: WizardEvent }
+  | { k: 'creating'; name: string; kit: EventKit }
+  | { k: 'setup'; ev: WizardEvent; kit: EventKit }
   | { k: 'ready'; ev: WizardEvent; live: boolean; looksFailures: number };
 
 const errorText = (code: string | null): string =>
@@ -46,29 +47,32 @@ export default function QuickCreate() {
   const [phase, setPhase] = useState<Phase>({ k: 'name', error: null });
   const started = useRef(false);
 
-  const run = async (name: string) => {
+  const run = async (name: string, kitId: EventKitId) => {
     if (started.current) return;
     started.current = true;
-    setPhase({ k: 'creating', name });
-    const res = await quickCreateEvent(name);
+    const kit = eventKitById(kitId);
+    setPhase({ k: 'creating', name, kit });
+    const res = await quickCreateEvent(name, kit);
     if (!res.ev) {
       started.current = false;
       setPhase({ k: 'name', error: errorText(res.error) });
       return;
     }
-    setPhase({ k: 'setup', ev: res.ev });
-    const booth = await setUpDefaultBooth(res.ev, facePaintThumbDataUrl);
+    setPhase({ k: 'setup', ev: res.ev, kit });
+    const booth = await setUpDefaultBooth(res.ev, kit, facePaintThumbDataUrl);
     setPhase({ k: 'ready', ev: booth.ev, live: booth.live, looksFailures: booth.looksFailures });
   };
 
   // A name typed on the /host first-run card arrives as router state: start
   // straight away, once, and drop the state so a reload does not create twice.
-  const handedName = (state as { quickName?: unknown } | null)?.quickName;
+  const handed = state as { quickName?: unknown; quickKit?: unknown } | null;
+  const handedName = handed?.quickName;
+  const handedKit = eventKitById(handed?.quickKit ?? DEFAULT_KIT_ID).id;
   useEffect(() => {
     if (!session || typeof handedName !== 'string' || handedName.trim() === '') return;
     navigate(pathname, { replace: true, state: null });
-    void run(handedName.trim().slice(0, NAME_MAX));
-  }, [session, handedName]); // eslint-disable-line react-hooks/exhaustive-deps
+    void run(handedName.trim().slice(0, NAME_MAX), handedKit);
+  }, [session, handedName, handedKit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!loading && !session) return <Navigate to="/login" replace state={{ from: pathname }} />;
 
@@ -89,7 +93,7 @@ export default function QuickCreate() {
             <p className="text-[15px] text-brand-muted leading-relaxed mb-7">
               You get a live photo booth, a QR code and a live wall straight away. Make it yours whenever you like.
             </p>
-            <QuickCreateForm onSubmit={(n) => void run(n)} error={phase.error} />
+            <QuickCreateForm onSubmit={(n, kit) => void run(n, kit)} error={phase.error} />
             <p className="mt-6 text-[13.5px] text-brand-muted">
               Rather set everything up first?{' '}
               <Link to="/host/new/full" className="underline underline-offset-2 text-brand-fg">Use the step-by-step setup</Link>
@@ -102,7 +106,9 @@ export default function QuickCreate() {
               {phase.k === 'creating' ? `Creating “${phase.name}”…` : 'Setting up your booth…'}
             </h1>
             <p className="text-[15px] text-brand-muted">
-              {phase.k === 'creating' ? 'This takes a few seconds.' : `Adding ${countPicks(defaultBoothPicks())} Looks and opening your live wall.`}
+              {phase.k === 'creating' ? 'This takes a few seconds.' : phase.kit.id === 'general'
+                ? `Adding ${countPicks(kitPicks(phase.kit))} Looks and opening your live wall.`
+                : `Adding ${countPicks(kitPicks(phase.kit))} Looks, the ${phase.kit.label} theme and your live wall.`}
             </p>
           </section>
         )}
@@ -176,12 +182,12 @@ function Ready({ ev, live, looksFailures, onLive }: {
             Add your colours and photo, pick your own Looks, set challenges. A few guided steps, all optional, and your booth stays live while you do it.
           </p>
         </div>
-        <div className="flex flex-col gap-2.5 sm:w-[210px]">
-          <Link to={setupPath(ev.id)} className="bg-foil pressable inline-flex items-center justify-center gap-2 rounded-full px-5 min-h-12 text-[15px] font-semibold">
-            <Wand2 className="w-4 h-4" aria-hidden /> Customise my event
+        <div className="flex flex-col gap-2.5 sm:w-[230px] sm:shrink-0">
+          <Link to={setupPath(ev.id)} className="bg-foil pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold">
+            <Wand2 className="w-4 h-4 shrink-0" aria-hidden /> Customise my event
           </Link>
-          <Link to={`/host/events/${ev.id}`} className="glass pressable inline-flex items-center justify-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-medium">
-            <LayoutGrid className="w-4 h-4" aria-hidden /> Go to my dashboard <ArrowRight className="w-4 h-4 opacity-70" aria-hidden />
+          <Link to={`/host/events/${ev.id}`} className="glass pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-11 text-[14px] font-medium">
+            <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden /> Dashboard <ArrowRight className="w-4 h-4 shrink-0 opacity-70" aria-hidden />
           </Link>
         </div>
       </section>

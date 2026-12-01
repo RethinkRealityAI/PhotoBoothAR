@@ -61,6 +61,8 @@ export const OPEN_HINT: Record<CardDesignId, string> = {
   'pop-party': 'Pop the balloons',
   'jewel-box': 'Slide the bolts to open',
   'deep-blue': 'Turn the wheel to open',
+  'christmas-eve': 'Hold the wreath to open the door',
+  'holiday-sparkle': 'Pull the wrapping apart',
 };
 
 /** The prompt when the host asked for the initials instead. */

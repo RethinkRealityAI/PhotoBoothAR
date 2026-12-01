@@ -339,4 +339,6 @@ export const DESIGN_LETTERING: Readonly<Record<CardDesignId, LetterStyle>> = {
   'pop-party': 'foil',
   'jewel-box': 'gilt',
   'deep-blue': 'pearls',
+  'christmas-eve': 'gilt',
+  'holiday-sparkle': 'foil',
 };
