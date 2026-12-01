@@ -83,6 +83,8 @@ export const DESIGN_SKINS: Record<CardDesignId, DesignSkin> = {
   'pop-party': { photo: 'blob', decor: 'balloons', filigree: false, colors: ['#F07B6B', '#5ED1C6', '#FFD36B'] },
   'jewel-box': { photo: 'oval', decor: 'stars', filigree: true, colors: ['#E4B451', '#FFE7A3', '#F6C1D9'] },
   'deep-blue': { photo: 'rounded', decor: 'leaves', filigree: false, colors: ['#62D3EA', '#D7A54C', '#FFFFFF'] },
+  'christmas-eve': { photo: 'arch', decor: 'snow', filigree: false, colors: ['#FFFFFF', '#FFF1D6', '#F2C46B'] },
+  'holiday-sparkle': { photo: 'deco', decor: 'stars', filigree: true, colors: ['#EBCB8B', '#F3D9A4', '#FFFFFF'] },
 };
 
 export function designSkin(id: CardDesignId): DesignSkin {

@@ -168,7 +168,7 @@ describe('offers', () => {
   });
 
   it('self-serve tiers are the real NA prices, confirmed', () => {
-    // Holiday 2026 plans (owner decision 2026-12-01, migration 057).
+    // Holiday 2026 plans (owner decision 2026-12-01, migration 058).
     const expected: Record<string, string> = { free: '$0', premium: '$29', plus: '$10' };
     expect([...SELF_SERVE_OFFER_IDS].sort()).toEqual(Object.keys(expected).sort());
     for (const id of SELF_SERVE_OFFER_IDS) {

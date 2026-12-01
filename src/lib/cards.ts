@@ -196,6 +196,8 @@ export interface CreateCardInput {
    *  event's colours — it renders outside EventProvider and has no other
    *  way to know them. */
   theme?: Record<string, unknown>;
+  /** Starting presentation (lib/cardPresentation.ts); absent = the column default. */
+  presentation?: Record<string, unknown>;
 }
 
 /** Insert a card for the event (member RLS). org_id is derived from the event. */
@@ -220,6 +222,7 @@ export async function createCard(eventSlug: string, input: CreateCardInput): Pro
       template: input.template ?? 'storybook',
       theme: input.theme ?? {},
       contribution_deadline: input.deadline || null,
+      ...(input.presentation ? { presentation: input.presentation } : {}),
     })
     .select()
     .single();

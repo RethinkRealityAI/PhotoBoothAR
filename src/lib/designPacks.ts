@@ -76,6 +76,8 @@ const EMAIL_FOCUS: Partial<Record<CardDesignId, number>> = {
   'pop-party': 0.62,
   'jewel-box': 0.62,
   'deep-blue': 0.55,
+  'christmas-eve': 0.5,
+  'holiday-sparkle': 0.45,
 };
 
 export interface DesignPack {
@@ -132,6 +134,8 @@ const KICKERS: Record<CardDesignId, string> = {
   'pop-party': 'Pop, pop, hooray, it’s your day',
   'jewel-box': 'A little treasure, just for you',
   'deep-blue': 'Dive in, something wonderful is waiting',
+  'christmas-eve': 'Come in from the cold',
+  'holiday-sparkle': 'Here’s to the season',
 };
 
 export function designPack(id: CardDesignId): DesignPack {

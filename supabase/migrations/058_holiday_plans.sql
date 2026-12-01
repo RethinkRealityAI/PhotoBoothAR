@@ -1,4 +1,4 @@
--- 057: Holiday 2026 plans — Free / Event Pass / Beamwall Plus.
+-- 058: Holiday 2026 plans — Free / Event Pass / Beamwall Plus.
 --
 -- Owner decision 2026-12-01 (decision card "Free 500 + Event Pass + Plus";
 -- write-up: "Beamwall pricing for the holiday launch"). Every host gets every

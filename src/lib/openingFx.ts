@@ -78,6 +78,8 @@ export const DESIGN_FX: Record<CardDesignId, DesignFx> = {
   'pop-party': { kind: 'confetti', colors: ['#F07B6B', '#5ED1C6', '#FFD36B', '#C9A8FF', '#FFFFFF'] },
   'jewel-box': { kind: 'golddust', also: 'sparks', colors: ['#FFE7A3', '#E4B451', '#FFFFFF', '#F6C1D9'] },
   'deep-blue': { kind: 'golddust', colors: ['#E8FBFF', '#BFF3FF', '#FFFFFF'] },
+  'christmas-eve': { kind: 'golddust', also: 'sparks', colors: ['#F2C46B', '#FFE3A3', '#FFFFFF', '#C8102E'] },
+  'holiday-sparkle': { kind: 'fireworks', also: 'golddust', colors: ['#EBCB8B', '#F3D9A4', '#FFFFFF', '#FFE2A8'] },
 };
 
 /** How long the flourish plays, from the moment the gateway starts to open. */

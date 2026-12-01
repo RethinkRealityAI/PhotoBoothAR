@@ -47,6 +47,8 @@ const SAMPLE: Record<CardDesignId, { title: string; recipient: string }> = {
   'pop-party': { title: 'Happy 5th birthday, Leo!', recipient: 'Leo Martins' },
   'jewel-box': { title: 'Happy anniversary, Ada', recipient: 'Ada Obi' },
   'deep-blue': { title: 'Happy retirement, Sam!', recipient: 'Sam Reyes' },
+  'christmas-eve': { title: 'Merry Christmas, the Adeyemis', recipient: 'the Adeyemi family' },
+  'holiday-sparkle': { title: 'Cheers to the season, team!', recipient: 'the team' },
 };
 
 function sampleContributions(): CardViewContribution[] {

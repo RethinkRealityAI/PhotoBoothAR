@@ -24,7 +24,7 @@ import type { Market, Offer } from './salesTypes';
 
 export const OFFERS: Offer[] = [
   // ── Self-serve (live on the site) ────────────────────────────────────────
-  // Holiday 2026 plans (owner decision 2026-12-01, migration 057). The landing
+  // Holiday 2026 plans (owner decision 2026-12-01, migration 058). The landing
   // renders these from src/lib/plans.ts planCards(); keep these lines in step.
   {
     id: 'free',

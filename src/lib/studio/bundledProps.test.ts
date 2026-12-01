@@ -124,11 +124,29 @@ describe('removed props (2026-11-25: deleted from the platform)', () => {
       expect(onDisk(`/models/props/${f}.glb`), f).toBe(false);
     }
   });
+});
+
+describe('retired props (2026-11-30 Christmas refresh)', () => {
+  // Owner, 2026-11-30: the lumpy Santa hat (and its beard) and the candy-cane elf hat.
+  const RETIRED = ['prop-santa-hat', 'prop-santa-beard', 'prop-elf-hat'];
+  it('stay resolvable so saved scenes keep rendering', () => {
+    for (const id of RETIRED) expect(BUNDLED_PROP_MAP[id]?.url, id).toBeTruthy();
+  });
+  it('are never offered', () => {
+    const offered = offeredBundledProps().map((p) => p.id);
+    for (const id of RETIRED) {
+      expect(isRetiredProp(id), id).toBe(true);
+      expect(offered, id).not.toContain(id);
+    }
+  });
   it('the HD Royal Crown stays on the shelf', () => {
     const offered = offeredBundledProps().map((p) => p.id);
     expect(offered).toContain('prop-royal-crown');
-    expect(offered.length).toBe(BUNDLED_PROPS.length);
-    expect(BUNDLED_PROPS.some((p) => isRetiredProp(p.id))).toBe(false);
+    // The HD replacements ARE offered, and the pieces the owner kept stay.
+    for (const kept of ['prop-santa-hat-hd', 'prop-santa-beard-hd', 'prop-reindeer-antlers', 'prop-elf-ears', 'prop-rudolph-nose']) {
+      expect(offered, kept).toContain(kept);
+    }
+    expect(offered.length).toBe(BUNDLED_PROPS.length - RETIRED.length);
   });
   it('every procedural head piece is retired from the shelf', () => {
     for (const p of HEAD_PIECES) expect(p.retired, p.id).toBe(true);

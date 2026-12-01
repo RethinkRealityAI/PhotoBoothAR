@@ -244,7 +244,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
       a: 'The magic runs on each guest’s device, so only the finished photo needs to upload — it works on cellular data, and you moderate what hits the wall from your phone.',
     },
     // The numbers below mirror ENTITLEMENTS.free (maxPosts 500, videoMaxSec 30, retentionDays 30),
-    // the billing catalogue (057: $29 Event Pass, $19 until Jan 6; Plus $10/mo or $79/yr) and
+    // the billing catalogue (058: $29 Event Pass, $19 until Jan 6; Plus $10/mo or $79/yr) and
     // ai-generate-image's FREE_IMAGES_PER_EVENT = 3.
     {
       q: 'What does it cost?',

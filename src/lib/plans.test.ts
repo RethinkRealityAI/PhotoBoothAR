@@ -113,7 +113,7 @@ describe('entitlements the pricing page relies on', () => {
   });
 });
 
-describe('one free event per account (migration 057)', () => {
+describe('one free event per account (migration 058)', () => {
   it('recognises the trigger error exactly', () => {
     expect(isFreeEventUsedError({ message: 'free_event_used' })).toBe(true);
     expect(isFreeEventUsedError({ message: ' free_event_used ' })).toBe(true);
@@ -130,8 +130,8 @@ describe('one free event per account (migration 057)', () => {
   });
 });
 
-describe('holiday 2026 prices (migration 057)', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/057_holiday_plans.sql', import.meta.url), 'utf8');
+describe('holiday 2026 prices (migration 058)', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/058_holiday_plans.sql', import.meta.url), 'utf8');
 
   it('match the catalogue rows Stripe charges', () => {
     expect(sql).toContain(`amount_cents = ${EVENT_PASS.priceCents},`);

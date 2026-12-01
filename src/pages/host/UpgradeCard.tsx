@@ -28,7 +28,7 @@ const fmtPosts = formatPostCap;
 const fmtRetention = formatRetention;
 
 /**
- * What the upgrade modal sells (holiday 2026 plans, migration 057): the
+ * What the upgrade modal sells (holiday 2026 plans, migration 058): the
  * one-time Event Pass for THIS event. Plus (unlimited events) sits beside it
  * as a subscription. Essentials and Deluxe are retired from sale; events
  * already on them keep what they bought.

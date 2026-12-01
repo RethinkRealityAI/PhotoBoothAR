@@ -18,9 +18,9 @@ const ctx = (over: Partial<CoverContext> = {}): CoverContext => ({
 
 describe('cover templates', () => {
   it('has one cover per major occasion, unique ids', () => {
-    expect(COVER_TEMPLATES.length).toBe(12);
-    expect(new Set(COVER_TEMPLATE_IDS).size).toBe(12);
-    for (const id of ['wedding', 'birthday', 'anniversary', 'retirement', 'corporate', 'launch', 'christmas', 'halloween']) {
+    expect(COVER_TEMPLATES.length).toBe(13);
+    expect(new Set(COVER_TEMPLATE_IDS).size).toBe(13);
+    for (const id of ['wedding', 'birthday', 'anniversary', 'retirement', 'corporate', 'launch', 'christmas', 'halloween', 'yearend']) {
       expect(isCoverTemplateId(id)).toBe(true);
     }
   });

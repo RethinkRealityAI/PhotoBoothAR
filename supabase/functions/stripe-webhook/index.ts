@@ -58,7 +58,7 @@ const PACK_CREDITS: Record<string, number> = { '50': 50, '120': 120, '300': 300 
 const PRO_MONTHLY_CREDITS = 60;
 const PRO_YEARLY_CREDITS = 720;
 /** orders.tier for a Plus subscription: 'pro' (monthly, the historical value)
- *  or 'yearly' (migration 057). */
+ *  or 'yearly' (migration 058). */
 function proOrderTier(yearly: boolean): string {
   return yearly ? 'yearly' : 'pro';
 }

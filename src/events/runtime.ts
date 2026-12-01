@@ -147,6 +147,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const brief = cfg.brief === null || cfg.brief === undefined ? undefined : normalizeBrief(cfg.brief);
   // Keepsake style new cards start from. Host-only setting; guests never pick.
   const defaultCardTemplate = str(cfg.default_card_template);
+  // Illustrated design new cards start from (an event template sets it).
+  const defaultCardDesign = str(cfg.default_card_design);
   // The brand look: set explicitly (new events, Branding's "Beamwall" look),
   // or by default for an event that never chose its colours (an untouched
   // occasion theme). `look: null` is Branding's explicit opt-out. The template
@@ -181,6 +183,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     landingRoute: str(cfg.landingRoute) ?? '/booth',
     primaryCardPublicId,
     defaultCardTemplate,
+    defaultCardDesign,
     arContent,
     accentHexes,
     defaultExperienceId: str(cfg.defaultExperienceId),

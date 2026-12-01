@@ -50,6 +50,8 @@ var SceneIntro = (() => {
     "golden-hour",
     "jungle-party",
     "winter-glow",
+    "christmas-eve",
+    "holiday-sparkle",
     "balloon-release",
     "showtime",
     "pop-party",
@@ -269,6 +271,26 @@ var SceneIntro = (() => {
       motif: { kind: "fireflies", colors: ["#E8FBFF", "#BFF3FF"] },
       palette: pal("#0F3A4A", "#D7A54C", "#62D3EA"),
       gesture: "turn"
+    },
+    {
+      id: "christmas-eve",
+      label: "Christmas Eve",
+      description: "A wreathed green front door swings open onto a living room on Christmas Eve, the tree lit and the fire going.",
+      goodFor: "Christmas, family celebrations, holiday greetings",
+      gateway: { kind: "doors" },
+      mid: { placement: "bottom", size: 0.36 },
+      motif: { kind: "snow", colors: ["#FFFFFF", "#FFF1D6"] },
+      palette: pal("#12261C", "#F2C46B", "#FFC978")
+    },
+    {
+      id: "holiday-sparkle",
+      label: "Holiday sparkle",
+      description: "Gold-starred navy wrapping paper slides apart onto a rooftop party under fireworks and string lights.",
+      goodFor: "Holiday parties, New Year, end-of-year celebrations",
+      gateway: { kind: "slide" },
+      mid: { placement: "bottom", size: 0.36 },
+      motif: { kind: "sparkle", colors: ["#F3D9A4", "#FFFFFF", "#E8C77A"] },
+      palette: pal("#0F1A3A", "#EBCB8B", "#FFE2A8")
     }
   ];
   function isCardDesignId(raw) {

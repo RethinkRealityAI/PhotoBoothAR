@@ -250,7 +250,7 @@ Deno.serve(async (req: Request) => {
       'metadata[catalog_id]': catalogId,
     };
 
-    // A sale price (migration 057) is charged inline while it runs, so a
+    // A sale price (migration 058) is charged inline while it runs, so a
     // provisioned Price (which carries the full amount) is skipped until then.
     const saleEnds = Date.parse((catalogRow?.sale_ends_at as string | null) ?? '');
     const saleAmount = catalogRow?.sale_amount_cents;

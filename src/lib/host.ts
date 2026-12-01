@@ -552,7 +552,7 @@ export async function goLive(eventUuid: string): Promise<boolean> {
 
 /**
  * goLive with the reason it failed. 'free_event_used' = the account already
- * ran its one free event (migration 057's events_free_slot_trg), so this event
+ * ran its one free event (migration 058's events_free_slot_trg), so this event
  * needs an Event Pass or Plus — callers show FREE_EVENT_USED_MESSAGE then, not
  * a "check your connection" line that would send the host retrying forever.
  */

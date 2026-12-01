@@ -14,6 +14,7 @@ import { supabase } from './supabase';
 import type { PlanTier } from './plans';
 import type { ListQuery } from './serverList';
 import type { RevenueSummary } from './revenue';
+import type { UsageReport } from './capacity';
 
 /** Is the current session a platform admin? UX gate only. */
 export async function checkIsPlatformAdmin(): Promise<boolean> {
@@ -63,6 +64,31 @@ export async function adminApi<T = unknown>(
     return { data: (res.data ?? null) as T | null, error: null };
   } catch (e) {
     console.error(`[admin] ${action}`, e);
+    return { data: null, error: 'network' };
+  }
+}
+
+/** /admin/usage: capacity, growth and money from the admin-usage function
+ *  (its own function, not an admin-api action, because it reaches Stripe,
+ *  PostHog and Netlify and must not slow every other admin screen). */
+export async function fetchUsageReport(days: number): Promise<AdminResult<UsageReport>> {
+  try {
+    const { data, error } = await supabase.functions.invoke('admin-usage', { body: { days } });
+    if (error) {
+      if (error instanceof FunctionsHttpError) {
+        try {
+          const res = (await error.context.json()) as { error?: string };
+          return { data: null, error: res.error ?? 'internal' };
+        } catch {
+          return { data: null, error: 'internal' };
+        }
+      }
+      return { data: null, error: 'network' };
+    }
+    const res = (data ?? {}) as { data?: UsageReport };
+    return { data: res.data ?? null, error: res.data ? null : 'internal' };
+  } catch (e) {
+    console.error('[admin] usage', e);
     return { data: null, error: 'network' };
   }
 }

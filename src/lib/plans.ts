@@ -229,7 +229,7 @@ export const FAIR_USE_DAILY_POSTS = 2000;
 export const FAIR_USE_LINE =
   `Unlimited means no cap on photos or videos. Fair use is up to ${FAIR_USE_DAILY_POSTS.toLocaleString('en-US')} new shots a day per event.`;
 
-/* ── One free event per account (migration 057) ─────────────────────── */
+/* ── One free event per account (migration 058) ─────────────────────── */
 
 /** What a go-live attempt came to. */
 export type GoLiveResult = 'ok' | 'free_event_used' | 'failed';
@@ -248,11 +248,11 @@ export function isFreeEventUsedError(err: { message?: unknown } | null | undefin
 export const FREE_EVENT_USED_MESSAGE =
   'Your free event is used up. Get an Event Pass for this event, or Beamwall Plus for unlimited events, to go live.';
 
-/* ── Holiday 2026 prices (migration 057) ─────────────────────────────── */
+/* ── Holiday 2026 prices (migration 058) ─────────────────────────────── */
 /*
  * Display copy for the pricing page, the upgrade modal and Billing. The
  * billing_catalog rows are what Stripe actually charges; plans.test.ts reads
- * supabase/migrations/057_holiday_plans.sql and fails if these drift from it.
+ * supabase/migrations/058_holiday_plans.sql and fails if these drift from it.
  */
 
 /** The one-time Event Pass = the 'premium' event package. */
@@ -318,7 +318,7 @@ export function saleCountdown(now: Date, ends: Date): { days: number; hours: num
 export const PLANS_BUSINESS_LINE = 'Hosting events for clients? Ask us about planner and agency plans.';
 
 /**
- * The three consumer plans (holiday 2026, migration 057), written once for
+ * The three consumer plans (holiday 2026, migration 058), written once for
  * every pricing surface so they cannot drift. Limits are formatted from
  * ENTITLEMENTS; prices come from EVENT_PASS / PLUS, which plans.test.ts pins
  * to the catalogue rows Stripe charges.

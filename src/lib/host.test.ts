@@ -268,7 +268,7 @@ describe('goLive', () => {
     await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
   });
 
-  it('goLiveResult names a refused second free event (057 trigger) apart from a plain failure', async () => {
+  it('goLiveResult names a refused second free event (058 trigger) apart from a plain failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     updateSelect.mockResolvedValue({ data: null, error: { message: 'free_event_used', code: 'P0001' } });
     await expect(goLiveResult('ev-1')).resolves.toBe('free_event_used');

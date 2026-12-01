@@ -35,6 +35,7 @@ export type CoverTemplateId =
   | 'graduation'
   | 'babyshower'
   | 'newyear'
+  | 'yearend'
   | 'gala';
 
 /** The 3D garnish models (public/models/garnish/<id>.glb + .webp sprite). */
@@ -498,6 +499,37 @@ export const COVER_TEMPLATES: readonly CoverTemplate[] = [
     garnish2d: [
       { id: 'disco-ball', x: 0.88, y: 0.47, w: 0.14 },
       { id: 'champagne', x: 0.1, y: 0.88, w: 0.2 },
+    ],
+    barcode: true,
+  },
+  {
+    id: 'yearend',
+    label: 'End of year party',
+    honoreesLabel: 'Company or team',
+    honoreesHint: 'e.g. Northwind',
+    masthead: { text: 'YEAR END', font: 'abril', tracking: 0.04 },
+    ink: '#f7ead0', accent: '#e8414f', glow: 'rgba(12,6,10,0.72)',
+    lineFont: 'anton',
+    issue: 'The Office Party Issue',
+    star: { kicker: 'Employees of the year', fallback: 'The A-Team', deck: 'Celebrating with {honorees}', alt: 'Live from {event}' },
+    left: [
+      { kicker: 'Exclusive', head: '{honoreesPossessive} year in review', alt: { kicker: 'Exclusive', head: 'Our year in review' } },
+      { kicker: 'Revealed', head: 'The best Secret Santa gift' },
+    ],
+    right: [
+      { kicker: 'Annual awards', head: 'Most likely to reply all' },
+    ],
+    banner: ['Best', 'End of Year', 'Party'],
+    frame: 'gold',
+    garnish3d: [
+      { id: 'champagne', x: L + 0.16, y: 0.24, z: 0.16, size: 0.48, rot: [0, 20, 0] },
+      { id: 'gift-box', x: R - 0.16, y: 0.18, z: 0.18, size: 0.36, rot: [0, -25, 0] },
+      { id: 'disco-ball', x: R - 0.22, y: T + 0.02, z: 0.12, size: 0.34, float: true },
+      { id: 'star-gold', x: L + 0.05, y: T - 0.12, z: 0.1, size: 0.3, rot: [0, 15, -10], float: true },
+    ],
+    garnish2d: [
+      { id: 'champagne', x: 0.1, y: 0.88, w: 0.2 },
+      { id: 'gift-box', x: 0.9, y: 0.91, w: 0.18 },
     ],
     barcode: true,
   },

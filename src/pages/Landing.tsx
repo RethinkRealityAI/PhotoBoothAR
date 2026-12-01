@@ -148,7 +148,7 @@ const FEATURES: FeaturePresentation[] = [
 
 /* The plan cards live in plans.ts planCards() — ONE definition shared with
  * /beamy, with limits formatted from ENTITLEMENTS and prices pinned by
- * plans.test.ts to the billing catalogue (migration 057). History that still
+ * plans.test.ts to the billing catalogue (migration 058). History that still
  * applies: retention is always disclosed on the card (a prospect once chose
  * Free without being told photos expire), and "White-glove setup" stays OUT
  * until somebody is committed to doing it. */

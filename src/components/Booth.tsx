@@ -121,6 +121,7 @@ import { useCoverArt } from './booth/useCoverArt';
 import CoverNamesSheet from './booth/CoverNamesSheet';
 import { MAX_INITIALS, initialsFrom, normalizeInitials } from '../lib/studio/assetTemplate';
 import { normalizeGuestLettering } from '../lib/letteringFit';
+import { resolveFrameText } from '../lib/frameText';
 import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, recordingSupported } from '../lib/recorder';
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
@@ -1236,10 +1237,20 @@ export default function Booth() {
     void guestNameTick;
     return getGuestName(eventId);
   }, [eventId, guestNameTick]);
-  const guestLetteringName = useMemo(
-    () => (!letteringSpec ? '' : letteringSpec.token === 'fixed' ? letteringSpec.text : guestName),
-    [letteringSpec, guestName],
-  );
+  // 'eventText' frames print the HOST's line for this event (a company name on
+  // a shared library frame: lib/frameText.ts), else the event's own name.
+  // Platform events only; a coded legacy event never resolves it (it never
+  // carries such a frame either), so its output is unchanged.
+  const frameTextStore = eventConfig.arContent.frameText;
+  const eventDisplayName = eventConfig.copy.eventName;
+  const guestLetteringName = useMemo(() => {
+    if (!letteringSpec) return '';
+    if (letteringSpec.token === 'fixed') return letteringSpec.text;
+    if (letteringSpec.token === 'eventText') {
+      return source === 'db' ? resolveFrameText(frameTextStore, frameExp?.id, eventDisplayName, letteringSpec.text) : '';
+    }
+    return guestName;
+  }, [letteringSpec, guestName, source, frameTextStore, frameExp?.id, eventDisplayName]);
   /** The name prompt is owed when the frame wants the GUEST's name, we don't
    *  have one, and they haven't already declined for this event. */
   /** A selected 3D piece engraves the guest's name (a cap's front label).
