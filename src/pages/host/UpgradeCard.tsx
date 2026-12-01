@@ -192,7 +192,9 @@ export function UpgradeModal({
               </p>
               <p className="font-sans text-[11px] text-brand-muted/70">
                 One payment, this event only
-                {pass.saleEnds !== null && ` · holiday price until ${pass.saleEnds.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
+                {/* The sale ends at midnight Eastern, so its LAST day is the day before
+                    (Jan 6, as every other surface says), not the instant's date. */}
+                {pass.saleEnds !== null && ` · holiday price until ${new Date(pass.saleEnds.getTime() - 1).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
               </p>
               {saleLeft !== null && (
                 <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[rgba(255,200,87,0.14)] px-2.5 py-1 font-sans text-[11px] font-semibold text-[#FFD98A]">
