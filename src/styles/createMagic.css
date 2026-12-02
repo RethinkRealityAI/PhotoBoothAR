@@ -429,3 +429,138 @@ a.qc-device-link:focus-visible { outline-offset: 6px; }
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
 }
+
+/* ── Beamy's idle antics (components/magic/LivelyBeamy.tsx) ─────────────
+   The nearest `data-mg-kind` ancestor picks the antic by setting animation
+   NAMES in custom properties, so a nested scope wins over an outer one and
+   the component needs no theme prop. No scope = the brand sparkle.
+   Everything is transform/opacity. A prop span covers Beamy's box with its
+   origin at the top-left corner and its drawing centred on that corner, so
+   `translate(50%, 20%)` means "half way across him, a fifth of the way
+   down" at any size, phone or projector. */
+[data-mg-kind="snow"]     { --mg-act: mg-act-snow;     --mg-act-t: 9s;   --mg-p-snow: mg-snow-fall; --mg-p-petals: none; --mg-p-confetti: none; --mg-p-sparkle: none; --mg-s-snow: mg-prop-soft; --mg-s-petals: none; --mg-s-confetti: none; --mg-s-sparkle: none; }
+[data-mg-kind="petals"]   { --mg-act: mg-act-petals;   --mg-act-t: 8s;   --mg-p-snow: none; --mg-p-petals: mg-petal-toss; --mg-p-confetti: none; --mg-p-sparkle: none; --mg-s-snow: none; --mg-s-petals: mg-prop-soft; --mg-s-confetti: none; --mg-s-sparkle: none; }
+[data-mg-kind="confetti"] { --mg-act: mg-act-confetti; --mg-act-t: 2.4s; --mg-p-snow: none; --mg-p-petals: none; --mg-p-confetti: mg-juggle; --mg-p-sparkle: none; --mg-s-snow: none; --mg-s-petals: none; --mg-s-confetti: mg-prop-soft; --mg-s-sparkle: none; }
+[data-mg-kind="sparkle"]  { --mg-act: mg-act-sparkle;  --mg-act-t: 9s;   --mg-p-snow: none; --mg-p-petals: none; --mg-p-confetti: none; --mg-p-sparkle: mg-sparkle-pop; --mg-s-snow: none; --mg-s-petals: none; --mg-s-confetti: none; --mg-s-sparkle: mg-prop-soft; }
+
+.mg-lively { position: relative; display: block; width: fit-content; }
+.mg-lively.mg-fill { position: absolute; inset: 0; width: auto; }
+.mg-fill > .mg-waddle, .mg-fill > .mg-waddle > .mg-act { position: absolute; inset: 0; }
+.mg-waddle, .mg-act { position: relative; transform-origin: 50% 96%; }
+.mg-act { animation: var(--mg-act, mg-act-sparkle) var(--mg-act-t, 9s) ease-in-out infinite; }
+
+/* Pacing: out to one side, a pause, across to the other, a pause, home.
+   `mg-pace` works on any element (the wall paces Beamy AND his bubble). */
+.mg-pace { animation: mg-pace 16s ease-in-out infinite; }
+@keyframes mg-pace {
+  0%, 8%    { transform: translate3d(0, 0, 0); }
+  30%, 42%  { transform: translate3d(var(--mg-range, 45%), 0, 0); }
+  78%, 86%  { transform: translate3d(calc(var(--mg-range, 45%) * -1), 0, 0); }
+  100%      { transform: translate3d(0, 0, 0); }
+}
+/* The rock of each step, on the same 16 s clock: only while he is moving. */
+.mg-waddle-on { animation: mg-waddle 16s linear infinite; }
+@keyframes mg-waddle {
+  0%, 8% { transform: rotate(0); }
+  10% { transform: rotate(5deg); } 13.5% { transform: rotate(-5deg); } 17% { transform: rotate(5deg); }
+  20.5% { transform: rotate(-5deg); } 24% { transform: rotate(5deg); } 27.5% { transform: rotate(-4deg); }
+  30%, 42% { transform: rotate(0); }
+  44.5% { transform: rotate(-5deg); } 49% { transform: rotate(5deg); } 53.5% { transform: rotate(-5deg); }
+  58% { transform: rotate(5deg); } 62.5% { transform: rotate(-5deg); } 67% { transform: rotate(5deg); }
+  71.5% { transform: rotate(-5deg); } 76% { transform: rotate(4deg); }
+  78%, 86% { transform: rotate(0); }
+  88.5% { transform: rotate(5deg); } 92% { transform: rotate(-5deg); } 95.5% { transform: rotate(5deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Snow: three hops, one per flake. */
+@keyframes mg-act-snow {
+  0%, 14%  { transform: none; }
+  18%  { transform: translateY(2%) scale(1.05, 0.94); }
+  22%  { transform: translateY(-15%) scale(0.97, 1.05); }
+  27%  { transform: translateY(0) scale(1.04, 0.96); }
+  31%, 47% { transform: none; }
+  51%  { transform: translateY(2%) scale(1.05, 0.94); }
+  55%  { transform: translateY(-15%) scale(0.97, 1.05); }
+  60%  { transform: translateY(0) scale(1.04, 0.96); }
+  64%, 80% { transform: none; }
+  84%  { transform: translateY(2%) scale(1.05, 0.94); }
+  88%  { transform: translateY(-15%) scale(0.97, 1.05); }
+  93%  { transform: translateY(0) scale(1.04, 0.96); }
+  97%, 100% { transform: none; }
+}
+@keyframes mg-snow-fall {
+  0%   { transform: translate3d(var(--px), -85%, 0) rotate(0); opacity: 0; animation-timing-function: linear; }
+  4%   { opacity: 0.95; }
+  21%  { transform: translate3d(var(--px), -10%, 0) rotate(160deg) scale(1); opacity: 0.95; }
+  24%  { transform: translate3d(var(--px), -14%, 0) rotate(200deg) scale(0.2); opacity: 0; }
+  100% { transform: translate3d(var(--px), -14%, 0) scale(0.2); opacity: 0; }
+}
+
+/* Petals: a wind-up, a toss, and a slow flutter down. */
+@keyframes mg-act-petals {
+  0%, 20%  { transform: none; }
+  26%  { transform: translateY(3%) scale(1.06, 0.93); }
+  31%  { transform: translateY(-10%) rotate(-5deg) scale(0.97, 1.05); }
+  37%  { transform: translateY(0) rotate(4deg); }
+  43%, 100% { transform: none; }
+}
+@keyframes mg-petal-toss {
+  0%, 29% { transform: translate3d(50%, 38%, 0) scale(0.3) rotate(0); opacity: 0; animation-timing-function: ease-out; }
+  32%  { opacity: 1; }
+  45%  { transform: translate3d(var(--px), -48%, 0) scale(1) rotate(calc(var(--pr) * 0.3)); opacity: 1; animation-timing-function: ease-in-out; }
+  82%  { transform: translate3d(var(--px2), 88%, 0) scale(1) rotate(var(--pr)); opacity: 0.9; }
+  88%, 100% { transform: translate3d(var(--px2), 96%, 0) scale(1) rotate(var(--pr)); opacity: 0; }
+}
+
+/* Confetti: a three-piece juggle, hand to hand over his head. */
+@keyframes mg-act-confetti {
+  0%, 100% { transform: rotate(-3deg); }
+  50%  { transform: rotate(3deg) translateY(-2.5%); }
+}
+@keyframes mg-juggle {
+  0%   { transform: translate3d(10%, 56%, 0) rotate(0); opacity: 1; animation-timing-function: ease-out; }
+  37.5% { transform: translate3d(50%, -34%, 0) rotate(200deg); opacity: 1; animation-timing-function: ease-in; }
+  75%  { transform: translate3d(90%, 56%, 0) rotate(400deg); opacity: 1; animation-timing-function: linear; }
+  78%  { transform: translate3d(86%, 60%, 0) rotate(400deg); opacity: 0; }
+  97%  { transform: translate3d(12%, 60%, 0) rotate(0); opacity: 0; }
+  100% { transform: translate3d(10%, 56%, 0) rotate(0); opacity: 1; }
+}
+
+/* Sparkle (the Beamwall look): a hop and a full twirl while stars pop. */
+@keyframes mg-act-sparkle {
+  0%, 56%  { transform: none; }
+  61%  { transform: translateY(3%) scale(1.06, 0.93); }
+  68%  { transform: translateY(-13%) scale(-1, 1.04); }
+  76%  { transform: translateY(0) scale(1.04, 0.96); }
+  81%, 100% { transform: none; }
+}
+@keyframes mg-sparkle-pop {
+  0%   { transform: translate3d(var(--px), var(--py), 0) scale(0) rotate(0); opacity: 0; }
+  30%  { transform: translate3d(var(--px), var(--py), 0) scale(1.15) rotate(70deg); opacity: 1; }
+  62%, 100% { transform: translate3d(var(--px), var(--py), 0) scale(0) rotate(140deg); opacity: 0; }
+}
+
+/* His bubble stays readable when a hop carries him up into it. */
+.qc-bubble { z-index: 2; }
+.mg-props { position: absolute; inset: 0; pointer-events: none; }
+.mg-prop { position: absolute; inset: 0; transform-origin: 0 0; opacity: 0; }
+.mg-prop > svg { position: absolute; left: 0; top: 0; width: 15%; height: auto; overflow: visible; transform: translate(-50%, -50%); }
+.mg-prop[data-k="snow"]     { animation: var(--mg-p-snow, none) 9s linear infinite; }
+.mg-prop[data-k="petals"]   { animation: var(--mg-p-petals, none) 8s linear infinite; }
+.mg-prop[data-k="confetti"] { animation: var(--mg-p-confetti, none) 2.4s linear infinite; }
+.mg-prop[data-k="sparkle"]  { animation: var(--mg-p-sparkle, mg-sparkle-pop) 3.2s ease-in-out infinite; }
+
+/* Softened, never removed: he holds still and his props glow in place. */
+[data-content-motion="soft"] .mg-pace, [data-content-motion="soft"].mg-pace,
+.mg-lively[data-content-motion="soft"] .mg-waddle-on,
+.mg-lively[data-content-motion="soft"] .mg-act { animation: none; }
+.mg-lively[data-content-motion="soft"] .mg-prop { transform: translate3d(var(--px), var(--py), 0); }
+.mg-lively[data-content-motion="soft"] .mg-prop[data-k="snow"]     { animation: var(--mg-s-snow, none) 5s ease-in-out infinite; }
+.mg-lively[data-content-motion="soft"] .mg-prop[data-k="petals"]   { animation: var(--mg-s-petals, none) 5s ease-in-out infinite; }
+.mg-lively[data-content-motion="soft"] .mg-prop[data-k="confetti"] { animation: var(--mg-s-confetti, none) 5s ease-in-out infinite; }
+.mg-lively[data-content-motion="soft"] .mg-prop[data-k="sparkle"]  { animation: var(--mg-s-sparkle, mg-prop-soft) 5s ease-in-out infinite; }
+@keyframes mg-prop-soft {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 0.85; }
+}

@@ -13,6 +13,7 @@
  */
 import type { RecapGreeting } from '../../lib/recapKeepsake';
 import { K_GLASS } from './recapStyles';
+import LivelyBeamy from '../../components/magic/LivelyBeamy';
 
 export default function RecapBeamyCard({ greeting }: { greeting: RecapGreeting }) {
   return (
@@ -24,14 +25,16 @@ export default function RecapBeamyCard({ greeting }: { greeting: RecapGreeting }
       <style>{BEAMY_CSS}</style>
       <div className="relative w-28 shrink-0 sm:w-36" aria-hidden>
         <div className="beamy-core absolute left-1/2 top-[46%] h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[rgba(var(--k-glow-rgb),0.55)] blur-2xl sm:h-20 sm:w-20" />
-        <img
-          src="/mascot/beamy-greet.webp"
-          alt=""
-          width={360}
-          height={321}
-          decoding="async"
-          className="beamy-bob relative block h-auto w-full drop-shadow-[0_18px_24px_rgba(0,0,0,0.35)]"
-        />
+        <LivelyBeamy className="!w-full">
+          <img
+            src="/mascot/beamy-greet.webp"
+            alt=""
+            width={360}
+            height={321}
+            decoding="async"
+            className="beamy-bob relative block h-auto w-full drop-shadow-[0_18px_24px_rgba(0,0,0,0.35)]"
+          />
+        </LivelyBeamy>
       </div>
 
       <figure className={`beamy-bubble relative w-full rounded-[1.75rem] px-6 py-5 sm:px-8 sm:py-7 ${K_GLASS}`}>

@@ -14,6 +14,8 @@
  *   • MagicCelebration a one-shot burst with Beamy for a success moment
  *                      (went live, paid, sent). Never blocks a tap.
  *   • BeamyLoader      Beamy bobbing over a soft glow in place of a spinner.
+ *   • LivelyBeamy      (./LivelyBeamy) his themed idle antics, wrapped around
+ *                      every drawing of him; MagicScope stamps the theme.
  *
  * Cost: CSS-only motion (transform/opacity), one 17 KB still that the service
  * worker keeps. No canvas, no WebGL, no new dependency. Under reduced motion
@@ -28,8 +30,9 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import MagicField, { kitMagic, MagicBurst, type KitMagic } from '../host/create/MagicField';
 import { motionAttrs } from '../../lib/beamyMotion';
 import { usePrefersReducedMotion } from '../wall/wallHooks';
+import LivelyBeamy from './LivelyBeamy';
 
-export { kitMagic, MagicBurst, MagicField };
+export { kitMagic, LivelyBeamy, MagicBurst, MagicField };
 export type { KitMagic };
 
 /** The cut-out still (public/mascot, 17 KB). A plain file, so it paints even when a chunk fails. */
@@ -79,7 +82,7 @@ export function MagicScope({ magic, field = false, count = 14, glimmers = false,
   const reduced = usePrefersReducedMotion();
   const m = magic ?? kitMagic({ pack: null });
   return (
-    <div {...motionAttrs(reduced)} className={`qc-root relative ${className}`} style={{ ...m.vars, ...style }}>
+    <div {...motionAttrs(reduced)} data-mg-kind={m.kind} className={`qc-root relative ${className}`} style={{ ...m.vars, ...style }}>
       {field && <MagicField magic={m} count={count} glimmers={glimmers} />}
       {children}
     </div>
@@ -115,10 +118,9 @@ export function BeamyNote({ line, title, body, children, size = 'md', layout = '
     >
       <div className="relative flex shrink-0 flex-col items-center">
         {line && <p key={line} className="qc-bubble relative mb-3 max-w-[260px] !text-[14px]">{line}</p>}
-        <div className="relative">
-          <div className="qc-beamy-glow" aria-hidden />
+        <LivelyBeamy reduced={reduced} glow={<div className="qc-beamy-glow" aria-hidden />}>
           <img src={BEAMY_STILL} alt="" aria-hidden width={360} height={330} decoding="async" className={`qc-beamy relative w-auto ${BEAMY_SIZE[size]} drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]`} />
-        </div>
+        </LivelyBeamy>
       </div>
       {(title || body || children) && (
         <div className={`min-w-0 ${row ? 'sm:flex-1' : ''}`}>
@@ -179,10 +181,9 @@ export function BeamyLoader({ label = 'Loading…', size = 'sm', className = '' 
   const reduced = usePrefersReducedMotion();
   return (
     <div {...motionAttrs(reduced)} role="status" aria-live="polite" className={`flex flex-col items-center gap-2 ${className}`}>
-      <div className="relative">
-        <div className="qc-beamy-glow mg-pulse" aria-hidden />
+      <LivelyBeamy reduced={reduced} glow={<div className="qc-beamy-glow mg-pulse" aria-hidden />}>
         <img src={BEAMY_STILL} alt="" aria-hidden width={360} height={330} className={`qc-beamy relative w-auto ${BEAMY_SIZE[size]}`} />
-      </div>
+      </LivelyBeamy>
       <span className="text-xs tracking-wide opacity-70">{label}</span>
     </div>
   );
