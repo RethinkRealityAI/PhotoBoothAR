@@ -38,7 +38,7 @@ const prims = [];
 for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) prims.push(p);
 const tris = () => prims.reduce((s, p) => s + (p.getIndices() ? p.getIndices().getCount() / 3 : p.getAttribute('POSITION').getCount() / 3), 0);
 const before = tris();
-if (before > maxTris) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: maxTris / before, error: 0.002, lockBorder: false }));
+if (before > maxTris) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: maxTris / before, error: 0.002, lockBorder: true }));
 // base on the floor, centred in x/z
 await doc.transform(center({ pivot: 'below' }));
 // bake center's root transform too

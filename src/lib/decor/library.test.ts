@@ -38,6 +38,38 @@ describe('decor library data', () => {
   });
 });
 
+describe('occasion sets', () => {
+  const sources = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, '../../../scripts/decor/occasion-sources.json'), 'utf8'),
+  ) as { id: string; licence: string; url: string }[];
+
+  it('wedding, birthday, holiday and new-year each offer at least 5 unique pieces', () => {
+    for (const id of ['wedding', 'birthday', 'holiday', 'new-year']) {
+      const set = DECOR_SETS.find((s) => s.id === id);
+      expect(set, id).toBeDefined();
+      expect(new Set(set!.pieces).size, id).toBe(set!.pieces.length);
+      expect(decorPieces([id]).length, id).toBeGreaterThanOrEqual(5);
+      expect(decorPalette([id])[0], id).toBe(set!.colors[0]);
+    }
+  });
+
+  it('every occasion piece records a CC0 source with its URL', () => {
+    const forever = new Set(DECOR_SETS.find((s) => s.id === 'foreverwedo')!.pieces);
+    const byId = new Map(sources.map((s) => [s.id, s]));
+    for (const s of DECOR_SETS) {
+      if (s.id === 'foreverwedo') continue;
+      for (const id of s.pieces) {
+        if (forever.has(id)) continue;
+        const src = byId.get(id);
+        expect(src, id).toBeDefined();
+        expect(src!.licence, id).toBe('CC0-1.0');
+        expect(src!.url, id).toMatch(/^https:\/\/(polyhaven\.com|www\.blenderkit\.com)\//);
+      }
+    }
+    for (const s of sources) expect(decorPiece(s.id), s.id).not.toBeNull();
+  });
+});
+
 describe('normalizeDecorSets', () => {
   it('keeps known set ids once, drops the rest', () => {
     expect(normalizeDecorSets({ sets: ['foreverwedo', 'nope', 'foreverwedo', 3] })).toEqual(['foreverwedo']);

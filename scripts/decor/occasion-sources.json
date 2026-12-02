@@ -1,0 +1,606 @@
+[
+  {
+    "id": "ornate-mirror",
+    "source": "Poly Haven",
+    "title": "Ornate Mirror 01",
+    "url": "https://polyhaven.com/a/ornate_mirror_01",
+    "authors": [
+      "James Ray Cock"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 40000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "trumpet-vase",
+    "source": "Poly Haven",
+    "title": "Brass Vase 01",
+    "url": "https://polyhaven.com/a/brass_vase_01",
+    "authors": [
+      "Rico Cilliers"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "engraved-urn",
+    "source": "Poly Haven",
+    "title": "Brass Vase 03",
+    "url": "https://polyhaven.com/a/brass_vase_03",
+    "authors": [
+      "Rico Cilliers"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "high-tea-set",
+    "source": "Poly Haven",
+    "title": "Tea Set 01",
+    "url": "https://polyhaven.com/a/tea_set_01",
+    "authors": [
+      "James Ray Cock",
+      "Rico Cilliers",
+      "Jurita Burger"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 45000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "champagne-bottle",
+    "source": "Poly Haven",
+    "title": "Wine Bottles 01",
+    "url": "https://polyhaven.com/a/wine_bottles_01",
+    "authors": [
+      "Rico Cilliers",
+      "Jurita Burger"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "_champagne$"
+    },
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gilded-lantern",
+    "source": "BlenderKit",
+    "title": "Gold elegant lantern in an ancient style",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/26ebe022-c97e-49e4-90f6-4af8bcacf501/",
+    "authors": [
+      "Marek Buczma"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 60000,
+      "texture": 512
+    }
+  },
+  {
+    "id": "chamberstick",
+    "source": "BlenderKit",
+    "title": "Candle and Holder",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/5d1a52bb-d510-4eb4-8ec7-fca4c6375770/",
+    "authors": [
+      "Ed Ackerman"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 40000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "garden-lantern",
+    "source": "BlenderKit",
+    "title": "Japanese Hanging Paper Lantern",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/99bf8917-10f5-46df-a925-d713793c9e2c/",
+    "authors": [
+      "Davide Tirindelli"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 50000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "potted-greenery",
+    "source": "Poly Haven",
+    "title": "Potted Plant 02",
+    "url": "https://polyhaven.com/a/potted_plant_02",
+    "authors": [
+      "Rico Cilliers"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 50000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "pocket-watch",
+    "source": "Poly Haven",
+    "title": "Vintage Pocket Watch",
+    "url": "https://polyhaven.com/a/vintage_pocket_watch",
+    "authors": [
+      "Tal Swicegood"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "party-gift",
+    "source": "BlenderKit",
+    "title": "Procedural Gifts",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/fa9272f5-f54b-4628-aa77-a62995ef3dc4/",
+    "authors": [
+      "Yasin Gohary"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "birthday-gift",
+    "source": "BlenderKit",
+    "title": "Procedural Gifts",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/fa9272f5-f54b-4628-aa77-a62995ef3dc4/",
+    "authors": [
+      "Yasin Gohary"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "frosted-cake",
+    "source": "Poly Haven",
+    "title": "Carrot Cake",
+    "url": "https://polyhaven.com/a/carrot_cake",
+    "authors": [
+      "Greg Zaal",
+      "James Ray Cock"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "penguin-pal",
+    "source": "BlenderKit",
+    "title": "Penguin Toy -3DPrint",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/873fde3f-9352-42d7-8270-4ef5a6ccd56c/",
+    "authors": [
+      "3dquads blender"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 25000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "toy-train",
+    "source": "BlenderKit",
+    "title": "ToyTrain",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/8a551ce6-76f4-41b3-8a2c-6836418c98db/",
+    "authors": [
+      "(anonymous)"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "rubber-duck",
+    "source": "Poly Haven",
+    "title": "Rubber Duck Toy",
+    "url": "https://polyhaven.com/a/rubber_duck_toy",
+    "authors": [
+      "Plat251"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "chocolate-unicorn",
+    "source": "BlenderKit",
+    "title": "Chocolate Unicorn",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/147686ad-a0c8-435a-8cf2-5732ce457a36/",
+    "authors": [
+      "Nik Kottmann"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "chocolate-bunny",
+    "source": "BlenderKit",
+    "title": "Chocolate Bunny 1",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/4faea128-2202-406d-b14a-195d8f207046/",
+    "authors": [
+      "Nik Kottmann"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 32000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "chocolate-dino",
+    "source": "BlenderKit",
+    "title": "Chocolate Dinosaur",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/50d88f8d-091a-4b41-ba61-e8c493e0300f/",
+    "authors": [
+      "Nik Kottmann"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 33000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "holiday-gift",
+    "source": "BlenderKit",
+    "title": "Procedural Gifts",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/fa9272f5-f54b-4628-aa77-a62995ef3dc4/",
+    "authors": [
+      "Yasin Gohary"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "snowy-cottage",
+    "source": "BlenderKit",
+    "title": "Cartoon House -Snow",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/0c62c7d3-10db-4d2f-84a3-17ee14925744/",
+    "authors": [
+      "3dquads blender"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 60000,
+      "texture": 512
+    }
+  },
+  {
+    "id": "hurricane-lantern",
+    "source": "Poly Haven",
+    "title": "Lantern 01",
+    "url": "https://polyhaven.com/a/Lantern_01",
+    "authors": [
+      "Rajil Jose Macatangay"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 35000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "diya-lantern",
+    "source": "Poly Haven",
+    "title": "Brass Diya Lantern",
+    "url": "https://polyhaven.com/a/brass_diya_lantern",
+    "authors": [
+      "Bhargav Kubal"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "drop": "_(chain|connection)$"
+    },
+    "build": {
+      "maxTris": 40000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "wooden-candlestick",
+    "source": "Poly Haven",
+    "title": "Wooden Candlestick",
+    "url": "https://polyhaven.com/a/wooden_candlestick",
+    "authors": [
+      "Josh Dean"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "snowdrops",
+    "source": "BlenderKit",
+    "title": "Snowdrops Collection",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/62c96a49-7501-463d-a2c2-e41cbbefed63/",
+    "authors": [
+      "Nik Kottmann"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 32000,
+      "texture": 256
+    }
+  },
+  {
+    "id": "grandfather-clock",
+    "source": "Poly Haven",
+    "title": "Vintage Grandfather Clock 01",
+    "url": "https://polyhaven.com/a/vintage_grandfather_clock_01",
+    "authors": [
+      "Yann Kervran",
+      "James Ray Cock"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "mantel-clock",
+    "source": "Poly Haven",
+    "title": "Mantel Clock 01",
+    "url": "https://polyhaven.com/a/mantel_clock_01",
+    "authors": [
+      "Yann Kervran",
+      "Rico Cilliers"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "wall-phone-clock",
+    "source": "Poly Haven",
+    "title": "Vintage Telephone Wall Clock",
+    "url": "https://polyhaven.com/a/vintage_telephone_wall_clock",
+    "authors": [
+      "Adrian C"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 30000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "alarm-clock",
+    "source": "Poly Haven",
+    "title": "Alarm Clock 01",
+    "url": "https://polyhaven.com/a/alarm_clock_01",
+    "authors": [
+      "Yann Kervran",
+      "James Ray Cock"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 20000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "cellar-bottles",
+    "source": "Poly Haven",
+    "title": "Wine Bottles 01",
+    "url": "https://polyhaven.com/a/wine_bottles_01",
+    "authors": [
+      "Rico Cilliers",
+      "Jurita Burger"
+    ],
+    "licence": "CC0-1.0",
+    "build": {
+      "maxTris": 32000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-0",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^0$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-1",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^1$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-2",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^2$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-3",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^3$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-4",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^4$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-5",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^5$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-6",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^6$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-7",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^7$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-8",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^8$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  },
+  {
+    "id": "gold-number-9",
+    "source": "BlenderKit",
+    "title": "Metallic Golden numeral Balloon",
+    "url": "https://www.blenderkit.com/asset-gallery-detail/d4b2ffc9-2105-4bb0-8e96-92b1470d273e/",
+    "authors": [
+      "Kin Chen"
+    ],
+    "licence": "CC0-1.0",
+    "changes": {
+      "keep": "^9$"
+    },
+    "build": {
+      "maxTris": 12000,
+      "texture": 1024
+    }
+  }
+]

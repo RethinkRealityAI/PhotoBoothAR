@@ -60,7 +60,46 @@ export const DECOR_PIECES: readonly DecorPiece[] = [
   { id: 'ukulele', name: 'Ukulele', url: `${M}ukulele.glb`, thumb: `${T}ukulele.webp`, h: 0.9, blurb: 'Strum-sized or stage-sized' },
   { id: 'ceramic-vase', name: 'Ceramic Vase', url: `${M}ceramic-vase.glb`, thumb: `${T}ceramic-vase.webp`, h: 0.6, blurb: 'An antique vase to repaint' },
   { id: 'bronze-whale', name: 'Bronze Whale', url: `${M}bronze-whale.glb`, thumb: `${T}bronze-whale.webp`, h: 1.0, blurb: 'A leaping whale from the sea' },
+  // Occasion pieces (Wedding, Birthday, Holiday, New Year). CC0 from Poly Haven
+  // and BlenderKit (cc_zero only); source page, author and any change we made
+  // per piece: scripts/decor/occasion-sources.json.
+  { id: 'ornate-mirror', name: 'Ornate Mirror', url: `${M}ornate-mirror.glb`, thumb: `${T}ornate-mirror.webp`, h: 0.75, blurb: 'A gilded mirror for the aisle' },
+  { id: 'trumpet-vase', name: 'Brass Trumpet Vase', url: `${M}trumpet-vase.glb`, thumb: `${T}trumpet-vase.webp`, h: 0.7, blurb: 'Tall, polished and ready for flowers' },
+  { id: 'engraved-urn', name: 'Engraved Urn', url: `${M}engraved-urn.glb`, thumb: `${T}engraved-urn.webp`, h: 0.5, blurb: 'Hand-chased brass, an heirloom look' },
+  { id: 'high-tea-set', name: 'High Tea', url: `${M}high-tea-set.glb`, thumb: `${T}high-tea-set.webp`, h: 0.22, blurb: 'Teapot, cups and saucers in fine china' },
+  { id: 'champagne-bottle', name: 'Champagne', url: `${M}champagne-bottle.glb`, thumb: `${T}champagne-bottle.webp`, h: 0.6, blurb: 'Pop it for the toast' },
+  { id: 'gilded-lantern', name: 'Gilded Lantern', url: `${M}gilded-lantern.glb`, thumb: `${T}gilded-lantern.webp`, h: 0.6, blurb: 'Gold filigree, candle glowing' },
+  { id: 'chamberstick', name: 'Chamberstick', url: `${M}chamberstick.glb`, thumb: `${T}chamberstick.webp`, h: 0.35, blurb: 'A brass candle holder, lit for the night' },
+  { id: 'garden-lantern', name: 'Garden Lantern', url: `${M}garden-lantern.glb`, thumb: `${T}garden-lantern.webp`, h: 1.6, blurb: 'A paper lantern on a cedar post' },
+  { id: 'potted-greenery', name: 'Potted Greenery', url: `${M}potted-greenery.glb`, thumb: `${T}potted-greenery.webp`, h: 0.85, blurb: 'Lush leaves in a terracotta pot' },
+  { id: 'pocket-watch', name: 'Pocket Watch', url: `${M}pocket-watch.glb`, thumb: `${T}pocket-watch.webp`, h: 0.4, blurb: 'Something old, supersized' },
+  { id: 'party-gift', name: 'Party Gift', url: `${M}party-gift.glb`, thumb: `${T}party-gift.webp`, h: 0.45, blurb: 'Wrapped and ready to unwrap' },
+  { id: 'birthday-gift', name: 'Blue Gift', url: `${M}birthday-gift.glb`, thumb: `${T}birthday-gift.webp`, h: 0.45, blurb: 'A big blue present with a silver bow' },
+  { id: 'frosted-cake', name: 'Frosted Cake', url: `${M}frosted-cake.glb`, thumb: `${T}frosted-cake.webp`, h: 0.3, blurb: 'Cream cheese frosting, crumbs on top' },
+  { id: 'penguin-pal', name: 'Penguin Pal', url: `${M}penguin-pal.glb`, thumb: `${T}penguin-pal.webp`, h: 0.6, blurb: 'Rosy cheeks, ready for a hug' },
+  { id: 'toy-train', name: 'Toy Train', url: `${M}toy-train.glb`, thumb: `${T}toy-train.webp`, h: 0.35, blurb: 'A wooden engine, full steam ahead' },
+  { id: 'rubber-duck', name: 'Rubber Duck', url: `${M}rubber-duck.glb`, thumb: `${T}rubber-duck.webp`, h: 0.35, blurb: 'Squeak, but giant' },
+  { id: 'chocolate-unicorn', name: 'Chocolate Unicorn', url: `${M}chocolate-unicorn.glb`, thumb: `${T}chocolate-unicorn.webp`, h: 0.5, blurb: 'Milk chocolate with candy hearts' },
+  { id: 'chocolate-bunny', name: 'Chocolate Bunny', url: `${M}chocolate-bunny.glb`, thumb: `${T}chocolate-bunny.webp`, h: 0.6, blurb: 'Bow tie and all' },
+  { id: 'chocolate-dino', name: 'Chocolate Dino', url: `${M}chocolate-dino.glb`, thumb: `${T}chocolate-dino.webp`, h: 0.5, blurb: 'A sweet little T-rex' },
+  { id: 'holiday-gift', name: 'Holiday Gift', url: `${M}holiday-gift.glb`, thumb: `${T}holiday-gift.webp`, h: 0.45, blurb: 'Green paper, red bow' },
+  { id: 'snowy-cottage', name: 'Snowy Cottage', url: `${M}snowy-cottage.glb`, thumb: `${T}snowy-cottage.webp`, h: 0.8, blurb: 'A little house in fresh snow' },
+  { id: 'hurricane-lantern', name: 'Hurricane Lantern', url: `${M}hurricane-lantern.glb`, thumb: `${T}hurricane-lantern.webp`, h: 0.5, blurb: 'Copper and glass, warm and cosy' },
+  { id: 'diya-lantern', name: 'Brass Diya Lantern', url: `${M}diya-lantern.glb`, thumb: `${T}diya-lantern.webp`, h: 0.35, blurb: 'Pierced brass for festive light' },
+  { id: 'wooden-candlestick', name: 'Wooden Candlestick', url: `${M}wooden-candlestick.glb`, thumb: `${T}wooden-candlestick.webp`, h: 0.45, blurb: 'Turned wood, beeswax candle' },
+  { id: 'snowdrops', name: 'Snowdrops', url: `${M}snowdrops.glb`, thumb: `${T}snowdrops.webp`, h: 0.3, blurb: 'The first flowers of winter' },
+  { id: 'grandfather-clock', name: 'Grandfather Clock', url: `${M}grandfather-clock.glb`, thumb: `${T}grandfather-clock.webp`, h: 1.9, blurb: 'Count down to midnight' },
+  { id: 'mantel-clock', name: 'Mantel Clock', url: `${M}mantel-clock.glb`, thumb: `${T}mantel-clock.webp`, h: 0.35, blurb: 'Polished wood, ticking to twelve' },
+  { id: 'wall-phone-clock', name: 'Retro Phone Clock', url: `${M}wall-phone-clock.glb`, thumb: `${T}wall-phone-clock.webp`, h: 0.6, blurb: 'Ring in the new year' },
+  { id: 'alarm-clock', name: 'Alarm Clock', url: `${M}alarm-clock.glb`, thumb: `${T}alarm-clock.webp`, h: 0.4, blurb: 'Wake up, it’s next year' },
+  { id: 'cellar-bottles', name: 'Cellar Bottles', url: `${M}cellar-bottles.glb`, thumb: `${T}cellar-bottles.webp`, h: 0.45, blurb: 'Four bottles for the party' },
+  // Gold foil number balloons, one piece per digit so guests can spell an age or a year.
+  ...Array.from({ length: 10 }, (_, d): DecorPiece => ({
+    id: `gold-number-${d}`, name: `Gold ${d}`, url: `${M}gold-number-${d}.glb`, thumb: `${T}gold-number-${d}.webp`, h: 0.9, blurb: 'A foil number balloon',
+  })),
 ];
+
+const GOLD_NUMBERS = Array.from({ length: 10 }, (_, d) => `gold-number-${d}`);
 
 const S = '/decor/stamps/foreverwedo/';
 
@@ -81,6 +120,35 @@ export const DECOR_SETS: readonly DecorSet[] = [
     ],
     // Gold, hibiscus, coral, sunset, Jamaica gold and green, sea, ivory, night.
     colors: ['#d4af37', '#d7263d', '#ff6f61', '#ff9f43', '#fed100', '#009b3a', '#1fb5ad', '#fff8e7', '#1c1c22'],
+  },
+  // Occasion sets: CC0 pieces (scripts/decor/occasion-sources.json). Best piece first.
+  {
+    id: 'wedding',
+    pieces: ['champagne-bottle', 'gilded-lantern', 'ornate-mirror', 'trumpet-vase', 'high-tea-set', 'chamberstick', 'potted-greenery', 'garden-lantern', 'engraved-urn', 'pocket-watch'],
+    stamps: [],
+    // Gold, ivory, blush, rose gold, linen, night.
+    colors: ['#d4af37', '#fff8e7', '#f4c2c2', '#b76e79', '#e8e0d0', '#1c1c22'],
+  },
+  {
+    id: 'birthday',
+    pieces: ['party-gift', 'frosted-cake', 'penguin-pal', 'birthday-gift', 'chocolate-unicorn', 'rubber-duck', 'toy-train', 'chocolate-bunny', 'chocolate-dino', ...GOLD_NUMBERS],
+    stamps: [],
+    // Pink, sunshine, aqua, violet, tangerine, white.
+    colors: ['#ff4d8d', '#ffd23f', '#3ec1d3', '#7b5cff', '#ff8c42', '#ffffff'],
+  },
+  {
+    id: 'holiday',
+    pieces: ['holiday-gift', 'snowy-cottage', 'toy-train', 'penguin-pal', 'hurricane-lantern', 'diya-lantern', 'wooden-candlestick', 'snowdrops', 'party-gift'],
+    stamps: [],
+    // Holly red, pine, gold, snow, ice blue, night.
+    colors: ['#c8102e', '#0b6e3f', '#d4af37', '#ffffff', '#7fb7e6', '#1c1c22'],
+  },
+  {
+    id: 'new-year',
+    pieces: ['grandfather-clock', 'champagne-bottle', 'mantel-clock', 'alarm-clock', 'wall-phone-clock', 'cellar-bottles', 'pocket-watch', 'gilded-lantern', ...GOLD_NUMBERS],
+    stamps: [],
+    // Gold, silver, night, white, violet, pink.
+    colors: ['#d4af37', '#c0c0c0', '#1c1c22', '#ffffff', '#7b5cff', '#ff4d8d'],
   },
 ];
 
