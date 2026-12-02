@@ -4,7 +4,10 @@ import path from 'node:path';
 import {
   DECOR_PIECES, DECOR_SETS, DECOR_PREFIX, decorExperiences, decorPalette, decorPiece, decorPieceIdFromAr,
   decorPieces, decorStamps, isDecorArId, isDecorLook, normalizeDecorSets,
+  decorPieceOfLook, withDecorFrames, DECOR_FRAME_PREFIX,
 } from './library';
+import { isWorldLook, withWorldLooks } from '../world/worldLooks';
+import type { Experience } from '../../types';
 import { arFrameIdFrom } from '../world/arSession';
 import { lookTabOf } from '../lookStrip';
 
@@ -94,5 +97,42 @@ describe('booth tiles and the AR page id', () => {
     expect(isDecorArId('decor:nope')).toBe(true);
     expect(decorPieceIdFromAr('frame-1')).toBeNull();
     expect(decorPieceIdFromAr(null)).toBeNull();
+  });
+});
+
+describe('AR Frames inside Decorate', () => {
+  const frame = (id: string, url: string | null): Experience => ({
+    id, name: `Frame ${id}`, created_at: '', updated_at: '', is_published: true, featured: false, sort_order: 1,
+    thumbnail_url: null, kind: 'border', asset_url: url, config: {},
+  });
+  const base = [frame('f1', '/f1.png'), frame('f2', null), ...decorExperiences(['foreverwedo'])];
+  const out = withDecorFrames(withWorldLooks(base));
+
+  it('moves each standing Frame into Decor, ahead of the pieces, and drops its Props tile', () => {
+    expect(out.some((e) => isWorldLook(e))).toBe(false);
+    const ids = out.map((e) => e.id);
+    const f = ids.indexOf(`${DECOR_PREFIX}${DECOR_FRAME_PREFIX}f1`);
+    expect(f).toBeGreaterThan(-1);
+    expect(f).toBeLessThan(ids.findIndex((i) => i === `${DECOR_PREFIX}conch-shell`));
+    expect(lookTabOf('prop', out[f])).toBe('decor');
+    expect(out[f].name).toBe('Frame f1');
+    // A frame with no art has no standing tile.
+    expect(ids).not.toContain(`${DECOR_PREFIX}${DECOR_FRAME_PREFIX}f2`);
+  });
+
+  it('a Frame tile puts a standing board in hand (2 m, never painted); a piece tile its piece', () => {
+    const f = out.find((e) => e.id === `${DECOR_PREFIX}${DECOR_FRAME_PREFIX}f1`)!;
+    expect(decorPieceOfLook(f)).toMatchObject({ frame: true, url: '/f1.png', h: 2, name: 'Frame f1' });
+    expect(arFrameIdFrom(`?ar=${encodeURIComponent(f.id)}`)).toBe(f.id);
+    expect(isDecorArId(f.id)).toBe(true);
+    const p = out.find((e) => e.id === `${DECOR_PREFIX}ukulele`)!;
+    expect(decorPieceOfLook(p)?.id).toBe('ukulele');
+    expect(decorPieceOfLook(null)).toBeNull();
+    expect(decorPieceOfLook(base[0])).toBeNull();
+  });
+
+  it('no Frames: the catalog is unchanged', () => {
+    const pieces = decorExperiences(['foreverwedo']);
+    expect(withDecorFrames(pieces)).toEqual(pieces);
   });
 });

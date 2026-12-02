@@ -19,6 +19,8 @@
  * set never shows anywhere it was not switched on.
  */
 import type { Experience } from '../../types';
+import { isWorldLook, worldLookFrameUrl } from '../world/worldLooks';
+import { STANDEE_HEIGHT_M } from '../world/placement';
 
 export interface DecorPiece {
   id: string;
@@ -30,6 +32,8 @@ export interface DecorPiece {
   h: number;
   /** One line for the intro card. */
   blurb: string;
+  /** A standing AR Frame, not a model: `url` is the frame's art (a board, never painted). */
+  frame?: boolean;
 }
 
 export interface DecorStamp {
@@ -144,6 +148,50 @@ export function decorExperiences(sets: readonly string[]): Experience[] {
     asset_url: null,
     config: { decor: { pieceId: p.id } },
   }));
+}
+
+/** `pieceId` prefix of a standing AR Frame shown in Decorate. */
+export const DECOR_FRAME_PREFIX = 'frame:';
+
+/**
+ * Decorate events: the AR Frames (World mode's "3D" tiles) move into the
+ * Decor tab, ahead of the pieces, and stand up in the same AR scene, so a
+ * guest can put a Frame up and decorate around it without changing page.
+ * Takes a catalog that already has its world looks (withWorldLooks) and
+ * returns it without them, with one Decor tile per Frame before the pieces.
+ */
+export function withDecorFrames(catalog: readonly Experience[]): Experience[] {
+  const frames: Experience[] = [];
+  const rest: Experience[] = [];
+  for (const e of catalog) {
+    const url = worldLookFrameUrl(e);
+    if (url === null || !isWorldLook(e)) { rest.push(e); continue; }
+    const frameId = e.config!.world!.frameId ?? e.id;
+    frames.push({
+      ...e,
+      id: `${DECOR_PREFIX}${DECOR_FRAME_PREFIX}${frameId}`,
+      name: e.name.replace(/ 3D$/, ''),
+      thumbnail_url: e.thumbnail_url ?? url,
+      sort_order: 390,
+      config: { decor: { pieceId: `${DECOR_FRAME_PREFIX}${frameId}`, frameUrl: url } },
+    });
+  }
+  if (frames.length === 0) return rest;
+  const at = rest.findIndex((e) => isDecorLook(e));
+  return at < 0 ? [...rest, ...frames] : [...rest.slice(0, at), ...frames, ...rest.slice(at)];
+}
+
+/** The piece a Decor tile puts in hand: a library piece, or a standing Frame. */
+export function decorPieceOfLook(exp: Experience | null | undefined): DecorPiece | null {
+  if (!isDecorLook(exp)) return null;
+  const d = exp!.config!.decor!;
+  if (typeof d.frameUrl === 'string' && d.pieceId.startsWith(DECOR_FRAME_PREFIX)) {
+    return {
+      id: d.pieceId, name: exp!.name, url: d.frameUrl, thumb: exp!.thumbnail_url ?? d.frameUrl,
+      h: STANDEE_HEIGHT_M, blurb: 'Your event frame, life-size', frame: true,
+    };
+  }
+  return decorPiece(d.pieceId);
 }
 
 export function isDecorLook(exp: Experience | null | undefined): boolean {

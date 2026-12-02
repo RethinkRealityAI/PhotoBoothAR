@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import SceneLighting from '../ar/SceneLighting';
 import { CompositeDriver } from './Overlay3D';
 import {
-  askMotionAccess, makeReticleTexture, makeShadowTexture, useEngineState, useMotionSensors, SETTLE_SAMPLES,
+  askMotionAccess, buildFrameStand, makeReticleTexture, makeShadowTexture, useEngineState, useMotionSensors, SETTLE_SAMPLES,
 } from './WorldStage';
 import { OrientationHistory, stageVerticalFov } from '../../lib/world/orientation';
 import {
@@ -85,7 +85,8 @@ interface Placed {
   piece: DecorPiece;
   /** Floor spot + yaw + scale live on this group. */
   group: THREE.Group;
-  P: Paintable;
+  /** null = a standing AR Frame: placed, moved and sized like a piece, never painted. */
+  P: Paintable | null;
   /** Model height in its own units (to size it to piece.h). */
   baseH: number;
   gesture: GestureState;
@@ -95,7 +96,7 @@ interface Placed {
 }
 
 interface PaintOp {
-  kind: 'stroke-start' | 'spray' | 'brush' | 'stamp' | 'undo' | 'clear';
+  kind: 'stroke-start' | 'spray' | 'brush' | 'stamp' | 'undo' | 'clear' | 'select';
   ndc?: THREE.Vector2;
 }
 
@@ -129,6 +130,10 @@ interface DecorStore {
   onPhase?: (p: Phase) => void;
   /** A new piece was asked for with the room full. */
   onFull?: () => void;
+  /** Move tool: a tap picked this placed item. */
+  onSelect?: (pl: Placed) => void;
+  /** Frees a placed item (set by the scene). */
+  drop?: (pl: Placed) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -192,7 +197,9 @@ function DecorScene({
   const painter = useMemo(() => createPainter(gl), [gl]);
   useEffect(() => {
     store.painter = painter;
-    return () => { store.painter = null; painter.disposeAll(); store.placed = []; store.inHand = null; store.selected = null; };
+    return () => {
+      for (const pl of [...store.placed, store.inHand]) if (pl && !pl.P) pl.group.traverse((o) => { o.userData.dispose?.(); });
+      store.painter = null; painter.disposeAll(); store.placed = []; store.inHand = null; store.selected = null; };
   }, [painter, store]);
   const shadowTex = useMemo(makeShadowTexture, []);
   const reticleTex = useMemo(() => makeReticleTexture(accent), [accent]);
@@ -209,13 +216,16 @@ function DecorScene({
   useEffect(() => {
     let alive = true;
     const piece = request.piece;
-    loadModel(piece.url)
-      .then((master) => {
-        if (!alive) return;
-        if (store.placed.length >= MAX_DECOR_PIECES) { store.onFull?.(); onPieceReady(); return; }
-        const model = master.clone(true);
-        const parts = preparePaintParts(model);
-        if (!parts) throw new Error(`no paint atlas in ${piece.url}`);
+    // A standing Frame is its own board (no paint); a piece is a shared, cloned model.
+    const load: Promise<THREE.Object3D> = piece.frame
+      ? buildFrameStand(piece.url, gl.capabilities.getMaxAnisotropy())
+      : loadModel(piece.url).then((master) => master.clone(true));
+    load
+      .then((model) => {
+        if (!alive) { model.userData.dispose?.(); return; }
+        if (store.placed.length >= MAX_DECOR_PIECES) { model.userData.dispose?.(); store.onFull?.(); onPieceReady(); return; }
+        const parts = piece.frame ? null : preparePaintParts(model);
+        if (!piece.frame && !parts) throw new Error(`no paint atlas in ${piece.url}`);
         const box = new THREE.Box3().setFromObject(model);
         const baseH = Math.max(0.01, box.max.y - box.min.y);
         const footR = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 / baseH;
@@ -232,14 +242,19 @@ function DecorScene({
         shadow.scale.setScalar(Math.max(0.3, footR * 2.6) * baseH);
         group.add(shadow);
         group.visible = false;
-        const P = painter.makePaintable(group, parts);
-        painter.warm(P, camera);
+        let P: Paintable | null = null;
+        if (parts) {
+          P = painter.makePaintable(group, parts);
+          painter.warm(P, camera);
+        } else {
+          painter.world.add(group);
+        }
         const placed: Placed = {
           key: nextKey++, piece, group, P, baseH,
           gesture: createGesture(), spot: new THREE.Vector3(), spotYaw: 0, shadow,
         };
         // Replace a piece still in hand (picked another before placing).
-        if (store.inHand) painter.dispose(store.inHand.P);
+        if (store.inHand) drop(store.inHand);
         store.inHand = placed;
         store.aim = null;
         if (store.phase === 'decorating') { store.phase = 'placing'; store.onPhase?.('placing'); }
@@ -249,6 +264,16 @@ function DecorScene({
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request.n, painter]);
+
+  /** Take a placed item out of the scene and free it. */
+  function drop(pl: Placed) {
+    if (pl.P) { painter.dispose(pl.P); return; }
+    painter.world.remove(pl.group);
+    pl.group.traverse((o) => { o.userData.dispose?.(); });
+    (pl.shadow.material as THREE.Material).dispose();
+    pl.shadow.geometry.dispose();
+  }
+  store.drop = drop;
 
   /** Scale and turn a piece from its gesture. */
   function applyGesture(pl: Placed) {
@@ -260,6 +285,7 @@ function DecorScene({
     ray.setFromCamera(ndc, camera);
     let best: { pl: Placed; point: THREE.Vector3; dist: number } | null = null;
     for (const pl of store.placed) {
+      if (!pl.P) continue;
       const hits = ray.intersectObjects(pl.P.parts, false);
       if (hits[0] && (!best || hits[0].distance < best.dist)) best = { pl, point: hits[0].point.clone(), dist: hits[0].distance };
     }
@@ -267,7 +293,7 @@ function DecorScene({
   }
 
   function snapshotAll() {
-    for (const pl of store.placed) painter.snapshot(pl.P);
+    for (const pl of store.placed) if (pl.P) painter.snapshot(pl.P);
     store.strokes++;
     store.onStrokes?.(store.strokes);
   }
@@ -291,12 +317,24 @@ function DecorScene({
       if (op.kind === 'stroke-start') { snapshotAll(); lastBrush.current = null; continue; }
       if (op.kind === 'undo') {
         let any = false;
-        for (const pl of store.placed) any = painter.undo(pl.P) || any;
+        for (const pl of store.placed) if (pl.P) any = painter.undo(pl.P) || any;
         if (any || store.strokes > 0) { store.strokes = Math.max(0, store.strokes - 1); store.onStrokes?.(store.strokes); }
         continue;
       }
       if (op.kind === 'clear') {
-        if (store.selected) { snapshotAll(); painter.clear(store.selected.P); }
+        if (store.selected?.P) { snapshotAll(); painter.clear(store.selected.P); }
+        continue;
+      }
+      if (op.kind === 'select') {
+        // Move tool: tap an item (piece or Frame) to pick it.
+        if (!op.ndc) continue;
+        ray.setFromCamera(op.ndc, camera);
+        let best: { pl: Placed; d: number } | null = null;
+        for (const pl of store.placed) {
+          const h = ray.intersectObject(pl.group, true).find((x) => x.object !== pl.shadow);
+          if (h && (!best || h.distance < best.d)) best = { pl, d: h.distance };
+        }
+        if (best && best.pl !== store.selected) { store.selected = best.pl; store.onSelect?.(best.pl); }
         continue;
       }
       if (!op.ndc) continue;
@@ -322,7 +360,7 @@ function DecorScene({
         upTmp.set(0, 1, 0).applyQuaternion(camera.quaternion);
         painter.stamp({
           origin: ray.ray.origin.clone(), dir: ray.ray.direction.clone(), up: upTmp.clone(), half, mode: 'decal',
-          decal: store.stampTex, only: hit.pl.P,
+          decal: store.stampTex, only: hit.pl.P!,
         });
         haptic('select');
       }
@@ -470,6 +508,8 @@ export default function DecorStage({
   const [stampIdx, setStampIdx] = useState(0);
   const [tip, setTip] = useState(1);
   const [finish, setFinishState] = useState<PaintFinish>('gloss');
+  /** The selected item is a standing Frame (no finish, no fresh coat). */
+  const [selFrame, setSelFrame] = useState(false);
   const [strokes, setStrokes] = useState(0);
   const [, setCount] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
@@ -491,8 +531,9 @@ export default function DecorStage({
     store.onStampMiss = () => say('Tap right on a piece to stamp it');
     store.onPhase = (p) => setPhaseState(p);
     store.onFull = () => say(`That’s ${MAX_DECOR_PIECES} pieces. Remove one (Move → Remove) to add more`);
+    store.onSelect = (pl) => { haptic('select'); setSelFrame(pl.P === null); say(`${pl.piece.name} picked`); };
     return () => {
-      store.onAimChange = null; store.onStrokes = null; store.onStampMiss = null; store.onPhase = undefined; store.onFull = undefined;
+      store.onAimChange = null; store.onStrokes = null; store.onStampMiss = null; store.onPhase = undefined; store.onFull = undefined; store.onSelect = undefined;
     };
   }, [store, say]);
   useMotionSensors(store, sensorsOn, setSensorState);
@@ -554,6 +595,7 @@ export default function DecorStage({
     hand.group.visible = true;
     if (!store.placed.includes(hand)) store.placed.push(hand);
     store.selected = hand;
+    setSelFrame(hand.P === null);
     store.inHand = null;
     setCount(store.placed.length);
     haptic('success');
@@ -575,8 +617,9 @@ export default function DecorStage({
     if (!sel || !store.painter) return;
     haptic('select');
     store.placed = store.placed.filter((p) => p !== sel);
-    store.painter.dispose(sel.P);
+    store.drop?.(sel);
     store.selected = store.placed[store.placed.length - 1] ?? null;
+    setSelFrame(store.selected !== null && store.selected.P === null);
     setCount(store.placed.length);
     if (store.placed.length === 0) say('Pick a piece from Decor to place another');
   };
@@ -586,7 +629,7 @@ export default function DecorStage({
     const i = FINISHES.findIndex((f) => f.id === finish);
     const next = FINISHES[(i + 1) % FINISHES.length].id;
     setFinishState(next);
-    if (store.selected && store.painter) store.painter.setFinish(store.selected.P, next);
+    if (store.selected?.P && store.painter) store.painter.setFinish(store.selected.P, next);
     say(`${FINISHES.find((f) => f.id === next)!.label} finish`);
   };
 
@@ -638,6 +681,7 @@ export default function DecorStage({
     if (store.phase === 'placing' || store.tool === 'move') {
       const tap = g ? gestureUp(g.gesture, e.pointerId, performance.now()) : false;
       if (tap && store.phase === 'placing') place();
+      else if (tap || (!g && store.phase === 'decorating')) store.ops.push({ kind: 'select', ndc: ndcOf(e) });
       return;
     }
     const p = pointer.current;
@@ -818,8 +862,8 @@ export default function DecorStage({
             {tool === 'move' && (
               <>
                 <PillButton onClick={reposition} label="Move it" Icon={Hand} />
-                <PillButton onClick={cycleFinish} label={FINISHES.find((f) => f.id === finish)!.label} Icon={Sparkles} />
-                <PillButton onClick={freshCoat} label="Fresh coat" Icon={RotateCcw} />
+                {!selFrame && <PillButton onClick={cycleFinish} label={FINISHES.find((f) => f.id === finish)!.label} Icon={Sparkles} />}
+                {!selFrame && <PillButton onClick={freshCoat} label="Fresh coat" Icon={RotateCcw} />}
                 <PillButton onClick={remove} label="Remove" Icon={Trash2} />
               </>
             )}
@@ -855,7 +899,9 @@ export default function DecorStage({
               </div>
               <h2 id="decor-intro-title" className="mt-3 font-display text-xl text-ivory">Decorate your space</h2>
               <p className="mt-1.5 font-sans text-sm text-ivory/75 leading-snug">
-                Put {request.piece.name} on the floor, then spray it, brush it or stamp it. Add more pieces from the Decor tab and snap away.
+                {request.piece.frame
+                  ? <>Stand {request.piece.name} up in the room, then decorate around it with pieces from the Decor tab and snap away.</>
+                  : <>Put {request.piece.name} on the floor, then spray it, brush it or stamp it. Add more pieces from the Decor tab and snap away.</>}
               </p>
               <div className="mt-4 flex flex-col gap-2">
                 <button

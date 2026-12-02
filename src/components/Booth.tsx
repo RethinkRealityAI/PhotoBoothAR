@@ -41,7 +41,8 @@ import WorldStage, { preloadWorldBoard } from './booth/WorldStage';
 import SkyStage from './booth/SkyStage';
 import DecorStage from './booth/DecorStage';
 import {
-  decorExperiences, decorPalette, decorPiece, decorPieceIdFromAr, decorStamps, isDecorArId, isDecorLook,
+  decorExperiences, decorPalette, decorPieceOfLook, decorStamps, isDecorArId, isDecorLook, withDecorFrames,
+  DECOR_FRAME_PREFIX, DECOR_PREFIX,
   type DecorPiece,
 } from '../lib/decor/library';
 import {
@@ -423,13 +424,11 @@ export default function Booth() {
   // is a page load back. PLATFORM booths only; legacy events never get here.
   const arFrameId = source === 'db' ? arFrameIdFrom(location.search) : null;
   // Decorate (`?ar=decor:<pieceId>`, lib/decor/library.ts): the same AR page,
-  // but the guest places pieces on the floor and paints them (DecorStage).
-  const decorPageId = decorPieceIdFromAr(arFrameId);
-  /** The piece in hand; `n` bumps for every new one (the same piece again included). */
-  const [decorRequest, setDecorRequest] = useState<{ piece: DecorPiece; n: number } | null>(() => {
-    const piece = decorPiece(decorPageId);
-    return piece ? { piece, n: 0 } : null;
-  });
+  // but the guest places pieces (and the event's standing Frames,
+  // `decor:frame:<frameId>`) on the floor and paints them (DecorStage).
+  const decorPage = isDecorArId(arFrameId);
+  /** The piece in hand; `n` bumps for every new one (the same piece again included). Set once the tile is found. */
+  const [decorRequest, setDecorRequest] = useState<{ piece: DecorPiece; n: number } | null>(null);
   const [arTracker, setArTracker] = useState<'xr8' | 'sensors'>(() => {
     const ua = typeof navigator !== 'undefined' ? navigator : null;
     const phone = ua ? isPhoneUa(ua.userAgent, ua.platform, ua.maxTouchPoints ?? 0) : false;
@@ -855,6 +854,16 @@ export default function Booth() {
     const decor = source === 'db' ? decorExperiences(eventConfig.decorSets ?? []) : [];
     return [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor];
   }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles]);
+  /**
+   * What the deck shows: platform booths add a standing "3D" tile per Frame
+   * (World mode). Events with Decorate on show those Frames in the Decor tab
+   * instead, so a Frame and the pieces around it share one AR scene.
+   */
+  const deckCatalog = useMemo(() => {
+    if (source !== 'db') return catalog;
+    const world = withWorldLooks(catalog);
+    return (eventConfig.decorSets ?? []).length > 0 ? withDecorFrames(world) : world;
+  }, [catalog, source, eventConfig.decorSets]);
 
   // Pre-select from route param
   useEffect(() => {
@@ -966,8 +975,8 @@ export default function Booth() {
     if (recording && arFrameId === null && (isWorldLook(exp) || isDecorLook(exp))) { showBoothHint(isDecorLook(exp) ? DECOR_REC_HINT_ENTER : WORLD_REC_HINT_ENTER); return; }
     // Decorate page: a piece tile puts that piece in hand (another one each
     // tap, even mid-clip: same page, same camera).
-    if (decorPageId !== null && isDecorLook(exp)) {
-      const piece = decorPiece(exp!.config!.decor!.pieceId);
+    if (decorPage && isDecorLook(exp)) {
+      const piece = decorPieceOfLook(exp);
       if (!piece) return;
       setAttachExp(exp);
       setDecorRequest((r) => ({ piece, n: (r?.n ?? 0) + 1 }));
@@ -981,7 +990,7 @@ export default function Booth() {
       return;
     }
     if (arFrameId !== null) {
-      if (isDecorLook(exp) || (decorPageId !== null && isWorldLook(exp))) {
+      if (isDecorLook(exp) || (decorPage && isWorldLook(exp))) {
         // Between a standing Frame and Decorate: their stages differ, so a fresh page.
         goTo(enterArUrl(basePath, location.search, isDecorLook(exp) ? exp!.id : exp!.id.slice(WORLD_LOOK_PREFIX.length)));
       } else if (isWorldLook(exp)) {
@@ -1011,7 +1020,7 @@ export default function Booth() {
     }
     setAttachExp(exp);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arFrameId, decorPageId, recording, basePath, goTo, effectId, showBoothHint]);
+  }, [arFrameId, decorPage, recording, basePath, goTo, effectId, showBoothHint]);
 
   /**
    * Picking an Effect. A sky effect (lib/world/skyFx.ts) lives on the AR page:
@@ -1482,7 +1491,7 @@ export default function Booth() {
   /** A sky effect is on, on the AR page (with or without a standing Frame). */
   const skyOn = arFrameId !== null && worldSession !== null && isSkyShaderId(effectId);
   /** Decorate: pieces stand on the floor and get painted (DecorStage). */
-  const decorMode = decorPageId !== null && decorRequest !== null && isDecorLook(attachExp);
+  const decorMode = decorPage && decorRequest !== null && isDecorLook(attachExp);
   /** The stage shows 8th Wall's own canvas: a Frame stands in it, the sky is painted in it, or pieces are. */
   const arStage = worldMode || skyOn || decorMode;
   /** The world layer (R3F) is composited: a standing Frame or decorated pieces. */
@@ -1552,17 +1561,20 @@ export default function Booth() {
   useEffect(() => {
     if (arFrameId === null || arAppliedRef.current || !experiencesLoaded) return;
     // A cover's tile exists once its art is drawn (a moment after load).
-    const arCover = coverTemplateOfId(arFrameId);
+    const decorFramePrefix = `${DECOR_PREFIX}${DECOR_FRAME_PREFIX}`;
+    const arCover = coverTemplateOfId(arFrameId.startsWith(decorFramePrefix) ? arFrameId.slice(decorFramePrefix.length) : arFrameId);
     if (arCover && coverSettings.some((c) => c.template === arCover) && !coverArt[arCover]) return;
     const tile = isDecorArId(arFrameId)
-      ? catalog.find((e) => e.id === arFrameId && isDecorLook(e)) // a set this event does not have: not found
+      ? deckCatalog.find((e) => e.id === arFrameId && isDecorLook(e)) // a set this event does not have: not found
       : withWorldLooks(catalog).find((e) => e.id === `${WORLD_LOOK_PREFIX}${arFrameId}`);
     arAppliedRef.current = true;
-    if (tile) setAttachExp(tile);
+    const decorStart = decorPieceOfLook(tile);
+    if (decorStart) setDecorRequest({ piece: decorStart, n: 0 });
+    if (tile && (decorStart || !isDecorArId(arFrameId))) setAttachExp(tile);
     else if (arFrameId === SKY_ONLY_AR_ID && arSkyId !== null) { /* the sky on its own: nothing to stand up */ }
     else goTo(leaveArUrl(basePath, location.search, null)); // unknown frame: plain booth
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arFrameId, experiencesLoaded, catalog, coverArt]);
+  }, [arFrameId, experiencesLoaded, catalog, deckCatalog, coverArt]);
   // XR8's intrinsics describe its canvas, which the stage cover-fits: keep the
   // two the same shape.
   useEffect(() => {
@@ -2569,8 +2581,8 @@ export default function Booth() {
     setPaintExp(null);
   };
   const deckSections = useMemo(
-    () => buildDeck(source === 'db' ? withWorldLooks(catalog) : catalog),
-    [catalog, source],
+    () => buildDeck(deckCatalog),
+    [deckCatalog],
   );
   // What Beamy's intro shows: only what this booth really has (lib/boothIntro).
   const introCtx: IntroContext = useMemo(() => {
