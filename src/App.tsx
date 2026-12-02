@@ -189,6 +189,12 @@ const Landing = import.meta.env.VITE_EVENT
 const NotFound = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/NotFound'));
+/** Magic preview (/magic-preview): every polished moment in any theme, for
+ *  review on deploy previews and localhost only (the page itself renders the
+ *  not-found page on the production site). Same fold. */
+const MagicGallery = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/MagicGallery'));
 /** Brand v2 living style guide (/brand, noindex). Same fold. */
 const BrandPage = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
@@ -494,6 +500,7 @@ export default function App() {
               <Route path="/gallery" element={<RedirectToDefaultEvent />} />
               <Route path="/join" element={<RedirectToDefaultEvent />} />
 
+              <Route path="/magic-preview" element={<MagicGallery />} />
               <Route path="*" element={<NotFound />} />
             </>
           )}
