@@ -474,6 +474,10 @@ export default function DecorStage({
   const [, setCount] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const deckGap = useDeckGap(layerRef);
+  /** Bottom rows sit just above the booth's Look deck (its height varies by phone and tabs). */
+  const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
   const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
 
   const go = useCallback((p: Phase) => { store.phase = p; setPhaseState(p); }, [store]);
@@ -664,7 +668,7 @@ export default function DecorStage({
 
   return (
     <>
-      <div id={layerId} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
+      <div ref={layerRef} id={layerId} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
         <Canvas
           dpr={[1, 1.75]}
           gl={{ alpha: true, preserveDrawingBuffer: true, antialias: true }}
@@ -722,7 +726,7 @@ export default function DecorStage({
       </div>
 
       {phase === 'placing' && !recording && (
-        <div className="absolute inset-x-0 bottom-[calc(var(--stage-bleed-y,0px)+17%)] z-30 flex justify-center pointer-events-none">
+        <div className="absolute inset-x-0 z-30 flex justify-center pointer-events-none" style={{ bottom: aboveDeck }}>
           <button
             type="button"
             onClick={place}
@@ -770,7 +774,7 @@ export default function DecorStage({
 
       {/* Bottom row: colours / stamps / piece actions, above the booth deck. */}
       {phase === 'decorating' && !recording && (
-        <div className="absolute inset-x-0 bottom-[calc(var(--stage-bleed-y,0px)+17%)] z-30 flex justify-center px-3 pointer-events-none">
+        <div className="absolute inset-x-0 z-30 flex justify-center px-3 pointer-events-none" style={{ bottom: aboveDeck }}>
           <div className="pointer-events-auto max-w-full rounded-full glass-strong border border-gold-400/20 px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {(tool === 'spray' || tool === 'brush') && palette.map((hex, i) => (
               <button
@@ -874,6 +878,35 @@ export default function DecorStage({
       </AnimatePresence>
     </>
   );
+}
+
+/**
+ * Pixels from the stage's bottom edge to just above the booth's Look deck
+ * (its tab row, else its tile row: #look-row in BoothLookDeck), or null when
+ * the deck is hidden or not there (the caller falls back to 17%). Polled
+ * once a second as well, since the deck mounts, hides and changes tabs on
+ * its own schedule.
+ */
+function useDeckGap(stageRef: React.RefObject<HTMLElement | null>): number | null {
+  const [gap, setGap] = useState<number | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      const stage = stageRef.current;
+      const row = document.getElementById('look-row');
+      if (!stage || !row) { setGap(null); return; }
+      const rr = row.getBoundingClientRect();
+      if (rr.height === 0) { setGap(null); return; }
+      const tabs = row.parentElement?.querySelector('[role="tablist"]')?.getBoundingClientRect();
+      const top = tabs && tabs.height > 0 ? Math.min(tabs.top, rr.top) : rr.top;
+      const next = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - top + 10));
+      setGap((g) => (g === next ? g : next));
+    };
+    measure();
+    const t = window.setInterval(measure, 1000);
+    window.addEventListener('resize', measure);
+    return () => { window.clearInterval(t); window.removeEventListener('resize', measure); };
+  }, [stageRef]);
+  return gap;
 }
 
 function PillButton({ onClick, label, Icon }: { onClick: () => void; label: string; Icon: typeof Brush }) {
