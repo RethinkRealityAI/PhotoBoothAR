@@ -149,6 +149,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         tag: 'New',
       },
       {
+        id: 'decorate',
+        title: 'Decorate: paint real 3D pieces in the room',
+        line: 'Guests stand a life-size cake, shell, lantern or bust on the floor, then spray-paint, brush or stamp it before they snap.',
+        detail: 'Ten photo-real pieces in a Decor tab. Stamps and spray colours can be made for the event, like the couple’s monogram.',
+        icon: 'wand',
+        tag: 'New',
+      },
+      {
         id: 'modes',
         title: 'Photos, videos and strips',
         line: 'Photos, short videos with sound, and 2-, 3- or 4-shot photo strips laid out in the event’s colours.',
