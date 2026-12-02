@@ -14,10 +14,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useReducedMotion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, ImagePlus, Info, Loader2, PartyPopper, Printer, Rocket, Settings2, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ImagePlus, Info, Loader2, Printer, Rocket, Settings2, Sparkles } from 'lucide-react';
 import { slugify, SLUG_RE, RESERVED_SLUGS } from '../../lib/slug';
 import { createEvent, updateEventConfig, goLive as takeEventLive, fetchEventStatus, isSlugVisiblyTaken, type CreateEventError, type HostEventRow } from '../../lib/host';
-import { useToast } from '../../components/ui/Toast';
+import { themeMagic } from '../../components/magic/Magic';
+import { BeamyBeside, GoLiveBurst } from '../../components/magic/moments/hostWizard';
+import { wizardLook } from './wizard/wizardTheme';
 import { accentThemePatch, EVENT_TEMPLATES, paletteThemePatch, templateById, templateConfigPatch } from '../../lib/eventTemplates';
 import { deriveTheme, type ExtractedPalette } from '../../lib/themeDerive';
 import { accentHexesFor, seededLooks } from '../../lib/themeMatch';
@@ -174,13 +176,14 @@ export default function NewEvent() {
   const [seedFailed, setSeedFailed] = useState(false);
   const [goingLive, setGoingLive] = useState(false);
   const [wentLive, setWentLive] = useState(false);
+  /** Bumps when going live succeeds here: the burst and Beamy's dance. */
+  const [liveBeat, setLiveBeat] = useState(0);
   const [goLiveError, setGoLiveError] = useState<string | null>(null);
   /** Outcome of the starter-pack seed, shown beside the seed-failed line. */
   const [seedNote, setSeedNote] = useState<SeedNote>(null);
   /** The config the create flow wrote — what LooksPicker starts from. */
   const [createdConfig, setCreatedConfig] = useState<Record<string, unknown> | null>(null);
   const [posterNote, setPosterNote] = useState<string | null>(null);
-  const { push } = useToast();
   const reduced = useReducedMotion() ?? false;
 
   // ── What the concierge learned (who / mood / colours / avoid) and whether
@@ -561,7 +564,8 @@ export default function NewEvent() {
       // Updating `created` re-runs reloadBuild, so the build chat's Test card
       // and checklist flip to live too.
       setCreated((c) => (c ? { ...c, status: 'live' } : c));
-      push('You’re live — guests can scan now', 'success');
+      // The card's status line announces it; the burst and Beamy celebrate it.
+      setLiveBeat((n) => n + 1);
     } else {
       setGoLiveError('Couldn’t go live — check your connection and try again.');
     }
@@ -587,28 +591,36 @@ export default function NewEvent() {
           missing: missingIds(computeChecklist(checklistFromSnapshot(buildSnapshot), 'build')),
         })
       : '';
+    // The event's own particles and colours, from the config it was created with.
+    const createdLook = wizardLook(createdConfig ?? created.config);
+    const createdMagic = themeMagic(createdLook.theme, createdLook.accents);
     return (
       <div className="ui-scalable h-full overflow-y-auto">
+      <GoLiveBurst fire={liveBeat} magic={createdMagic} />
       <div className="flex flex-col gap-3 p-4 md:p-6 max-w-3xl mx-auto w-full">
-        {/* 1 · Created — name and status. */}
-        <div className={`liquid-glass rounded-2xl p-3.5 md:p-4 flex items-start gap-3 md:gap-4 ${riseIn}`}>
-          <div className="w-10 h-10 rounded-full bg-foil glow-accent flex items-center justify-center shrink-0">
-            <PartyPopper className="w-5 h-5 text-white" />
-          </div>
-          <div className="min-w-0 flex-1">
+        {/* 1 · Created — Beamy, the name and the status. */}
+        <div className={`qc-root liquid-glass rounded-2xl p-3.5 md:p-4 ${riseIn}`} style={createdMagic.vars}>
+          <BeamyBeside
+            line={isLive ? (wentLive ? 'Ta-da! Your booth is live.' : 'Your booth is live. Time to share it!') : 'Ta-da! Your event is ready.'}
+            live3d={wentLive}
+            beat={liveBeat}
+          >
             <h1 className="font-serif text-lg md:text-xl text-foil-static break-words">{created.name}</h1>
             {/* Events are always created as drafts, but this screen hands over
                 a link and a QR with no hint that guests can't open them yet —
-                exactly the thing a host would print. EventsList already warns. */}
-            {isLive ? (
-              <p className={`mt-0.5 font-sans ui-caption text-emerald-300/90 leading-snug ${riseIn}`}>
-                Live — guests can scan and join right now.
-              </p>
-            ) : (
-              <p className="mt-0.5 font-sans ui-caption text-amber-300/80 leading-snug">
-                Draft — this link won’t open for guests until you go live.
-              </p>
-            )}
+                exactly the thing a host would print. EventsList already warns.
+                A live region from the first paint, so going live is announced. */}
+            <div role="status">
+              {isLive ? (
+                <p className={`mt-0.5 font-sans ui-caption text-emerald-300/90 leading-snug ${riseIn}`}>
+                  Live — guests can scan and join right now.
+                </p>
+              ) : (
+                <p className="mt-0.5 font-sans ui-caption text-amber-300/80 leading-snug">
+                  Draft — this link won’t open for guests until you go live.
+                </p>
+              )}
+            </div>
             {goLiveError && (
               <p role="alert" className="mt-0.5 font-sans ui-caption text-red-400 leading-snug">{goLiveError}</p>
             )}
@@ -625,7 +637,7 @@ export default function NewEvent() {
             {posterNote !== null && (
               <p className="mt-0.5 font-sans ui-caption text-amber-300/80 leading-snug">{posterNote}</p>
             )}
-          </div>
+          </BeamyBeside>
         </div>
 
         {/* 2 · Go live — THE action on this screen, so it sits above the fold

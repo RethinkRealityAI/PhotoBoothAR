@@ -20,6 +20,7 @@ import { normalizeValidation } from '../../../../lib/challengeValidation';
 import { createChallenge, deleteChallenge, fetchChallengesResult } from '../../../../lib/db';
 import { occasionById } from '../../../../lib/wizard/occasions';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
+import { BeamyLoader } from '../../../../components/magic/Magic';
 import { StepShell, TabPanel, WizardTabs } from '../chrome';
 import { useWizard } from '../wizardContext';
 
@@ -206,7 +207,7 @@ export default function ChallengesStep() {
   const panel = (
       <TabPanel idBase="wz-challenges" value={tab}>
         {rows === null
-          ? <div className="h-32 grid place-items-center"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>
+          ? <div className="h-40 grid place-items-center"><BeamyLoader label="Finding your missions…" /></div>
           : tab === 'suggested' ? suggestedPanel : ownPanel}
       </TabPanel>
   );

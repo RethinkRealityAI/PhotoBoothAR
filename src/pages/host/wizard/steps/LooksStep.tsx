@@ -40,6 +40,8 @@ import { FRAME_TEXT_MAX, frameTextConfigPatch, normalizeFrameText, wantsEventTex
 import type { CoverTemplateId } from '../../../../lib/cover/templates';
 import CoverTiles from '../../../../components/host/cover/CoverTiles';
 import CoverEditor from '../../../../components/host/cover/CoverEditor';
+import { BeamyLoader } from '../../../../components/magic/Magic';
+import { CombosEmpty } from '../../../../components/magic/moments/hostWizard';
 import { StepShell, TabPanel, WizardTabs, type TabDef } from '../chrome';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
 import { useWizard } from '../wizardContext';
@@ -618,7 +620,7 @@ export default function LooksStep() {
         previewKind="stage"
         preview={<div className="wz-stage w-[min(100%,220px)] lg:w-full" aria-hidden />}
       >
-        <div className="h-64 grid place-items-center"><Loader2 className="h-6 w-6 animate-spin" aria-label="Loading the looks" /></div>
+        <div className="h-64 grid place-items-center"><BeamyLoader size="md" label="Laying out your Looks…" /></div>
       </StepShell>
     );
   }
@@ -760,13 +762,7 @@ export default function LooksStep() {
 
             <TabPanel idBase="wz-filters" value={view} className="mt-4">
             {view === 'booth' && (filters.length === 0 ? (
-              <div className="rounded-[20px] bg-white/6 px-5 py-8 text-center">
-                <p className="text-[14.5px]">No combos on your booth yet.</p>
-                <div className="mt-3 flex flex-wrap justify-center gap-2">
-                  <button type="button" onClick={() => pickView('add')} className="pressable liquid-glass-raised rounded-full px-4 min-h-11 text-[14px]">Add a ready-made one</button>
-                  <button type="button" onClick={() => pickView('own')} className="pressable liquid-glass-raised rounded-full px-4 min-h-11 text-[14px]">Make your own</button>
-                </div>
-              </div>
+              <CombosEmpty onAdd={() => pickView('add')} onMake={() => pickView('own')} />
             ) : (
               <div>
                 <ul className="flex flex-col gap-2">

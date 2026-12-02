@@ -4,7 +4,7 @@
  *
  * The wizard's chrome: header, step rail, step heading and the sticky footer.
  */
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, CloudOff, Gift, Image as ImageIcon, Loader2, Monitor, Rocket, Smile, Sparkles, Trophy, X, Zap,
@@ -121,17 +121,31 @@ export function Rail({ current, progress, canVisit, onPick }: {
   );
 }
 
-export function WizardFrame({ eventName, saveState, rail, footer, children }: {
+export function WizardFrame({ eventName, saveState, rail, footer, children, ambience, themed = false, style }: {
   eventName: string | null;
   saveState: SaveState;
   rail: ReactNode;
   footer: ReactNode;
   children: ReactNode;
+  /** The event's theme behind everything (moments/hostWizard WizardAmbience). */
+  ambience?: ReactNode;
+  /** True when the ambience paints a theme pack (neutral header/footer fades). */
+  themed?: boolean;
+  /** The theme's glow colours (--qc-*), for Beamy and the bursts inside. */
+  style?: CSSProperties;
 }) {
   return (
     // Its own scroll box: the app shell around every route is h-screen +
-    // overflow-hidden, so the window never scrolls.
-    <div id="wz-scroll" data-platform className="wz-root app-bg flex flex-col h-[100dvh] overflow-y-auto overscroll-contain">
+    // overflow-hidden, so the window never scrolls. `isolate` keeps the
+    // ambience (-z-10) above this box's own background and under everything else.
+    <div
+      id="wz-scroll"
+      data-platform
+      data-wz-themed={themed ? '' : undefined}
+      className="wz-root qc-root isolate app-bg flex flex-col h-[100dvh] overflow-y-auto overscroll-contain"
+      style={style}
+    >
+      {ambience}
       <header className="wz-header sticky top-0 z-40 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3">
         <div className="mx-auto max-w-[1560px] lg:px-2 flex items-center gap-3">
           <Link to="/host" className="wz-display text-[20px] text-white shrink-0 min-h-11 flex items-center">Beamwall</Link>
