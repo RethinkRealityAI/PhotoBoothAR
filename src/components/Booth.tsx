@@ -2833,7 +2833,9 @@ export default function Booth() {
                   onToggleUi={() => setUiHidden((h) => !h)}
                   recording={recording}
                   recordingMs={ms}
-                  canFlip={canFlip}
+                  // Platform booths switch cameras from the shutter row (beside
+                  // hide controls); the legacy bar keeps its circle.
+                  canFlip={canFlip && !lookDeckUi}
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
                   compact={lookDeckUi ? {
@@ -3254,6 +3256,7 @@ export default function Booth() {
                 recording={recording}
                 shutter={shutterNode}
                 onHideControls={() => setUiHidden(true)}
+                onFlip={canFlip ? () => { if (!recording) flipOrLeave(); } : undefined}
                 pendingIds={pendingExperienceIds}
                 stripMode={stripMode}
                 stripShots={stripCount}
