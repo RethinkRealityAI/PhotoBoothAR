@@ -58,6 +58,8 @@ import { useStore } from '../../store';
 import { UpgradeModal } from './UpgradeCard';
 import StatusPill from '../../components/ui/StatusPill';
 import { copyText } from '../../lib/clipboard';
+import { themeMagic, type KitMagic } from '../../components/magic/Magic';
+import { CardsEmptyNote, ContributionsEmptyNote } from '../../components/magic/moments/hostEvent';
 
 const inputClass =
   'w-full rounded-xl bg-white/[0.04] border border-white/10 px-4 py-2.5 text-sm text-brand-fg ' +
@@ -93,7 +95,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
  * see, an explicit Included/Hidden pill per item, and a filter for cards with
  * enough contributions that scrolling to find the hidden ones is a chore.
  */
-function ContributionsManager({ cardId }: { cardId: string }) {
+function ContributionsManager({ cardId, magic }: { cardId: string; magic?: KitMagic }) {
   const [rows, setRows] = useState<ContributionRow[] | null>(null);
   const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [busy, setBusy] = useState(false);
@@ -181,11 +183,7 @@ function ContributionsManager({ cardId }: { cardId: string }) {
     );
   }
   if (rows.length === 0) {
-    return (
-      <p className="py-5 text-center font-sans text-xs text-brand-muted/50">
-        No contributions yet — share the contribute link to start collecting.
-      </p>
-    );
+    return <ContributionsEmptyNote magic={magic} />;
   }
 
   const { included: includedCount, hidden: hiddenCount, canIncludeAll } = curationSummary(rows);
@@ -865,6 +863,8 @@ export default function CardsTab() {
       }) as unknown as Record<string, unknown>,
     [config.themeVars, config.fontHref, config.copy.fullName, branding],
   );
+  /** The event's particles and colours for Beamy's empty states. */
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [cards, setCards] = useState<CardRow[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -1231,12 +1231,7 @@ export default function CardsTab() {
             </button>
           </div>
         ) : cards.length === 0 && !creating ? (
-          <div className="rounded-2xl border border-dashed border-white/15 py-14 text-center">
-            <Gift className="w-7 h-7 mx-auto text-accent/60" />
-            <p className="mt-3 font-sans text-sm text-brand-muted/60">
-              No cards yet — create one and share the contribute link with friends and family.
-            </p>
-          </div>
+          <CardsEmptyNote magic={magic} onCreate={() => setCreating(true)} />
         ) : (
           cards.map((card) => {
             const open = expanded === card.id;
@@ -1375,7 +1370,7 @@ export default function CardsTab() {
                     )}
 
                     {/* Contributions */}
-                    <ContributionsManager cardId={card.id} />
+                    <ContributionsManager cardId={card.id} magic={magic} />
                   </div>
                 )}
               </div>

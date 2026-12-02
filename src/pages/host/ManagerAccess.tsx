@@ -6,11 +6,13 @@
  * The raw token is revealed exactly once (as an /m/<slug>?t=<raw> share link);
  * only its hash is stored.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, KeyRound, Loader2, Plus, Trash2, X } from 'lucide-react';
 import EventBackground from '../../components/ui/EventBackground';
 import { useEvent } from '../../events/EventContext';
 import { copyText } from '../../lib/clipboard';
+import { themeMagic } from '../../components/magic/Magic';
+import { StaffLinksEmptyNote } from '../../components/magic/moments/hostEvent';
 import {
   createManagerToken, listManagerTokensResult, revokeManagerToken,
   type ManagerTokenRow,
@@ -26,7 +28,8 @@ function fmt(ts: string | null): string {
 }
 
 export default function ManagerAccess({ eventUuid }: { eventUuid: string }) {
-  const { eventId } = useEvent(); // slug
+  const { eventId, config } = useEvent(); // eventId = slug
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [tokens, setTokens] = useState<ManagerTokenRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('Door staff');
@@ -179,12 +182,12 @@ export default function ManagerAccess({ eventUuid }: { eventUuid: string }) {
             <div className="space-y-2">
               {[1, 2].map((i) => <div key={i} className="h-12 liquid-glass rounded-xl animate-pulse" />)}
             </div>
-          ) : tokens.length === 0 ? (
+          ) : tokens.length === 0 && loadFailed ? (
             <p className="font-sans text-sm text-brand-muted/40">
-              {loadFailed
-                ? 'We couldn’t load your access links — any you created are still active.'
-                : 'No access links yet — create one above.'}
+              We couldn’t load your access links — any you created are still active.
             </p>
+          ) : tokens.length === 0 ? (
+            <StaffLinksEmptyNote magic={magic} />
           ) : (
             <div className="divide-y divide-white/5">
               {tokens.map((t) => (
