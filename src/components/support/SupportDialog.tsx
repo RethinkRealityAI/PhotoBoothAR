@@ -37,6 +37,7 @@ import {
 } from '../../lib/support';
 import { fetchMyOrgResult } from '../../lib/host';
 import { haptic } from '../../lib/haptics';
+import { SupportSentBody } from '../magic/moments/hostHome';
 
 const ICONS: Record<string, LucideIcon> = {
   Bug, CalendarRange, Users, Receipt, ShieldCheck, Sparkles, MessageCircle,
@@ -176,6 +177,16 @@ export default function SupportDialog() {
   }
 
   /* ---------------------------------------------------------------- */
+
+  // Platform builds: Beamy and a one-shot burst where the tick was (same
+  // words). Legacy single-event builds keep the tick exactly as shipped.
+  if (phase === 'sent' && !import.meta.env.VITE_EVENT) {
+    return (
+      <Modal title="" onClose={close} maxWidthClass="max-w-md" dismissOnScrim zClass="z-[90]">
+        <SupportSentBody emailed={emailed} signedIn={signedIn} refCode={ref} onDone={close} />
+      </Modal>
+    );
+  }
 
   if (phase === 'sent') {
     return (

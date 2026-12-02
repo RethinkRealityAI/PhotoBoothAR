@@ -28,6 +28,7 @@ import {
   fetchMyTicketsResult, fetchTicketResult, replyToTicket, markTicketRead,
   type SupportTicket, type SupportMessage,
 } from '../../lib/support';
+import { SupportEmptyNote } from '../../components/magic/moments/hostHome';
 
 function when(iso: string | null): string {
   if (iso === null) return '';
@@ -111,6 +112,7 @@ export default function HostSupport() {
   }
 
   const state = listState({ count: tickets.length, loaded, failed });
+  const newRequest = () => { haptic('tap'); openDialog({ source: 'host_rail' }); };
 
   return (
     <div className="min-h-full app-bg px-4 py-6 md:px-8 md:py-10">
@@ -150,13 +152,17 @@ export default function HostSupport() {
               <LoadError what="your requests" code="" onRetry={() => void loadList()} />
             )}
             {state === 'empty' && (
-              <div className="liquid-glass rounded-2xl p-8 text-center">
-                <LifeBuoy className="w-7 h-7 mx-auto text-brand-muted/30 mb-3" />
-                <p className="font-sans text-sm text-brand-muted/60 leading-relaxed">
-                  Nothing here — which is the good outcome. If something breaks, tell us
-                  and it'll show up here.
-                </p>
-              </div>
+              <>
+                {/* Phones: the list IS the page, so Beamy lives here. From md
+                    the conversation pane beside it carries him instead. */}
+                <div className="md:hidden liquid-glass rounded-2xl px-5 py-7">
+                  <SupportEmptyNote variant="none" onNew={newRequest} compact />
+                </div>
+                <div className="hidden md:block liquid-glass rounded-2xl p-6 text-center">
+                  <LifeBuoy className="w-6 h-6 mx-auto text-brand-muted/40 mb-2" aria-hidden />
+                  <p className="font-sans text-sm text-brand-muted/70 leading-relaxed">No requests yet.</p>
+                </div>
+              </>
             )}
             {state === 'ready' && tickets.map((t) => {
               const active = t.id === selectedId;
@@ -192,10 +198,12 @@ export default function HostSupport() {
           {/* ── Thread ── */}
           <div className={selectedId === null ? 'hidden md:block' : ''}>
             {selectedId === null ? (
-              <div className="liquid-glass rounded-2xl p-10 text-center h-full flex flex-col items-center justify-center">
-                <p className="font-sans text-sm text-brand-muted/50">
-                  Pick a request to read the conversation.
-                </p>
+              <div className="liquid-glass rounded-2xl p-10 h-full min-h-[420px] flex flex-col items-center justify-center">
+                {state === 'loading' || state === 'failed' ? (
+                  <p className="font-sans text-sm text-brand-muted/50">Pick a request to read the conversation.</p>
+                ) : (
+                  <SupportEmptyNote variant={state === 'empty' ? 'none' : 'pick'} onNew={newRequest} />
+                )}
               </div>
             ) : threadFailed ? (
               <LoadError what="this conversation" code="" onRetry={() => void loadThread(selectedId)} />

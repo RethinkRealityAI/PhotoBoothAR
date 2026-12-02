@@ -32,6 +32,13 @@ import { coverWithPost, firstPhotoWatchSlugs, isCelebratablePost } from '../../l
 import { subscribeToPosts } from '../../lib/db';
 import type { Post } from '../../types';
 import { DASHBOARD_TOUR, TOUR_CACHE_KEY, TOUR_METADATA_KEY, TOUR_START_DELAY_MS, parseTourOutcome, shouldShowTour, tourOutcomeFromMetadata, type TourOutcome } from '../../lib/onboardingTour';
+import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { normalizeEventTheme } from '../../lib/themePacks';
+import { themeMagic } from '../../components/magic/Magic';
+import { CoverMagic, PaymentCelebration, ThemedEventCover, WentLiveCelebration } from '../../components/magic/moments/hostHome';
+
+/** The event's own magic (pack particles, or its accent on the brand sparkle). */
+const eventMagic = (ev: HostEventRow) => themeMagic(ev.config?.theme, [accentOf(ev.config)]);
 
 function CopyLinkButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -218,11 +225,18 @@ function statusLook(ev: HostEventRow): { label: string; dot: string } {
 
 /** The cover art: a mosaic of the latest photos, or a designed placeholder in
  *  the event's own colour with its initial, so an empty event still looks
- *  intentional. Decorative — the card's text carries the meaning. */
+ *  intentional. An event wearing a theme pack gets its painted scene instead
+ *  (a static still on cards; the sharp cut on the spotlight), and the
+ *  spotlight alone adds the pack's particles. Decorative — the card's text
+ *  carries the meaning. */
 function Cover({ ev, cover, className = '', size = 'md' }: { ev: HostEventRow; cover: EventCover | undefined; className?: string; size?: 'sm' | 'md' | 'lg' }) {
   const big = size === 'lg';
   const thumbs = cover?.thumbs ?? [];
   const accent = accentOf(ev.config) ?? '#B9BCFF';
+  const theme = normalizeEventTheme(ev.config?.theme);
+  if (thumbs.length === 0 && theme) {
+    return <ThemedEventCover theme={theme} size={size} field={big} magic={big ? eventMagic(ev) : undefined} className={className} />;
+  }
   if (thumbs.length === 0) {
     return (
       <div
@@ -245,7 +259,8 @@ function Cover({ ev, cover, className = '', size = 'md' }: { ev: HostEventRow; c
   const n = size === 'sm' ? 1 : Math.min(thumbs.length, 3);
   const layout = n === 1 ? 'grid-cols-1 grid-rows-[minmax(0,1fr)]' : n === 2 ? 'grid-cols-2 grid-rows-[minmax(0,1fr)]' : 'grid-cols-3 grid-rows-[repeat(2,minmax(0,1fr))]';
   return (
-    <div aria-hidden className={`grid gap-0.5 overflow-hidden bg-black/30 ${layout} ${className}`}>
+    <div aria-hidden className={`grid gap-0.5 overflow-hidden bg-black/30 ${big && theme ? 'relative' : ''} ${layout} ${className}`}>
+      {big && theme && <CoverMagic magic={eventMagic(ev)} />}
       {thumbs.slice(0, n).map((src, i) => (
         <PostImage
           key={src}
@@ -474,23 +489,25 @@ export default function EventsList() {
 
   // Checkout round-trip feedback: Stripe returns to the page the host left
   // with ?checkout=success|cancelled (UpgradeModal's returnUrl is the current
-  // URL). Toast it once, refresh the plan data, and strip the param so a
-  // refresh doesn't re-announce it.
+  // URL). Celebrate it once (PaymentCelebration also announces the old toast
+  // text), refresh the plan data, and strip the param so a refresh doesn't
+  // repeat it.
   const checkoutReturn = searchParams.get('checkout');
+  const [paid, setPaid] = useState<{ outcome: CheckoutOutcome; n: number } | null>(null);
   useEffect(() => {
-    if (checkoutReturn !== 'success' && checkoutReturn !== 'cancelled') return;
-    if (checkoutReturn === 'success') {
-      push('Payment received — your plan and credits update within a minute of Stripe confirming.', 'success');
+    const ret = readCheckoutReturn(searchParams);
+    if (ret === null) return;
+    if (ret.outcome === 'success') {
       invalidateProSubscriptionCache();
       void load();
-    } else {
-      push('Checkout cancelled — nothing was charged.', 'info');
     }
-    const next = new URLSearchParams(searchParams);
-    next.delete('checkout');
-    setSearchParams(next, { replace: true });
+    setPaid((p) => ({ outcome: ret.outcome, n: (p?.n ?? 0) + 1 }));
+    setSearchParams(ret.rest, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutReturn]);
+
+  /** Going live from this page: a burst in that event's theme. */
+  const [wentLive, setWentLive] = useState<{ magic: ReturnType<typeof themeMagic>; n: number } | null>(null);
 
   /**
    * Optimistic lifecycle flip, reverted on failure. `done` names the outcome in
@@ -512,6 +529,7 @@ export default function EventsList() {
       : ((await updateEventStatus(ev.id, status)) ? 'ok' : 'failed');
     if (result === 'ok') {
       push(done, 'success');
+      if (status === 'live') setWentLive((w) => ({ magic: eventMagic(ev), n: (w?.n ?? 0) + 1 }));
     } else {
       setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, ...prev } : e))); // revert
       push(result === 'free_event_used'
@@ -879,6 +897,8 @@ export default function EventsList() {
     // square, so it sat on top of the last card's actions at 390px.
     <div className="p-5 pb-24 md:p-10 md:pb-12 max-w-6xl mx-auto">
       {tourOpen && <SpotlightTour steps={DASHBOARD_TOUR} onFinish={finishTour} />}
+      <PaymentCelebration outcome={paid?.outcome ?? null} fire={paid?.n} scope="events" onDismiss={() => setPaid(null)} />
+      <WentLiveCelebration fire={wentLive?.n} magic={wentLive?.magic} />
       {firstPhoto && (
         <FirstPhotoMoment
           eventName={firstPhoto.ev.name}
