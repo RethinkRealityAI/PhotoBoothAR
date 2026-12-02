@@ -69,6 +69,7 @@ import {
   type WallShow,
 } from '../../../../lib/wallShow';
 import { wallImageProblem } from '../../../../components/admin/WallDesignPanel';
+import { BeamyLoader } from '../../../../components/magic/Magic';
 import { StepShell } from '../chrome';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
 import { WALL_SUBSTEPS } from '../../../../lib/wizard/subSteps';
@@ -716,7 +717,7 @@ export default function BoothStep() {
   ) : undefined;
   const controls = (
       <div {...sub.panelProps} className="outline-none">
-        {draft ? panel() : <div className="h-40 grid place-items-center"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>}
+        {draft ? panel() : <div className="h-40 grid place-items-center"><BeamyLoader label="Getting your live wall ready…" /></div>}
       </div>
   );
   const previewNode = (

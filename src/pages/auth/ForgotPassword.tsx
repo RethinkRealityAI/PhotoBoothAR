@@ -51,7 +51,7 @@ export default function ForgotPassword() {
     // Same frame as sign-in (AuthShell: Beamy beside the card on desktop, a
     // compact peek above it on phones), so the recovery pages stop looking
     // like a different product from the page that links to them.
-    <AuthShell page="reset">
+    <AuthShell page="reset" moment={sent ? 'resetSent' : null}>
       <div className="w-full animate-rise-in">
         <div className="glass-strong rounded-3xl px-6 py-7 sm:px-8 sm:py-10 shadow-[0_24px_90px_rgba(0,0,0,0.6)]">
           <Link

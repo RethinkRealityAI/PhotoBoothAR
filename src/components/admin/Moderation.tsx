@@ -5,12 +5,15 @@
  * Wall Moderation — review, show/hide, and delete guest photo posts.
  * Realtime via subscribeToPosts; controls what the projected wall displays.
  */
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Trash2, RefreshCw, Check, X, Wifi, Play } from 'lucide-react';
 import EventBackground from '../ui/EventBackground';
 import { fetchPostsResult, setPostHidden, deletePost, subscribeToPosts } from '../../lib/db';
 import { useEvent } from '../../events/EventContext';
 import { useStudioBase } from './studioBase';
+import { themeMagic } from '../magic/Magic';
+import { WallEmptyNote } from '../magic/moments/hostEvent';
 import type { Post } from '../../types';
 
 /* ------------------------------------------------------------------ */
@@ -182,8 +185,11 @@ function PostCard({ post, onRefresh, onDelete, onUpdate }: PostCardProps) {
 /* ------------------------------------------------------------------ */
 
 export default function Moderation() {
-  const { eventId } = useEvent();
-  const platform = useStudioBase().startsWith('/host/');
+  const { eventId, basePath, config } = useEvent();
+  const studioBase = useStudioBase();
+  const platform = studioBase.startsWith('/host/');
+  const navigate = useNavigate();
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
@@ -338,6 +344,10 @@ export default function Moderation() {
               Try again
             </button>
           </div>
+        ) : posts.length === 0 && platform ? (
+          // Every host sees this before the doors open: Beamy, a test shot,
+          // and the way to the guest link (the Share tab).
+          <WallEmptyNote magic={magic} boothHref={`${basePath}/booth`} onShare={() => navigate(`${studioBase}/share`)} />
         ) : posts.length === 0 ? (
           <div className="glass rounded-2xl border border-gold-400/10 p-16 text-center">
             <p className="font-serif italic text-2xl text-foil-static mb-2">No posts yet</p>

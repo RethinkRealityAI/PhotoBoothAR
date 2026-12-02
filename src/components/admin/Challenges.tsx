@@ -5,7 +5,7 @@
  * Challenges admin — full CRUD for gala engagement challenges.
  * Uses db.fetchChallenges / createChallenge / updateChallenge / deleteChallenge.
  */
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
   Plus, Pencil, Trash2, Check, X, RefreshCw,
   ChevronUp, ChevronDown, ToggleLeft, ToggleRight,
@@ -24,6 +24,8 @@ import { normalizeValidation } from '../../lib/challengeValidation';
 import { formatCheckStats, summarizeChallengeChecks, type ChallengeCheckStats } from '../../lib/challengeChecks';
 import { useEvent } from '../../events/EventContext';
 import { useStudioBase } from './studioBase';
+import { themeMagic } from '../magic/Magic';
+import { ChallengesEmptyNote } from '../magic/moments/hostEvent';
 import type { Challenge } from '../../types';
 
 /* ------------------------------------------------------------------ */
@@ -437,8 +439,9 @@ function ChallengeRow({
 /* ------------------------------------------------------------------ */
 
 export default function Challenges() {
-  const { eventId } = useEvent();
+  const { eventId, config } = useEvent();
   const platform = useStudioBase().startsWith('/host/');
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);   // null = none, 'new' = add form
@@ -587,6 +590,9 @@ export default function Challenges() {
               <div key={i} className="h-20 glass rounded-2xl border border-gold-400/10 animate-pulse" />
             ))}
           </div>
+        ) : challenges.length === 0 && platform ? (
+          // While the add form is open Beamy steps aside (the form is the next step).
+          editingId === 'new' ? null : <ChallengesEmptyNote magic={magic} onAdd={() => setEditingId('new')} />
         ) : challenges.length === 0 ? (
           <div className="glass rounded-2xl border border-gold-400/10 p-16 text-center">
             <p className="font-serif italic text-2xl text-foil-static mb-2">No challenges yet</p>

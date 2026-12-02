@@ -25,6 +25,7 @@ import RailToggle from '../../components/ui/RailToggle';
 import { useRailCollapsed } from '../../lib/useRailCollapsed';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 import { useInstallApp } from '../../components/pwa/InstallApp';
+import { HostLoader } from '../../components/magic/moments/hostHome';
 
 /** Per-path /host titles, set from the layout: a child page adopting
  *  usePageTitle would NOT reliably override the layout's — child effects run
@@ -171,11 +172,7 @@ export default function HostLayout() {
   });
 
   if (loading) {
-    return (
-      <div className="absolute inset-0 app-bg flex items-center justify-center">
-        <div className="w-10 h-10 rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)] animate-spin" />
-      </div>
-    );
+    return <HostLoader label="Getting things ready…" />;
   }
   if (!session) {
     return <Navigate to="/login" replace state={{ from: `${pathname}${search}` }} />;

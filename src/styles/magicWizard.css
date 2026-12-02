@@ -1,0 +1,22 @@
+/* ── The setup wizard wearing the event's theme (wz-magic-*) ────────────
+   components/magic/moments/hostWizard (WizardAmbience, WizardLoading) and
+   pages/host/wizard. The painting sits under a dark scrim so the one card,
+   its tabs and its live preview keep the contrast they had on the plain
+   background. No positions here (unlayered CSS beats Tailwind's): the
+   components position themselves. No motion of its own: the particles are
+   MagicField's, softened by the kit under reduced motion. */
+
+.wz-magic-shade {
+  background:
+    radial-gradient(120% 90% at 50% 38%, rgba(10, 9, 32, 0.5), rgba(6, 5, 22, 0.9)),
+    rgba(8, 7, 28, 0.28);
+}
+
+/* The header and footer fade in the brand's purple, which reads as a band
+   over a painted scene: the same fade in a neutral night instead. */
+.wz-root[data-wz-themed] .wz-header {
+  background: linear-gradient(to bottom, rgba(10, 9, 30, 0.74), rgba(10, 9, 30, 0));
+}
+.wz-root[data-wz-themed] .wz-footer {
+  background: linear-gradient(to top, rgba(10, 9, 30, 0.76), rgba(10, 9, 30, 0));
+}

@@ -7,10 +7,11 @@
  * reads its own draft), so the last thing they see is exactly what guests
  * will get.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Camera, Check, ExternalLink, Gift, Image as ImageIcon, LayoutGrid, Loader2, Monitor, PartyPopper, Pencil, Printer, RefreshCw, Sparkles, Trophy, Zap, type LucideIcon } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
 import ShareActions from '../../../../components/host/ShareActions';
+import { BeamyLoader, themeMagic } from '../../../../components/magic/Magic';
+import { GoLiveBurst, LaunchLiveHead } from '../../../../components/magic/moments/hostWizard';
 import { goLiveResult } from '../../../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../../../lib/plans';
 import { fetchChallengesResult, getWallSettingsResult } from '../../../../lib/db';
@@ -22,6 +23,7 @@ import { formatEventDate, ymdFromIso } from '../../../../lib/wizard/occasions';
 import type { WizardStepId } from '../../../../lib/wizard/wizardModel';
 import { StepShell } from '../chrome';
 import { useWizard } from '../wizardContext';
+import { wizardLook } from '../wizardTheme';
 
 interface Summary {
   looks: number;
@@ -55,45 +57,6 @@ function Row({ icon: Icon, title, detail, step, ok, onEdit }: {
   );
 }
 
-const BURST_COLOURS = ['#FFD36E', '#FF7AB6', '#7FE7FF', '#B79CFF', '#FFFFFF', '#8CFFB5'];
-const BURST_PIECES = Array.from({ length: 22 }, (_, i) => {
-  // Deterministic spread (no Math.random): an even fan with alternating reach.
-  const angle = (i / 22) * Math.PI * 2;
-  const reach = 90 + (i % 3) * 38;
-  return {
-    x: Math.cos(angle) * reach,
-    y: Math.sin(angle) * reach - 30,
-    rotate: (i % 2 === 0 ? 1 : -1) * (160 + i * 12),
-    colour: BURST_COLOURS[i % BURST_COLOURS.length],
-    round: i % 3 === 0,
-    delay: (i % 4) * 0.03,
-  };
-});
-
-/** A short confetti pop over the share card when the host goes live. Purely
- *  decorative: no pointer events, gone after ~1.5s, never rendered when the
- *  device asks for reduced motion (the "You're live" state carries it). */
-function LiveBurst({ onDone }: { onDone: () => void }) {
-  useEffect(() => {
-    const t = window.setTimeout(onDone, 1600);
-    return () => window.clearTimeout(t);
-  }, [onDone]);
-  return (
-    <span aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-visible">
-      {BURST_PIECES.map((p, i) => (
-        <motion.span
-          key={i}
-          className={`absolute left-[42px] top-[42px] block ${p.round ? 'h-2.5 w-2.5 rounded-full' : 'h-3 w-1.5 rounded-[2px]'}`}
-          style={{ background: p.colour }}
-          initial={{ x: 0, y: 0, opacity: 1, scale: 0.4, rotate: 0 }}
-          animate={{ x: p.x, y: [0, p.y, p.y + 70], opacity: [1, 1, 0], scale: 1, rotate: p.rotate }}
-          transition={{ duration: 1.4, delay: p.delay, ease: 'easeOut' }}
-        />
-      ))}
-    </span>
-  );
-}
-
 export default function LaunchStep() {
   const w = useWizard();
   const { ev } = w;
@@ -103,10 +66,14 @@ export default function LaunchStep() {
   const [frameKey, setFrameKey] = useState(0);
   /** True only for the go-live that happened on this screen, not a revisit. */
   const [justLive, setJustLive] = useState(false);
-  const [burst, setBurst] = useState(false);
-  const reduceMotion = useReducedMotion();
-  const endBurst = useCallback(() => setBurst(false), []);
+  /** Bumps once per successful go-live: plays the burst and Beamy's dance. */
+  const [liveBeat, setLiveBeat] = useState(0);
   const live = ev.status === 'live';
+  // The celebration is in the event's own particles and colours.
+  const magic = useMemo(() => {
+    const l = wizardLook(ev.config);
+    return themeMagic(l.theme, l.accents);
+  }, [ev.config]);
 
   const load = useCallback(async () => {
     const [looks, ch, wall] = await Promise.all([
@@ -144,7 +111,7 @@ export default function LaunchStep() {
       w.setEv({ ...ev, status: 'live' });
       setFrameKey((k) => k + 1);
       setJustLive(true);
-      if (reduceMotion !== true) setBurst(true);
+      setLiveBeat((n) => n + 1);
     } else if (result === 'free_event_used') setGoError(FREE_EVENT_USED_MESSAGE);
     else setGoError('We couldn’t take your event live. Check your connection and try again.');
   };
@@ -156,7 +123,10 @@ export default function LaunchStep() {
         <section aria-label="Your setup" className="min-w-0 -mx-2">
           <h2 className="px-2 mb-1 text-[13px] font-semibold text-white/85">Your setup</h2>
           {summary === null ? (
-            <div className="h-48 grid place-items-center"><Loader2 className="h-5 w-5 animate-spin" aria-label="Checking your setup" /></div>
+            // One Beamy per screen: once live, the live block already has him.
+            <div className="h-48 grid place-items-center">
+              {live ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Checking your setup" /> : <BeamyLoader label="Checking your setup…" />}
+            </div>
           ) : (
             <ul className="flex flex-col">
               <Row icon={CalendarDays} title={ev.name} detail={dateLabel ?? 'Date to be decided'} step="basics" ok onEdit={w.goTo} />
@@ -188,16 +158,9 @@ export default function LaunchStep() {
         <section aria-label="Go live and share" className="relative min-w-0 wz-card-inset">
             {/* Present from first render so screen readers announce the change. */}
             <p role="status" className="sr-only">{justLive ? 'You’re live!' : ''}</p>
-            {burst && <LiveBurst onDone={endBurst} />}
             {live ? (
               <>
-                <div className="flex items-center gap-3">
-                  <span className="grid place-items-center h-11 w-11 rounded-full bg-white text-[#1A1740]"><PartyPopper className="h-5 w-5" aria-hidden /></span>
-                  <div>
-                    <p className="wz-display text-[22px]">You’re live</p>
-                    <p className="text-[13.5px] text-white/75">Share the QR or put the live wall up. Guests need no app.</p>
-                  </div>
-                </div>
+                <LaunchLiveHead justLive={justLive} beat={liveBeat} />
                 <div className="mt-5"><ShareActions url={welcomeUrl} eventName={ev.name} slug={ev.slug} qrSize={136} layout="stacked" /></div>
                 <p className="mt-3 text-[13.5px] text-white/75">Test it now: scan the QR with your phone.</p>
               </>
@@ -228,7 +191,14 @@ export default function LaunchStep() {
     </div>
   );
 
-  return <StepShell step="launch" preview={preview} mobile="stack" sheetLabel="Launch">{panel}</StepShell>;
+  return (
+    <>
+      <StepShell step="launch" preview={preview} mobile="stack" sheetLabel="Launch">{panel}</StepShell>
+      {/* Outside the card: its glass (backdrop-filter) would make a fixed
+          overlay fill only the card instead of the screen. */}
+      <GoLiveBurst fire={liveBeat} magic={magic} />
+    </>
+  );
 }
 
 /** Guests' welcome page is laid out at a real phone width (390px). */

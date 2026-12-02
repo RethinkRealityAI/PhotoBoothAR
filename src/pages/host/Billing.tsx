@@ -23,6 +23,8 @@ import { splitCombinedKey, validateKeyInput, KEY_FIELD_MAX } from '../../lib/pro
 import { BillingPendingNotice } from './UpgradeCard';
 import { PLUS, formatUsd } from '../../lib/plans';
 import { useToast } from '../../components/ui/Toast';
+import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { LedgerEmptyNote, PaymentCelebration } from '../../components/magic/moments/hostHome';
 
 const CREDIT_PACKS: { pack: '50' | '120' | '300'; credits: number; price: string }[] = [
   { pack: '50', credits: 50, price: '$5' },
@@ -140,19 +142,16 @@ export default function Billing() {
     load();
   }, [load]);
 
-  // Checkout round-trip feedback — announced once, then the param is stripped
-  // so a refresh doesn't re-toast it.
+  // Checkout round-trip feedback — celebrated once (PaymentCelebration also
+  // announces the old toast text), then the param is stripped so a refresh
+  // doesn't repeat it.
   const checkoutReturn = searchParams.get('checkout');
+  const [paid, setPaid] = useState<{ outcome: CheckoutOutcome; n: number } | null>(null);
   useEffect(() => {
-    if (checkoutReturn !== 'success' && checkoutReturn !== 'cancelled') return;
-    if (checkoutReturn === 'success') {
-      push('Payment received — your plan and credits update within a minute of Stripe confirming. Refresh if you don’t see them yet.', 'success');
-    } else {
-      push('Checkout cancelled — nothing was charged.', 'info');
-    }
-    const next = new URLSearchParams(searchParams);
-    next.delete('checkout');
-    setSearchParams(next, { replace: true });
+    const ret = readCheckoutReturn(searchParams);
+    if (ret === null) return;
+    setPaid((p) => ({ outcome: ret.outcome, n: (p?.n ?? 0) + 1 }));
+    setSearchParams(ret.rest, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutReturn]);
 
@@ -247,6 +246,7 @@ export default function Billing() {
     /* pb-24 on phones: the floating Copilot FAB is fixed bottom-right on every
        /host/** page and sat on top of this page's last control. */
     <div className="p-6 pb-24 md:p-10 md:pb-10 max-w-4xl mx-auto">
+      <PaymentCelebration outcome={paid?.outcome ?? null} fire={paid?.n} scope="billing" onDismiss={() => setPaid(null)} />
       <header className="flex items-center justify-between mb-6">
         <div>
           <h1 className="font-serif text-3xl text-foil-static">Billing</h1>
@@ -534,7 +534,15 @@ export default function Billing() {
         <p className="font-label uppercase tracking-luxe text-[10px] text-brand-muted/60 mb-3">
           Recent credit activity
         </p>
-        {ledger.length === 0 ? (
+        {ledger.length === 0 && !loading && !ledgerFailed ? (
+          <LedgerEmptyNote
+            action={noOrg ? (
+              <Link to="/host/new" className="pressable inline-flex min-h-11 items-center rounded-full bg-foil px-5 text-[14px] font-semibold">
+                Create your first event
+              </Link>
+            ) : undefined}
+          />
+        ) : ledger.length === 0 ? (
           <div className="py-4 text-center">
             <p className={`font-sans text-xs ${ledgerFailed && !loading ? 'text-amber-300/90' : 'text-brand-muted/50'}`}>
               {loading

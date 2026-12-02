@@ -31,6 +31,8 @@ import { fetchPostsResult } from '../../lib/db';
 import { uploadAsset } from '../../lib/db';
 import { sendKeepsakePreview, sendKeepsakes } from '../../lib/keepsakeContacts';
 import { KeepsakeEditor } from './keepsake/KeepsakeEditor';
+import { themeMagic } from '../../components/magic/Magic';
+import { WentLiveCelebration } from '../../components/magic/moments/hostEvent';
 import {
   keepsakePreviewMessage,
   keepsakeSendMessage,
@@ -121,11 +123,15 @@ export default function ShareKit() {
   const { config, basePath, status, eventId, eventUuid, refreshConfig } = useEvent();
   const { push } = useToast();
   const [goingLive, setGoingLive] = useState(false);
+  /** Bumped only on a CONFIRMED go-live: plays the event's celebration once. */
+  const [celebrate, setCelebrate] = useState(0);
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const handleGoLive = async () => {
     if (eventUuid === null || goingLive) return;
     setGoingLive(true);
     const result = await goLiveResult(eventUuid);
     const ok = result === 'ok';
+    if (ok) setCelebrate((n) => n + 1);
     if (ok) await refreshConfig();
     setGoingLive(false);
     push(ok
@@ -170,6 +176,7 @@ export default function ShareKit() {
   return (
     <div className="absolute inset-0 overflow-y-auto hide-scrollbar">
       <EventBackground density={30} />
+      <WentLiveCelebration fire={celebrate} magic={magic} />
       <div className="relative z-10 min-h-full p-6 md:p-10 flex flex-col gap-6 max-w-5xl mx-auto w-full">
 
         {isDraft && (

@@ -23,6 +23,8 @@ import { isEventMember } from '../lib/host';
 import { MANAGED_CSS_VARS } from '../lib/branding';
 import { useStore } from '../store';
 import { accessAllowsBooth, guestAccess, needsMemberCheck, type GuestAccess } from '../lib/eventAccess';
+import { themeMagic } from '../components/magic/Magic';
+import { GuestStatusScreen, STATUS_LINES } from '../components/magic/moments/guestBooth';
 
 export interface EventContextValue {
   eventId: string;
@@ -63,6 +65,9 @@ export function useOptionalEvent(): EventContextValue | null {
  *  state renders. The fast-reject network path settles itself in ~9s; this
  *  exists for blackhole venue wifi, where nothing else bounds the wait. */
 const EVENT_LOAD_DEADLINE_MS = 10_000;
+
+/** True on the platform build; a frozen single-event (VITE_EVENT) build is legacy. */
+const IS_PLATFORM_BUILD = ((import.meta.env.VITE_EVENT as string | undefined) ?? '').trim() === '';
 
 /* ── Theme application ──────────────────────────────────────────────── */
 
@@ -430,6 +435,18 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
     );
   }
   if (state.phase === 'missing') {
+    // No event, so no theme: Beamy in the default look, and only on the
+    // platform build (a frozen VITE_EVENT build keeps its screen as shipped).
+    if (IS_PLATFORM_BUILD) {
+      return (
+        <GuestStatusScreen
+          line={STATUS_LINES.notFound}
+          eyebrow="Photo Booth"
+          title="Event not found"
+          body="We couldn't find an event at this address. Double-check the link or QR code you were given. If the event hasn't gone live yet, ask your host."
+        />
+      );
+    }
     return (
       <CenterScreen
         eyebrow="Photo Booth"
@@ -445,6 +462,38 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
     return <CenterScreen eyebrow="Photo Booth" title="Setting the stage…" body="" />;
   }
   if (!accessAllowsBooth(access)) {
+    // A platform (db) event's status screens wear its own scene and Beamy
+    // (moments/guestBooth); the frozen coded events keep CenterScreen as shipped.
+    const platformMagic = event.source === 'db' ? themeMagic(event.config.theme, event.config.accentHexes) : null;
+    if (platformMagic) {
+      return access === 'ended' ? (
+        <GuestStatusScreen
+          magic={platformMagic}
+          theme={event.config.theme}
+          line={STATUS_LINES.ended}
+          eyebrow={event.config.copy.eyebrow}
+          title="That’s a wrap"
+          body={event.config.copy.thankYou}
+        >
+          {/* The booth is closed, but the night still exists: /r/:slug is the album. */}
+          <Link
+            to={`/r/${event.eventId}`}
+            className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-foil px-6 font-label uppercase tracking-luxe text-[11px] text-[color:var(--on-accent)]"
+          >
+            See the event album →
+          </Link>
+        </GuestStatusScreen>
+      ) : (
+        <GuestStatusScreen
+          magic={platformMagic}
+          theme={event.config.theme}
+          line={STATUS_LINES.notOpen}
+          eyebrow={event.config.copy.eyebrow}
+          title="Not open just yet"
+          body="Your host is still putting the finishing touches to this one. Check the link again closer to the event. Nothing is wrong with your QR code."
+        />
+      );
+    }
     return access === 'ended' ? (
       <CenterScreen
         eyebrow={event.config.copy.eyebrow}

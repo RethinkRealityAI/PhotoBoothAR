@@ -392,3 +392,40 @@ a.qc-device-link:focus-visible { outline-offset: 6px; }
 /* The QR tile, link field and the share buttons inside a skinned card. */
 .qc-card .rounded-xl.border { border-color: var(--tp-hair); }
 .qc-card .bg-white\/\[0\.06\] { background: color-mix(in srgb, var(--tp-glass-strong) 70%, transparent); }
+
+/* ── The shared kit (components/magic/Magic.tsx: mg-*) ──────────────────
+   The same pieces outside quick create: a celebration overlay and a loader
+   glow. Same motion policy as above: softened, never removed. */
+.mg-celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.mg-celebrate-beamy {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: mg-rise 3.2s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+@keyframes mg-rise {
+  0%   { transform: translate3d(-50%, 110%, 0); opacity: 0; }
+  14%  { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  82%  { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  100% { transform: translate3d(-50%, 30%, 0); opacity: 0; }
+}
+[data-content-motion="soft"] .mg-celebrate-beamy { animation: mg-rise-soft 3.2s ease-out both; transform: translate3d(-50%, 0, 0); }
+@keyframes mg-rise-soft {
+  0%, 100% { opacity: 0; }
+  14%, 82% { opacity: 1; }
+}
+.mg-pulse { animation: mg-pulse 1.8s ease-in-out infinite; }
+@keyframes mg-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}

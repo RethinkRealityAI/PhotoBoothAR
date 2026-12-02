@@ -20,9 +20,11 @@ import { Wordmark } from './ui/EventLogo';
 import GuestNav from './ui/GuestNav';
 import FetchFailed from './ui/FetchFailed';
 import { challengeLinkState } from '../lib/guestFlow';
+import { themeMagic } from './magic/Magic';
+import { ChallengesEmptyNote } from './magic/moments/guestBooth';
 
 export default function ChallengesPage() {
-  const { eventId, basePath, source } = useEvent();
+  const { eventId, basePath, source, config } = useEvent();
   const { challenges, challengesLoaded, challengesFailed, fetchChallenges } = useStore();
   const [completed, setCompleted] = useState<string[]>(() => getCompletedChallenges(eventId));
 
@@ -120,6 +122,12 @@ export default function ChallengesPage() {
           /* "This event hasn't added any challenges" is a claim about the
              host, not about our network — only make it when we actually know. */
           <FetchFailed what="the challenges" onRetry={() => fetchChallenges(true)} />
+        ) : active.length === 0 && source === 'db' ? (
+          /* Platform events: the same copy and action with Beamy in the
+             event's colours. Coded events keep the card below. */
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+            <ChallengesEmptyNote magic={themeMagic(config.theme, config.accentHexes)} boothHref={`${basePath}/booth`} />
+          </motion.div>
         ) : active.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}

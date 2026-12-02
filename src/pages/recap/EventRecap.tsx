@@ -56,6 +56,8 @@ import RecapBeamyCard from './RecapBeamyCard';
 import RecapTakeHome from './RecapTakeHome';
 import RecapReplay from './RecapReplay';
 import { K_BODY, K_SECONDARY } from './recapStyles';
+import { themeMagic, type KitMagic } from '../../components/magic/Magic';
+import { RecapEmpty, StatusScreen } from '../../components/magic/moments/platform';
 
 /** The replay needs a few moments to be worth watching. */
 const REPLAY_MIN_POSTS = 3;
@@ -128,43 +130,27 @@ type LoadState =
       film: { filmUrl: string; posterUrl: string } | null;
     };
 
+/** The page's status screens: Beamy over a quiet field (moments/platform StatusScreen). */
 function CenterScreen({
   eyebrow,
   title,
   body,
+  line,
+  magic,
   onRetry,
   spinning = true,
 }: {
   eyebrow: string;
   title: string;
   body?: string;
+  /** Beamy's bubble on a non-loading screen. */
+  line?: string;
+  magic?: KitMagic;
   onRetry?: () => void;
   spinning?: boolean;
 }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center app-bg p-6">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center animate-rise-in">
-        <div className="relative h-12 w-12">
-          <div className="absolute inset-0 rounded-full border border-white/15 animate-pulse-glow" />
-          {spinning && (
-            <div className="absolute inset-1 animate-spin rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)]" />
-          )}
-        </div>
-        <p className="font-label uppercase tracking-luxe text-[10px] text-brand-muted/50">{eyebrow}</p>
-        <h1 className="font-serif italic text-3xl text-foil-static">{title}</h1>
-        {body !== undefined && (
-          <p className="font-sans text-sm leading-relaxed text-brand-muted/60">{body}</p>
-        )}
-        {onRetry !== undefined && (
-          <button
-            onClick={onRetry}
-            className="mt-2 min-h-11 rounded-full bg-foil px-6 font-label uppercase tracking-luxe text-[11px] text-[color:var(--on-accent)]"
-          >
-            Try again
-          </button>
-        )}
-      </div>
-    </div>
+    <StatusScreen eyebrow={eyebrow} title={title} body={body} line={line} magic={magic} onRetry={onRetry} loading={spinning} />
   );
 }
 
@@ -394,6 +380,7 @@ export default function EventRecap() {
         eyebrow="Event album"
         title="Can’t reach this album"
         body="Your link is fine — we just couldn’t load it. Check your connection and try again."
+        line="I can’t reach it just now. One more try?"
         onRetry={retry}
         spinning={false}
       />
@@ -405,16 +392,20 @@ export default function EventRecap() {
         eyebrow="Event album"
         title="No album here"
         body="We couldn’t find an event at this address. Double-check the link you were given."
+        line="I checked twice. No album at this link."
         spinning={false}
       />
     );
   }
   if (state.phase === 'closed') {
+    const cfg = state.event.config;
     return (
       <CenterScreen
-        eyebrow={state.event.config.copy.eyebrow}
+        eyebrow={cfg.copy.eyebrow}
         title="This album isn’t ready yet"
         body="The host is still setting this event up. Once the night has happened, this link is where the photos live."
+        line="Not yet! The party comes first."
+        magic={themeMagic(cfg.theme, [cfg.themeVars?.['--color-accent'], cfg.themeVars?.['--color-accent-2']])}
         spinning={false}
       />
     );
@@ -523,10 +514,9 @@ export default function EventRecap() {
             <FetchFailed what="the album" onRetry={retry} />
           </div>
         ) : posts.length === 0 ? (
-          <p data-reveal className={`text-center ${K_BODY}`}>
-            No photos made it to the wall at this one. If you were there and took some on the booth,
-            they are still saved on the device you took them with.
-          </p>
+          <div data-reveal>
+            <RecapEmpty magic={themeMagic(event.config.theme, [theme.palette.accent, theme.palette.glow])} />
+          </div>
         ) : (
           <>
             {posts.length >= REPLAY_MIN_POSTS && <RecapReplay posts={posts} reducedMotion={reducedMotion} />}

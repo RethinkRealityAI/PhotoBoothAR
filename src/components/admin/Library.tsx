@@ -17,7 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Pencil, Copy, Trash2, Eye, EyeOff, Star, StarOff,
   QrCode, RefreshCw, Plus, ExternalLink, Check, X,
-  ArrowUp, ArrowDown, Sparkles, Box, Globe, Minus, FileStack, Loader2, Wand2
+  ArrowUp, ArrowDown, Sparkles, Box, Globe, Minus, FileStack, Loader2
 } from 'lucide-react';
 import { isTemplate } from '../../lib/studio/assetSources';
 import { QRCodeSVG } from 'qrcode.react';
@@ -40,6 +40,8 @@ import type { Experience, PresetOverrides } from '../../types';
 import { copyText } from '../../lib/clipboard';
 import { frameSuggestion, isListed, isThumbnailSrc } from '../../lib/libraryMatch';
 import { useAiAccess } from '../../lib/aiAccess';
+import { themeMagic } from '../magic/Magic';
+import { LibraryOwnEmptyNote } from '../magic/moments/hostEvent';
 
 // Platform-only, and it pulls in the AI client — lazy so the legacy bundles
 // (which mount this screen too) never load it.
@@ -450,6 +452,7 @@ export default function Library({
   const platform = base.startsWith('/host/') && source === 'db';
   // The quick AI frame is behind the owner's AI switch (migration 054).
   const ai = useAiAccess() === true;
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [dbExps, setDbExps] = useState<Experience[]>([]);
   const [overrides, setOverrides] = useState<PresetOverrides>({ hidden: [], order: [] });
   const [loading, setLoading] = useState(true);
@@ -753,32 +756,14 @@ export default function Library({
       )}
       {loading ? skeleton(6, 'h-64') : dbExps.length === 0 ? (
         platform ? (
-          <div className="glass rounded-2xl border border-gold-400/10 p-8 text-center">
-            <p className="font-serif italic text-xl text-foil-static mb-2">Nothing of your own yet</p>
-            <p className="font-sans text-sm text-champagne/50 mb-5">
-              {ai
-                ? 'Make a frame with AI and it lands here, switched on for guests.'
-                : 'Frames and props you bring in for this event land here, switched on for guests.'}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              {eventUuid && ai && (
-                <button
-                  onClick={scrollToAiFrame}
-                  className="inline-flex items-center gap-1.5 px-5 min-h-11 bg-foil text-[color:var(--on-accent)] font-bold rounded-xl text-[11px] font-label uppercase tracking-widest glow-accent"
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> Make a frame with AI
-                </button>
-              )}
-              {canEdit && (
-                <button
-                  onClick={() => navigate(`${base}/studio`)}
-                  className="inline-flex items-center gap-1.5 px-5 min-h-11 glass rounded-xl text-[11px] font-label uppercase tracking-widest text-champagne/70 hover:text-gold-300 transition-colors"
-                >
-                  <Wand2 className="w-3.5 h-3.5" aria-hidden /> Design in the Studio
-                </button>
-              )}
-            </div>
-          </div>
+          <LibraryOwnEmptyNote
+            magic={magic}
+            ai={ai}
+            showAi={Boolean(eventUuid) && ai}
+            showStudio={canEdit}
+            onAi={scrollToAiFrame}
+            onStudio={() => navigate(`${base}/studio`)}
+          />
         ) : (
           <div className="glass rounded-2xl border border-gold-400/10 p-12 text-center">
             <p className="font-serif italic text-2xl text-foil-static mb-2">No experiences yet</p>

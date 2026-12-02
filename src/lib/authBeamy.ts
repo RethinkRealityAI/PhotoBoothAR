@@ -71,3 +71,24 @@ export function nextLineIndex(index: number, count: number): number {
   if (count <= 0) return 0;
   return (index + 1) % count;
 }
+
+/**
+ * A moment Beamy reacts to after the form is sent: he stops cycling the pitch,
+ * says this one line and plays a happy clip, once, with a burst.
+ *
+ * Honesty: `resetSent` cannot say a link was sent, because the reset form
+ * shows the same answer whether or not the address has an account.
+ */
+export type AuthBeamyMoment = 'signupSent' | 'resetSent';
+
+export const MOMENT_LINES: Record<AuthBeamyMoment, BeamyLine> = {
+  signupSent: { text: 'It’s on its way! Check your inbox.', clip: 'Dance' },
+  resetSent: { text: 'If you have an account, a link is on its way!', clip: 'Hop' },
+};
+
+/** The line on show: the moment's when there is one, else the cycling pitch. */
+export function shellLine(page: AuthBeamyPage, index: number, moment: AuthBeamyMoment | null | undefined): BeamyLine {
+  if (moment) return MOMENT_LINES[moment];
+  const lines = BEAMY_LINES[page];
+  return lines[((index % lines.length) + lines.length) % lines.length];
+}
