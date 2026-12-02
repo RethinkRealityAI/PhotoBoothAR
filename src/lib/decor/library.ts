@@ -50,8 +50,8 @@ const M = '/decor/models/';
 const T = '/decor/thumbs/';
 
 export const DECOR_PIECES: readonly DecorPiece[] = [
-  { id: 'conch-shell', name: 'Giant Conch', url: `${M}conch-shell.glb`, thumb: `${T}conch-shell.webp`, h: 0.45, blurb: 'A Caribbean queen conch, blown up' },
-  { id: 'celebration-cake', name: 'Party Cake', url: `${M}celebration-cake.glb`, thumb: `${T}celebration-cake.webp`, h: 0.3, blurb: 'Strawberries on top, paint the rest' },
+  { id: 'conch-shell', name: 'Giant Conch', url: `${M}conch-shell.glb`, thumb: `${T}conch-shell.webp`, h: 0.22, blurb: 'A Caribbean queen conch, blown up' },
+  { id: 'celebration-cake', name: 'Party Cake', url: `${M}celebration-cake.glb`, thumb: `${T}celebration-cake.webp`, h: 0.22, blurb: 'Strawberries on top, paint the rest' },
   { id: 'brass-goblets', name: 'Toast Goblets', url: `${M}brass-goblets.glb`, thumb: `${T}brass-goblets.webp`, h: 0.6, blurb: 'Three brass goblets for a toast' },
   { id: 'candle-trio', name: 'Candlelight', url: `${M}candle-trio.glb`, thumb: `${T}candle-trio.webp`, h: 0.84, blurb: 'Brass candleholders, lit' },
   { id: 'island-lantern', name: 'Island Lantern', url: `${M}island-lantern.glb`, thumb: `${T}island-lantern.webp`, h: 0.7, blurb: 'A wooden lantern for the evening' },
