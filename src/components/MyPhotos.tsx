@@ -101,6 +101,8 @@ import {
   PlayIcon,
 } from './ui/MediaIcons';
 import { Check, Film, Trash2 } from 'lucide-react';
+import { themeMagic, type KitMagic } from './magic/Magic';
+import { KeepsakesEmptyNote } from './magic/moments/guestBooth';
 
 /** Matches the MediaIcons call shape so the recap button sits with the rest. */
 function FilmIcon({ size = 16 }: { size?: number }) {
@@ -1639,7 +1641,10 @@ export default function MyPhotos() {
              rather than claiming the guest has never taken a photo. */
           <FetchFailed what="your moments" onRetry={fetchAndMerge} />
         ) : shown.length === 0 ? (
-          <EmptyKeepsakes basePath={basePath} />
+          <EmptyKeepsakes
+            basePath={basePath}
+            magic={source === 'db' ? themeMagic(config.theme, config.accentHexes) : null}
+          />
         ) : (
           <div className="flex flex-col gap-7">
             {groups.map((group, gi) => (
@@ -1779,7 +1784,16 @@ export default function MyPhotos() {
  * to the booth, or they used a different phone — and the second one is
  * invisible unless someone says it out loud.
  */
-function EmptyKeepsakes({ basePath }: { basePath: string }) {
+function EmptyKeepsakes({ basePath, magic = null }: { basePath: string; magic?: KitMagic | null }) {
+  // Platform events: the same copy and actions with Beamy in the event's
+  // colours (moments/guestBooth). Coded events keep the markup below.
+  if (magic) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+        <KeepsakesEmptyNote magic={magic} boothHref={`${basePath}/booth`} wallHref={`${basePath}/wall`} />
+      </motion.div>
+    );
+  }
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}

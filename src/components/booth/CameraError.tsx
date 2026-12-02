@@ -9,6 +9,9 @@ import ReportIssueButton from '../support/ReportIssueButton';
 import { useStore } from '../../store';
 import { useEvent } from '../../events/EventContext';
 import { noCameraBody } from '../../lib/boothCameraGate';
+import { isPlatformBooth } from '../../lib/boothViewport';
+import { themeMagic } from '../magic/Magic';
+import { CameraBlockedScreen, platformCameraHelp } from '../magic/moments/guestBooth';
 
 /** Frozen legacy single-event builds keep their original wording. */
 const IS_LEGACY_BUILD = (((import.meta.env.VITE_EVENT as string | undefined) ?? '')).trim() !== '';
@@ -39,7 +42,7 @@ function isIOS(): boolean {
 
 export default function CameraErrorScreen({ error, onRetry }: Props) {
   const copy = useStore((s) => s.copy);
-  const { basePath } = useEvent();
+  const { basePath, source, config } = useEvent();
   const slug = slugFromBasePath(basePath);
   const isPermission = error === 'NotAllowedError';
   const isNotFound = error === 'NotFoundError';
@@ -75,6 +78,43 @@ export default function CameraErrorScreen({ error, onRetry }: Props) {
     : error === 'OverconstrainedError'
     ? 'Your camera couldn’t start with the settings we asked for. Try again — or use the upload option below.'
     : 'Unable to access the camera. Please check your device settings and try again.';
+
+  // Same slug gate as BoothTopBar:169 — only platform events have a support
+  // desk for the ticket to land in.
+  const report = slug !== null ? (
+    <ReportIssueButton
+      label="Report a problem"
+      iconSize={14}
+      prefill={{
+        source: 'guest_booth',
+        eventSlug: slug,
+        subject: 'Camera won’t start in the booth',
+        diagnostics: { cameraError: error },
+      }}
+      className="pressable min-h-11 rounded-xl flex items-center justify-center gap-2 font-label uppercase tracking-luxe text-[10px] text-champagne/50 hover:text-ivory transition-colors"
+    />
+  ) : null;
+
+  // Platform events: Beamy asks for the camera and the same recovery help is
+  // set out as steps (moments/guestBooth). Frozen coded events keep the card
+  // below exactly as shipped.
+  if (isPlatformBooth(source)) {
+    return (
+      <CameraBlockedScreen
+        help={platformCameraHelp(error, {
+          ios: isIOS(),
+          inApp: typeof navigator !== 'undefined' && isLikelyInAppBrowser(navigator.userAgent),
+          noCameraBody: noCameraBody(IS_LEGACY_BUILD),
+        })}
+        magic={themeMagic(config.theme, config.accentHexes)}
+        onRetry={onRetry}
+        uploadHref={`${basePath}/upload`}
+        wallHref={`${basePath}/wall`}
+        report={report}
+        footer={copy.fullName}
+      />
+    );
+  }
 
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
@@ -134,19 +174,7 @@ export default function CameraErrorScreen({ error, onRetry }: Props) {
           </Link>
           {/* Same slug gate as BoothTopBar:169 — only platform events have a
               support desk for the ticket to land in. */}
-          {slug !== null && (
-            <ReportIssueButton
-              label="Report a problem"
-              iconSize={14}
-              prefill={{
-                source: 'guest_booth',
-                eventSlug: slug,
-                subject: 'Camera won’t start in the booth',
-                diagnostics: { cameraError: error },
-              }}
-              className="pressable min-h-11 rounded-xl flex items-center justify-center gap-2 font-label uppercase tracking-luxe text-[10px] text-champagne/50 hover:text-ivory transition-colors"
-            />
-          )}
+          {report}
         </div>
 
         <p className="font-label text-[9px] uppercase tracking-luxe text-champagne/40">
