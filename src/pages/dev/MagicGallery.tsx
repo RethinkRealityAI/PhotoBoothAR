@@ -96,7 +96,7 @@ export default function MagicGallery() {
                     className={`relative isolate overflow-hidden rounded-3xl border border-white/10 ${kit.pack ? 'bg-brand-bg text-brand-fg' : 'glass'} ${s.full ? 'min-h-[70vh]' : 'min-h-[260px]'} flex`}
                   >
                     {theme && hasThemeBackdrop(theme) && <div className="absolute inset-0 -z-10" aria-hidden><ThemePackBackdrop theme={theme} compact /></div>}
-                    <MagicScope magic={magic} className="flex w-full flex-col items-stretch justify-center p-5">
+                    <MagicScope magic={magic} className="flex w-full min-w-0 flex-col items-stretch justify-center p-5">
                       {s.render(ctx)}
                     </MagicScope>
                   </div>

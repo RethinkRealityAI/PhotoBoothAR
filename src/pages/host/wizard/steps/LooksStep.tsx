@@ -871,7 +871,7 @@ export default function LooksStep() {
     <div className="flex flex-col items-center w-full">
           <LookStage draft={stageDraft} caption={caption} />
           <p className="mt-3 text-center text-[12.5px] text-white/65">
-            {countPicked(picks, [...catalog.frames, ...catalog.props, ...catalog.paint, ...catalog.effects])} looks to pick from · {filters.length} {filters.length === 1 ? 'filter' : 'filters'}
+            {countPicked(picks, [...catalog.frames, ...catalog.props, ...catalog.paint, ...catalog.effects])} looks to pick from · {filters.length} {filters.length === 1 ? 'combo' : 'combos'}
           </p>
     </div>
   );

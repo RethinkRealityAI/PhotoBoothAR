@@ -301,7 +301,10 @@ export function SentCelebration({ fire, magic, pendingApproval, isVideo }: {
   pendingApproval: boolean;
   isVideo: boolean;
 }) {
-  return <MagicCelebration fire={fire} magic={magic} count={56} line={sentLine(pendingApproval, isVideo)} />;
+  // The burst alone: the Sent! screen's lower half holds the caption, points
+  // and the save/share buttons, and a Beamy rising over them hid the text.
+  void pendingApproval; void isVideo;
+  return <MagicCelebration fire={fire} magic={magic} count={56} beamy={false} />;
 }
 
 /* ── 4. Upload done ──────────────────────────────────────────────────── */

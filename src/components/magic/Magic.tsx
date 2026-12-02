@@ -141,11 +141,13 @@ export const CELEBRATION_MS = 3200;
  * Mount it with a changing `fire` (a counter or an id): each new truthy value
  * plays it once. `onDone` fires when it has cleared.
  */
-export function MagicCelebration({ fire, magic, line, count = 34, onDone }: {
+export function MagicCelebration({ fire, magic, line, count = 34, beamy = true, onDone }: {
   fire: number | string | boolean | null | undefined;
   magic?: KitMagic;
   line?: string;
   count?: number;
+  /** False = the burst alone, for a screen whose lower half holds text and buttons. */
+  beamy?: boolean;
   onDone?: () => void;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -162,10 +164,12 @@ export function MagicCelebration({ fire, magic, line, count = 34, onDone }: {
   return (
     <div {...motionAttrs(reduced)} className="qc-root mg-celebrate" style={m.vars} aria-hidden>
       <MagicBurst key={String(shown)} magic={m} count={count} />
+      {beamy && (
       <div className="mg-celebrate-beamy">
         {line && <p className="qc-bubble relative mb-2 max-w-[280px]">{line}</p>}
         <img src={BEAMY_STILL} alt="" width={360} height={330} className="h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
       </div>
+      )}
     </div>
   );
 }

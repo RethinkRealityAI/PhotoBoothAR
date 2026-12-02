@@ -362,7 +362,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
         </p>
       </div>
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
-        <Link to={setupPath(ev.id)} className={`${sk.cta} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold`}>
+        <Link to={setupPath(ev.id)} state={{ wizardPack: kit.pack }} className={`${sk.cta} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[15px] font-semibold`}>
           <Wand2 className="w-4 h-4 shrink-0" aria-hidden /> Customise my event
         </Link>
         <Link to={`/host/events/${ev.id}`} className={`${sk.ghost} pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 min-h-12 text-[14px] font-medium`}>
