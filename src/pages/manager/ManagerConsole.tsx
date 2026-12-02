@@ -13,10 +13,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowDown, Check, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Settings2,
+  ArrowDown, Check, Eye, EyeOff, Loader2, RefreshCw, Settings2,
   ShieldCheck, ShieldOff, Trash2, Undo2, WifiOff, X,
 } from 'lucide-react';
 import ReportIssueButton from '../../components/support/ReportIssueButton';
+import { ConsoleEmpty, ConsoleKeyBeamy, ConsoleLoading } from '../../components/magic/moments/guestWall';
 import { callManagerApi } from '../../lib/managerApi';
 import { useDialog } from '../../lib/useDialog';
 import {
@@ -590,7 +591,7 @@ export default function ManagerConsole() {
   if (phase === 'boot' || phase === 'checking') {
     return (
       <div data-platform data-surface="night" className={`${ROOT} flex items-center justify-center`}>
-        <Loader2 className="w-8 h-8 text-brand-muted/70 motion-safe:animate-spin" />
+        <ConsoleLoading label={phase === 'checking' ? 'Checking your access…' : 'Opening the console…'} />
       </div>
     );
   }
@@ -609,9 +610,7 @@ export default function ManagerConsole() {
           }}
           className="liquid-glass w-full max-w-sm rounded-3xl p-8 text-center"
         >
-          <div className="w-12 h-12 mx-auto mb-5 rounded-full bg-white/[0.08] flex items-center justify-center">
-            <KeyRound className="w-5 h-5 text-brand-fg/80" />
-          </div>
+          <ConsoleKeyBeamy invalid={phase === 'invalid'} />
           <h1 className="font-serif text-2xl text-foil-static">Manager console</h1>
           <p className="mt-1 text-xs text-brand-muted/70 font-mono">{slug}</p>
           {phase === 'invalid' && (
@@ -740,7 +739,7 @@ export default function ManagerConsole() {
       <main ref={scrollRef} className="flex-1 overflow-y-auto p-3 pb-safe-bottom [--safe-bottom:0.75rem]">
         {state === 'loading' ? (
           <div className="h-full flex items-center justify-center">
-            <Loader2 className="w-6 h-6 text-brand-muted/70 motion-safe:animate-spin" />
+            <ConsoleLoading label="Loading posts…" />
           </div>
         ) : state === 'failed' ? (
           /* Never "no posts yet" on a failed read — that sentence has sent
@@ -759,12 +758,8 @@ export default function ManagerConsole() {
             </button>
           </div>
         ) : state === 'empty' ? (
-          <div className="h-full flex items-center justify-center text-center px-6">
-            <p className="text-sm text-brand-muted/75">
-              {filter === 'all'
-                ? 'No posts yet. They’ll appear here as guests share.'
-                : `Nothing ${filter} right now.`}
-            </p>
+          <div className="h-full flex items-center justify-center px-6 py-8">
+            <ConsoleEmpty filter={filter} />
           </div>
         ) : (
           <div ref={gridRef} className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3">
