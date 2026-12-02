@@ -317,7 +317,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'quick-start',
         title: 'Live in seconds',
-        line: 'A host types the event name and gets a live booth, QR code and live wall straight away. Customising comes after, if they want.',
+        line: 'A host types the event name and watches Beamy build it in their theme: live booth, QR code and live wall in seconds.',
         detail: 'The starter booth has gold frames, HD 3D props, face paint and effects, none with another client’s name on them.',
         icon: 'sparkles',
         image: 'setup-launch',

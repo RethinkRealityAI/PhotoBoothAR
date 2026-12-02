@@ -24,6 +24,8 @@
 @import "./styles/wizard.css" layer(components);
 /* The sign-in / sign-up greeter (auth-*). */
 @import "./styles/auth.css";
+/* Quick create: the making-of moment and the reveal (qc-*). */
+@import "./styles/createMagic.css";
 
 @theme {
   /* Champagne gold scale */
