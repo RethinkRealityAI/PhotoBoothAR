@@ -327,7 +327,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'event-templates',
         title: 'Event templates',
         line: 'Pick Birthday, Wedding, Christmas or Holiday party and the whole event is dressed in one tap: theme, Looks, live wall and cards.',
-        detail: 'Each template brings its own painted backdrop, matching Frames, Props, Paint and Effects, a styled live wall and a holiday card design.',
+        detail: 'Each template brings a painted backdrop, matching Looks, a styled live wall and a card design. The theme and Beamy then follow hosts and guests on every screen.',
         icon: 'wand',
         image: 'setup-launch',
         tag: 'New',

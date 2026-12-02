@@ -5,7 +5,7 @@
  * /host — the member's events: guest link + QR, status toggles, Open studio,
  * and the New event CTA. Empty state sells the wizard.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import Modal from '../../components/ui/Modal';
@@ -506,6 +506,10 @@ export default function EventsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutReturn]);
 
+  /** The first-photo moment's colours (stable identity: it memoises its magic on them). */
+  const firstPhotoAccent = firstPhoto ? accentOf(firstPhoto.ev.config) : null;
+  const firstPhotoAccents = useMemo(() => [firstPhotoAccent], [firstPhotoAccent]);
+
   /** Going live from this page: a burst in that event's theme. */
   const [wentLive, setWentLive] = useState<{ magic: ReturnType<typeof themeMagic>; n: number } | null>(null);
 
@@ -906,6 +910,8 @@ export default function EventsList() {
           imageUrl={firstPhoto.post.image_url}
           mediaType={firstPhoto.post.media_type}
           guestName={firstPhoto.post.guest_name}
+          theme={firstPhoto.ev.config?.theme}
+          accents={firstPhotoAccents}
           onClose={() => setFirstPhoto(null)}
         />
       )}
