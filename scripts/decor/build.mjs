@@ -76,6 +76,7 @@ live.forEach((p, k) => {
 // report
 let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
 for (const p of live) { const P = p.getAttribute('POSITION'); const v = [0, 0, 0]; for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], v[c]); mx[c] = Math.max(mx[c], v[c]); } } }
-await doc.transform(prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+// keepAttributes: no material reads TEXCOORD_1 (the painter does), so a plain prune strips the atlas.
+await doc.transform(prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 await io.write(out, doc);
 console.log(JSON.stringify({ out, prims: live.length, trisBefore: before, trisAfter: tris(), size: mx.map((x, i) => +(x - mn[i]).toFixed(3)), materials: doc.getRoot().listMaterials().map((m) => m.getName()) }));

@@ -19,6 +19,19 @@ describe('decor library data', () => {
     for (const s of DECOR_SETS) for (const st of s.stamps) expect(fs.existsSync(path.join(PUBLIC, st.url)), st.url).toBe(true);
   });
 
+  it('every piece GLB carries its paint atlas (TEXCOORD_1) on every primitive', () => {
+    for (const p of DECOR_PIECES) {
+      const buf = fs.readFileSync(path.join(PUBLIC, p.url));
+      // GLB: 12-byte header, then the JSON chunk (length, type, bytes).
+      const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8')) as {
+        meshes: { primitives: { attributes: Record<string, number> }[] }[];
+      };
+      const prims = json.meshes.flatMap((m) => m.primitives);
+      expect(prims.length, p.id).toBeGreaterThan(0);
+      for (const pr of prims) expect(pr.attributes.TEXCOORD_1, p.id).toBeTypeOf('number');
+    }
+  });
+
   it('ids are unique and every set names real pieces', () => {
     expect(new Set(DECOR_PIECES.map((p) => p.id)).size).toBe(DECOR_PIECES.length);
     for (const s of DECOR_SETS) for (const id of s.pieces) expect(decorPiece(id), id).not.toBeNull();
