@@ -23,11 +23,32 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Gift, MonitorPlay, Pause, Play, Sparkles } from 'lucide-react';
 import beamyPoster from '../../assets/sales/beamy.webp';
-import { BEAMY_LINES, beatClip, beatMs, nextLineIndex, type AuthBeamyPage, type GreeterClip } from '../../lib/authBeamy';
+import {
+  BEAMY_LINES,
+  beatClip,
+  beatMs,
+  nextLineIndex,
+  shellLine,
+  type AuthBeamyMoment,
+  type AuthBeamyPage,
+  type GreeterClip,
+} from '../../lib/authBeamy';
 import { motionAttrs } from '../../lib/beamyMotion';
 import { canUseWebgl, usePageVisible, usePrefersReducedMotion } from '../../components/wall/wallHooks';
 
 const BeamyActor = lazy(() => import('../../components/beamy/BeamyActor'));
+
+/** The sent moment's burst. Lazy: these pages are in the entry chunk and the
+ *  kit carries the painted-backdrop scenes, so it loads only when it plays. */
+const SentBurst = lazy(() =>
+  import('../../components/magic/Magic').then((m) => ({
+    default: function SentBurst() {
+      return <m.MagicBurst magic={m.kitMagic({ pack: null })} count={32} />;
+    },
+  })));
+
+/** How long the burst stays mounted (its flight is 1.6-1.8 s). */
+const BURST_MS = 2200;
 
 const HERO_COPY: Record<AuthBeamyPage, { title: string; body: string }> = {
   signin: {
@@ -128,7 +149,12 @@ function BeamyFigure({ clip, beat, mountActor, lookAtPointer, className, posterC
   );
 }
 
-export default function AuthShell({ page, children }: { page: AuthBeamyPage; children: ReactNode }) {
+export default function AuthShell({ page, moment = null, children }: {
+  page: AuthBeamyPage;
+  /** Set once the form is sent: Beamy reacts (one line, a happy clip, a burst). */
+  moment?: AuthBeamyMoment | null;
+  children: ReactNode;
+}) {
   const reduced = usePrefersReducedMotion();
   const visible = usePageVisible();
   const desktop = useIsDesktop();
@@ -139,6 +165,24 @@ export default function AuthShell({ page, children }: { page: AuthBeamyPage; chi
   const [paused, setPaused] = useState(false);
   const [formFocused, setFormFocused] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
+  const figureRef = useRef<HTMLDivElement>(null);
+  /** Where the burst starts (viewport px, over Beamy) while it plays. */
+  const [burst, setBurst] = useState<{ x: number; y: number } | null>(null);
+
+  // The sent moment: play his clip now and burst from where he stands, once.
+  useEffect(() => {
+    if (!moment) return;
+    setBeat((b) => b + 1);
+    const r = figureRef.current?.getBoundingClientRect();
+    if (r) {
+      setBurst(desktop
+        ? { x: r.left + r.width / 2, y: r.top + r.height * 0.45 }
+        : { x: r.left + 48, y: r.top + 48 });
+    }
+    const t = window.setTimeout(() => setBurst(null), BURST_MS);
+    return () => window.clearTimeout(t);
+    // desktop is read at the moment only: a resize must not replay the burst.
+  }, [moment]);
 
   const advance = useCallback(() => {
     setIndex((i) => nextLineIndex(i, lines.length));
@@ -151,20 +195,21 @@ export default function AuthShell({ page, children }: { page: AuthBeamyPage; chi
     return () => window.clearTimeout(t);
   }, []);
 
-  const holding = paused || !visible || (!desktop && formFocused);
+  // A sent moment holds its line: he does not drift back to the pitch.
+  const holding = paused || !visible || (!desktop && formFocused) || moment !== null;
   useEffect(() => {
     if (holding) return;
     const id = window.setInterval(advance, beatMs(reduced));
     return () => window.clearInterval(id);
   }, [advance, holding, reduced]);
 
-  const line = lines[index];
+  const line = shellLine(page, index, moment);
   const clip = beatClip(line.clip, reduced);
   const copy = HERO_COPY[page];
 
   const bubble = (tail: 'down' | 'left', extra: string) => (
     <p
-      key={index}
+      key={moment ?? index}
       aria-hidden
       data-tail={tail === 'left' ? 'left' : undefined}
       className={`bw-bubble auth-bubble ${extra}`}
@@ -196,6 +241,7 @@ export default function AuthShell({ page, children }: { page: AuthBeamyPage; chi
                 {bubble('down', 'px-5 py-3 text-center text-[16px]')}
               </div>
               <div
+                ref={figureRef}
                 className="relative mt-3 w-full flex-1 cursor-pointer"
                 onClick={advance}
               >
@@ -235,7 +281,7 @@ export default function AuthShell({ page, children }: { page: AuthBeamyPage; chi
 
         <div className="my-auto flex w-full max-w-md flex-col self-center lg:my-0 lg:w-[440px] lg:max-w-none lg:shrink-0">
           {!desktop && (
-            <div className="mb-3 flex h-[96px] items-center gap-1" onClick={advance}>
+            <div ref={figureRef} className="mb-3 flex h-[96px] items-center gap-1" onClick={advance}>
               <BeamyFigure
                 clip={clip}
                 beat={beat}
@@ -256,6 +302,18 @@ export default function AuthShell({ page, children }: { page: AuthBeamyPage; chi
           </div>
         </div>
       </div>
+      {burst && (
+        // Fixed and clipped to the viewport, so a particle never widens the page.
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-30 overflow-hidden">
+          <div className="absolute h-0 w-0" style={{ left: burst.x, top: burst.y }}>
+            <Quiet onError={() => setBurst(null)}>
+              <Suspense fallback={null}>
+                <SentBurst />
+              </Suspense>
+            </Quiet>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

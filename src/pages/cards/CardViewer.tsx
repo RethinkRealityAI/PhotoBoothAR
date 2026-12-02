@@ -26,23 +26,12 @@ import { useCardTheme } from '../../components/cards/useCardTheme';
 import CardExperience from '../../components/cards/CardExperience';
 import { normalizeCardPresentation, parseCardViewOverrides, resolveCardLook } from '../../lib/cardPresentation';
 import { normalizeCardTheme } from '../../lib/cardTheme';
+import { StatusScreen } from '../../components/magic/moments/platform';
 
 type LoadState =
   | { phase: 'loading' }
   | { phase: 'missing' }
   | { phase: 'ready'; card: CardViewData; contributions: CardViewContribution[] };
-
-function CenterScreen({ title, body }: { title: string; body?: string }) {
-  return (
-    <div className="absolute inset-0 flex items-center justify-center app-bg p-6">
-      <div className="flex flex-col items-center gap-4 text-center animate-rise-in max-w-sm">
-        <div className="w-12 h-12 rounded-full border border-accent/30 animate-pulse-glow" />
-        <h1 className="font-serif text-3xl text-brand-fg">{title}</h1>
-        {body && <p className="font-sans text-sm text-brand-muted leading-relaxed">{body}</p>}
-      </div>
-    </div>
-  );
-}
 
 export default function CardViewer() {
   const { publicId = '' } = useParams<{ publicId: string }>();
@@ -80,13 +69,17 @@ export default function CardViewer() {
     return () => { alive = false; };
   }, [publicId]);
 
+  // The card (and its colours) is not known yet on either screen, so both
+  // wear the default magic. Beamy instead of an empty pulsing circle, which
+  // read as "still loading" on the not-found screen.
   if (state.phase === 'loading') {
-    return <CenterScreen title="Opening your card…" />;
+    return <StatusScreen loading eyebrow="Greeting card" title="Opening your card…" />;
   }
   if (state.phase === 'missing') {
     return (
-      <CenterScreen
+      <StatusScreen
         title="This card isn't available"
+        line="Hmm, this card isn’t here."
         body="It may not be published yet, or the link is incorrect. Double-check the link you were given."
       />
     );

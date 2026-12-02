@@ -16,7 +16,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Camera, Check, Heart, Loader2, PenLine, RotateCcw, Sparkles, Upload, Video } from 'lucide-react';
+import { Camera, Check, Loader2, PenLine, RotateCcw, Sparkles, Upload, Video } from 'lucide-react';
 import GoldFrameCard from '../../components/ui/GoldFrameCard';
 import CaptureSurface, { type CaptureMeta } from '../../components/capture/CaptureSurface';
 import { dataUrlToBlob } from '../../components/booth/capture';
@@ -33,6 +33,9 @@ import {
   type ContributeMeta,
 } from '../../lib/cards';
 import { useCardTheme } from '../../components/cards/useCardTheme';
+import { normalizeCardTheme } from '../../lib/cardTheme';
+import { themeMagic } from '../../components/magic/Magic';
+import { ContributionDone } from '../../components/magic/moments/platform';
 
 const CARD_VIDEO_MAX_SEC = 20;
 const MESSAGE_MAX = 600;
@@ -275,27 +278,22 @@ export default function CardContribute() {
     );
   }
   if (done) {
+    // The burst wears the card's own colours (the event snapshot); a card
+    // with no snapshot gets the Beamwall sparkle. `fire` 1 on each mount:
+    // "Add another" unmounts this screen, so the next send plays it again.
+    const vars = normalizeCardTheme(meta?.theme)?.vars;
     return (
       <Shell>
-        <GoldFrameCard contentClassName="px-8 py-12">
-          <div className="w-14 h-14 rounded-full bg-foil glow-accent flex items-center justify-center">
-            <Heart className="w-6 h-6 text-[color:var(--on-accent)]" />
-          </div>
-          <h1 className="mt-5 font-serif italic text-3xl text-foil-static">Beautifully done</h1>
-          <p className="mt-3 font-sans text-sm text-brand-muted/70 leading-relaxed">
-            Your message is on its way to {recipient}.
-          </p>
-          <button
-            onClick={() => {
-              setMedia(null);
-              setMessage('');
-              setDone(false);
-            }}
-            className="mt-7 min-h-11 rounded-full liquid-glass-raised px-6 py-2.5 font-label uppercase tracking-luxe text-[10px] text-brand-fg transition"
-          >
-            Add another
-          </button>
-        </GoldFrameCard>
+        <ContributionDone
+          recipient={recipient}
+          magic={themeMagic(null, [vars?.['--color-accent'], vars?.['--color-accent-2'], vars?.['--color-accent-3']])}
+          fire={1}
+          onAddAnother={() => {
+            setMedia(null);
+            setMessage('');
+            setDone(false);
+          }}
+        />
       </Shell>
     );
   }
