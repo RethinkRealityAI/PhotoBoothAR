@@ -266,6 +266,9 @@ export interface ExperienceConfig {
   /** RUNTIME ONLY, never stored: marks a booth-generated "3D" Props tile that
    *  stands a Frame up in the room (src/lib/world/worldLooks.ts). */
   world?: { frameUrl: string; frameId: string };
+  /** RUNTIME ONLY, never stored: marks a booth-generated Decor tab tile
+   *  (src/lib/decor/library.ts) that places a paintable piece in the room. */
+  decor?: { pieceId: string };
   /** A shader applied to the whole frame when this experience is active. */
   ambientShader?: ShaderConfig;
   /** Scene Director grouping tag — set on every piece accepted from one scene. */

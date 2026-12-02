@@ -39,6 +39,11 @@ import BoothLookDeck from './booth/BoothLookDeck';
 import LooksSheet from './booth/LooksSheet';
 import WorldStage, { preloadWorldBoard } from './booth/WorldStage';
 import SkyStage from './booth/SkyStage';
+import DecorStage from './booth/DecorStage';
+import {
+  decorExperiences, decorPalette, decorPiece, decorPieceIdFromAr, decorStamps, isDecorArId, isDecorLook,
+  type DecorPiece,
+} from '../lib/decor/library';
 import {
   isSkyShaderId, skyEffect, skyExperiences, skyIdFrom, skyIdOfShader, skyPalette, skyQuery, skyWords,
   stageShaderId, SKY_ONLY_AR_ID, SKY_PARAM, SKY_SHADER_PREFIX,
@@ -227,6 +232,7 @@ const WORLD_REC_HINT_LEAVE = 'Stop recording to switch to a selfie Look';
 const WORLD_REC_HINT_ENTER = 'Stop recording to stand a Frame up in the room';
 const WORLD_REC_HINT_REMOVE = 'Stop recording to take the Frame away';
 const WORLD_REC_HINT_SKY = 'Stop recording to change the sky';
+const DECOR_REC_HINT_ENTER = 'Stop recording to start decorating';
 
 /**
  * Pull an experience's asset into the browser cache and resolve when it is
@@ -416,6 +422,14 @@ export default function Booth() {
   // its floor tracking stands the Frame up in the room (WorldStage). Leaving
   // is a page load back. PLATFORM booths only; legacy events never get here.
   const arFrameId = source === 'db' ? arFrameIdFrom(location.search) : null;
+  // Decorate (`?ar=decor:<pieceId>`, lib/decor/library.ts): the same AR page,
+  // but the guest places pieces on the floor and paints them (DecorStage).
+  const decorPageId = decorPieceIdFromAr(arFrameId);
+  /** The piece in hand; `n` bumps for every new one (the same piece again included). */
+  const [decorRequest, setDecorRequest] = useState<{ piece: DecorPiece; n: number } | null>(() => {
+    const piece = decorPiece(decorPageId);
+    return piece ? { piece, n: 0 } : null;
+  });
   const [arTracker, setArTracker] = useState<'xr8' | 'sensors'>(() => {
     const ua = typeof navigator !== 'undefined' ? navigator : null;
     const phone = ua ? isPhoneUa(ua.userAgent, ua.platform, ua.maxTouchPoints ?? 0) : false;
@@ -837,7 +851,9 @@ export default function Booth() {
     // which guest booths don't run (GUEST_HAND_TRACKING): leave it out.
     // Sky effects: AR tiles in the Effects tab (hosts can hide them like any built-in).
     const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null) : [];
-    return [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky];
+    // Decorate: pieces to place and paint, only for events whose host switched a set on.
+    const decor = source === 'db' ? decorExperiences(eventConfig.decorSets ?? []) : [];
+    return [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor];
   }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles]);
 
   // Pre-select from route param
@@ -947,13 +963,28 @@ export default function Booth() {
     // While a clip records, standing Frames swap in place (same camera, same
     // page). Anything that would change page (into or out of world mode)
     // waits for the clip, and says so instead of silently doing nothing.
-    if (recording && arFrameId === null && isWorldLook(exp)) { showBoothHint(WORLD_REC_HINT_ENTER); return; }
+    if (recording && arFrameId === null && (isWorldLook(exp) || isDecorLook(exp))) { showBoothHint(isDecorLook(exp) ? DECOR_REC_HINT_ENTER : WORLD_REC_HINT_ENTER); return; }
+    // Decorate page: a piece tile puts that piece in hand (another one each
+    // tap, even mid-clip: same page, same camera).
+    if (decorPageId !== null && isDecorLook(exp)) {
+      const piece = decorPiece(exp!.config!.decor!.pieceId);
+      if (!piece) return;
+      setAttachExp(exp);
+      setDecorRequest((r) => ({ piece, n: (r?.n ?? 0) + 1 }));
+      const p = new URLSearchParams(window.location.search);
+      p.set('ar', exp!.id);
+      window.history.replaceState(window.history.state, '', `${location.pathname}?${p.toString()}`);
+      return;
+    }
     if (recording && arFrameId !== null && !isWorldLook(exp)) {
       showBoothHint(exp === null ? WORLD_REC_HINT_REMOVE : WORLD_REC_HINT_LEAVE);
       return;
     }
     if (arFrameId !== null) {
-      if (isWorldLook(exp)) {
+      if (isDecorLook(exp) || (decorPageId !== null && isWorldLook(exp))) {
+        // Between a standing Frame and Decorate: their stages differ, so a fresh page.
+        goTo(enterArUrl(basePath, location.search, isDecorLook(exp) ? exp!.id : exp!.id.slice(WORLD_LOOK_PREFIX.length)));
+      } else if (isWorldLook(exp)) {
         setAttachExp(exp);
         const id = exp!.id.slice(WORLD_LOOK_PREFIX.length);
         const p = new URLSearchParams(location.search);
@@ -974,9 +1005,13 @@ export default function Booth() {
       goTo(enterArUrl(basePath, location.search, exp!.id.slice(WORLD_LOOK_PREFIX.length)));
       return;
     }
+    if (isDecorLook(exp)) {
+      goTo(enterArUrl(basePath, location.search, exp!.id));
+      return;
+    }
     setAttachExp(exp);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arFrameId, recording, basePath, goTo, effectId, showBoothHint]);
+  }, [arFrameId, decorPageId, recording, basePath, goTo, effectId, showBoothHint]);
 
   /**
    * Picking an Effect. A sky effect (lib/world/skyFx.ts) lives on the AR page:
@@ -1446,8 +1481,15 @@ export default function Booth() {
   const worldMode = worldFrameUrl !== null;
   /** A sky effect is on, on the AR page (with or without a standing Frame). */
   const skyOn = arFrameId !== null && worldSession !== null && isSkyShaderId(effectId);
-  /** The stage shows 8th Wall's own canvas: a Frame stands in it, or the sky is painted in it. */
-  const arStage = worldMode || skyOn;
+  /** Decorate: pieces stand on the floor and get painted (DecorStage). */
+  const decorMode = decorPageId !== null && decorRequest !== null && isDecorLook(attachExp);
+  /** The stage shows 8th Wall's own canvas: a Frame stands in it, the sky is painted in it, or pieces are. */
+  const arStage = worldMode || skyOn || decorMode;
+  /** The world layer (R3F) is composited: a standing Frame or decorated pieces. */
+  const worldLayer = worldMode || decorMode;
+  const decorSets = eventConfig.decorSets;
+  const decorStampList = useMemo(() => decorStamps(decorSets ?? []), [decorSets]);
+  const decorColors = useMemo(() => decorPalette(decorSets ?? [], eventConfig.accentHexes ?? []), [decorSets, eventConfig.accentHexes]);
 
   // World mode: work out the event's other standing Frames ahead, one at a
   // time while the guest is not recording, so swapping Frames mid-clip only
@@ -1512,7 +1554,9 @@ export default function Booth() {
     // A cover's tile exists once its art is drawn (a moment after load).
     const arCover = coverTemplateOfId(arFrameId);
     if (arCover && coverSettings.some((c) => c.template === arCover) && !coverArt[arCover]) return;
-    const tile = withWorldLooks(catalog).find((e) => e.id === `${WORLD_LOOK_PREFIX}${arFrameId}`);
+    const tile = isDecorArId(arFrameId)
+      ? catalog.find((e) => e.id === arFrameId && isDecorLook(e)) // a set this event does not have: not found
+      : withWorldLooks(catalog).find((e) => e.id === `${WORLD_LOOK_PREFIX}${arFrameId}`);
     arAppliedRef.current = true;
     if (tile) setAttachExp(tile);
     else if (arFrameId === SKY_ONLY_AR_ID && arSkyId !== null) { /* the sky on its own: nothing to stand up */ }
@@ -2937,14 +2981,14 @@ export default function Booth() {
                   effectId={stageShaderId(effectId)}
                   sparkles={sparkles}
                   mirror={isFront}
-                  overlayUrl={worldMode || stageOverlays ? null : (is2DOverlay ? frameArt : null)}
+                  overlayUrl={worldLayer || stageOverlays ? null : (is2DOverlay ? frameArt : null)}
                   overlayTransform={overlayTransform}
                   overlayOpacity={frameExp?.config?.opacity}
-                  overlays={worldMode ? null : stageOverlays}
+                  overlays={worldLayer ? null : stageOverlays}
                   introKey={introKey}
                   // powerFxActive (db-only): a frame/filter-only scene's beam
                   // renders in that same canvas, so it must reach photos too.
-                  threeCanvasId={worldMode ? 'booth-world-layer' : (is3D || powerFxActive ? 'booth-3d-layer' : null)}
+                  threeCanvasId={worldLayer ? 'booth-world-layer' : (is3D || powerFxActive ? 'booth-3d-layer' : null)}
                   // Draw the frame the pose came from (resolver decides: never
                   // legacy; on for 8th Wall poses). Photos use it too. A clip
                   // keeps it when its sound is delayed to match (clipLocked):
@@ -2958,7 +3002,7 @@ export default function Booth() {
                   active={true}
                   watermark={entitlements.watermark}
                   effectsCanvas={triggerFxCanvas}
-                  lettering={worldMode ? null : stageLettering}
+                  lettering={worldLayer ? null : stageLettering}
                   frameSource={arStage && worldSession ? worldFrameSource : null}
                   // The recorded clip IS this canvas (captureStream below), and
                   // the preview pass skips the signature — so every video used
@@ -3029,7 +3073,28 @@ export default function Booth() {
                   }}
                 />
               )}
-              {skyOn && !worldMode && worldSession !== null && phase === 'camera' && skyEffect(skyIdOfShader(effectId)) !== null && (
+              {decorMode && decorRequest !== null && phase === 'camera' && (
+                <DecorStage
+                  request={decorRequest}
+                  stamps={decorStampList}
+                  palette={decorColors}
+                  accent={eventConfig.accentHexes?.[0] ?? '#d4af37'}
+                  videoRef={videoRef}
+                  maxFps={boothFpsCap}
+                  recording={recording}
+                  onExit={leaveWorld}
+                  engine={worldSession}
+                  resumePlacing={arTapped}
+                  onStartTap={() => {
+                    // Synchronous, inside the tap (the same start as a standing Frame's).
+                    if (worldSession && arHostRef.current) {
+                      worldSession.start(arHostRef.current).catch(() => { /* acquire handles it */ });
+                    }
+                    setArTapped(true);
+                  }}
+                />
+              )}
+              {skyOn && !worldMode && !decorMode && worldSession !== null && phase === 'camera' && skyEffect(skyIdOfShader(effectId)) !== null && (
                 <SkyStage
                   effect={skyEffect(skyIdOfShader(effectId))!}
                   engine={worldSession}

@@ -190,9 +190,10 @@ function lookThumb(exp: Experience): string | null {
  */
 export function introLooksFrom(catalog: readonly Experience[]): { looks: IntroLook[]; worldFrames: IntroLook[] } {
   const strip = buildLookStrip(buildDeck([...catalog]));
-  const looks = strip
-    .filter((i) => !isWorldLook(i.exp))
-    .map((i) => ({ id: i.exp.id, name: i.title, tab: i.tab, thumb: lookThumb(i.exp) }));
+  // Decor pieces are not Looks a guest wears: Beamy's intro leaves them out.
+  const looks = strip.flatMap((i) => (isWorldLook(i.exp) || i.tab === 'decor'
+    ? []
+    : [{ id: i.exp.id, name: i.title, tab: i.tab, thumb: lookThumb(i.exp) }]));
   const seen = new Set<string>();
   const worldFrames: IntroLook[] = [];
   for (const exp of catalog) {

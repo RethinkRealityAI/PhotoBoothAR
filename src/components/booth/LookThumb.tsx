@@ -12,19 +12,20 @@
  * and stays if it can't be drawn.
  */
 import { useEffect, useState } from 'react';
-import { Box, Palette, Square, Wand2 } from 'lucide-react';
+import { Box, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
-import type { LookTab } from '../../lib/lookTerms';
+import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
-export const TAB_ICON: Record<LookTab, typeof Square> = {
+export const TAB_ICON: Record<BoothTab, typeof Square> = {
   frames: Square,
   props: Box,
   paint: Palette,
   effects: Wand2,
+  decor: SprayCan,
 };
 
 /** Fills its (relative, overflow-hidden) parent. */

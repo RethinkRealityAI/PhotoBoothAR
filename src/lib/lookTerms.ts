@@ -18,6 +18,8 @@
  */
 
 export type LookTab = 'frames' | 'props' | 'paint' | 'effects';
+/** The booth strip's tabs: the four Looks, plus Decor where an event has it. */
+export type BoothTab = LookTab | 'decor';
 
 export interface LookTabTerm {
   id: LookTab;
@@ -37,4 +39,15 @@ export const LOOK_TABS: readonly LookTabTerm[] = [
   { id: 'effects', short: 'Effects', label: 'Effects', noun: 'effect' },
 ];
 
-export const LOOK_TAB_SHORT = Object.fromEntries(LOOK_TABS.map((t) => [t.id, t.short])) as Record<LookTab, string>;
+/**
+ * The booth strip's tabs. Decor (Decorate mode, Dapo 2026-12-02) is not a
+ * Look a guest wears: it places pieces in the room and paints them on the AR
+ * page, so it is a booth tab only (never in the wizard or the guides' Looks),
+ * shown only when an event has a decor set switched on.
+ */
+export const BOOTH_TABS: readonly { id: BoothTab; short: string; label: string; noun: string }[] = [
+  ...LOOK_TABS,
+  { id: 'decor', short: 'Decor', label: 'Decorate', noun: 'piece' },
+];
+
+export const LOOK_TAB_SHORT = Object.fromEntries(BOOTH_TABS.map((t) => [t.id, t.short])) as Record<BoothTab, string>;

@@ -21,7 +21,7 @@
  *
  * The legacy deck (BoothControlDeck) never calls this — it keeps shortLabel.
  */
-import type { LookTab } from './lookTerms';
+import type { BoothTab } from './lookTerms';
 
 /** Studio's and db.ts's default names ("Untitled Experience", "Untitled 3D
  *  Experience", "Untitled experience") and their world-look twins. */
@@ -30,11 +30,12 @@ export function isUntitledName(name: string): boolean {
 }
 
 /** What an unnamed look is called, by the tab it lives under. */
-const UNTITLED_TITLE: Record<LookTab, string> = {
+const UNTITLED_TITLE: Record<BoothTab, string> = {
   frames: 'Frame',
   props: 'Prop',
   paint: 'Paint',
   effects: 'Effect',
+  decor: 'Piece',
 };
 
 /**
@@ -42,9 +43,9 @@ const UNTITLED_TITLE: Record<LookTab, string> = {
  * name. Unnamed ones become "Frame", "Frame 2"… counted per tab, so two
  * unnamed frames never read the same.
  */
-export function guestLookTitles(items: readonly { name: string; tab: LookTab }[]): string[] {
-  const untitledPerTab = new Map<LookTab, number>();
-  const totalUntitled = new Map<LookTab, number>();
+export function guestLookTitles(items: readonly { name: string; tab: BoothTab }[]): string[] {
+  const untitledPerTab = new Map<BoothTab, number>();
+  const totalUntitled = new Map<BoothTab, number>();
   for (const i of items) {
     if (isUntitledName(i.name)) totalUntitled.set(i.tab, (totalUntitled.get(i.tab) ?? 0) + 1);
   }

@@ -113,6 +113,11 @@ describe('lookTapAction', () => {
     expect(lookTapAction(p1, true)).toEqual({ category: 'prop', exp: null });
   });
 
+  it('a Decor piece never toggles off: a second tap puts another in hand', () => {
+    const d = { ...p1, tab: 'decor' as const };
+    expect(lookTapAction(d, true)).toEqual({ category: 'prop', exp: p1.exp });
+  });
+
   it('an effect row with no shader id applies "none" rather than undefined', () => {
     const odd = { ...s2, shaderId: null };
     expect(lookTapAction(odd, false)).toMatchObject({ shaderId: 'none' });
@@ -261,7 +266,7 @@ describe('first-run hint storage', () => {
 
 describe('per-tab None', () => {
   it('names each tab in words a guest reads', () => {
-    expect(LOOK_NONE_LABEL).toEqual({ frames: 'No frame', props: 'No prop', paint: 'No paint', effects: 'No effect' });
+    expect(LOOK_NONE_LABEL).toEqual({ frames: 'No frame', props: 'No prop', paint: 'No paint', effects: 'No effect', decor: 'No decor' });
   });
 
   it('clears only its own tab', () => {

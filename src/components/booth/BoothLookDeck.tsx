@@ -55,7 +55,7 @@ import {
   LOOK_NONE_LABEL,
   type LookHandlers,
 } from '../../lib/lookStrip';
-import { LOOK_TAB_SHORT, type LookTab } from '../../lib/lookTerms';
+import { LOOK_TAB_SHORT, type BoothTab } from '../../lib/lookTerms';
 import { deckLabels } from '../../lib/lookLabels';
 import { canSurprise, pickSurprise, surpriseAnnouncement } from '../../lib/lookSurprise';
 import { haptic } from '../../lib/haptics';
@@ -211,8 +211,8 @@ export default function BoothLookDeck({
   // follows the applied look, so an event default arriving late still opens
   // on its own tab. A picked tab that vanishes (catalog changed) falls back.
   const tabs = useMemo(() => lookTabs(strip), [strip]);
-  const [pickedTab, setPickedTab] = useState<LookTab | null>(null);
-  const tab: LookTab = pickedTab !== null && tabs.some((t) => t.id === pickedTab)
+  const [pickedTab, setPickedTab] = useState<BoothTab | null>(null);
+  const tab: BoothTab = pickedTab !== null && tabs.some((t) => t.id === pickedTab)
     ? pickedTab
     : defaultLookTab(strip, selection);
   const visible = useMemo(() => strip.filter((i) => i.tab === tab), [strip, tab]);

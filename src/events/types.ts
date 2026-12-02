@@ -153,4 +153,7 @@ export interface EventConfig {
    *  the Platform Copilot / Scene Director read. DB events only — undefined
    *  when the row carries none, and always undefined for legacy coded events. */
   brief?: EventBrief;
+  /** Decorate-mode sets switched on for this event (events.config.decor =
+   *  { sets: [...] }, lib/decor/library). DB events only; absent = none. */
+  decorSets?: string[];
 }

@@ -22,8 +22,9 @@
  */
 import type { Experience } from '../types';
 import type { DeckCategory, DeckOption, DeckSection, DeckSelection } from './boothDeck';
-import { LOOK_TABS, type LookTab } from './lookTerms';
+import { BOOTH_TABS, type BoothTab } from './lookTerms';
 import { guestLookTitles } from './lookLabels';
+import { isDecorLook } from './decor/library';
 
 /** Strip order: the host's own frames lead, generic effects come last. */
 export const LOOK_ORDER: readonly DeckCategory[] = ['frame', 'prop', 'effect'];
@@ -42,7 +43,7 @@ export interface LookItem extends DeckOption {
   /** The booth SLOT it fills (one frame + one prop + one paint + one effect). */
   category: LookSlot;
   /** The TAB a guest finds it under (lib/lookTerms). */
-  tab: LookTab;
+  tab: BoothTab;
   /**
    * What a GUEST is shown: the look's name, or "Frame" / "Prop 2" for one the
    * host never named (lib/lookLabels). `exp.name` stays untouched — it is what
@@ -67,13 +68,14 @@ export function isPaintLook(exp: Experience): boolean {
 }
 
 /** Which tab a look belongs under. Combined scenes stay with their frame. */
-export function lookTabOf(category: DeckCategory, exp: Experience): LookTab {
+export function lookTabOf(category: DeckCategory, exp: Experience): BoothTab {
   if (category === 'frame') return 'frames';
   if (category === 'effect') return 'effects';
+  if (isDecorLook(exp)) return 'decor';
   return isPaintLook(exp) ? 'paint' : 'props';
 }
 
-const TAB_INDEX: Record<LookTab, number> = Object.fromEntries(LOOK_TABS.map((t, i) => [t.id, i])) as Record<LookTab, number>;
+const TAB_INDEX: Record<BoothTab, number> = Object.fromEntries(BOOTH_TABS.map((t, i) => [t.id, i])) as Record<BoothTab, number>;
 
 /** Every look in tab order (Frames · Props · Paint · Effects). Empty sections contribute nothing. */
 export function buildLookStrip(sections: readonly DeckSection[]): LookItem[] {
@@ -130,6 +132,9 @@ export function lookTapAction(item: LookItem, active: boolean): LookAction {
       ? { category: 'effect', shaderId: 'none', exp: null }
       : { category: 'effect', shaderId: item.shaderId ?? 'none', exp: item.exp };
   }
+  // A Decor piece never toggles off: tapping it again puts another one in
+  // hand ("No decor" is how the guest leaves Decorate).
+  if (item.tab === 'decor') return { category: item.category, exp: item.exp };
   return { category: item.category, exp: active ? null : item.exp };
 }
 
@@ -193,12 +198,12 @@ export function runLookAction(action: LookAction, h: LookHandlers): void {
   else h.onSelectAttachment(action.exp);
 }
 
-export type LookChip = 'all' | LookTab;
+export type LookChip = 'all' | BoothTab;
 
 /** The sheet's tab chips. "All" only when there is more than one tab. */
 export function lookChips(strip: readonly LookItem[]): { key: LookChip; label: string; count: number }[] {
   const chips: { key: LookChip; label: string; count: number }[] = [];
-  for (const t of LOOK_TABS) {
+  for (const t of BOOTH_TABS) {
     const count = strip.filter((i) => i.tab === t.id).length;
     if (count > 0) chips.push({ key: t.id, label: t.short, count });
   }
@@ -210,8 +215,8 @@ export function lookChips(strip: readonly LookItem[]): { key: LookChip; label: s
 export function looksForChip(
   strip: readonly LookItem[],
   chip: LookChip,
-): { tab: LookTab; label: string; items: LookItem[] }[] {
-  const tabs = chip === 'all' ? LOOK_TABS : LOOK_TABS.filter((t) => t.id === chip);
+): { tab: BoothTab; label: string; items: LookItem[] }[] {
+  const tabs = chip === 'all' ? BOOTH_TABS : BOOTH_TABS.filter((t) => t.id === chip);
   return tabs
     .map((t) => ({ tab: t.id, label: t.short, items: strip.filter((i) => i.tab === t.id) }))
     .filter((g) => g.items.length > 0);
@@ -223,16 +228,16 @@ export function looksForChip(
  * The tabs the deck shows above its circles, in order, each with its count.
  * An empty tab is hidden — except Effects, which always holds Sparkle.
  */
-export function lookTabs(strip: readonly LookItem[]): { id: LookTab; label: string; count: number }[] {
-  return LOOK_TABS
+export function lookTabs(strip: readonly LookItem[]): { id: BoothTab; label: string; count: number }[] {
+  return BOOTH_TABS
     .map((t) => ({ id: t.id, label: t.short, count: strip.filter((i) => i.tab === t.id).length }))
     .filter((t) => t.count > 0 || t.id === 'effects');
 }
 
 /** The tabs holding something that is on right now — each gets a dot. */
-export function tabsInUse(strip: readonly LookItem[], sel: DeckSelection, sparkles: boolean): Set<LookTab> {
+export function tabsInUse(strip: readonly LookItem[], sel: DeckSelection, sparkles: boolean): Set<BoothTab> {
   const ids = activeLookIds(strip, sel);
-  const out = new Set<LookTab>();
+  const out = new Set<BoothTab>();
   for (const i of strip) if (ids.has(i.exp.id)) out.add(i.tab);
   if (sparkles) out.add('effects');
   return out;
@@ -243,14 +248,14 @@ export function tabsInUse(strip: readonly LookItem[], sel: DeckSelection, sparkl
  * or a shared /experience link lands looking at what is on), else the first
  * tab — the host's frames when there are any.
  */
-export function defaultLookTab(strip: readonly LookItem[], sel: DeckSelection): LookTab {
+export function defaultLookTab(strip: readonly LookItem[], sel: DeckSelection): BoothTab {
   const ids = activeLookIds(strip, sel);
   const on = strip.find((i) => ids.has(i.exp.id));
   return on?.tab ?? lookTabs(strip)[0]?.id ?? 'effects';
 }
 
 /** The tab a look lives under, by experience id; null when it is not in the strip. */
-export function tabOfLook(strip: readonly LookItem[], id: string): LookTab | null {
+export function tabOfLook(strip: readonly LookItem[], id: string): BoothTab | null {
   return strip.find((i) => i.exp.id === id)?.tab ?? null;
 }
 
@@ -309,16 +314,17 @@ export function shouldShowLookHint(seen: boolean, lookCount: number): boolean {
 /* ── Per-category "None" + strip organisation ─────────────────────────── */
 
 /** What each tab's "None" tile says in the "More looks" sheet. */
-export const LOOK_NONE_LABEL: Record<LookTab, string> = {
+export const LOOK_NONE_LABEL: Record<BoothTab, string> = {
   frames: 'No frame',
   props: 'No prop',
   paint: 'No paint',
   effects: 'No effect',
+  decor: 'No decor',
 };
 
 /** True when nothing under `tab` is applied (its "None" tile lights). Sparkle
  *  is a separate switch, so it does not count against Effects' None. */
-export function tabIsClear(tab: LookTab, strip: readonly LookItem[], sel: DeckSelection): boolean {
+export function tabIsClear(tab: BoothTab, strip: readonly LookItem[], sel: DeckSelection): boolean {
   const ids = activeLookIds(strip, sel);
   return !strip.some((i) => i.tab === tab && ids.has(i.exp.id));
 }
@@ -329,7 +335,7 @@ export function tabIsClear(tab: LookTab, strip: readonly LookItem[], sel: DeckSe
  * Props and Paint are separate slots, so "No paint" never takes a prop off and
  * "No prop" never takes the paint off.
  */
-export function clearTabAction(tab: LookTab, strip: readonly LookItem[], sel: DeckSelection): LookAction | null {
+export function clearTabAction(tab: BoothTab, strip: readonly LookItem[], sel: DeckSelection): LookAction | null {
   if (tabIsClear(tab, strip, sel)) return null;
   if (tab === 'frames') return { category: 'frame', exp: null };
   if (tab === 'effects') return { category: 'effect', shaderId: 'none', exp: null };
@@ -345,7 +351,7 @@ export function clearTabAction(tab: LookTab, strip: readonly LookItem[], sel: De
  * the screen effects gone. `lit` = nothing of this tab is on.
  */
 export function deckNoneTile(
-  tab: LookTab, strip: readonly LookItem[], sel: DeckSelection, sparkles: boolean,
+  tab: BoothTab, strip: readonly LookItem[], sel: DeckSelection, sparkles: boolean,
 ): { lit: boolean; action: LookAction | null; sparklesOff: boolean } {
   const sparklesOff = tab === 'effects' && sparkles;
   const action = clearTabAction(tab, strip, sel);

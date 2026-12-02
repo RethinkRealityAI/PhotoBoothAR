@@ -57,11 +57,11 @@ const FLOOR_LOCK = qs.get('wlock') !== '0';
 const BOARD_DEPTH = 0.045;
 const GRID_FACTOR = 4;
 /** Orientation samples needed before Place unlocks (sensors settle). */
-const SETTLE_SAMPLES = 12;
+export const SETTLE_SAMPLES = 12;
 /** No sensor event within this long after asking → the phone has none (or refused). */
 const NO_SENSOR_MS = 1500;
 /** With no sensors, a fixed view: 12° below the horizon. */
-const STATIC_BETA = 78;
+export const STATIC_BETA = 78;
 
 type Phase = 'intro' | 'placing' | 'placed';
 
@@ -110,7 +110,7 @@ function screenAngle(): number {
   return typeof legacy === 'number' ? legacy : 0;
 }
 
-function useMotionSensors(store: WorldStore, enabled: boolean, onSensorState: (s: boolean) => void) {
+export function useMotionSensors(store: Pick<WorldStore, 'history' | 'samples' | 'sensors'>, enabled: boolean, onSensorState: (s: boolean) => void) {
   useEffect(() => {
     if (!enabled) return;
     const q = new THREE.Quaternion();
@@ -219,7 +219,7 @@ async function buildBoard(url: string, maxAniso: number): Promise<BoardParts> {
 }
 
 /** Soft contact shadow: one dark colour fading to clear. */
-function makeShadowTexture(): THREE.Texture {
+export function makeShadowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
@@ -233,7 +233,7 @@ function makeShadowTexture(): THREE.Texture {
 }
 
 /** The reticle: a thin accent ring of four arcs, a soft halo and a centre dot. */
-function makeReticleTexture(accent: string): THREE.Texture {
+export function makeReticleTexture(accent: string): THREE.Texture {
   const S = 512;
   const c = document.createElement('canvas');
   c.width = S; c.height = S;
@@ -712,7 +712,7 @@ export function askMotionAccess(): void {
 }
 
 /** Re-render when the engine's state changes, and poll its tracking status. */
-function useEngineState(engine: WorldSession | null) {
+export function useEngineState(engine: WorldSession | null) {
   const [, bump] = useState(0);
   const [limitedSince, setLimitedSince] = useState<number | null>(null);
   useEffect(() => {
