@@ -983,17 +983,26 @@ export class ShaderRunner {
     const gl = this.gl!;
     const cached = this.programs.get(def.id);
     if (cached) return cached;
-    const vs = gl.createShader(gl.VERTEX_SHADER)!;
+    // A LOST context (iOS caps live WebGL contexts per page and drops the
+    // oldest) answers createShader/createProgram with null, and passing that
+    // null to shaderSource THROWS — seen on real iPhones in client_errors
+    // ("Argument 1 ('shader') to WebGLRenderingContext.shaderSource must be an
+    // instance of WebGLShader"). Return null like a compile failure does, and
+    // cache nothing, so a restored context can compile on a later call.
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    if (!vs) return null;
     gl.shaderSource(vs, VERTEX);
     gl.compileShader(vs);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER)!;
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    if (!fs) return null;
     gl.shaderSource(fs, def.fragment);
     gl.compileShader(fs);
     if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
       console.error(`[shaders] ${def.id} compile error:`, gl.getShaderInfoLog(fs));
       return null;
     }
-    const prog = gl.createProgram()!;
+    const prog = gl.createProgram();
+    if (!prog) return null;
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
