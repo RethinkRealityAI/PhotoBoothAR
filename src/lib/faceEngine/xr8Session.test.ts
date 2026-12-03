@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { XR8_REQUIRED_FILES, isRealAsset, loadXr8 } from './xr8Session';
+import { XR8_REQUIRED_FILES, _resetXr8FilesVerified, isRealAsset, loadXr8, markXr8FilesVerified } from './xr8Session';
 
 describe('isRealAsset — the index.html-at-200 trap', () => {
   it('rejects the SPA fallback page for a script and for a model', () => {
@@ -36,6 +36,27 @@ describe('loadXr8 — rejects instead of hanging', () => {
     expect(fetchMock).toHaveBeenCalledTimes(XR8_REQUIRED_FILES.length);
     await expect(loadXr8('/xr8/', 200)).rejects.toThrow(/face-mesh-model/);
     expect(fetchMock).toHaveBeenCalledTimes(XR8_REQUIRED_FILES.length * 2); // not a cached rejection
+  });
+
+  it('skips the network HEAD probe for files this page already downloaded and checked', async () => {
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('document', {
+      querySelector: () => null,
+      createElement: () => ({ addEventListener() {}, dataset: {} }),
+      head: { appendChild() {} },
+    });
+    const fetchMock = vi.fn(async () => { throw new TypeError('Load failed'); }); // venue Wi-Fi drops the probe
+    vi.stubGlobal('fetch', fetchMock);
+    // Unverified: the dropped probe is fatal.
+    await expect(loadXr8('/verified/', 60)).rejects.toThrow(/unreachable: Load failed/);
+    markXr8FilesVerified('/verified/');
+    try {
+      // Verified: no probe at all, straight to the script (which never fires here).
+      await expect(loadXr8('/verified/', 60)).rejects.toThrow(/xr\.js load timed out/);
+      expect(fetchMock).toHaveBeenCalledTimes(XR8_REQUIRED_FILES.length); // only the first attempt's probes
+    } finally {
+      _resetXr8FilesVerified();
+    }
   });
 
   it('times out when xrloaded never fires', async () => {
