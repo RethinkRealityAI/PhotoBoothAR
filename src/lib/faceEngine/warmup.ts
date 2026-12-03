@@ -22,7 +22,7 @@
  *
  * Pure policy + an injectable runner: vitest pins both without a browser.
  */
-import { XR8_BASE_URL, XR8_REQUIRED_FILES } from './xr8Session';
+import { XR8_BASE_URL, XR8_REQUIRED_FILES, markXr8FilesVerified } from './xr8Session';
 
 /** What the face pipeline loads, in the order it needs them. The ear model is
  *  included because the engine runs with ears on (xr8Engine XR8_ENABLE_EARS,
@@ -77,6 +77,9 @@ export async function runFaceEngineWarmup(deps: WarmDeps, base: string = XR8_BAS
       return { ok: false, ms: deps.now() - t0, stage: 'file', file, error: describe(e) };
     }
   }
+  // Every file came back whole and real (fetchWholeFile rejects a non-2xx or
+  // an HTML fallback), so the booth may skip its network HEAD probe.
+  markXr8FilesVerified(base);
   try {
     await deps.importEngine();
   } catch (e) {

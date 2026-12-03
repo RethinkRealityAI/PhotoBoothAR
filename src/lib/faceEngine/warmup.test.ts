@@ -3,7 +3,8 @@ import {
   XR8_WARM_FILES, shouldWarmFaceEngine, runFaceEngineWarmup, warmFaceEngineOnce,
   _resetFaceEngineWarmup, type WarmDeps, type WarmFacts,
 } from './warmup';
-import { XR8_REQUIRED_FILES } from './xr8Session';
+import { XR8_REQUIRED_FILES, _resetXr8FilesVerified, loadXr8 } from './xr8Session';
+import { vi, afterEach } from 'vitest';
 import { XR8_ENABLE_EARS } from './xr8Engine';
 
 const PLATFORM: WarmFacts = { legacy: false, saveData: false, effectiveType: '4g', override: null };
@@ -90,5 +91,32 @@ describe('warmFaceEngineOnce', () => {
     await a;
     await warmFaceEngineOnce(d);
     expect(fetched.length).toBe(XR8_WARM_FILES.length);
+  });
+});
+
+describe('warm-up → booth handover', () => {
+  afterEach(() => { vi.unstubAllGlobals(); _resetXr8FilesVerified(); });
+
+  async function boothProbes(base: string): Promise<number> {
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('document', {
+      querySelector: () => null,
+      createElement: () => ({ addEventListener() {}, dataset: {} }),
+      head: { appendChild() {} },
+    });
+    const probe = vi.fn(async () => ({ status: 200, headers: { get: () => 'application/octet-stream' } }));
+    vi.stubGlobal('fetch', probe);
+    await loadXr8(base, 30).catch(() => {});
+    return probe.mock.calls.length;
+  }
+
+  it('a complete warm-up lets the booth skip its HEAD probes', async () => {
+    await runFaceEngineWarmup(deps().d, '/ok/');
+    expect(await boothProbes('/ok/')).toBe(0);
+  });
+
+  it('a failed warm-up leaves the probes in place', async () => {
+    await runFaceEngineWarmup(deps({ fetchFile: async () => { throw new Error('Load failed'); } }).d, '/bad/');
+    expect(await boothProbes('/bad/')).toBe(XR8_REQUIRED_FILES.length);
   });
 });
