@@ -157,6 +157,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'photo-strips',
       },
       {
+        id: 'flash',
+        title: 'Flash for dark venues',
+        line: 'A flash button lights faces in a dark room: the screen glows for selfies, and the phone’s light comes on for the back camera.',
+        detail: 'Off, Auto or On. Auto only fires when it’s dark. Videos get a ring light around the screen. The back light works on Android.',
+        icon: 'zap',
+        tag: 'New',
+      },
+      {
         id: 'challenges',
         title: 'Challenges and a leaderboard',
         line: 'Photo missions with points and a leaderboard keep guests shooting all night, and AI checks each shot fits.',

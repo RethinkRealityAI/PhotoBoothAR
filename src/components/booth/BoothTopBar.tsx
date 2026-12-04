@@ -21,12 +21,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Eye, EyeOff, MoreHorizontal, ScrollText, Sparkles, SwitchCamera, UploadCloud } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, MoreHorizontal, ScrollText, Sparkles, SwitchCamera, UploadCloud, Zap, ZapOff } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import ShareButton from '../ui/ShareButton';
 import ReportIssueButton from '../support/ReportIssueButton';
 import { haptic } from '../../lib/haptics';
 import { gestureToggleLabel } from '../../lib/gestureToggle';
+import { flashLabel, type FlashMode } from '../../lib/boothFlash';
 
 /** `/e/<slug>` (or `''` in a legacy single-event build) → the slug, or null. */
 function slugFromBasePath(basePath: string): string | null {
@@ -86,6 +87,46 @@ export interface BoothTopBarProps {
    * no circle, which is every legacy site and every Look without gestures.
    */
   gestures?: { on: boolean; onToggle: () => void };
+  /**
+   * Platform booths: the flash switch (lib/boothFlash.ts), Off → Auto → On.
+   * Absent ⇒ no circle: legacy sites, world mode, and a back camera whose
+   * browser offers no light.
+   */
+  flash?: { mode: FlashMode; onCycle: () => void };
+}
+
+/**
+ * The flash switch, in the gesture switch's style. On: a bolt in the event's
+ * accent, softly glowing. Auto: the same bolt with a small "A". Off: a
+ * dimmed, struck-through bolt.
+ */
+function FlashSwitch({ mode, onCycle }: { mode: FlashMode; onCycle: () => void }) {
+  const lit = mode !== 'off';
+  return (
+    <button
+      type="button"
+      aria-label={`${flashLabel(mode)}. Tap to change`}
+      title={flashLabel(mode)}
+      onClick={() => { haptic('toggle'); onCycle(); }}
+      data-flash-mode={mode}
+      className="pressable liquid-glass-raised relative flex h-11 w-11 items-center justify-center rounded-full transition-[border-color,box-shadow,color] duration-300"
+      style={mode === 'on'
+        ? { borderColor: 'var(--color-accent)', color: 'var(--color-accent)', boxShadow: '0 0 18px -4px rgba(var(--accent-rgb),0.7)' }
+        : mode === 'auto' ? { color: 'var(--color-accent)' } : undefined}
+    >
+      {lit
+        ? <Zap className="h-[18px] w-[18px]" fill={mode === 'on' ? 'currentColor' : 'none'} aria-hidden />
+        : <ZapOff className="h-[18px] w-[18px] opacity-55" aria-hidden />}
+      {mode === 'auto' && (
+        <span
+          aria-hidden
+          className="absolute bottom-[7px] right-[7px] font-sans text-[10px] font-bold leading-none"
+        >
+          A
+        </span>
+      )}
+    </button>
+  );
 }
 
 /**
@@ -132,7 +173,7 @@ function GestureSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) 
 }
 
 export default function BoothTopBar({
-  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures,
+  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures, flash,
 }: BoothTopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -189,6 +230,7 @@ export default function BoothTopBar({
           </div>
         ) : (
           <>
+            {flash && <FlashSwitch mode={flash.mode} onCycle={flash.onCycle} />}
             {gestures && <GestureSwitch on={gestures.on} onToggle={gestures.onToggle} />}
             {compact?.extra}
             {canFlip && (
