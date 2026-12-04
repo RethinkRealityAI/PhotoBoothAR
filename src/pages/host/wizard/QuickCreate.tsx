@@ -23,6 +23,7 @@
  * .previewAllowed) plays the same flow with a fake event: no sign-in, no
  * database writes. `&slug=` points its links at a real test event.
  */
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Camera, Check, LayoutGrid, Loader2, Monitor, RefreshCw, Wand2 } from 'lucide-react';
@@ -30,6 +31,7 @@ import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { goLiveResult } from '../../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../../lib/plans';
+import { UpgradeModal } from '../UpgradeCard';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
 import { countPicks } from '../../../lib/wizard/defaultBooth';
 import { DEFAULT_KIT_ID, eventKitById, kitPicks, type EventKit, type EventKitId } from '../../../lib/wizard/eventKits';
@@ -299,6 +301,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   const [retryFailed, setRetryFailed] = useState(false);
   // The account's one free event is used: retrying cannot help, a plan can.
   const [needsPlan, setNeedsPlan] = useState(freeEventUsed);
+  const [plansOpen, setPlansOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const desktop = useIsDesktop();
   useEffect(() => { headingRef.current?.focus(); }, []);
@@ -418,9 +421,11 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
             ) : needsPlan ? (
               <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-white/[0.08] px-4 py-3 text-[14.5px]">
                 <p className="mb-3">{FREE_EVENT_USED_MESSAGE} Your booth is saved and ready for when you do.</p>
-                <Link to={`/host/events/${ev.id}`} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
+                <button type="button" onClick={() => setPlansOpen(true)} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
                   See plans <ArrowRight className="w-4 h-4" aria-hidden />
-                </Link>
+                </button>
+                {/* Portalled: a fixed dialog inside a blurred/animated card is trapped by it. */}
+                {plansOpen && createPortal(<UpgradeModal eventUuid={ev.id} currentTier="free" returnPath={`/host/events/${ev.id}`} onClose={() => setPlansOpen(false)} />, document.body)}
               </div>
             ) : (
               <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">

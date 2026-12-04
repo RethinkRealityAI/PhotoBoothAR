@@ -83,7 +83,7 @@ const PRIVACY: Section[] = [
   {
     heading: 'Retention & your choices',
     body: [
-      'Photos and videos stay available for at least the period included in the event’s plan (from 7 days on Free to 2 years on Deluxe). Hosts can moderate and remove captures, or delete the whole event, at any time, and can request deletion of an event’s data by contacting us.',
+      'Photos and videos stay available for at least the period included in the event’s plan (30 days on Free, 1 year with an Event Pass or Beamwall Plus, and longer on some older plans). Hosts can moderate and remove captures, or delete the whole event, at any time, and can request deletion of an event’s data by contacting us.',
       'Hosts can update their account details or ask us to delete their account. Guests who want a capture removed should ask the event host or contact us.',
       `A guest email given at a booth is kept only for that event’s keepsake email and goes when that event’s data goes. Unsubscribing — there’s a link in every one of those emails — stops us sending to it, and you can ask us to delete it at any time by emailing ${CONTACT}.`,
       `To exercise any data right — access, correction or deletion — email ${CONTACT}.`,

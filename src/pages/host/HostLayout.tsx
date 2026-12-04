@@ -79,6 +79,8 @@ export default function HostLayout() {
    *  bar ignores it (its labels already hide below sm). */
   const rail = useRailCollapsed('host');
   const c = rail.collapsed;
+  /** Credits only buy AI generations: no balance chip while AI is off. */
+  const railCredits = ai === true ? credits : null;
   /** "Install app": null when this browser cannot install or already has. */
   const installApp = useInstallApp();
   usePageTitle(hostTitle(pathname));
@@ -271,33 +273,33 @@ export default function HostLayout() {
           </Tooltip>
           )}
 
-          <Tooltip label={credits !== null ? `Billing · ${credits} credit${credits === 1 ? '' : 's'}` : 'Billing'} side="right" disabled={!c}>
+          <Tooltip label={railCredits !== null ? `Billing · ${railCredits} credit${railCredits === 1 ? '' : 's'}` : 'Billing'} side="right" disabled={!c}>
           <NavLink to="/host/billing" onClick={() => haptic('tap')} aria-label="Billing" className={({ isActive }) => `${deskOnly} ${railState(isActive)}`}>
             <CreditCard className="w-[18px] h-[18px] shrink-0" />
             <span className={lbl}>
               Billing
               {/* Mobile keeps the inline credit hint; the sidebar shows the
                   dedicated pill in the account cluster below instead. */}
-              {credits !== null && <span className="md:hidden ml-1.5 text-brand-muted/60">· {credits} cr</span>}
+              {railCredits !== null && <span className="md:hidden ml-1.5 text-brand-muted/60">· {railCredits} cr</span>}
             </span>
           </NavLink>
           </Tooltip>
 
           {/* Account cluster — pinned to the sidebar bottom at md+. */}
           <div className="contents md:flex md:flex-col md:gap-1.5 md:mt-auto md:pt-4 md:border-t md:border-white/10">
-            {credits !== null && (
-              <Tooltip label={`${credits} credit${credits === 1 ? '' : 's'}`} hint="Top up in Billing" side="right" disabled={!c}>
+            {railCredits !== null && (
+              <Tooltip label={`${railCredits} credit${railCredits === 1 ? '' : 's'}`} hint="Top up in Billing" side="right" disabled={!c}>
               <Link
                 to="/host/billing"
                 title={c ? undefined : 'Credit balance — top up in Billing'}
-                aria-label={c ? `${credits} credit${credits === 1 ? '' : 's'}, top up in Billing` : undefined}
+                aria-label={c ? `${railCredits} credit${railCredits === 1 ? '' : 's'}, top up in Billing` : undefined}
                 onClick={() => haptic('tap')}
                 className={`pressable liquid-glass-inset hidden md:flex items-center gap-2.5 rounded-xl py-2.5 min-h-11 text-brand-muted/80 hover:text-brand-fg transition-colors ${c ? 'justify-center px-0' : 'px-3.5'}`}
               >
                 <Coins className="w-[18px] h-[18px] shrink-0 text-[color:var(--color-accent)]" />
                 {!c && (
                   <span className="font-label uppercase tracking-luxe text-[11px]">
-                    {credits} credit{credits === 1 ? '' : 's'}
+                    {railCredits} credit{railCredits === 1 ? '' : 's'}
                   </span>
                 )}
               </Link>
@@ -408,7 +410,7 @@ export default function HostLayout() {
             )}
             <Link role="menuitem" tabIndex={-1} to="/host/billing" className={menuItem}>
               <CreditCard className="w-[18px] h-[18px]" aria-hidden /> Billing
-              {credits !== null && <span className="ml-auto text-[12px] text-brand-muted">{credits} credit{credits === 1 ? '' : 's'}</span>}
+              {railCredits !== null && <span className="ml-auto text-[12px] text-brand-muted">{railCredits} credit{railCredits === 1 ? '' : 's'}</span>}
             </Link>
             <Link role="menuitem" tabIndex={-1} to="/guides" className={menuItem}>
               <BookOpen className="w-[18px] h-[18px]" aria-hidden /> Guides

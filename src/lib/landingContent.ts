@@ -27,6 +27,7 @@
  * because of a bad CMS row.
  */
 import { BETA_FREE } from './beta';
+import { AI_IN_PLANS } from './plans';
 import { EMPTY_HOME_OVERRIDES, normalizeHomeAssets, type HomeOverrides } from './homeAssets';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
@@ -248,7 +249,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     // ai-generate-image's FREE_IMAGES_PER_EVENT = 3.
     {
       q: 'What does it cost?',
-      a: `${BETA_FREE ? 'Nothing during the beta — no credit card needed. After the beta: ' : ''}Your first party is free: one event, up to 500 photos and 30-second videos, kept 30 days, with every feature. After that, an Event Pass is $29 per event ($19 until January 6), or Beamwall Plus is $10 a month for unlimited events. AI frames: 3 free per event, then credits.`,
+      a: `${BETA_FREE ? 'Nothing during the beta — no credit card needed. After the beta: ' : ''}Your first party is free: one event, up to 500 photos and 30-second videos, kept 30 days, with every feature. After that, an Event Pass is $29 per event ($19 until January 6), or Beamwall Plus is $10 a month for unlimited events.${AI_IN_PLANS ? ' AI frames: 3 free per event, then credits.' : ''}`,
     },
     ...(BETA_FREE
       ? [

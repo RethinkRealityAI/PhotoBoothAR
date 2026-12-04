@@ -137,7 +137,7 @@ export default function Overview() {
             value={formatCount(metrics.events.total)}
             sub={`${metrics.events.live} live · ${metrics.events.draft} draft · ${metrics.events.ended} ended`}
           />
-          <StatTile label="Active Pro" value={formatCount(metrics.activeSubscriptions)} sub="Pro subscriptions running now" />
+          <StatTile label="Active Plus" value={formatCount(metrics.activeSubscriptions)} sub="Beamwall Plus subscriptions running now" />
           <StatTile label="Revenue" value={formatCents(metrics.revenueCents)} sub="Paid orders in USD, all time" />
           <StatTile label="Credits outstanding" value={formatCount(metrics.outstandingCredits)} />
           <StatTile label="Photos & videos" value={formatCount(metrics.engagement.posts)} sub="Posted to walls" />
