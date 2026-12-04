@@ -120,6 +120,26 @@ export function sendOffFooterLines(eyebrow: string, eventName: string): string[]
   return [a, b];
 }
 
+/**
+ * The one line under "Sent!" on a platform event: the host's thank-you, then
+ * where the shot went, once. The old copy said "on its way to the live wall"
+ * and then the host's thank-you, which often ALSO mentioned the wall (and said
+ * "photo" for a video). So: keep the first sentence of the thank-you that does
+ * not talk about the wall, end it with "!", and add the one wall sentence with
+ * the right noun. No usable thank-you = "Thanks for celebrating!".
+ */
+export function sentMessage(thankYou: string | null | undefined, isVideo: boolean, pendingApproval: boolean): string {
+  const noun = isVideo ? 'video' : 'photo';
+  const sentences = (thankYou ?? '')
+    .split(/(?<=[.!?])\s+/)
+    .map((x) => x.trim())
+    .filter((x) => x !== '' && !/\bwall\b/i.test(x));
+  const thanks = sentences.length > 0 ? sentences[0].replace(/[.!?\s]+$/, '') + '!' : 'Thanks for celebrating!';
+  return pendingApproval
+    ? `${thanks} Your ${noun} joins the live wall once the hosts approve it.`
+    : `${thanks} Your ${noun} is on the live wall.`;
+}
+
 /* ── Challenge hand-off (/challenges → booth → Sent!) ────────────────── */
 
 /** Router state a challenge row navigates to the booth with. Only the id

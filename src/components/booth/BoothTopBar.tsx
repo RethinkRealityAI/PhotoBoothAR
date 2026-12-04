@@ -72,7 +72,7 @@ export interface BoothTopBarProps {
   onFlip: () => void;
   /**
    * Platform booths only: the minimal bar — a back circle on the left, then
-   * (right) an optional extra circle (the self-timer), flip and "more", with
+   * (right) an optional extra circle (the self-timer) and "more", with
    * "Hide controls" tucked into the more menu. Absent ⇒ exactly today's bar,
    * which is what the legacy single-event sites keep.
    */

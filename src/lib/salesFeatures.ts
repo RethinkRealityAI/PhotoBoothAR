@@ -257,7 +257,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'reactions',
         title: 'Live reactions',
         line: 'Guests tap a heart or a laugh on any photo and it floats up from that photo on the big screen.',
-        detail: 'Guests can also jump straight to their own photo on the wall from the “Sent!” screen.',
+        detail: 'A big “See it on the wall” button on the “Sent!” screen, in a colour picked to complement the event’s theme, takes guests straight to their own photo.',
         icon: 'sparkles',
         tag: 'New',
       },
