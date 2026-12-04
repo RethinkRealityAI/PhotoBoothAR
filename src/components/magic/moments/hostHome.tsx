@@ -11,7 +11,7 @@
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowUpRight, Images, Plus } from 'lucide-react';
-import { BEAMY_STILL, BeamyLoader, BeamyNote, MagicBurst, MagicCelebration, MagicScope, kitMagic, type KitMagic } from '../Magic';
+import { BEAMY_STILL, BeamyLoader, BeamyNote, LivelyBeamy, MagicBurst, MagicCelebration, MagicScope, kitMagic, type KitMagic } from '../Magic';
 import ThemePackBackdrop, { PAINTED_SCENES } from '../../theme/ThemePackBackdrop';
 import { themePackVars, type EventTheme } from '../../../lib/themePacks';
 import { checkoutAnnouncement, checkoutCopy, type CheckoutOutcome, type CheckoutScope } from '../../../lib/checkoutReturn';
@@ -68,10 +68,9 @@ export function PaymentCelebration({ outcome, fire, scope, magic, theme, onDismi
             className={`qc-rise rounded-[24px] ${themed ? 'qc-card' : 'liquid-glass-raised'} p-4 sm:p-5 text-brand-fg shadow-[0_30px_60px_-30px_rgba(6,4,30,0.9)]`}
           >
             <section aria-label={copy.title} className="flex items-start gap-3 sm:gap-4">
-              <div className="relative shrink-0 pt-1" aria-hidden>
-                <div className="qc-beamy-glow" />
-                <img src={BEAMY_STILL} alt="" width={360} height={330} decoding="async" className="qc-beamy relative h-16 w-auto sm:h-20 drop-shadow-[0_12px_20px_rgba(10,8,40,0.45)]" />
-              </div>
+              <LivelyBeamy className="shrink-0 pt-1" glow={<div className="qc-beamy-glow" />}>
+                <img src={BEAMY_STILL} alt="" aria-hidden width={360} height={330} decoding="async" className="qc-beamy relative h-16 w-auto sm:h-20 drop-shadow-[0_12px_20px_rgba(10,8,40,0.45)]" />
+              </LivelyBeamy>
               <div className="min-w-0 flex-1">
                 <p key={`${outcome}-${String(fire)}`} className="qc-bubble relative mb-2.5 inline-block !px-3 !py-1.5 !text-[14px]" data-tail="left">{copy.line}</p>
                 <p className="font-display text-[18px] font-semibold leading-snug">{copy.title}</p>
@@ -210,10 +209,9 @@ export function SupportSentBody({ emailed, signedIn, refCode, onDone, fire = 1 }
       </div>
       <div className="relative mb-3 flex flex-col items-center">
         <p className="qc-bubble relative mb-3 !text-[14px]">Thanks for telling us!</p>
-        <div className="relative">
-          <div className="qc-beamy-glow" aria-hidden />
+        <LivelyBeamy glow={<div className="qc-beamy-glow" aria-hidden />}>
           <img src={BEAMY_STILL} alt="" aria-hidden width={360} height={330} className="qc-beamy relative h-20 w-auto drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]" />
-        </div>
+        </LivelyBeamy>
       </div>
       <h2 className="relative font-serif text-xl text-foil-static mb-2">We've got it.</h2>
       <p className="relative font-sans text-sm text-brand-muted/70 leading-relaxed mb-4">

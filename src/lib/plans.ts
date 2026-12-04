@@ -274,6 +274,22 @@ export const PLUS = {
   storageGb: 15,
 };
 
+/** Billing's Plus storage bar: share used, a short label and how loud to be.
+ *  'near' from 90%, 'full' at the limit (guest uploads stop: submit-post's
+ *  storage_full). Decimal-free GB under 10 reads as "3.2 GB". */
+export function plusStorageState(usedBytes: number, limitBytes: number): {
+  pct: number; label: string; level: 'ok' | 'near' | 'full';
+} {
+  const GB = 1024 ** 3;
+  const safeLimit = limitBytes > 0 ? limitBytes : 1;
+  const used = Math.max(0, usedBytes);
+  const pct = Math.min(100, (used / safeLimit) * 100);
+  const gb = used / GB;
+  const usedLabel = gb === 0 ? '0' : gb < 0.1 ? '<0.1' : gb < 10 ? gb.toFixed(1) : String(Math.round(gb));
+  const level = used >= limitBytes ? 'full' : pct >= 90 ? 'near' : 'ok';
+  return { pct, label: `${usedLabel} GB of ${Math.round(limitBytes / GB)} GB used`, level };
+}
+
 /** Whole dollars when exact ("$19"), else two decimals ("$9.50"). */
 export function formatUsd(cents: number): string {
   return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
@@ -295,6 +311,27 @@ export const PLAN_LABEL: Record<PlanTier, string> = {
   deluxe: 'Deluxe',
 };
 
+/**
+ * Plan keys as admin screens should show them: the customer-facing name, and
+ * the internal key where it differs, so "premium" never reads as a plan we
+ * still sell under that name. Covers event tiers, orders.tier values ('pro' =
+ * Plus monthly, 'yearly') and the usage report's host buckets.
+ */
+export function adminPlanLabel(key: string | null | undefined): string {
+  switch (key) {
+    case 'free': return 'Free';
+    case 'premium': return 'Event Pass (premium)';
+    case 'event_pass': return 'Event Pass';
+    case 'essentials': return 'Essentials (retired)';
+    case 'deluxe': return 'Deluxe (retired)';
+    case 'plus': return 'Beamwall Plus';
+    case 'pro': return 'Plus monthly';
+    case 'monthly': return 'Plus monthly';
+    case 'yearly': return 'Plus yearly';
+    default: return key ?? '';
+  }
+}
+
 /* ── The plan cards (landing pricing + /beamy) ───────────────────────── */
 
 /** A time-boxed deal on a card: the struck-through price and when it ends. */
@@ -314,6 +351,21 @@ export function saleCountdown(now: Date, ends: Date): { days: number; hours: num
   return { days: Math.floor(totalMin / 1440), hours: Math.floor((totalMin % 1440) / 60), minutes: totalMin % 60 };
 }
 
+/**
+ * Whether the plans may promise AI (AI frames, AI credits). OFF while host AI
+ * is admin-only (owner, 2026-11-30: "I don't want AI features at this present
+ * moment, maybe later on"; platform_settings.ai_for_hosts = false). Selling
+ * credits a host cannot spend invites refunds. The webhook still grants the
+ * credits, so they are waiting when AI opens up: flip this to true then, and
+ * every plan card, upgrade window and Billing line brings the AI copy back.
+ */
+export const AI_IN_PLANS = false;
+
+/** The plan's AI line, or nothing while AI_IN_PLANS is off. */
+function aiLine(line: string): string[] {
+  return AI_IN_PLANS ? [line] : [];
+}
+
 /** The line under the cards that points businesses at the sales-led plans. */
 export const PLANS_BUSINESS_LINE = 'Hosting events for clients? Ask us about planner and agency plans.';
 
@@ -330,7 +382,8 @@ export function planCards(now: Date = new Date()): PlanCard[] {
     {
       name: 'Free', price: '$0', unit: 'your first party', blurb: 'Your first party is on us. Every feature included.',
       features: [
-        '1 event per account', 'Every Look, the live wall and AI frames', formatPostCap(E.free.maxPosts, E.free.videoEnabled),
+        '1 event per account', AI_IN_PLANS ? 'Every Look, the live wall and AI frames' : 'Every Look and the live wall',
+        formatPostCap(E.free.maxPosts, E.free.videoEnabled),
         formatVideoLength(E.free.videoMaxSec), formatRetention(E.free.retentionDays), 'Small Beamwall badge on photos',
       ],
     },
@@ -348,7 +401,7 @@ export function planCards(now: Date = new Date()): PlanCard[] {
       blurb: 'One party, one payment, no subscription.',
       features: [
         formatPostCap(E.premium.maxPosts, E.premium.videoEnabled), 'No badge', formatVideoLength(E.premium.videoMaxSec),
-        'Keepsake cards', formatRetention(E.premium.retentionDays), `+${EVENT_PASS.credits} AI credits`,
+        'Keepsake cards', formatRetention(E.premium.retentionDays), ...aiLine(`+${EVENT_PASS.credits} AI credits`),
       ],
       popular: true,
     },
@@ -357,7 +410,7 @@ export function planCards(now: Date = new Date()): PlanCard[] {
       blurb: 'For hosts with more than one party a year.',
       features: [
         'Unlimited events', `Everything in the ${PLAN_LABEL.premium}`, `${PLUS.storageGb} GB of photos & videos`,
-        `+${PLUS.monthlyCredits} AI credits a month`, 'Cancel anytime',
+        ...aiLine(`+${PLUS.monthlyCredits} AI credits a month`), 'Cancel anytime',
       ],
     },
   ];

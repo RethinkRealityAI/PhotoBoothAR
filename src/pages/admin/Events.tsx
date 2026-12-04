@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import { AdminHeader, AdminPage, AdminSearch, RefreshButton } from './AdminChrome';
 import { fetchEvents, setEventStatus, setEventTier, type AdminEventRow } from '../../lib/admin';
 import { formatDate } from '../../lib/adminFormat';
+import { adminPlanLabel } from '../../lib/plans';
 import { listFootnote, type ListQuery } from '../../lib/serverList';
 import { useServerList } from '../../lib/useServerList';
 import DataTable, { type Column } from '../../components/ui/DataTable';
@@ -94,7 +95,7 @@ export default function Events() {
       ),
     },
     { key: 'type', label: 'Type', render: (e) => <span className="capitalize">{e.event_type}</span> },
-    { key: 'plan', label: 'Plan', render: (e) => <span className="capitalize">{e.plan_tier}</span> },
+    { key: 'plan', label: 'Plan', render: (e) => <span>{adminPlanLabel(e.plan_tier)}</span> },
     { key: 'status', label: 'Status', render: (e) => <StatusPill status={e.status} /> },
     { key: 'created', label: 'Created', render: (e) => formatDate(e.created_at) },
     {
@@ -172,7 +173,7 @@ export default function Events() {
       {tierTarget && (
         <Modal title={`Comp plan — ${tierTarget.name}`} onClose={() => setTierTarget(null)} maxWidthClass="max-w-sm">
           <p className="font-sans text-xs text-brand-muted/75 mb-5">
-            Currently <span className="capitalize">{tierTarget.plan_tier}</span>. This grants the tier directly.
+            Currently <span>{adminPlanLabel(tierTarget.plan_tier)}</span>. This grants the tier directly.
             It does not charge Stripe or create a purchase record.
           </p>
           <div className="flex flex-col gap-2">
@@ -183,7 +184,7 @@ export default function Events() {
                 disabled={busy}
                 className="pressable rounded-xl border border-white/10 bg-white/[0.06] hover:bg-white/[0.1] px-4 min-h-11 font-sans text-sm text-brand-fg/90 transition-colors disabled:opacity-40 text-left"
               >
-                Comp to {t}
+                Comp to {adminPlanLabel(t)}
               </button>
             ))}
           </div>

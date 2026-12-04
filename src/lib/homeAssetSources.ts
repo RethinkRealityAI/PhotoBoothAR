@@ -80,10 +80,10 @@ export interface BuiltinAsset {
 /** Every bundled prop GLB (public/models/props/<file>.glb, its .webp beside it). */
 const BUNDLED_PROPS: Array<[string, string]> = [
   ['aviator-glasses', 'Aviators'], ['beamy-face-paint', 'Butterfly face paint'], ['beamy-masquerade', 'Gold masquerade'],
-  ['elf-ears', 'Elf ears'], ['elf-hat', 'Elf hat'], ['emerald-necklace', 'Emerald necklace'], ['garnet-earrings', 'Garnet earrings'],
+  ['elf-ears', 'Elf ears'], ['emerald-necklace', 'Emerald necklace'], ['garnet-earrings', 'Garnet earrings'],
   ['holly-crown', 'Holly crown'],
   ['reindeer-antlers', 'Reindeer antlers'], ['royal-crown', 'Royal crown'], ['rudolph-nose', 'Rudolph nose'],
-  ['santa-beard', 'Santa beard'], ['santa-hat', 'Santa hat'], ['snowflake-tiara', 'Snowflake tiara'], ['top-hat', 'Top hat'],
+  ['santa-beard-hd', 'Santa beard'], ['santa-hat-hd', 'Santa hat'], ['snowflake-tiara', 'Snowflake tiara'], ['top-hat', 'Top hat'],
   ['tree-hat', 'Christmas tree hat'],
 ];
 /** Every bundled frame (public/guides/frames/<file>.png, thumb/<file>.webp). */

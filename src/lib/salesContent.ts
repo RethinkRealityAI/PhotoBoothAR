@@ -146,14 +146,14 @@ const NA_PLANNERS_DECK: Deck = {
       title: 'Everything a booth does, and more',
       items: [
         { title: 'Branded AR frames', body: 'Face-tracked frames and effects in their colours.', icon: 'Frame', showcase: 'frames' },
-        { title: 'AI-designed frames', body: 'Describe the theme; get frames in minutes.', icon: 'Wand2', showcase: 'ai' },
+        { title: 'Custom-designed frames', body: 'Tell us the theme; our team designs frames in minutes.', icon: 'Wand2', showcase: 'ai' },
         { title: 'Live photo wall', body: 'Every shot lands on the big screen.', icon: 'MonitorPlay', showcase: 'wall' },
         { title: 'Challenges & leaderboard', body: 'Photo missions that get the room moving.', icon: 'Trophy', showcase: 'challenges' },
         { title: 'Keepsake cards', body: 'Guest moments compiled into one animated card.', icon: 'Mail', showcase: 'keepsake' },
         { title: 'Moderation built in', body: 'Approve photos before they hit the wall.', icon: 'ShieldCheck', showcase: 'moderation' },
       ],
       notes:
-        'Match features to their client types: weddings love keepsake cards, corporate clients love branded frames and challenges. Every plan has AI frames; keepsake cards come with the Event Pass and Plus.',
+        'Match features to their client types: weddings love keepsake cards, corporate clients love branded frames and challenges. Keepsake cards come with the Event Pass and Plus.',
     },
     {
       id: 'offer',
@@ -269,7 +269,7 @@ const NA_BRANDS_DECK: Deck = {
       eyebrow: 'How it works',
       title: 'Live in three steps',
       items: [
-        { title: 'Brand the booth', body: 'Your logo, colours and AI-designed frames.', icon: 'Palette' },
+        { title: 'Brand the booth', body: 'Your logo, colours and custom frames.', icon: 'Palette' },
         { title: 'Put up one QR', body: 'Stand signage, lanyards, slides or screens.', icon: 'QrCode' },
         { title: 'Watch the wall fill', body: 'Every shot beams live to your screen.', icon: 'MonitorPlay' },
       ],
@@ -293,7 +293,7 @@ const NA_BRANDS_DECK: Deck = {
       title: 'Made to draw a crowd',
       items: [
         { title: 'Branded AR frames', body: 'Face-tracked, on-brand, in every photo.', icon: 'Frame', showcase: 'frames' },
-        { title: 'AI frame studio', body: 'Describe the campaign; get frames in minutes.', icon: 'Wand2', showcase: 'ai' },
+        { title: 'Custom frame design', body: 'Share the campaign; our team designs frames in minutes.', icon: 'Wand2', showcase: 'ai' },
         { title: 'Photo challenges', body: 'Missions and a leaderboard to keep people playing.', icon: 'Trophy', showcase: 'challenges' },
         { title: 'Live wall', body: 'A moving screen that pulls people over.', icon: 'MonitorPlay', showcase: 'wall' },
         { title: 'Moderation', body: 'Approve photos before they hit the wall.', icon: 'ShieldCheck', showcase: 'moderation' },
@@ -427,7 +427,7 @@ const NA_CREATORS_DECK: Deck = {
       eyebrow: 'How it works',
       title: 'Set it up tonight',
       items: [
-        { title: 'Design your frame', body: 'Your look, or describe it to the AI.', icon: 'Wand2' },
+        { title: 'Pick your frame', body: 'From the library, in your colours.', icon: 'Wand2' },
         { title: 'Share the QR', body: 'On the door, the screen, or your story.', icon: 'QrCode' },
         { title: 'Fans fill the wall', body: 'Every shot beams live to the room.', icon: 'MonitorPlay' },
       ],
@@ -596,7 +596,7 @@ const NG_PLANNERS_DECK: Deck = {
       title: 'More than a booth, for every guest',
       items: [
         { title: 'Custom AR frames', body: 'Names, monograms and colours on every shot.', icon: 'Frame', showcase: 'frames' },
-        { title: 'AI-designed in minutes', body: 'Describe the theme; get frames fast.', icon: 'Wand2', showcase: 'ai' },
+        { title: 'Designed in minutes', body: 'Tell us the theme; our team designs frames fast.', icon: 'Wand2', showcase: 'ai' },
         { title: 'Live photo wall', body: 'Every guest on the big screen.', icon: 'MonitorPlay', showcase: 'wall' },
         { title: 'Challenges & leaderboard', body: 'Photo missions that get the hall moving.', icon: 'Trophy', showcase: 'challenges' },
         { title: 'Keepsake cards & film', body: 'Guest moments compiled for the couple.', icon: 'Film', showcase: 'keepsake' },
@@ -981,7 +981,7 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
     points: [
       'You know how a booth serves one guest at a time? We put the booth in every guest’s pocket.',
       'Guests scan one QR code, take branded AR photos and videos in their browser, and watch them land on a live wall in real time.',
-      'Hosts get AI-designed frames in minutes, photo challenges with a leaderboard, moderation, a gallery link, and keepsake cards or a highlight film afterwards.',
+      'Hosts get custom-designed frames, photo challenges with a leaderboard, moderation, a gallery link, and keepsake cards or a highlight film afterwards.',
       'North America: the first party is free, then $29 per event self-serve (or $10 a month for frequent hosts), or Signature from $495 and we build it for you. Nigeria: Signature from ₦200,000, invoiced.',
     ],
   },
@@ -1003,7 +1003,7 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
       'No hardware: nothing to hire, transport, power or staff.',
       'Guests use their own phones in the browser — no app download, no queue.',
       'Live wall + keepsakes: shots beam onto the big screen, then become cards or a highlight film.',
-      'AI-designed frames in minutes; a full build takes under 20 minutes, so every event looks custom.',
+      'Custom frames designed by our team in minutes; a full build takes under 20 minutes, so every event looks custom.',
     ],
   },
   {
@@ -1056,7 +1056,7 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
     points: [
       '1. Open the deck’s live booth slide on a shared screen (or the /try link full screen).',
       '2. Have them scan the code and beam their own phone onto the wall.',
-      '3. Show the AI frame studio: describe their theme, watch frames appear.',
+      '3. Show the frame library, then a custom frame we built for a past event.',
       '4. Show challenges + leaderboard, then a keepsake card.',
       '5. Ask: “Which of your upcoming events would this fit?” — then book it.',
     ],
@@ -1240,7 +1240,7 @@ export const THIRTY_DAY_PLAN: PlanWeek[] = [
     theme: 'Learn it, live it',
     goal: 'Run 1 test event yourself, demo in under 10 minutes, build a 100-prospect list, and collect 10 real 360-booth quotes.',
     tasks: [
-      { id: 'w1-test-event', title: 'Run a test event end to end', detail: 'Create the event, design an AI frame, scan the QR, post to the wall, try a challenge, moderate a post.' },
+      { id: 'w1-test-event', title: 'Run a test event end to end', detail: 'Create the event, pick a frame, scan the QR, post to the wall, try a challenge, moderate a post.' },
       { id: 'w1-demo', title: 'Practise the demo flow 5 times', detail: 'Record yourself once; time it under 10 minutes.' },
       { id: 'w1-list', title: 'Build a 100-prospect list', detail: '70 Nigeria (mostly planners), 30 North America — note where you found each contact.' },
       { id: 'w1-benchmarks', title: 'Collect 10 real 360-booth rental quotes', detail: 'Ask Lagos and Abuja vendors on WhatsApp for their rate card (hours, attendant, branding included?). Send the results to Dapo and log them in the CRM notes. Published rates are approximate (₦200k–₦400k typical).' },

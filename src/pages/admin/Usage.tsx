@@ -17,6 +17,7 @@ import { AlertTriangle, CircleHelp, ExternalLink, ShieldCheck, TriangleAlert } f
 import { AdminHeader, AdminNotice, AdminPage, RefreshButton, StatTile } from './AdminChrome';
 import { fetchUsageReport } from '../../lib/admin';
 import { formatCents, formatCount } from '../../lib/adminFormat';
+import { adminPlanLabel } from '../../lib/plans';
 import {
   capacitySignals, deadlineActions, formatPercent, formatStorage, monthlyUploadBytes, nightEstimate,
   paidConversion, paidPlanHosts, PLAN_LIMITS, POSTHOG_DASHBOARD_URL, POSTHOG_KEYS_URL, NETLIFY_TOKENS_URL,
@@ -253,7 +254,7 @@ function GrowthTab({ r }: { r: UsageReport }) {
         <Panel title="Hosts by plan" aside={`${paidPlanHosts(h.byPlan)} on a paid plan now`}>
           <ul className="grid gap-1.5 font-sans text-[12px]">
             {plans.map(([tier, n]) => (
-              <li key={tier} className="flex justify-between"><span className="capitalize text-brand-fg">{tier}</span><span className="tabular-nums text-brand-fg/90">{formatCount(n)}</span></li>
+              <li key={tier} className="flex justify-between"><span className="text-brand-fg">{adminPlanLabel(tier)}</span><span className="tabular-nums text-brand-fg/90">{formatCount(n)}</span></li>
             ))}
           </ul>
         </Panel>
