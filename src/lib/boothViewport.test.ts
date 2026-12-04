@@ -6,6 +6,7 @@ import {
   isDoubleTapZoom,
   isPlatformBooth,
   lockViewport,
+  lockedViewportContent,
   shouldBlockTouchMove,
   type LockDocument,
   type LockElement,
@@ -197,5 +198,37 @@ describe('lockViewport', () => {
     expect(scrolls).toEqual([[0, 0], [0, 0]]);
     release();
     expect(count('focusout')).toBe(0);
+  });
+});
+
+describe('viewport meta while zoom is locked (Android pinch, Dec 4 2026)', () => {
+  const SITE = 'width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content';
+  it('adds maximum-scale=1 and user-scalable=no, keeping the rest', () => {
+    expect(lockedViewportContent(SITE)).toBe(`${SITE}, maximum-scale=1, user-scalable=no`);
+  });
+  it('replaces existing zoom settings instead of duplicating them', () => {
+    expect(lockedViewportContent('width=device-width, maximum-scale=5, user-scalable=yes'))
+      .toBe('width=device-width, maximum-scale=1, user-scalable=no');
+  });
+  it('sets the meta on a zoom lock and restores the site value on release', () => {
+    const doc = fakeDoc();
+    let content = SITE;
+    const meta = { getAttribute: () => content, setAttribute: (_: string, v: string) => { content = v; } };
+    const d: LockDocument = { ...doc.doc, querySelector: () => meta };
+    const win: LockWindow = { scrollTo() {}, setTimeout: () => 0, clearTimeout() {} };
+    const release = lockViewport(d, win, { zoom: true });
+    expect(content).toContain('user-scalable=no');
+    release();
+    expect(content).toBe(SITE);
+  });
+  it('a scroll-only lock (welcome page) leaves the meta alone', () => {
+    const doc = fakeDoc();
+    let content = SITE;
+    const meta = { getAttribute: () => content, setAttribute: (_: string, v: string) => { content = v; } };
+    const d: LockDocument = { ...doc.doc, querySelector: () => meta };
+    const win: LockWindow = { scrollTo() {}, setTimeout: () => 0, clearTimeout() {} };
+    const release = lockViewport(d, win, { zoom: false });
+    expect(content).toBe(SITE);
+    release();
   });
 });
