@@ -92,8 +92,14 @@ export interface LockElement {
   removeAttribute(name: string): void;
 }
 type Listener = (e: never) => void;
+export interface LockMeta {
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+}
 export interface LockDocument {
   documentElement: LockElement;
+  /** Optional so older fakes still satisfy it; the real DOM always has it. */
+  querySelector?(selector: string): LockMeta | null;
   body: LockElement | null;
   addEventListener(type: string, fn: Listener, opts?: AddEventListenerOptions): void;
   removeEventListener(type: string, fn: Listener, opts?: EventListenerOptions): void;
@@ -126,6 +132,34 @@ function isInteractive(target: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The viewport meta while zoom is locked. Android browsers (Chrome, Samsung
+ * Internet) zoom the booth on a pinch even with the touch listeners below,
+ * leaving only the camera feed on screen with every control pushed out of
+ * view (Dapo, Dec 4 2026). They do honour `maximum-scale=1, user-scalable=no`,
+ * so the booth sets it while it is open and puts the site's own (zoomable,
+ * WCAG 1.4.4) value back when it closes. iOS ignores it: the gesture/touch
+ * listeners cover iOS.
+ */
+export function lockedViewportContent(original: string): string {
+  const kept = original
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p !== '' && !/^(maximum-scale|minimum-scale|user-scalable)\s*=/i.test(p));
+  return [...kept, 'maximum-scale=1', 'user-scalable=no'].join(', ');
+}
+
+function lockViewportMeta(doc: LockDocument): () => void {
+  let meta: LockMeta | null = null;
+  try { meta = doc.querySelector?.('meta[name="viewport"]') ?? null; } catch { meta = null; }
+  if (meta === null) return () => {};
+  const original = meta.getAttribute('content');
+  if (original === null) return () => {};
+  const m = meta;
+  m.setAttribute('content', lockedViewportContent(original));
+  return () => { m.setAttribute('content', original); };
 }
 
 /* ── Ref-counted lock ─────────────────────────────────────────────────── */
@@ -182,7 +216,9 @@ function addZoomListeners(doc: LockDocument): () => void {
   for (const g of gestures) doc.addEventListener(g, block as Listener, opts);
   doc.addEventListener('touchmove', onTouchMove as Listener, opts);
   doc.addEventListener('touchend', onTouchEnd as Listener, opts);
+  const restoreMeta = lockViewportMeta(doc);
   return () => {
+    restoreMeta();
     for (const g of gestures) doc.removeEventListener(g, block as Listener, opts);
     doc.removeEventListener('touchmove', onTouchMove as Listener, opts);
     doc.removeEventListener('touchend', onTouchEnd as Listener, opts);

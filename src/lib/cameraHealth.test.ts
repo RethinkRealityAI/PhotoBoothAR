@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraHealthVerdict, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
-  REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, type CameraHealthSample,
+  REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STREAM_MS,
+  type CameraHealthSample,
 } from './cameraHealth';
 
 const healthy: CameraHealthSample = {
@@ -58,5 +59,27 @@ describe('tickIsTrustworthy', () => {
     expect(tickIsTrustworthy(1000, 1000)).toBe(true);
     expect(tickIsTrustworthy(2000, 1000)).toBe(true);
     expect(tickIsTrustworthy(2001, 1000)).toBe(false);
+  });
+});
+
+describe('fresh-stream freeze (Samsung flip, Dec 4 2026)', () => {
+  it('re-opens a just-opened camera that showed frames and then froze for 1.5 s', () => {
+    expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, streamAgeMs: 3_000, sawFrame: true }))
+      .toEqual({ action: 'reacquire', reason: 'stalled' });
+  });
+  it('keeps the normal 4 s limit once the stream is old', () => {
+    expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, streamAgeMs: FRESH_STREAM_MS, sawFrame: true }).action).toBe('play');
+  });
+  it('never takes the fast path before the first frame', () => {
+    expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, streamAgeMs: 3_000, sawFrame: false }).action).toBe('play');
+  });
+  it('only for the first re-open in a row, so a slow phone cannot be rushed to give-up', () => {
+    expect(v({
+      frameStalledMs: FRESH_STALL_REACQUIRE_MS, streamAgeMs: 3_000, sawFrame: true,
+      reacquiresInARow: 1, sinceReacquireMs: 9_000,
+    }).action).toBe('play');
+  });
+  it('an unknown age behaves exactly as before', () => {
+    expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, sawFrame: true }).action).toBe('play');
   });
 });
