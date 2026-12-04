@@ -41,6 +41,7 @@ import { claimFrameInference } from './inferenceToken';
 import { estimateEars, type EarEstimate } from './earPoints';
 import { readMaxFacesOverride, resolveMaxFaces } from './multiFace';
 import { createFrameLockGuard, frameLockShouldUseLive, resetFrameLockGuard } from './frameLockGuard';
+import { BACKUP_PREFETCH_AFTER_MS, browserBackupDeps, runBackupPrefetch, shouldPrefetchBackup } from './backupPrefetch';
 export { claimFrameInference, FRAME_INFERENCE_TOKEN } from './inferenceToken';
 
 /** Long enough for a cold 8th Wall download + wasm compile on a mid phone over
@@ -154,6 +155,10 @@ let xr8MaxFaces = 1;
 let wanted = false;
 let reportedFallback = false;
 let warnedUnwanted = false;
+/** MediaPipe's files, downloading while 8th Wall is slow (backupPrefetch.ts); never rejects. */
+let backupPrefetch: Promise<void> | null = null;
+let backupAbort: AbortController | null = null;
+let backupTimer: ReturnType<typeof setTimeout> | undefined;
 
 const listeners = new Set<() => void>();
 let info: FaceEngineInfo = computeInfo();
@@ -279,7 +284,9 @@ function startMp(): void {
       reject(new Error(`MediaPipe init timed out after ${MP_INIT_TIMEOUT_MS / 1000}s`));
     }, MP_INIT_TIMEOUT_MS);
   });
-  const boot = getMp().init();
+  // A backup download still running: let it finish first, so MediaPipe reads
+  // the bytes from the device instead of fetching the same file a second time.
+  const boot = backupPrefetch === null ? getMp().init() : backupPrefetch.then(() => getMp().init());
   // A boot that finishes after the timeout gave up still makes the landmarker:
   // adopt it (the guest gets tracking late rather than never).
   boot.then(
@@ -321,9 +328,52 @@ function prewarmPending(): void {
   try { pendingXr8.prewarm?.(lastVideo); } catch { /* a warm start is only an optimisation */ }
 }
 
+/**
+ * Platform booths in pure xr8 mode: if 8th Wall is still loading after
+ * BACKUP_PREFETCH_AFTER_MS, download MediaPipe's files behind it (bytes only),
+ * so a fallback is not a second download from zero (issue #176).
+ */
+function armBackupPrefetch(): void {
+  clearTimeout(backupTimer);
+  const conn = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    : undefined;
+  const arm = shouldPrefetchBackup({
+    browser: typeof window !== 'undefined' && typeof fetch === 'function' && typeof AbortController !== 'undefined',
+    legacy: isLegacyFaceSession(),
+    mode: requested,
+    saveData: conn?.saveData === true,
+    effectiveType: conn?.effectiveType ?? null,
+  });
+  if (!arm) return;
+  backupTimer = setTimeout(() => {
+    if (xr8Status !== 'loading' || mpStatus !== 'idle' || backupPrefetch !== null) return;
+    const ctl = new AbortController();
+    backupAbort = ctl;
+    backupPrefetch = runBackupPrefetch(browserBackupDeps(), ctl.signal)
+      .then((r) => {
+        if (backupAbort === ctl) backupAbort = null;
+        const props = 'error' in r
+          ? { ok: false, ms: Math.round(r.ms), stage: r.stage, file: r.file ?? null, error: r.error.slice(0, 120) }
+          : { ok: true, ms: Math.round(r.ms), files: r.files };
+        // Dynamic for the same reason as reportOnce: telemetry pulls the supabase client.
+        void import('../telemetry').then((m) => m.track('engine_backup_prefetch', props)).catch(() => {});
+      })
+      .catch(() => {});
+  }, BACKUP_PREFETCH_AFTER_MS);
+}
+
+/** 8th Wall came up: the backup is not needed, stop downloading it. */
+function cancelBackupPrefetch(): void {
+  clearTimeout(backupTimer);
+  backupAbort?.abort();
+  backupAbort = null;
+}
+
 function startXr8(): void {
   if (xr8Status !== 'idle') return; // loading/ready = never a second engine; failed = sticky
   xr8Status = 'loading';
+  armBackupPrefetch();
   let engine: FaceEngine | null = null;
   let abandoned = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -359,6 +409,7 @@ function startXr8(): void {
       }
       xr8 = engine;
       xr8Status = 'ready';
+      cancelBackupPrefetch();
     })
     .catch((e) => {
       abandoned = true;
@@ -366,6 +417,7 @@ function startXr8(): void {
       xr8 = null;
       xr8Status = 'failed';
       xr8Reason = describe(e);
+      clearTimeout(backupTimer); // a download already running carries on: MediaPipe boots from it next
       reportFallbackOnce(xr8Reason);
     })
     .finally(() => {
