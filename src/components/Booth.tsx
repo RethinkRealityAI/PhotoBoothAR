@@ -136,6 +136,11 @@ import RevealShimmer from './booth/RevealShimmer';
 import { REVEAL_SHIMMER_MS } from '../lib/studio/reveal';
 import { introFieldsOf } from '../lib/studio/animation';
 import { gestureCoachFor } from '../lib/gestureCoach';
+import {
+  effectiveTriggers, gestureToastCopy, readGesturesOn, showGestureToggle, writeGesturesOn,
+  type GestureToast as GestureToastCopy,
+} from '../lib/gestureToggle';
+import GestureToast from './booth/GestureToast';
 import GestureCoach, { GestureCoachChip } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
@@ -1314,7 +1319,7 @@ export default function Booth() {
   // (collectTriggers dedupes by id; power-up ids are prefixed). Absent on
   // every event that never set them → the list below is unchanged.
   const eventPowerUps = eventConfig.powerUps;
-  const triggers = useMemo<TriggerConfig[]>(
+  const allTriggers = useMemo<TriggerConfig[]>(
     () => (source !== 'db'
       ? []
       : collectTriggers([
@@ -1326,6 +1331,12 @@ export default function Booth() {
       ])),
     [source, attachExp, frameExp, effectExp, paintExp, eventPowerUps],
   );
+  // The guest's gesture switch (top bar; lib/gestureToggle.ts). Off = the
+  // engine sees no triggers at all: no detection loop, no bursts or beams, no
+  // "Try this" card, and no hybrid MediaPipe expression path. Remembered per
+  // event for this tab. Every legacy event has no triggers, so it is inert.
+  const [gesturesOn, setGesturesOn] = useState(() => readGesturesOn(safeSessionStorage(), eventId));
+  const triggers = effectiveTriggers(allTriggers, gesturesOn);
   const hasTriggers = triggers.length > 0;
   /**
    * The selected LOOK's own triggers, without the event-wide power-ups. Hand
@@ -1344,8 +1355,8 @@ export default function Booth() {
     [source],
   );
   const lookTriggers = useMemo<TriggerConfig[]>(
-    () => (source !== 'db' ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
-    [source, attachExp, frameExp, effectExp, paintExp],
+    () => (source !== 'db' || !gesturesOn ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
+    [source, attachExp, frameExp, effectExp, paintExp, gesturesOn],
   );
 
   // ── Face-tracking engine (per filter) ─────────────────────────────────
@@ -1388,7 +1399,9 @@ export default function Booth() {
   );
   // Layer ids that a reveal trigger hides until it fires; `revealedIds` is the
   // runtime set already fired. NEVER persisted — a fresh scene starts all hidden.
-  const revealTargetIds = useMemo(() => revealTargetIdsOf(triggers), [triggers]);
+  // From ALL triggers, gestures on or off: with gestures off a reveal target
+  // shows straight away (the whole Look, minus the surprise) instead of never.
+  const revealTargetIds = useMemo(() => revealTargetIdsOf(allTriggers), [allTriggers]);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   useEffect(() => { setRevealedIds(new Set()); }, [activeTriggerExp]);
   // One-shot `animate` pulses per layer id — a Map write per FIRE (≤ once per
@@ -1404,8 +1417,8 @@ export default function Booth() {
   // copies had drifted (Preview ANDed the two conditions, so an eye-hidden
   // reveal target could never appear there however often the trigger fired).
   const layerVisible = useCallback(
-    (l: { id: string; hidden?: boolean }) => isLayerVisible(l, revealTargetIds, revealedIds),
-    [revealTargetIds, revealedIds],
+    (l: { id: string; hidden?: boolean }) => isLayerVisible(l, revealTargetIds, gesturesOn ? revealedIds : revealTargetIds),
+    [revealTargetIds, revealedIds, gesturesOn],
   );
 
   // ── Multi-layer (studio) scenes ───────────────────────────────────────
@@ -1841,6 +1854,21 @@ export default function Booth() {
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
   const coachShownRef = useRef('');
+
+  // Flipping the gesture switch: remember it, and say so with a small Beamy
+  // note. Turning gestures back on counts as having seen this Look's "Try
+  // this" card (the note already names the gesture), so the two never stack.
+  const [gestureToast, setGestureToast] = useState<(GestureToastCopy & { on: boolean; id: number }) | null>(null);
+  const clearGestureToast = useCallback(() => setGestureToast(null), []);
+  const toggleGestures = useCallback(() => {
+    const on = !gesturesOn;
+    setGesturesOn(on);
+    writeGesturesOn(safeSessionStorage(), eventId, on);
+    const fullCoach = on ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null;
+    if (fullCoach) coachShownRef.current = fullCoach.key;
+    setCoachOpen(false);
+    setGestureToast({ ...gestureToastCopy(on, fullCoach), on, id: Date.now() });
+  }, [gesturesOn, eventId, allTriggers]);
 
   // ── Face/hand-tracking hint ───────────────────────────────────────────
   // A 3D piece is invisible until the tracker finds its subject — without
@@ -2842,6 +2870,9 @@ export default function Booth() {
                   canFlip={canFlip && !lookDeckUi}
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
+                  gestures={showGestureToggle(lookDeckUi, allTriggers.length > 0, gesturesOn)
+                    ? { on: gesturesOn, onToggle: toggleGestures }
+                    : undefined}
                   compact={lookDeckUi ? {
                     backTo: `${basePath}/welcome`,
                     // The timer moves up here on platform booths, camera-app
@@ -2868,6 +2899,9 @@ export default function Booth() {
                 />
               )}
             </RecordingClock>
+          )}
+          {lookDeckUi && phase === 'camera' && ready && (
+            <GestureToast toast={gestureToast} onDone={clearGestureToast} />
           )}
 
           {/* Stage — a TRUE 9:16 box, letterboxed inside whatever space is left.

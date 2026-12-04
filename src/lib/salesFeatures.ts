@@ -120,7 +120,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'gesture-looks',
         title: 'Looks that react',
         line: 'Smile, wink, raise your brows or open wide and confetti, hearts or fireworks burst out on cue.',
-        detail: 'A short “Try this” card pops up when a guest picks one, so they know exactly what to do.',
+        detail: 'A “Try this” card shows guests what to do. Want a calm photo? One tap on the sparkle at the top turns gestures off.',
         icon: 'sparkles',
         tag: 'New',
       },
