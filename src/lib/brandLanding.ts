@@ -18,7 +18,10 @@
  *     plans is DERIVED from plans.ts / beta.ts so the page cannot promise a
  *     limit the product does not have.
  */
-import { ENTITLEMENTS, FAIR_USE_LINE, formatPostCap, formatRetention, formatVideoLength } from './plans';
+import {
+  ENTITLEMENTS, FAIR_USE_LINE, PLANS_BUSINESS_LINE, formatPostCap, formatRetention, planCards as sharedPlanCards,
+  type PlanCard,
+} from './plans';
 import { BETA_FREE, pricingCopy } from './beta';
 import { DEFAULT_LANDING_CONTENT } from './landingContent';
 import type { StopId } from './beamyScroll';
@@ -283,46 +286,11 @@ export function startFacts(): { heading: string; line: string; bullets: string[]
   };
 }
 
-export interface PlanCard { name: string; price: string; unit: string; blurb: string; features: string[]; popular?: boolean; }
+export type { PlanCard } from './plans';
 
-/**
- * The original landing's plan cards, reproduced fact for fact (Landing.tsx
- * TIERS — a drift test reads that file and fails if any price or line here is
- * not also there). Limits are formatted from ENTITLEMENTS exactly as it does.
- */
+/** The plan cards, shared with Landing.tsx (both read plans.ts planCards). */
 export function planCards(): PlanCard[] {
-  const E = ENTITLEMENTS;
-  return [
-    {
-      name: 'Free', price: '$0', unit: 'to try it', blurb: 'Spin up a booth and see the magic.',
-      features: [
-        '1 live event', 'Photo booth + live wall', formatPostCap(E.free.maxPosts, E.free.videoEnabled),
-        formatRetention(E.free.retentionDays), '3 free AI frames per event', 'Small Beamwall watermark on photos',
-      ],
-    },
-    {
-      name: 'Essentials', price: '$49', unit: 'per event', blurb: 'Everything a small celebration needs.',
-      features: [
-        formatPostCap(E.essentials.maxPosts, E.essentials.videoEnabled), formatVideoLength(E.essentials.videoMaxSec), 'No watermark',
-        formatRetention(E.essentials.retentionDays), '+20 AI credits',
-      ],
-    },
-    {
-      name: 'Premium', price: '$99', unit: 'per event', blurb: 'The full experience, cards included.',
-      features: [
-        formatPostCap(E.premium.maxPosts, E.premium.videoEnabled), formatVideoLength(E.premium.videoMaxSec), 'Keepsake cards',
-        formatRetention(E.premium.retentionDays), 'Priority support', '+100 AI credits',
-      ],
-      popular: true,
-    },
-    {
-      name: 'Deluxe', price: '$169', unit: 'per event', blurb: 'A keepsake film, and every finishing touch.',
-      features: [
-        'Everything in Premium', formatVideoLength(E.deluxe.videoMaxSec), 'Keepsake highlight film', 'Premium card renders',
-        formatRetention(E.deluxe.retentionDays), '+130 AI credits',
-      ],
-    },
-  ];
+  return sharedPlanCards();
 }
 
 /**
@@ -331,9 +299,7 @@ export function planCards(): PlanCard[] {
  * with Landing.tsx, and these lines say the same thing with the word "digital".
  */
 const PLAN_DIGITAL: Record<string, string> = {
-  'The full experience, cards included.': 'The full experience, digital keepsakes included.',
   'Keepsake cards': 'Digital keepsake cards',
-  'Premium card renders': 'Premium digital card designs',
 };
 
 /** The plan cards as /beamy shows them: planCards() with PLAN_DIGITAL's wording. */
@@ -342,14 +308,14 @@ export function beamyPlanCards(): PlanCard[] {
   return planCards().map((c) => ({ ...c, blurb: w(c.blurb), features: c.features.map(w) }));
 }
 
-/** The pricing section's words: the landing's own (beta-aware) heading, intro and CTAs, plus its Pro line. */
+/** The pricing section's words: the landing's own (beta-aware) heading, intro and CTAs, plus its business line. */
 export function pricingSection(): { heading: string; intro: string; pro: string; fairUse: string; cta: (tier: string) => string; recommended: string; line: string } {
   const p = pricingCopy(BETA_FREE);
   return {
     heading: p.heading,
     // The shared beta.ts wording, with its em dash read as the sentence break it is.
     intro: p.intro.replace(/\s+—\s+(\w)/g, (_m, c: string) => `. ${c.toUpperCase()}`),
-    pro: 'Frequent host? Beamwall Pro is $79/month: Premium on every event, plus 300 AI credits a month.',
+    pro: PLANS_BUSINESS_LINE,
     fairUse: FAIR_USE_LINE,
     cta: p.cta,
     recommended: 'Recommended',

@@ -5,7 +5,7 @@ import {
 } from './cameraHealth';
 
 const healthy: CameraHealthSample = {
-  visible: true, track: 'live', mutedForMs: 0, frameStalledMs: 0,
+  visible: true, track: 'live', mutedForMs: 0, frameStalledMs: 0, pictureStarted: true,
   sinceReacquireMs: Number.POSITIVE_INFINITY, reacquiresInARow: 0,
 };
 const v = (p: Partial<CameraHealthSample>) => cameraHealthVerdict({ ...healthy, ...p });
@@ -35,6 +35,15 @@ describe('cameraHealthVerdict', () => {
     expect(v({ frameStalledMs: STALL_PLAY_MS - 1 }).action).toBe('ok');
     expect(v({ frameStalledMs: STALL_PLAY_MS }).action).toBe('play');
     expect(v({ frameStalledMs: STALL_REACQUIRE_MS })).toEqual({ action: 'reacquire', reason: 'stalled' });
+  });
+
+  it('before the first picture: a stuck mute or ended track is re-opened, a stall is startup', () => {
+    // iOS Safari muted a fresh camera 0.3 s after it opened; the picture never
+    // got its metadata, and the booth stayed dark for 10 minutes (2026-11-30).
+    expect(v({ pictureStarted: false, mutedForMs: MUTE_GRACE_MS })).toEqual({ action: 'reacquire', reason: 'muted' });
+    expect(v({ pictureStarted: false, track: 'ended' })).toEqual({ action: 'reacquire', reason: 'ended' });
+    expect(v({ pictureStarted: false, mutedForMs: MUTE_GRACE_MS - 1 }).action).toBe('wait');
+    expect(v({ pictureStarted: false, frameStalledMs: 60_000 }).action).toBe('wait');
   });
 
   it('re-opens are spaced out and stop after a run of failures', () => {

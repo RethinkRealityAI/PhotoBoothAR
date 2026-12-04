@@ -1,0 +1,431 @@
+/* ── Quick create: the making-of moment and the reveal (qc-*) ─────────────
+   pages/host/wizard/QuickCreate + components/host/create/*. Owner,
+   2026-12-01: Beamy, theme-matched snow / sparkles / light glimmers while the
+   event is made, and the host's real event on a laptop and a phone after.
+
+   Motion policy (lib/beamyMotion): the particles, glimmers and the reveal
+   are CONTENT here (the owner asked for them; his machine reports reduced
+   motion), so under [data-content-motion="soft"] they keep playing, slower,
+   fewer and without sway or bounce. Nothing in this file names the
+   reduced-motion media query. Transform/opacity only. */
+
+/* The page root's kit colours: --qc-a / --qc-b (glows), --qc-c (rim light). */
+.qc-root {
+  --qc-a: #7C83FF;
+  --qc-b: #C79BD8;
+  --qc-c: #D4D6FF;
+}
+
+/* A heading that takes focus for screen readers is not a control: the global
+   :focus-visible ring made the event name look like a text box (owner's
+   screenshot, 2026-12-01). */
+.qc-focus-quiet:focus-visible { outline: none; }
+
+/* ── Ambient field: aurora glows + glimmers + particles ─────────────────── */
+.qc-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.qc-aurora {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.38;
+  will-change: transform;
+}
+.qc-aurora-a { left: -20vmax; top: -30vmax; background: radial-gradient(circle, var(--qc-a), transparent 65%); animation: qc-aurora 22s ease-in-out infinite alternate; }
+.qc-aurora-b { right: -25vmax; bottom: -35vmax; background: radial-gradient(circle, var(--qc-b), transparent 65%); animation: qc-aurora 28s ease-in-out infinite alternate-reverse; }
+@keyframes qc-aurora {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); }
+}
+
+/* Light glimmers: soft diagonal shafts that sweep slowly across. */
+.qc-glimmer {
+  position: absolute;
+  top: -40%;
+  width: 18vmax;
+  height: 180%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--qc-c) 22%, transparent) 50%, transparent);
+  transform: rotate(18deg) translateX(-60vmax);
+  opacity: 0;
+  animation: qc-glimmer 9s ease-in-out infinite;
+}
+.qc-glimmer:nth-child(2) { animation-delay: 3s; width: 10vmax; }
+.qc-glimmer:nth-child(3) { animation-delay: 6s; width: 26vmax; }
+@keyframes qc-glimmer {
+  0%   { transform: rotate(18deg) translateX(-60vmax); opacity: 0; }
+  15%  { opacity: 1; }
+  60%  { opacity: 0.8; }
+  100% { transform: rotate(18deg) translateX(160vmax); opacity: 0; }
+}
+
+.qc-particles span {
+  position: absolute;
+  top: -6%;
+  width: calc(10px * var(--s, 1));
+  height: calc(10px * var(--s, 1));
+  opacity: 0;
+  animation: qc-fall var(--t, 12s) linear var(--d, 0s) infinite;
+}
+.qc-particles svg { display: block; width: 100%; height: 100%; }
+.qc-particles[data-kind="confetti"] span { height: calc(6px * var(--s, 1)); }
+.qc-particles[data-kind="sparkle"] span { animation-name: qc-twinkle-fall; }
+.qc-particles[data-kind="sparkle"] svg { filter: drop-shadow(0 0 6px currentColor); }
+@keyframes qc-fall {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  8%   { opacity: 0.95; }
+  85%  { opacity: 0.85; }
+  100% { transform: translate3d(calc(var(--w, 0) * 60px), 112vh, 0) rotate(calc(var(--w, 0) * 260deg)); opacity: 0; }
+}
+@keyframes qc-twinkle-fall {
+  0%   { transform: translate3d(0, 0, 0) scale(0.4); opacity: 0; }
+  12%  { opacity: 1; }
+  30%  { transform: translate3d(calc(var(--w, 0) * 12px), 30vh, 0) scale(1.1); opacity: 0.4; }
+  50%  { transform: translate3d(calc(var(--w, 0) * 22px), 52vh, 0) scale(0.7); opacity: 1; }
+  100% { transform: translate3d(calc(var(--w, 0) * 40px), 108vh, 0) scale(0.4); opacity: 0; }
+}
+
+/* Soft (reduced motion): same scene, gentler. Half the particles, half the
+   speed, no sway/spin, no shafts sweeping; the aurora holds. */
+[data-content-motion="soft"] .qc-particles span:nth-child(2n) { display: none; }
+[data-content-motion="soft"] .qc-particles span { animation-duration: calc(var(--t, 12s) * 2); --w: 0; }
+[data-content-motion="soft"] .qc-glimmer { animation: qc-glimmer-soft 10s ease-in-out infinite; transform: rotate(18deg) translateX(30vmax); }
+[data-content-motion="soft"] .qc-aurora { animation: none; }
+@keyframes qc-glimmer-soft {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.7; }
+}
+
+/* ── The reveal burst: one shot from the centre ───────────────────────── */
+.qc-burst {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.qc-burst span {
+  position: absolute;
+  width: calc(9px * var(--s, 1));
+  height: calc(9px * var(--s, 1));
+  opacity: 0;
+  animation: qc-burst 1.6s cubic-bezier(0.16, 0.84, 0.3, 1) var(--d, 0s) forwards;
+}
+.qc-burst svg { display: block; width: 100%; height: 100%; }
+@keyframes qc-burst {
+  0%   { transform: translate3d(0, 0, 0) scale(0.3) rotate(0); opacity: 0; }
+  10%  { opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translate3d(var(--x), calc(var(--y) + 80px), 0) scale(1) rotate(calc(var(--r) * 1deg)); opacity: 0; }
+}
+[data-content-motion="soft"] .qc-burst span { animation: qc-burst-soft 1.8s ease-out var(--d, 0s) forwards; }
+@keyframes qc-burst-soft {
+  0%   { transform: translate3d(calc(var(--x) * 0.6), calc(var(--y) * 0.6), 0); opacity: 0; }
+  30%  { opacity: 1; }
+  100% { transform: translate3d(calc(var(--x) * 0.6), calc(var(--y) * 0.6), 0); opacity: 0; }
+}
+
+/* ── Beamy ──────────────────────────────────────────────────────────── */
+.qc-beamy { animation: qc-bob 3.2s ease-in-out infinite; }
+@keyframes qc-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+[data-content-motion="soft"] .qc-beamy { animation: none; }
+.qc-beamy-glow {
+  position: absolute;
+  inset: 18% 10% 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--qc-c) 55%, transparent), transparent 70%);
+  filter: blur(18px);
+}
+/* Speech bubble: the brand's frosted light bubble (bw-bubble) with a tail. */
+.qc-bubble {
+  /* No position here: unlayered CSS would beat Tailwind's `absolute`.
+     Every use sets `relative` or `absolute` itself (the tail needs one). */
+  border-radius: 16px;
+  padding: 10px 16px;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 560;
+  color: #1A1740;
+  background: rgba(246, 245, 255, 0.86);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    0 16px 36px -18px rgba(10, 8, 40, 0.7);
+  transform-origin: 30% 100%;
+  animation: qc-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.qc-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 30px;
+  width: 18px;
+  height: 9px;
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: rgba(246, 245, 255, 0.86);
+}
+.qc-bubble[data-tail="left"] { transform-origin: 0 50%; }
+.qc-bubble[data-tail="left"]::after {
+  top: 50%;
+  left: auto;
+  right: 100%;
+  width: 9px;
+  height: 18px;
+  transform: translateY(-50%);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+@keyframes qc-pop {
+  from { transform: scale(0.88) translateY(6px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+[data-content-motion="soft"] .qc-bubble { animation: qc-fade 0.5s ease-out both; }
+@keyframes qc-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── The checklist ──────────────────────────────────────────────────── */
+.qc-step { transition: opacity 300ms ease, color 300ms ease; }
+.qc-step[data-state="todo"] { opacity: 0.5; }
+.qc-tick {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+.qc-step[data-state="done"] .qc-tick {
+  background: var(--qc-c);
+  color: #1A1740;
+  box-shadow: 0 0 18px -2px color-mix(in srgb, var(--qc-c) 80%, transparent);
+  animation: qc-pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.qc-step[data-state="active"] .qc-tick { box-shadow: inset 0 0 0 1.5px var(--qc-c); }
+
+/* ── Devices ────────────────────────────────────────────────────────── */
+/* The screens render the guest pages at their real size (phone 390×844,
+   wall 1440×900) and are scaled to fit, so container queries, fonts and
+   the painted backdrop's portrait/landscape cut behave as they do live. */
+.qc-device-scaled {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.qc-laptop-lid {
+  position: relative;
+  border-radius: 18px 18px 6px 6px;
+  padding: 2.2%;
+  background: linear-gradient(160deg, #3a3b52, #17172a 60%, #26263a);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 40px 80px -40px rgba(6, 4, 30, 0.9),
+    0 0 80px -30px color-mix(in srgb, var(--qc-a) 60%, transparent);
+}
+.qc-laptop-screen {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0b0b18;
+}
+.qc-laptop-base {
+  position: relative;
+  height: 14px;
+  margin: 0 -7%;
+  border-radius: 0 0 22px 22px / 0 0 14px 14px;
+  background: linear-gradient(180deg, #c9cbe0, #8e90ab 55%, #5c5e78);
+  box-shadow: 0 18px 30px -16px rgba(6, 4, 30, 0.9);
+}
+.qc-laptop-base::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 16%;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 0 0 8px 8px;
+  background: rgba(30, 30, 50, 0.45);
+}
+.qc-phone {
+  position: relative;
+  border-radius: 15% / 7%;
+  padding: 3.2%;
+  background: linear-gradient(150deg, #4a4b62, #1a1a2c 55%, #2c2c42);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 40px 70px -30px rgba(6, 4, 30, 0.95),
+    0 0 60px -18px color-mix(in srgb, var(--qc-b) 70%, transparent);
+}
+.qc-phone-screen {
+  position: relative;
+  aspect-ratio: 390 / 844;
+  border-radius: 12.5% / 5.8%;
+  overflow: hidden;
+  background: #0b0b18;
+}
+.qc-phone-island {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 1.6%;
+  width: 30%;
+  height: 3.4%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #05050c;
+}
+a.qc-device-link { display: block; border-radius: 18px; transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+a.qc-device-link:hover { transform: translateY(-4px); }
+a.qc-device-link:focus-visible { outline-offset: 6px; }
+
+/* The wall preview's arrival: a new shot beams down into the first slot. */
+.qc-wall-arrive { animation: qc-arrive 5.5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+@keyframes qc-arrive {
+  0%   { transform: translateY(-120px) scale(0.7); opacity: 0; filter: brightness(2.2); }
+  14%  { transform: translateY(0) scale(1.04); opacity: 1; filter: brightness(1.5); }
+  22%  { transform: none; filter: none; }
+  100% { transform: none; opacity: 1; }
+}
+.qc-wall-beam {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 34%;
+  height: 900px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--qc-c) 70%, transparent));
+  filter: blur(6px);
+  opacity: 0;
+  animation: qc-wall-beam 5.5s ease-out infinite;
+}
+@keyframes qc-wall-beam {
+  0%, 2% { opacity: 0; }
+  8%     { opacity: 0.9; }
+  20%    { opacity: 0; }
+  100%   { opacity: 0; }
+}
+[data-content-motion="soft"] .qc-wall-arrive { animation: qc-arrive-soft 5.5s ease-out infinite; }
+[data-content-motion="soft"] .qc-wall-beam { animation: none; }
+@keyframes qc-arrive-soft {
+  0% { opacity: 0; }
+  14%, 100% { opacity: 1; }
+}
+
+/* Building the phone during creation: the screen develops in stages. */
+.qc-build-screen { transition: opacity 900ms ease, filter 900ms ease, transform 900ms ease; }
+.qc-build-screen[data-stage="sketch"] { opacity: 0.35; filter: saturate(0.2) blur(6px); transform: scale(1.04); }
+.qc-build-screen[data-stage="dressed"] { opacity: 1; filter: none; transform: none; }
+.qc-shimmer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.32) 48%, transparent 66%);
+  background-size: 260% 100%;
+  animation: qc-shimmer 1.8s linear infinite;
+}
+@keyframes qc-shimmer { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+[data-content-motion="soft"] .qc-shimmer { animation-duration: 3.6s; }
+
+/* The page's live dot. */
+.qc-live-dot { position: relative; width: 9px; height: 9px; border-radius: 50%; background: #6EF0A8; }
+.qc-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid #6EF0A8;
+  opacity: 0;
+  animation: qc-ping 2s ease-out infinite;
+}
+@keyframes qc-ping { from { transform: scale(0.5); opacity: 0.8; } to { transform: scale(1.5); opacity: 0; } }
+
+/* The reveal: sections rise in, one after another. */
+.qc-rise { animation: qc-rise 0.7s cubic-bezier(0.16, 0.84, 0.3, 1) both; animation-delay: var(--qc-delay, 0s); }
+@keyframes qc-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+[data-content-motion="soft"] .qc-rise { animation-name: qc-fade; }
+
+/* ── Event-skinned components (owner, 2026-12-01: "these components should
+   also be the same color, theme, and vibe as the actual event") ───────────
+   When the kit wears a theme pack, the cards and buttons take the pack's own
+   chrome (--tp-*, set on the page root by themePackVars), the same tokens the
+   guest pages use, so the host's screen already feels like their event. The
+   plain brand look keeps liquid-glass. */
+.qc-card {
+  position: relative;
+  background: var(--tp-glass);
+  border: 1px solid var(--tp-hair);
+  box-shadow:
+    inset 0 1px 0 var(--tp-rim),
+    0 34px 70px -34px var(--tp-shadow),
+    0 0 60px -30px var(--tp-cta-glow);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+}
+.qc-cta {
+  background: var(--tp-cta-bg);
+  color: var(--tp-cta-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 30px -10px var(--tp-cta-glow);
+}
+.qc-cta:hover { filter: brightness(1.06); }
+.qc-ghost {
+  background: color-mix(in srgb, var(--tp-glass-strong) 60%, transparent);
+  color: var(--color-brand-fg);
+  box-shadow: inset 0 0 0 1px var(--tp-hair), inset 0 1px 0 var(--tp-rim);
+}
+.qc-ghost:hover { background: var(--tp-glass-strong); }
+/* The QR tile, link field and the share buttons inside a skinned card. */
+.qc-card .rounded-xl.border { border-color: var(--tp-hair); }
+.qc-card .bg-white\/\[0\.06\] { background: color-mix(in srgb, var(--tp-glass-strong) 70%, transparent); }
+
+/* ── The shared kit (components/magic/Magic.tsx: mg-*) ──────────────────
+   The same pieces outside quick create: a celebration overlay and a loader
+   glow. Same motion policy as above: softened, never removed. */
+.mg-celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.mg-celebrate-beamy {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: mg-rise 3.2s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+@keyframes mg-rise {
+  0%   { transform: translate3d(-50%, 110%, 0); opacity: 0; }
+  14%  { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  82%  { transform: translate3d(-50%, 0, 0); opacity: 1; }
+  100% { transform: translate3d(-50%, 30%, 0); opacity: 0; }
+}
+[data-content-motion="soft"] .mg-celebrate-beamy { animation: mg-rise-soft 3.2s ease-out both; transform: translate3d(-50%, 0, 0); }
+@keyframes mg-rise-soft {
+  0%, 100% { opacity: 0; }
+  14%, 82% { opacity: 1; }
+}
+.mg-pulse { animation: mg-pulse 1.8s ease-in-out infinite; }
+@keyframes mg-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}

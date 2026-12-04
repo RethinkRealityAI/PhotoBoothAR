@@ -4,12 +4,13 @@
  *
  * Keeping the shot a guest just took — the pure half.
  *
- * Two facts drive the UI built on this (components/booth/KeepShotButton.tsx):
+ * The UI built on this (components/booth/KeepShotActions.tsx) is two
+ * buttons, Download and Share, because one "Save or share" button that
+ * always opened the share sheet left guests no plain way to just keep the
+ * file. Two facts shape them:
  *
- *   • On iPhone, `<a download>` puts a photo in the Files app, not Photos.
- *     The share sheet is where "Save Image" lives, so when the browser can
- *     share FILES the one button opens the share sheet — save, Instagram,
- *     WhatsApp and AirDrop all sit in the same place.
+ *   • On iPhone, `<a download>` puts a photo in the Files app, not Photos
+ *     (see downloadPlan below for how Download handles that).
  *   • `navigator.share()` needs a recent tap. Building the File only after
  *     the tap (an awaited fetch, even of a local blob URL) can outlast that on
  *     a slow phone, so the File is prepared as soon as the screen appears and
@@ -47,18 +48,32 @@ export function captureFileName(
   return `${safe}-${Math.max(0, Math.floor(now))}.${captureExtension(mediaType, mime)}`;
 }
 
-/** What the one "keep it" button does on this browser. */
-export type KeepMode = 'share' | 'download';
+/**
+ * What the Download button does on this phone.
+ *
+ *   • `file`  — a plain `<a download>`. Android and desktop put it in
+ *     Downloads; iPhone asks "Download?" and puts it in Files › Downloads.
+ *   • `hold`  — iPhone photos only. A downloaded photo lands in Files, not
+ *     Photos, which is not what a guest means by "download". iOS Safari DOES
+ *     offer "Save to Photos" on a press-and-hold of an image, so Download
+ *     opens the photo full size with that one instruction (and a "Save to
+ *     Files instead" link). A video has no such press-and-hold save, so it
+ *     goes to Files and the note says how to reach Photos.
+ *
+ * Share is never forced on a guest who tapped Download.
+ */
+export type DownloadPlan = 'file' | 'hold';
 
-export function keepMode(canShareFiles: boolean): KeepMode {
-  return canShareFiles ? 'share' : 'download';
+export function downloadPlan(mediaType: CaptureMedia, ios: boolean): DownloadPlan {
+  return ios && mediaType === 'image' ? 'hold' : 'file';
 }
 
-/** The button's words. `share` says both halves because on iPhone the sheet
- *  is how a photo reaches Photos — "Share" alone hides that. */
-export function keepLabel(mode: KeepMode, mediaType: CaptureMedia): string {
-  if (mode === 'share') return 'Save or share';
-  return mediaType === 'video' ? 'Save video' : 'Save photo';
+/** The line shown after a Download tap (null = nothing to add). */
+export function downloadNote(mediaType: CaptureMedia, ios: boolean): string | null {
+  if (mediaType === 'video' && ios) {
+    return 'Tap Download in the prompt. It goes to Files › Downloads. For Photos, use Share › Save Video.';
+  }
+  return mediaType === 'video' ? 'Your video is downloading.' : 'Your photo is downloading.';
 }
 
 /**
@@ -73,22 +88,9 @@ export function shareMessage(shareText: string | null | undefined, eventName: st
   return name ? `My moment from ${name}.` : '';
 }
 
-/** How a finished attempt is reported back to the guest (null = say nothing:
- *  a cancelled share sheet is the guest's choice, not an error). */
-export function keepOutcomeNote(
-  outcome: 'shared' | 'cancelled' | 'unsupported' | 'failed' | 'downloaded',
-  mediaType: CaptureMedia,
-): string | null {
-  const noun = mediaType === 'video' ? 'video' : 'photo';
-  switch (outcome) {
-    case 'shared':
-      return null;
-    case 'cancelled':
-      return null;
-    case 'downloaded':
-      return `Your ${noun} is downloading.`;
-    case 'unsupported':
-    case 'failed':
-      return `Couldn’t open sharing here, so we saved the ${noun} instead.`;
-  }
+/** How a finished Share attempt is reported (null = say nothing: a closed
+ *  share sheet is the guest's choice, not an error). A failed share never
+ *  turns into a download behind the guest's back; it points at the button. */
+export function shareOutcomeNote(outcome: 'shared' | 'cancelled' | 'failed'): string | null {
+  return outcome === 'failed' ? 'Couldn’t open sharing here. Use Download instead.' : null;
 }

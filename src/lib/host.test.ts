@@ -4,6 +4,7 @@ import {
   fetchMyOrg,
   fetchMyOrgResult,
   goLive,
+  goLiveResult,
   pickPrimaryOrg,
   updateEventConfig,
   updateEventDate,
@@ -265,6 +266,17 @@ describe('goLive', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(goLive('ev-1')).resolves.toBe(true);
     await vi.waitFor(() => expect(console.warn).toHaveBeenCalled());
+  });
+
+  it('goLiveResult names a refused second free event (058 trigger) apart from a plain failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    updateSelect.mockResolvedValue({ data: null, error: { message: 'free_event_used', code: 'P0001' } });
+    await expect(goLiveResult('ev-1')).resolves.toBe('free_event_used');
+    updateSelect.mockResolvedValue({ data: null, error: { message: 'denied' } });
+    await expect(goLiveResult('ev-1')).resolves.toBe('failed');
+    updateSelect.mockResolvedValue(NO_ROWS);
+    await expect(goLiveResult('ev-1')).resolves.toBe('failed');
+    expect(generateEventCopy).not.toHaveBeenCalled();
   });
 });
 

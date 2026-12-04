@@ -36,6 +36,7 @@ import { deriveTheme, normalizeHex } from '../../lib/themeDerive';
 import { accentHexesFor, followAccentFramePalette } from '../../lib/themeMatch';
 import ColourChooser from '../host/ColourChooser';
 import { tabIndexForKey } from '../../lib/wizard/tabKeys';
+import { EventPhonePreview } from '../magic/moments/hostEvent';
 
 /** Platform-only: tuck expert controls behind one disclosure. Legacy events
  *  (the frozen sites) render the children exactly as before. */
@@ -461,6 +462,17 @@ export default function Branding() {
   return (
     <div className="absolute inset-0 overflow-y-auto hide-scrollbar">
       <EventBackground density={26} />
+      {isDbEvent && currentPackId !== null && (
+        // Platform events wearing a theme pack, 1280px and up: the guest
+        // welcome page on a phone beside the form, in the pack and with the
+        // name and tagline being edited. A zero-height sticky rail keeps the
+        // form centred and in flow; the phone sits in the free right margin.
+        <div className="sticky top-0 z-20 hidden h-0 xl:block">
+          <div className="absolute right-8 top-10 w-[220px]">
+            <EventPhonePreview pack={currentPackId} name={draft.fullName || draft.eventName} tagline={draft.tagline} />
+          </div>
+        </div>
+      )}
       <div className="relative z-10 p-6 md:p-10 flex flex-col gap-8 max-w-2xl mx-auto">
 
         {/* Header */}

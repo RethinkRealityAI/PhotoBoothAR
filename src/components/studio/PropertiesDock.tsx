@@ -1193,6 +1193,19 @@ function GuestLetteringControls({
       {on && (
         <div className="flex flex-col gap-2">
           <div>
+            <SectionLabel>What it says</SectionLabel>
+            <select
+              value={cfg.token}
+              onChange={(e) => patch({ token: e.target.value as GuestLetteringConfig['token'] })}
+              className={selectCls}
+              aria-label="What the lettering says"
+            >
+              <option value="guestName">Each guest's own name</option>
+              <option value="eventText">The host's line (typed per event in Looks)</option>
+              {cfg.token === 'fixed' && <option value="fixed">This fixed line</option>}
+            </select>
+          </div>
+          <div>
             <SectionLabel>Style</SectionLabel>
             <select value={cfg.style} onChange={(e) => patch({ style: e.target.value as GuestLetteringStyle })} className={selectCls}>
               {LETTERING_STYLE_OPTIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}

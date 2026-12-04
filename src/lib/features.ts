@@ -208,21 +208,21 @@ export function studioHomeTab(f: FeatureSet, ctx: StudioTabContext = {}): 'dashb
 /**
  * May this viewer open the creative Studio for this event?
  *
- * This is a SALES gate, not a security boundary — every paid capability is
- * enforced server-side by the resolver — so every unknown answers YES:
- * a resolver read that failed (`features === null`) fails OPEN, a platform
- * admin always gets in, and the three frozen legacy slugs keep the studio they
- * have always had (the DB's legacy layer copies deluxe's defaults, which say
- * false after 039, so the resolver cannot be trusted for them on this key).
+ * PLATFORM ADMINS ONLY (owner, 2026-11-30: "make sure that nobody has access
+ * to it except for admins, because everyone's going to use the wizard for
+ * now"). Hosts set events up through the wizard; the Studio is the internal /
+ * enterprise tool. The three frozen legacy slugs keep the studio they have
+ * always had. The resolved `studio` flag (plan default false since 039, plus
+ * any per-org comp) is deliberately NOT consulted, so a comped org or a failed
+ * resolver read no longer opens it — to give an enterprise customer the
+ * Studio again, return `input.features?.studio === true` here as well.
  */
 export function studioAllowed(input: {
   features: FeatureSet | null;
   isPlatformAdmin: boolean;
   legacySlug: boolean;
 }): boolean {
-  if (input.isPlatformAdmin || input.legacySlug) return true;
-  if (input.features === null) return true;
-  return input.features.studio;
+  return input.isPlatformAdmin || input.legacySlug;
 }
 
 /**

@@ -33,6 +33,7 @@ import { fetchMyEvents, type HostEventRow } from '../../lib/host';
 import { fetchStudioAccess } from '../../components/admin/studioAccess';
 import { FRAME_LAYOUT_SPEC, type FrameLayout } from '../../lib/assetPrompt';
 import type { Experience } from '../../types';
+import { NoEventsNote } from '../../components/magic/moments/hostHome';
 
 /** The two kinds `import-asset` accepts (same pair as ai-generate-image). */
 type ImportKind = 'border' | '2d_filter';
@@ -365,18 +366,19 @@ export default function HostImport() {
                 </button>
               </div>
             ) : events.length === 0 ? (
-              <div className="py-8 text-center">
-                <h2 className="font-serif text-xl text-foil-static mb-2">No events yet</h2>
-                <p className="font-sans text-xs text-brand-muted/70 leading-relaxed mb-6 max-w-sm mx-auto">
-                  An asset has to live in an event. Create one — it takes about a minute — then come back to
-                  this link and it will be waiting.
-                </p>
-                <Link
-                  to="/host/new"
-                  className="inline-flex items-center gap-2 rounded-full bg-foil px-6 min-h-11 font-label uppercase tracking-luxe text-[10px] font-bold text-white glow-accent transition"
-                >
-                  <Plus className="w-4 h-4" /> New event
-                </Link>
+              <div className="py-6 text-brand-fg">
+                <NoEventsNote
+                  line="Your art will wait right here"
+                  body="An asset has to live in an event. Create one — it takes about a minute — then come back to this link and it will be waiting."
+                  action={
+                    <Link
+                      to="/host/new"
+                      className="inline-flex items-center gap-2 rounded-full bg-foil px-6 min-h-11 font-label uppercase tracking-luxe text-[10px] font-bold text-white glow-accent transition"
+                    >
+                      <Plus className="w-4 h-4" /> New event
+                    </Link>
+                  }
+                />
               </div>
             ) : (
               <div className="flex flex-col gap-2" role="radiogroup" aria-label="Choose an event">

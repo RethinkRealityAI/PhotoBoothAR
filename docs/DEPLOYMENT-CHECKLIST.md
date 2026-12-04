@@ -403,6 +403,17 @@ Environment variables add `VITE_SW` = `off` (builds scope) and redeploy. Every
 visitor's worker and saved files are removed on their next page load. Delete
 the variable and redeploy to turn it back on.
 
+## 4g. Usage & capacity dashboard — /admin/usage (added 2026-12-01)
+
+Already live: migration `057_capacity_samples` (per-minute pg_cron sample) and edge fn `admin-usage` (verify_jwt ON). The database tab works with no setup; Stripe uses the existing `STRIPE_SECRET_KEY`. Two optional secrets fill in the rest, both added at https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/functions/secrets :
+
+| Secret | Where to get it | Shows |
+|---|---|---|
+| `POSTHOG_PERSONAL_API_KEY` | https://us.posthog.com/settings/user-api-keys (scope: Query read, project 767934) | visitors per day, busiest 5 minutes, events vs the free 1M |
+| `NETLIFY_API_TOKEN` | https://app.netlify.com/user/applications#personal-access-tokens | bandwidth used this billing period |
+
+Optional overrides: `POSTHOG_PROJECT_ID` (767934), `POSTHOG_HOST` (https://us.posthog.com), `NETLIFY_ACCOUNT_SLUG` (rethinkrealityai). After a plan change (spend cap off, compute upgrade) update `PLAN_LIMITS` in `src/lib/capacity.ts`.
+
 ## 5. Keepsake MP4 film — HeyGen HyperFrames (Deluxe add-on)
 
 Ships **disabled** by default (`card-render` returns `render_not_configured`,

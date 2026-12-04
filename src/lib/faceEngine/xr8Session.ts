@@ -108,6 +108,22 @@ type Xr8Window = Window & { XR8?: Xr8Global };
 
 let loading: Promise<Xr8Global> | null = null;
 
+/** Base URLs whose required files this page has already downloaded whole and
+ *  checked (the welcome-page warm-up, faceEngine/warmup.ts). Their HEAD probe
+ *  is skipped: it is the one request still made over the network once the
+ *  files are on the device, and on venue Wi-Fi a single lost probe sent the
+ *  guest to the fallback engine. */
+const verifiedBases = new Set<string>();
+
+export function markXr8FilesVerified(base: string = XR8_BASE_URL): void {
+  verifiedBases.add(base);
+}
+
+/** Tests only. */
+export function _resetXr8FilesVerified(): void {
+  verifiedBases.clear();
+}
+
 /**
  * Load xr.js + the face chunk. Idempotent (one in-flight/settled promise);
  * a failure clears it so the next call retries from scratch.
@@ -118,7 +134,9 @@ export function loadXr8(base: string = XR8_BASE_URL, timeoutMs: number = XR8_LOA
     if (typeof window === 'undefined' || typeof document === 'undefined') throw new Error('8th Wall needs a browser');
     const w = window as Xr8Window;
     if (!w.XR8) {
-      await withTimeout(Promise.all(XR8_REQUIRED_FILES.map((f) => checkFile(base, f))), timeoutMs, 'file check');
+      if (!verifiedBases.has(base)) {
+        await withTimeout(Promise.all(XR8_REQUIRED_FILES.map((f) => checkFile(base, f))), timeoutMs, 'file check');
+      }
       await withTimeout(
         new Promise<void>((resolve, reject) => {
           const existing = document.querySelector<HTMLScriptElement>('script[data-beamwall-xr8]');

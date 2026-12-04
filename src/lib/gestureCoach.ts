@@ -69,6 +69,11 @@ const BURST_RESULT: Record<string, string> = {
   hearts: 'Hearts burst out',
   sparkles: 'Sparkles fly',
   fireworks: 'Fireworks go off',
+  snow: 'A snow flurry swirls in',
+  gifts: 'Presents tumble down',
+  candyCanes: 'Candy canes rain down',
+  bells: 'Bells jingle out',
+  starfall: 'Shooting stars streak by',
 };
 
 const ANIMATE_RESULT: Record<string, string> = {

@@ -15,13 +15,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Check, Copy, ExternalLink, Loader2, PartyPopper, Pencil, Settings2, Sparkles, X } from 'lucide-react';
-import { fetchMyEvents, goLive, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
+import { fetchMyEvents, goLiveResult, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
+import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { loadEventSnapshot, snapshotMetaFromRow, type EventSnapshot } from '../../lib/eventSnapshot';
 import { TierPill } from './UpgradeCard';
 import StatusPill from '../../components/ui/StatusPill';
 import CopilotChat from '../../components/copilot/CopilotChat';
 import { useToast } from '../../components/ui/Toast';
 import { copyText } from '../../lib/clipboard';
+import { NoEventsNote } from '../../components/magic/moments/hostHome';
 
 /** One selectable event card: inline rename, status toggle, link chips. */
 function EventCard({
@@ -226,12 +228,16 @@ export default function Concierge() {
     setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, status } : e))); // optimistic
     // Going live is the ONE path every button shares (host.goLive — it also
     // generates the guest copy once); other statuses stay a plain flip.
-    const ok = status === 'live' ? await goLive(ev.id) : await updateEventStatus(ev.id, status);
-    if (ok) {
+    const result = status === 'live'
+      ? await goLiveResult(ev.id)
+      : ((await updateEventStatus(ev.id, status)) ? 'ok' : 'failed');
+    if (result === 'ok') {
       push(status === 'live' ? 'You’re live — guests can scan now' : 'Event ended', 'success');
     } else {
       setEvents((list) => (list ?? []).map((e) => (e.id === ev.id ? { ...e, status: prev } : e)));
-      push(`Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
+      push(result === 'free_event_used'
+        ? FREE_EVENT_USED_MESSAGE
+        : `Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
     }
     setBusyId(null);
   };
@@ -268,17 +274,19 @@ export default function Concierge() {
           </button>
         </div>
       ) : events !== null && events.length === 0 ? (
-        <div className="liquid-glass rounded-3xl p-12 text-center max-w-lg mx-auto my-auto">
-          <h2 className="font-serif text-2xl text-foil-static mb-2">No events yet</h2>
-          <p className="font-sans text-sm text-brand-muted/70 leading-relaxed mb-8">
-            Describe your celebration to the Concierge and it designs the whole event — the look, the name, the guest link.
-          </p>
-          <Link
-            to="/host/new/assistant"
-            className="inline-flex items-center gap-2 rounded-full bg-foil px-8 py-3.5 font-label uppercase tracking-luxe text-[11px] font-bold text-[color:var(--on-accent)] glow-accent transition active:scale-[0.98]"
-          >
-            <PartyPopper className="w-4 h-4" /> Start with the Concierge
-          </Link>
+        <div className="liquid-glass rounded-3xl px-6 py-10 sm:p-12 max-w-lg mx-auto my-auto text-brand-fg">
+          <NoEventsNote
+            line="Let’s dream up your first one!"
+            body="Describe your celebration to the Concierge and it designs the whole event — the look, the name, the guest link."
+            action={
+              <Link
+                to="/host/new/assistant"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-foil px-8 py-3.5 font-label uppercase tracking-luxe text-[11px] font-bold text-[color:var(--on-accent)] glow-accent transition active:scale-[0.98]"
+              >
+                <PartyPopper className="w-4 h-4" /> Start with the Concierge
+              </Link>
+            }
+          />
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[360px_minmax(0,1fr)] gap-4">

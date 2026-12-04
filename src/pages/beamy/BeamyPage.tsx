@@ -42,6 +42,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Camera, Check, Lock } from 'lucide-react';
 import { Briefcase, Cake, ClipboardList, Gift, Users, type LucideIcon } from 'lucide-react';
+import { DealCountdown, FestiveDecor, HolidayDealBanner, PLAN_ICONS } from '../../components/pricing/PricingCards';
 import CameraExperience, { lookFrameUrl } from '../../components/landing/CameraExperience';
 import ParticleBeam from '../../components/landing/ParticleBeam';
 import ReportIssueButton from '../../components/support/ReportIssueButton';
@@ -1875,41 +1876,103 @@ export default function BeamyPage() {
   );
 
   /* ── Pricing ───────────────────────────────────────────────────────── */
-  const planCols = phone ? 'grid-cols-1' : vp.w >= 1100 ? 'grid-cols-2' : 'grid-cols-1';
+  // Three plans in ONE row from 1024px (owner, 2026-12-01: "very bland"):
+  // the heading sits beside Beamy, the cards get the full width below it.
+  const planCols = phone ? 'grid-cols-1' : vp.w >= 1024 ? 'grid-cols-3' : 'grid-cols-1';
   const pricingSec = (
     <section id="pricing" data-stop="pricing" aria-labelledby="h-pricing" className={sectionClass}>
-      {split('right', stand('pricing', -0.42, 'h-[min(320px,42vh)] w-full max-w-[260px]'), (
-        <>
-          <div className="bw-in">
-            <h2 id="h-pricing" className="bw-h2">{pricing.heading}</h2>
-            <p className="bw-body mt-3 max-w-[56ch]">{pricing.intro}</p>
-            <p className="bw-small mt-3 max-w-[56ch]">{pricing.pro}</p>
-            <p className="bw-small mt-2 max-w-[56ch]">{pricing.fairUse}</p>
-          </div>
-          <div className={`mt-10 grid gap-x-4 gap-y-6 ${planCols}`}>
-            {plans.map((t, k) => (
-              <div key={t.name} className="bw-in bw-glass-card bw-pane bw-plan flex flex-col p-6" style={i(k)} data-popular={t.popular === true ? 'true' : undefined}>
-                {t.popular === true && <span className="bw-plan-badge">{pricing.recommended}</span>}
-                <h3 className="bw-label" style={{ color: 'var(--bw-ink)' }}>{t.name}</h3>
-                <p className="mt-2 flex items-baseline gap-1.5">
-                  <span className="bw-price">{t.price}</span>
-                  <span className="bw-label">{t.unit}</span>
-                </p>
-                <p className="bw-small mt-2">{t.blurb}</p>
-                <ul className="mt-5 flex flex-1 flex-col gap-2.5">
-                  {t.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-[14px] leading-snug" style={{ color: 'var(--bw-ink)' }}>
-                      <Check className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} style={{ color: 'var(--bw-success)' }} aria-hidden />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Link to={SIGNUP_PATH} className={`bw-btn mt-6 w-full ${t.popular === true ? 'bw-btn-glow' : 'bw-btn-glass'}`}>{ctaFace(pricing.cta(t.name))}</Link>
-              </div>
-            ))}
-          </div>
-        </>
+      {split('right', stand('pricing', -0.42, 'h-[min(300px,38vh)] w-full max-w-[240px]'), (
+        <div className="bw-in">
+          <h2 id="h-pricing" className="bw-h2">{pricing.heading}</h2>
+          <p className="bw-body mt-3 max-w-[56ch]">{pricing.intro}</p>
+          <p className="bw-small mt-3 max-w-[56ch]">{pricing.pro}</p>
+          <HolidayDealBanner cards={plans} align="start" />
+        </div>
       ))}
+      <div className={`mt-10 grid items-stretch gap-5 ${planCols}`}>
+        {plans.map((t, k) => {
+          const deal = t.deal;
+          const Icon = PLAN_ICONS[t.name] ?? Gift;
+          const body = (
+            <div
+              className={`relative flex h-full flex-col overflow-hidden p-7 ${deal !== undefined ? 'rounded-[26px]' : 'bw-glass-card bw-plan'}`}
+              style={deal !== undefined ? { background: 'linear-gradient(165deg, #5a1630 0%, #2a1650 55%, #1d2260 100%)' } : undefined}
+              data-popular={t.popular === true && deal === undefined ? 'true' : undefined}
+            >
+              {deal !== undefined && <FestiveDecor />}
+              <div className="relative flex items-center justify-between gap-3">
+                <span
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-2xl"
+                  style={deal !== undefined
+                    ? { background: 'linear-gradient(135deg,#FF4D6D,#FFC857)', color: '#1a0b10' }
+                    : { background: 'rgba(255,255,255,0.16)', color: 'var(--bw-ink)' }}
+                >
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                {deal !== undefined ? (
+                  <span className="holiday-shimmer rounded-full px-3 py-1.5 text-[12px] font-bold" style={{ color: '#1a0b10' }}>
+                    {deal.label} · Save {deal.savePct}%
+                  </span>
+                ) : t.popular === true ? (
+                  <span className="rounded-full px-3 py-1.5 text-[12px] font-semibold" style={{ background: 'var(--bw-core)', color: 'var(--bw-on-light)' }}>{pricing.recommended}</span>
+                ) : null}
+              </div>
+              <h3 className="relative mt-5 text-[22px] font-semibold leading-tight" style={{ color: '#FFFFFF', fontFamily: 'var(--bw-font-display)' }}>{t.name}</h3>
+              <p className="bw-small relative mt-1.5" style={{ color: 'rgba(255,255,255,0.78)' }}>{t.blurb}</p>
+              <div className="relative mt-5">
+                {deal !== undefined && (
+                  <p className="text-[16px]" style={{ color: 'rgba(255,255,255,0.7)' }}>
+                    <span className="sr-only">Was </span>
+                    <span className="line-through" style={{ textDecorationColor: '#FF6B81', textDecorationThickness: 2 }}>{deal.wasPrice}</span>
+                    <span className="sr-only">, now</span>
+                  </p>
+                )}
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span
+                    className="bw-price"
+                    style={deal !== undefined
+                      ? { fontSize: 60, background: 'linear-gradient(120deg,#FFE3A3,#FFC857 40%,#FF8FA3)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }
+                      : { fontSize: 48 }}
+                  >{t.price}</span>
+                  <span className="bw-label" style={{ color: 'rgba(255,255,255,0.78)' }}>{t.unit}</span>
+                </p>
+                {deal !== undefined && <DealCountdown endsAt={deal.endsAt} />}
+              </div>
+              <div className="relative my-6 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)' }} />
+              <ul className="relative flex flex-1 flex-col gap-3">
+                {t.features.map((f) => (
+                  <li key={f} className="flex items-start gap-2.5 text-[15px] leading-snug" style={{ color: '#FFFFFF' }}>
+                    <span
+                      className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
+                      style={deal !== undefined ? { background: 'rgba(255,200,87,0.22)', color: '#FFD98A' } : { background: 'rgba(155,235,198,0.2)', color: 'var(--bw-success)' }}
+                    >
+                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                    </span>
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              {deal !== undefined ? (
+                <Link
+                  to={SIGNUP_PATH}
+                  className="relative mt-7 inline-flex min-h-12 w-full items-center justify-center rounded-full px-5 text-[16px] font-bold transition hover:brightness-110 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  style={{ background: 'linear-gradient(120deg,#FF4D6D,#FF8F6B 45%,#FFC857)', color: '#1a0b10', boxShadow: '0 12px 40px -10px rgba(255,77,109,0.75)' }}
+                >
+                  Get it for {t.price}
+                </Link>
+              ) : (
+                <Link to={SIGNUP_PATH} className={`bw-btn relative mt-7 w-full ${t.popular === true ? 'bw-btn-glow' : 'bw-btn-glass'}`}>{ctaFace(pricing.cta(t.name))}</Link>
+              )}
+            </div>
+          );
+          return deal !== undefined ? (
+            <div key={t.name} className="bw-in holiday-border relative rounded-[28px] p-[2px]" style={{ ...i(k), boxShadow: '0 30px 90px -25px rgba(255,77,109,0.6)' }}>{body}</div>
+          ) : (
+            <div key={t.name} className="bw-in relative" style={i(k)}>{body}</div>
+          );
+        })}
+      </div>
+      <p className="bw-small mt-6 max-w-[70ch]">{pricing.fairUse}</p>
     </section>
   );
 

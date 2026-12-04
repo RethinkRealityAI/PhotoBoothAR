@@ -23,7 +23,11 @@ export type FaceTriggerSource = 'smile' | 'mouthOpen' | 'wink' | 'browRaise';
 export type HandTriggerSource = 'fistClench' | 'palmOpen' | 'pinch' | 'peaceSign' | 'handToTemple';
 export type TriggerSource = FaceTriggerSource | HandTriggerSource;
 
-export type BurstStyle = 'confetti' | 'hearts' | 'sparkles' | 'fireworks';
+/** The first four are year-round; snow · gifts · candyCanes · bells · starfall
+ *  are the Christmas set (lib/burstFx.ts draws every one). */
+export type BurstStyle =
+  | 'confetti' | 'hearts' | 'sparkles' | 'fireworks'
+  | 'snow' | 'gifts' | 'candyCanes' | 'bells' | 'starfall';
 
 /** Energy-beam looks rendered by BeamFX (src/lib/studio/beam.ts owns timing). */
 export type BeamStyle = 'optic' | 'energy' | 'sparkle' | 'lightning';
@@ -71,7 +75,10 @@ export const HAND_TRIGGER_SOURCES: readonly HandTriggerSource[] = [
 ];
 /** Face first, hands after — order preserved so existing chip UIs don't reshuffle. */
 export const TRIGGER_SOURCES: readonly TriggerSource[] = [...FACE_TRIGGER_SOURCES, ...HAND_TRIGGER_SOURCES];
-export const BURST_STYLES: readonly BurstStyle[] = ['confetti', 'hearts', 'sparkles', 'fireworks'];
+export const BURST_STYLES: readonly BurstStyle[] = [
+  'confetti', 'hearts', 'sparkles', 'fireworks',
+  'snow', 'gifts', 'candyCanes', 'bells', 'starfall',
+];
 export const BEAM_STYLES: readonly BeamStyle[] = ['optic', 'energy', 'sparkle', 'lightning'];
 export const ANIMATE_PRESETS: readonly AnimatePreset[] = ['shake', 'pulse', 'spin', 'pop'];
 
@@ -102,6 +109,11 @@ export const BURST_STYLE_LABELS: Record<BurstStyle, string> = {
   hearts: 'Hearts',
   sparkles: 'Sparkles',
   fireworks: 'Fireworks',
+  snow: 'Snow flurry',
+  gifts: 'Present drop',
+  candyCanes: 'Candy canes',
+  bells: 'Jingle bells',
+  starfall: 'Shooting stars',
 };
 export const BEAM_STYLE_LABELS: Record<BeamStyle, string> = {
   optic: 'Optic blast',

@@ -24,6 +24,45 @@ export function skipBoothSplash(platform: boolean, routerState: unknown): boolea
   return (routerState as { fromWelcome?: unknown }).fromWelcome === true;
 }
 
+/**
+ * Has this guest already stepped inside this event's booth in this tab? Then
+ * every way back to it (the nav's Booth button, the wall, challenges, the
+ * send-off, the back button) opens the camera straight away instead of the
+ * "Step inside" splash again. Per tab (sessionStorage): a fresh link opened in
+ * a new tab, or tomorrow, still gets the splash. Per event, so a second event
+ * on the same phone gets its own first splash.
+ */
+export const BOOTH_ENTERED_KEY = 'beamwall.booth.entered.v1:';
+
+/** Missing or throwing storage reads as NOT entered: the splash is the safe default. */
+export function boothEnteredThisVisit(storage: Pick<Storage, 'getItem'> | null, eventId: string): boolean {
+  if (storage === null || eventId === '') return false;
+  try {
+    return storage.getItem(BOOTH_ENTERED_KEY + eventId) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Best effort: a failed write only means the splash shows again. */
+export function markBoothEntered(storage: Pick<Storage, 'setItem'> | null, eventId: string): void {
+  if (storage === null || eventId === '') return;
+  try {
+    storage.setItem(BOOTH_ENTERED_KEY + eventId, '1');
+  } catch {
+    /* non-fatal */
+  }
+}
+
+/** `sessionStorage`, or null where touching it throws. */
+export function safeSessionStorage(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 /* ── First-run camera hint (replaces the five-slide intro on platform) ── */
 
 /** Versioned so a reworded hint can be shown again without clearing anything. */

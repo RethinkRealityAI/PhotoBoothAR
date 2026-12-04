@@ -16,6 +16,9 @@ import { useStore } from '../../store';
 import { LeaderboardEntry } from '../../types';
 import { Wordmark } from '../ui/EventLogo';
 import { usePageVisible } from './wallHooks';
+import { useEvent } from '../../events/EventContext';
+import { MagicScope, themeMagic } from '../magic/Magic';
+import { LeaderboardInvite } from '../magic/moments/guestWall';
 
 const REFRESH_INTERVAL = 15_000;
 
@@ -139,9 +142,14 @@ function EntryRow({ entry, rank, delay, compact = false }: { entry: LeaderboardE
  * challenges columns.
  */
 export default function LeaderboardView({ platform = false, compact = false }: { platform?: boolean; compact?: boolean } = {}) {
-  const { leaderboard, fetchLeaderboard, copy } = useStore();
+  const { leaderboard, fetchLeaderboard, copy, challenges } = useStore();
+  const { config, basePath } = useEvent();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const visible = usePageVisible();
+  /** Platform walls: nobody on the board yet gets Beamy's invitation (the
+   *  event's challenges, the booth on a phone) in place of empty columns.
+   *  Legacy keeps its table and line below. */
+  const invite = platform && leaderboard.length === 0;
 
   useEffect(() => {
     fetchLeaderboard();
@@ -211,6 +219,15 @@ export default function LeaderboardView({ platform = false, compact = false }: {
             '0 0 60px rgba(var(--accent-rgb),0.08), 0 32px 64px rgba(0,0,0,0.55)',
         }}
       >
+        {invite ? (
+          <MagicScope magic={themeMagic(config.theme, config.accentHexes)}>
+            <LeaderboardInvite
+              challenges={challenges.filter((c) => c.active)}
+              boothHref={`${basePath}/booth`}
+              compact={compact}
+            />
+          </MagicScope>
+        ) : (<>
         {/* Column headers */}
         <div className={`flex items-center border-b border-gold-400/10 ${compact ? 'gap-3 px-3 py-2.5' : 'gap-4 px-5 py-3'}`}>
           <div style={{ width: 40 }} />
@@ -268,6 +285,7 @@ export default function LeaderboardView({ platform = false, compact = false }: {
             )}
           </AnimatePresence>
         </div>
+        </>)}
       </div>
 
       {/* Live refresh indicator */}

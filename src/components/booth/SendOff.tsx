@@ -32,8 +32,10 @@ import {
 import { sendOffFooterLines, pointsLabel } from '../../lib/guestFlow';
 import { isPlatformBooth } from '../../lib/boothViewport';
 import type { Challenge } from '../../types';
-import KeepShotButton from './KeepShotButton';
+import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
+import { themeMagic } from '../magic/Magic';
+import { SentBackdrop, SentCelebration } from '../magic/moments/guestBooth';
 
 interface Props {
   dataUrl: string;
@@ -46,7 +48,7 @@ interface Props {
   pendingApproval?: boolean;
   onTakeAnother: () => void;
   /* ── Platform-only extras (all optional; legacy passes none) ── */
-  /** In-memory capture bytes (videos), so "Save or share" skips a re-read. */
+  /** In-memory capture bytes (videos), so Download/Share skip a re-read. */
   blob?: Blob | null;
   /** The new post's id — "See yours on the wall" opens it there. */
   postId?: string | null;
@@ -273,6 +275,8 @@ export default function SendOff({
   const copy = useStore((s) => s.copy);
   const GOLD_COLORS = config.accentHexes.slice(0, 3);
   const GOLD_DEEP = config.accentHexes;
+  /** Platform: the event's own particles and colours for the Sent! moment. */
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const dissolveCanvasRef = useRef<HTMLCanvasElement>(null);
   const dissolveRunnerRef = useRef<ShaderRunner | null>(null);
   const rafRef = useRef<number>(0);
@@ -370,9 +374,11 @@ export default function SendOff({
     };
   }, [dissolving]);
 
-  // Layered, classy gold confetti on success.
+  // Layered, classy gold confetti on success. Platform events celebrate with
+  // the event's own themed burst instead (SentCelebration below), which also
+  // plays, softened, under reduced motion; one celebration, never two.
   useEffect(() => {
-    if (!success) return;
+    if (!success || platform) return;
     const fire = (opts: confetti.Options) => confetti({ disableForReducedMotion: true, ...opts });
 
     // Opening shimmer: a wide, gentle fall of fine gold flakes.
@@ -424,6 +430,10 @@ export default function SendOff({
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-noir-900/95 vignette">
+      {/* Platform: once it has landed, the event's own scene shows behind the
+          success screen (the dark stage stays for the beam-up itself). */}
+      {platform && success && <SentBackdrop theme={config.theme} magic={magic} />}
+      {platform && <SentCelebration fire={success ? 1 : null} magic={magic} pendingApproval={pendingApproval} isVideo={isVideo} />}
       <AnimatePresence mode="wait">
         {!success ? (
           <motion.div
@@ -612,10 +622,10 @@ export default function SendOff({
             >
               {platform ? (
                 <>
-                  {/* The shot is the reason they came: keep it first. On
-                      iPhone this opens the share sheet with the real file —
-                      that is where Save to Photos and Instagram live. */}
-                  <KeepShotButton dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
+                  {/* The shot is the reason they came: keep it first.
+                      Download and Share are separate buttons; Download never
+                      opens the share sheet (iPhone: see KeepShotActions). */}
+                  <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
                   <button
                     onClick={onTakeAnother}
                     className="glass min-h-12 rounded-xl px-6 font-label text-xs uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"

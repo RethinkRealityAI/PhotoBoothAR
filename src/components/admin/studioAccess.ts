@@ -11,7 +11,7 @@
  * the platform studio (EventStudio) provides a resolved value.
  *
  * This is a sales gate, not a security boundary: the decision itself lives in
- * the pure `studioAllowed` (features.ts) and fails OPEN on every unknown.
+ * the pure `studioAllowed` (features.ts): platform admins and legacy slugs only.
  */
 import { createContext, useContext } from 'react';
 import { supabase } from '../../lib/supabase';

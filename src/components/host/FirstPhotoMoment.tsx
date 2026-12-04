@@ -10,10 +10,12 @@
  * Sits above the assistant button on a phone so it never covers it, and is a
  * polite live region so a screen reader hears the news without losing focus.
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, PartyPopper, Play, X } from 'lucide-react';
 import PostImage from '../ui/PostImage';
+import { themeMagic } from '../magic/Magic';
+import { ParticleShape } from './create/MagicField';
 
 export interface FirstPhotoMomentProps {
   eventName: string;
@@ -22,9 +24,13 @@ export interface FirstPhotoMomentProps {
   mediaType: string | null | undefined;
   guestName: string | null | undefined;
   onClose: () => void;
+  /** The event's `config.theme` (its pack picks the particles: snow, petals,
+   *  confetti or sparkle). Absent = the Beamwall sparkle. */
+  theme?: unknown;
+  /** The event's `config.accentHexes`: tints the sparkle when there is no pack. */
+  accents?: readonly (string | null | undefined)[];
 }
 
-const COLOURS = ['#FFD27A', '#FF9FB8', '#9FD8FF', '#C9B6FF', '#FFFFFF'];
 const PIECES = Array.from({ length: 16 }, (_, i) => {
   const angle = (i / 16) * Math.PI * 2;
   const reach = 60 + (i % 3) * 26;
@@ -32,16 +38,19 @@ const PIECES = Array.from({ length: 16 }, (_, i) => {
     x: Math.cos(angle) * reach,
     y: Math.sin(angle) * reach - 20,
     rotate: (i % 2 === 0 ? 1 : -1) * (140 + i * 14),
-    colour: COLOURS[i % COLOURS.length],
-    round: i % 3 === 0,
     delay: 0.25 + (i % 4) * 0.03,
   };
 });
+/** Reduced motion: half the pieces, no fall or spin, a soft fade in place. */
+const SOFT_PIECES = PIECES.filter((_, i) => i % 2 === 0);
 
-export default function FirstPhotoMoment({ eventName, slug, imageUrl, mediaType, guestName, onClose }: FirstPhotoMomentProps) {
+export default function FirstPhotoMoment({ eventName, slug, imageUrl, mediaType, guestName, onClose, theme, accents }: FirstPhotoMomentProps) {
   const reduceMotion = useReducedMotion();
   const isVideo = mediaType === 'video';
   const who = guestName?.trim();
+  // The event's own particles and colours (owner: "branded to the host's
+  // event theme"); the burst used to be one fixed party palette for everyone.
+  const magic = useMemo(() => themeMagic(theme, accents), [theme, accents]);
 
   // A short tap on phones that support it; silently nothing elsewhere.
   useEffect(() => {
@@ -70,20 +79,25 @@ export default function FirstPhotoMoment({ eventName, slug, imageUrl, mediaType,
               <PostImage src={imageUrl} alt="" displayWidth={96} eager className="h-full w-full object-cover" />
             )}
           </div>
-          {!reduceMotion && (
-            <span aria-hidden className="pointer-events-none absolute inset-0 overflow-visible">
-              {PIECES.map((p, i) => (
-                <motion.span
-                  key={i}
-                  className={`absolute left-1/2 top-1/2 block ${p.round ? 'h-2 w-2 rounded-full' : 'h-2.5 w-1.5 rounded-[2px]'}`}
-                  style={{ background: p.colour }}
-                  initial={{ x: 0, y: 0, opacity: 1, scale: 0.4, rotate: 0 }}
-                  animate={{ x: p.x, y: [0, p.y, p.y + 50], opacity: [1, 1, 0], scale: 1, rotate: p.rotate }}
-                  transition={{ duration: 1.3, delay: p.delay, ease: 'easeOut' }}
-                />
-              ))}
-            </span>
-          )}
+          <span aria-hidden className="pointer-events-none absolute inset-0 overflow-visible">
+            {(reduceMotion ? SOFT_PIECES : PIECES).map((p, i) => (
+              <motion.span
+                key={i}
+                className="absolute left-1/2 top-1/2 -ml-1.5 -mt-1.5 block h-3 w-3 [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                initial={reduceMotion
+                  ? { x: p.x * 0.6, y: p.y * 0.6, opacity: 0 }
+                  : { x: 0, y: 0, opacity: 1, scale: 0.4, rotate: 0 }}
+                animate={reduceMotion
+                  ? { opacity: [0, 1, 0] }
+                  : { x: p.x, y: [0, p.y, p.y + 50], opacity: [1, 1, 0], scale: 1, rotate: p.rotate }}
+                transition={reduceMotion
+                  ? { duration: 1.8, delay: p.delay, ease: 'easeOut' }
+                  : { duration: 1.3, delay: p.delay, ease: 'easeOut' }}
+              >
+                <ParticleShape kind={magic.kind} color={magic.colors[i % magic.colors.length]} />
+              </motion.span>
+            ))}
+          </span>
         </div>
         <div className="flex-1 min-w-0">
           <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#FFD9B8]">

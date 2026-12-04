@@ -522,7 +522,7 @@ describe('summarizeAction / isPaidAction — every registry tool', () => {
     expect(summarizeAction({ tool: 'delete_challenge', proposal: { challengeId: 'ch-1' } }, ctxSnap)).toBe('Delete challenge “Dunk pose”');
     expect(summarizeAction({ tool: 'delete_challenge', proposal: { challengeId: 'ch-9' } }, ctxSnap)).toBe('Delete challenge “ch-9”');
     expect(summarizeAction({ tool: 'update_challenge', proposal: { challengeId: 'ch-1', points: 30, active: false } }, ctxSnap)).toBe('Edit “Dunk pose”: 30 pts, pause');
-    expect(summarizeAction({ tool: 'add_head_piece', proposal: { source: 'builtin', pieceId: 'prop-santa-hat' } })).toBe('Add 3D prop “Santa Hat”');
+    expect(summarizeAction({ tool: 'add_head_piece', proposal: { source: 'builtin', pieceId: 'prop-santa-hat-hd' } })).toBe('Add 3D prop “Santa Hat”');
     expect(summarizeAction({ tool: 'generate_frame', proposal: { prompt: 'x'.repeat(200) } }).length).toBeLessThanOrEqual(90);
     expect(summarizeAction({ tool: 'update_brief', proposal: { palette: 'a', tone: 'b' } })).toBe('Update the brief (palette, tone)');
   });

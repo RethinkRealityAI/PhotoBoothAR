@@ -17,6 +17,8 @@
 import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
 import { QRPanel } from './WallQRCodes';
+import type { KitMagic } from '../magic/Magic';
+import { WallWaiting } from '../magic/moments/guestWall';
 
 interface Props {
   /** Site origin + event base path, same value WallQRCodes receives. */
@@ -36,6 +38,12 @@ interface Props {
    *  get a button to the booth in place of a QR they cannot scan with the
    *  same phone. Absent (legacy, projection) = unchanged. */
   boothHref?: string;
+  /** Platform walls only: the event's magic (themeMagic) and whether to paint
+   *  its particles (false when the wall's own ambient already does). When set,
+   *  the room gets Beamy, themed frames and a full-screen composition
+   *  (magic/moments/guestWall WallWaiting), softened rather than frozen under
+   *  reduced motion. Absent (legacy) = the scene below, unchanged. */
+  magic?: { kit: KitMagic; particles: boolean };
 }
 
 /** Three waiting frames, hand-placed so the group reads as a composition. */
@@ -45,7 +53,18 @@ const FRAMES = [
   { x: 30, y: -2, rot: 8, w: 15, delay: 4.8 },
 ];
 
-export default function EmptyWall({ origin, joinUrl, showOwnQR = true, boothHref }: Props) {
+export default function EmptyWall({ origin, joinUrl, showOwnQR = true, boothHref, magic }: Props) {
+  if (magic !== undefined) {
+    return (
+      <WallWaiting
+        magic={magic.kit}
+        particles={magic.particles}
+        joinUrl={joinUrl ?? `${origin}/`}
+        showOwnQR={showOwnQR}
+        boothHref={boothHref}
+      />
+    );
+  }
   return (
     <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
       <style>{`

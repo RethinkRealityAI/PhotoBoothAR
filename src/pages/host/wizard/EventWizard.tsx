@@ -18,8 +18,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { useSession } from '../../../lib/auth';
+import { BeamyNote, themeMagic } from '../../../components/magic/Magic';
+import { WizardAmbience, WizardLoading } from '../../../components/magic/moments/hostWizard';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { ToastProvider } from '../../../components/ui/Toast';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../../../lib/wizard/wizardModel';
 import { fetchWizardEvent, saveConfig as saveEventConfig, type WizardEvent } from '../../../lib/wizard/wizardApi';
 import { WizardContext, type SaveState, type WizardCtx } from './wizardContext';
+import { handedPack, rememberedPack, rememberPack, sessionStore, wizardLook } from './wizardTheme';
 import { Rail, StageBar, WizardFooter, WizardFrame } from './chrome';
 import { StageBarContext } from './StageCard';
 import BasicsStep from './steps/BasicsStep';
@@ -53,19 +55,21 @@ const STEP_COMPONENTS: Record<Exclude<WizardStepId, 'basics'>, () => ReactNode> 
   launch: () => <LaunchStep />,
 };
 
+/** The look before the event has loaded: a pack handed over or remembered, else the brand look. */
+function startLook(pack: string | null) {
+  const { theme } = wizardLook(pack === null ? {} : { theme: { pack } });
+  return { theme, magic: themeMagic(theme) };
+}
+
 export default function EventWizard() {
   const { eventId, step: stepParam } = useParams();
   const { session, loading } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   usePageTitle('Set up your event — Beamwall');
 
   if (!loading && !session) return <Navigate to="/login" replace state={{ from: pathname }} />;
   if (loading) {
-    return (
-      <div data-platform className="wz-root app-bg grid place-items-center">
-        <Loader2 className="h-6 w-6 animate-spin text-white/80" aria-label="Loading" />
-      </div>
-    );
+    return <WizardLoading {...startLook(handedPack(state) ?? rememberedPack(eventId, sessionStore()))} label="Loading…" />;
   }
   return (
     <ToastProvider>
@@ -87,6 +91,8 @@ function CreateWizard() {
 
 function SetupWizard({ eventUuid, stepParam }: { eventUuid: string; stepParam: string | undefined }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const [startPack] = useState(() => handedPack(state) ?? rememberedPack(eventUuid, sessionStore()));
   const [ev, setEv] = useState<WizardEvent | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'missing' | 'failed' | 'ready'>('loading');
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -107,6 +113,19 @@ function SetupWizard({ eventUuid, stepParam }: { eventUuid: string; stepParam: s
   useEffect(() => { void load(); }, [load]);
 
   const progress = useMemo(() => normalizeWizardProgress(ev?.config.wizard), [ev?.config.wizard]);
+
+  // The wizard wears the event's theme, read from the event as it is now, so
+  // a theme changed mid-setup is followed straight away.
+  const config = ev?.config;
+  const look = useMemo(() => {
+    if (config === undefined) return startLook(startPack);
+    const l = wizardLook(config);
+    return { theme: l.theme, magic: themeMagic(l.theme, l.accents) };
+  }, [config, startPack]);
+  const loadedPack = loadState === 'ready' ? (look.theme?.pack ?? null) : undefined;
+  useEffect(() => {
+    if (loadedPack !== undefined) rememberPack(eventUuid, loadedPack, sessionStore());
+  }, [eventUuid, loadedPack]);
   const step: WizardStepId = isWizardStepId(stepParam) ? stepParam : resumeStep(progress);
 
   // A bare /host/setup/:id lands on the step the host left.
@@ -196,22 +215,21 @@ function SetupWizard({ eventUuid, stepParam }: { eventUuid: string; stepParam: s
 
   if (loadState !== 'ready' || !ctx) {
     return (
-      <div data-platform className="wz-root app-bg grid place-items-center px-6 text-center">
-        {loadState === 'loading' ? (
-          <Loader2 className="h-6 w-6 animate-spin text-white/80" aria-label="Loading your event" />
-        ) : (
+      <WizardLoading theme={look.theme} magic={look.magic} label="Loading your event…">
+        {loadState === 'loading' ? undefined : (
           <div className="liquid-glass rounded-[28px] p-8 max-w-md">
-            <p className="wz-display text-[24px]">{loadState === 'missing' ? 'We couldn’t find that event' : 'We couldn’t load your event'}</p>
-            <p className="mt-2 text-white/80 text-[15px]">
-              {loadState === 'missing' ? 'It may have been deleted, or it belongs to another account.' : 'Check your connection and try again.'}
-            </p>
-            <div className="mt-5 flex justify-center gap-2">
+            <BeamyNote
+              size="sm"
+              line={loadState === 'missing' ? 'Hmm, I can’t find that one.' : 'Oops, I lost the signal for a moment.'}
+              title={<span className="wz-display text-[24px]">{loadState === 'missing' ? 'We couldn’t find that event' : 'We couldn’t load your event'}</span>}
+              body={loadState === 'missing' ? 'It may have been deleted, or it belongs to another account.' : 'Check your connection and try again.'}
+            >
               {loadState === 'failed' && <button type="button" onClick={() => void load()} className="pressable bg-foil rounded-full px-5 min-h-11 font-semibold">Try again</button>}
               <Link to="/host" className="pressable liquid-glass-raised rounded-full px-5 min-h-11 inline-flex items-center">Your events</Link>
-            </div>
+            </BeamyNote>
           </div>
         )}
-      </div>
+      </WizardLoading>
     );
   }
 
@@ -224,6 +242,9 @@ function SetupWizard({ eventUuid, stepParam }: { eventUuid: string; stepParam: s
       <WizardFrame
         eventName={ev?.name ?? null}
         saveState={saveState}
+        ambience={<WizardAmbience theme={look.theme} magic={look.magic} />}
+        themed={look.theme !== undefined}
+        style={look.magic.vars}
         rail={<Rail current={step} progress={progress} canVisit onPick={(id) => void go(id, 'visit')} />}
         footer={
           <WizardFooter

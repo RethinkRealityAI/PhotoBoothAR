@@ -66,6 +66,7 @@ import SendFailed from './booth/SendFailed';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
+  boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
   challengeFromRouterState, nextChallenge,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
@@ -120,6 +121,7 @@ import { useCoverArt } from './booth/useCoverArt';
 import CoverNamesSheet from './booth/CoverNamesSheet';
 import { MAX_INITIALS, initialsFrom, normalizeInitials } from '../lib/studio/assetTemplate';
 import { normalizeGuestLettering } from '../lib/letteringFit';
+import { resolveFrameText } from '../lib/frameText';
 import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, recordingSupported } from '../lib/recorder';
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
@@ -155,6 +157,8 @@ import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
 import { effectiveOpeningLookId } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
+import { themeMagic } from './magic/Magic';
+import { BoothWarmup } from './magic/moments/guestBooth';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -510,7 +514,13 @@ export default function Booth() {
   const [started, setStarted] = useState(() =>
     skipBoothSplash(source === 'db', location.state)
     || arFrameId !== null
-    || (source === 'db' && new URLSearchParams(location.search).get(CAMERA_ON_PARAM) === '1'));
+    || (source === 'db' && new URLSearchParams(location.search).get(CAMERA_ON_PARAM) === '1')
+    // Back from the wall, challenges or any other page: straight to the camera.
+    || (source === 'db' && boothEnteredThisVisit(safeSessionStorage(), eventId)));
+  // Remember the step inside for this tab, however it happened (platform only).
+  useEffect(() => {
+    if (started && source === 'db') markBoothEntered(safeSessionStorage(), eventId);
+  }, [started, source, eventId]);
   // Legacy booths switch Photo / Video with a pill. Platform booths have no
   // switch: the shutter takes a photo on a tap and records while held
   // (lib/shutterHold), so their mode stays 'photo' and `recording` says when a
@@ -1229,10 +1239,20 @@ export default function Booth() {
     void guestNameTick;
     return getGuestName(eventId);
   }, [eventId, guestNameTick]);
-  const guestLetteringName = useMemo(
-    () => (!letteringSpec ? '' : letteringSpec.token === 'fixed' ? letteringSpec.text : guestName),
-    [letteringSpec, guestName],
-  );
+  // 'eventText' frames print the HOST's line for this event (a company name on
+  // a shared library frame: lib/frameText.ts), else the event's own name.
+  // Platform events only; a coded legacy event never resolves it (it never
+  // carries such a frame either), so its output is unchanged.
+  const frameTextStore = eventConfig.arContent.frameText;
+  const eventDisplayName = eventConfig.copy.eventName;
+  const guestLetteringName = useMemo(() => {
+    if (!letteringSpec) return '';
+    if (letteringSpec.token === 'fixed') return letteringSpec.text;
+    if (letteringSpec.token === 'eventText') {
+      return source === 'db' ? resolveFrameText(frameTextStore, frameExp?.id, eventDisplayName, letteringSpec.text) : '';
+    }
+    return guestName;
+  }, [letteringSpec, guestName, source, frameTextStore, frameExp?.id, eventDisplayName]);
   /** The name prompt is owed when the frame wants the GUEST's name, we don't
    *  have one, and they haven't already declined for this event. */
   /** A selected 3D piece engraves the guest's name (a cap's front label).
@@ -1253,14 +1273,20 @@ export default function Booth() {
     && !hasSkippedGuestName(eventId);
   const [askName, setAskName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  // Picking a name-wearing prop asks for the name right away, so the guest sees
-  // it on the piece while framing instead of an empty front until they shoot.
+  /** The picked Frame prints the guest's own name (platform events only). */
+  const frameWantsName = source === 'db' && letteringSpec?.token === 'guestName';
+  // Picking a name-wearing prop OR name Frame asks for the name right away, so
+  // the guest sees it on the look while framing instead of an empty plate
+  // until they shoot. Skipping is remembered per event (needsGuestName). Waits
+  // until the guest has stepped inside and closed the intro, so a name Look
+  // that is the opening Look never asks over the welcome screen.
   useEffect(() => {
-    if (!propWantsName || !needsGuestName || phase !== 'camera') return;
+    if (!(propWantsName || frameWantsName) || !needsGuestName || phase !== 'camera') return;
+    if (!started || onboardingVisible) return;
     setNameDraft('');
     setAskName(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachExp?.id]);
+  }, [attachExp?.id, frameExp?.id, started, onboardingVisible]);
   const stageLettering = useMemo(
     () => (letteringSpec ? { spec: letteringSpec, name: guestLetteringName } : null),
     [letteringSpec, guestLetteringName],
@@ -2736,13 +2762,22 @@ export default function Booth() {
       {cameraWanted && !error && !ready && (
         <div className="absolute inset-0 z-10 flex items-center justify-center px-8">
           <div className="flex w-full max-w-xs flex-col items-center gap-4 animate-rise-in">
-            <div className="relative h-12 w-12">
-              <div className="absolute inset-0 rounded-full border border-gold-400/30 animate-pulse-glow" />
-              <div className="absolute inset-1 animate-spin rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)]" />
-            </div>
-            <p className="font-label uppercase tracking-luxe text-[10px] text-champagne/40">
-              {cameraSlow ? 'Still trying to reach your camera…' : 'Starting camera…'}
-            </p>
+            {/* Platform events: Beamy warms up the booth in the event's
+                colours (CSS only, gone the moment the camera is ready).
+                Coded events keep the spinner exactly as shipped. */}
+            {platformBooth ? (
+              <BoothWarmup magic={themeMagic(eventConfig.theme, eventConfig.accentHexes)} slow={cameraSlow} />
+            ) : (
+              <>
+                <div className="relative h-12 w-12">
+                  <div className="absolute inset-0 rounded-full border border-gold-400/30 animate-pulse-glow" />
+                  <div className="absolute inset-1 animate-spin rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)]" />
+                </div>
+                <p className="font-label uppercase tracking-luxe text-[10px] text-champagne/40">
+                  {cameraSlow ? 'Still trying to reach your camera…' : 'Starting camera…'}
+                </p>
+              </>
+            )}
             {/* After ~8 s this is no longer a wait, it's a hang (some webviews
                 never resolve getUserMedia) — offer the CameraError screen's
                 ways-out so the guest is never stuck behind a spinner. */}
@@ -3046,17 +3081,19 @@ export default function Booth() {
                     </span>
                   </button>
                 )}
-                {propWantsName && phase === 'camera' && !askName && (
+                {(propWantsName || frameWantsName) && phase === 'camera' && !askName && (
                   <button
                     type="button"
-                    onClick={() => { setNameDraft(propWantsInitials ? crestInitials : guestName); setAskName(true); }}
+                    onClick={() => { setNameDraft(propWantsInitials && !frameWantsName ? crestInitials : guestName); setAskName(true); }}
                     className="pressable liquid-glass-raised pointer-events-auto flex min-h-11 items-center gap-2 px-4 py-2 rounded-full"
                   >
                     <Pencil className="w-4 h-4 text-gold-300" aria-hidden />
                     <span className="font-sans text-[13px] text-ivory">
-                      {propWantsInitials
-                        ? (crestInitials ? `Initials on your mask: ${crestInitials}` : 'Tap to add your initials')
-                        : guestName.trim() ? `Name on your cap: ${guestName.trim()}` : 'Tap to put your name on it'}
+                      {frameWantsName
+                        ? (guestName.trim() ? `Name on your frame: ${guestName.trim()}` : 'Tap to put your name on the frame')
+                        : propWantsInitials
+                          ? (crestInitials ? `Initials on your mask: ${crestInitials}` : 'Tap to add your initials')
+                          : guestName.trim() ? `Name on your cap: ${guestName.trim()}` : 'Tap to put your name on it'}
                     </span>
                   </button>
                 )}

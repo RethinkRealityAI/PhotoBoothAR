@@ -22,7 +22,7 @@ import { useAiAccess } from './lib/aiAccess';
 // the eager entry.
 import EventProvider, { useEvent } from './events/EventContext';
 import { EVENT_ID } from './events/active';
-import ErrorBoundary from './components/ui/ErrorBoundary';
+import ErrorBoundary, { RouteLoading } from './components/ui/ErrorBoundary';
 import { lazyRoute } from './lib/lazyRoute';
 import { setRoute } from './lib/telemetry';
 import PwaChrome from './components/pwa/PwaChrome';
@@ -73,6 +73,7 @@ const HostLayout = lazyRoute(() => import('./pages/host/HostLayout'));
 const EventsList = lazyRoute(() => import('./pages/host/EventsList'));
 const NewEvent = lazyRoute(() => import('./pages/host/NewEvent'));
 const EventWizard = lazyRoute(() => import('./pages/host/wizard/EventWizard'));
+const QuickCreate = lazyRoute(() => import('./pages/host/wizard/QuickCreate'));
 const Concierge = lazyRoute(() => import('./pages/host/Concierge'));
 const Billing = lazyRoute(() => import('./pages/host/Billing'));
 const HostSupport = lazyRoute(() => import('./pages/host/Support'));
@@ -85,6 +86,7 @@ const EventRecap = lazyRoute(() => import('./pages/recap/EventRecap'));
 const BeamDemoPhone = lazyRoute(() => import('./pages/BeamDemoPhone'));
 const AdminLayout = lazyRoute(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazyRoute(() => import('./pages/admin/Overview'));
+const AdminUsage = lazyRoute(() => import('./pages/admin/Usage'));
 const AdminCustomers = lazyRoute(() => import('./pages/admin/Customers'));
 const AdminCustomerDetail = lazyRoute(() => import('./pages/admin/CustomerDetail'));
 const AdminEvents = lazyRoute(() => import('./pages/admin/Events'));
@@ -187,6 +189,12 @@ const Landing = import.meta.env.VITE_EVENT
 const NotFound = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/NotFound'));
+/** Magic preview (/magic-preview): every polished moment in any theme, for
+ *  review on deploy previews and localhost only (the page itself renders the
+ *  not-found page on the production site). Same fold. */
+const MagicGallery = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/MagicGallery'));
 /** Brand v2 living style guide (/brand, noindex). Same fold. */
 const BrandPage = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
@@ -345,24 +353,34 @@ function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** The route Suspense fallback. Platform pages get Beamy (RouteLoading, same
+ *  `bw-boot-delay`, CSS only). An event route (/e/**) and frozen legacy builds
+ *  keep the quiet spinner: a guest must never see Beamwall's look before
+ *  their event's own splash (owner, 2026-11-27). */
+function RouteFallback() {
+  const { pathname } = useLocation();
+  if (LEGACY_EVENT || /^\/e(\/|$)/.test(pathname)) {
+    return (
+      <div role="status" aria-label="Loading" className="flex h-full w-full items-center justify-center app-bg">
+        {/* Waits a beat: a route chunk that arrives quickly (the event
+            pages preload theirs from index.html) shows only the page's
+            background, never a spinner blink. Frozen legacy builds keep
+            the immediate spinner they shipped with. */}
+        <div aria-hidden className={LEGACY_EVENT ? undefined : 'bw-boot-delay'}>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[color:var(--color-accent)]" />
+        </div>
+      </div>
+    );
+  }
+  return <RouteLoading />;
+}
+
 export default function App() {
   return (
     <Router>
       <AppShell>
         <ErrorBoundary label="app" fullScreen>
-        <Suspense
-          fallback={
-            <div role="status" aria-label="Loading" className="flex h-full w-full items-center justify-center app-bg">
-              {/* Waits a beat: a route chunk that arrives quickly (the event
-                  pages preload theirs from index.html) shows only the page's
-                  background, never a spinner blink. Frozen legacy builds keep
-                  the immediate spinner they shipped with. */}
-              <div aria-hidden className={LEGACY_EVENT ? undefined : 'bw-boot-delay'}>
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[color:var(--color-accent)]" />
-              </div>
-            </div>
-          }
-        >
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           {LEGACY_EVENT ? (
             /* ── Legacy single-event build: registry event at "/" ── */
@@ -423,10 +441,12 @@ export default function App() {
               <Route path="/qr-cards/try/:slug" element={<QrCardsDemo />} />
 
               {/* Host platform (session-gated) */}
-              {/* The setup wizard: full-screen, its own session gate. A new
-                  event starts here; /host/new/assistant keeps the AI
-                  concierge (the previous /host/new) one link away. */}
-              <Route path="/host/new" element={<EventWizard />} />
+              {/* A new event starts with a NAME only (QuickCreate: default
+                  booth, live, link + QR). The full-screen setup wizard is
+                  /host/new/full and /host/setup/…; /host/new/assistant keeps
+                  the AI concierge (admins only while host AI is off). */}
+              <Route path="/host/new" element={<QuickCreate />} />
+              <Route path="/host/new/full" element={<EventWizard />} />
               <Route path="/host/setup/:eventId/:step?" element={<EventWizard />} />
               <Route path="/host" element={<HostLayout />}>
                 <Route index element={<EventsList />} />
@@ -444,6 +464,7 @@ export default function App() {
               {/* Platform super-admin — session + platform_admins gated, NOT event-scoped */}
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<AdminOverview />} />
+                <Route path="usage" element={<AdminUsage />} />
                 <Route path="customers" element={<AdminCustomers />} />
                 <Route path="customers/:orgId" element={<AdminCustomerDetail />} />
                 <Route path="events" element={<AdminEvents />} />
@@ -489,6 +510,7 @@ export default function App() {
               <Route path="/gallery" element={<RedirectToDefaultEvent />} />
               <Route path="/join" element={<RedirectToDefaultEvent />} />
 
+              <Route path="/magic-preview" element={<MagicGallery />} />
               <Route path="*" element={<NotFound />} />
             </>
           )}

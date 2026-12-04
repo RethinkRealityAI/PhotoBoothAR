@@ -140,6 +140,7 @@ describe('the design registry', () => {
       'butterfly', 'hero-mask', 'rainbow', 'lightning-bolt', 'unicorn', 'cat', 'neon-tribal',
       'saltire-face', 'tricolour-face', 'rival-flags', 'saltire-cheeks',
       'wedding-rings', 'gilded-lace', 'hibiscus-bloom',
+      'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
     ]);
     // The registry and the id list agree, in order.
     expect(FACE_PAINT_DESIGNS.map((d) => d.id)).toEqual([...FACE_PAINT_DESIGN_IDS]);
@@ -206,7 +207,10 @@ describe('the design registry', () => {
   });
 });
 
-const CHRISTMAS = ['candy-cane', 'rudolph', 'snowflakes', 'frost-queen', 'gingerbread'] as const;
+const CHRISTMAS = [
+  'candy-cane', 'rudolph', 'snowflakes', 'frost-queen', 'gingerbread',
+  'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
+] as const;
 
 describe('the Christmas set', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -220,6 +224,10 @@ describe('the Christmas set', () => {
     }
     expect(defaultColorsFor('candy-cane')).toEqual(['#d4141f', '#fbf8f3']);
     expect(defaultColorsFor('rudolph')[0]).toBe('#d0101c');
+  });
+
+  it('every Christmas look sits on the holiday shelf (the wizard groups it as Christmas)', () => {
+    for (const id of CHRISTMAS) expect(categoryOf(FACE_PAINT_DESIGN_MAP[id]), id).toBe('holiday');
   });
 
   it('only the gingerbread covers the whole face', () => {
@@ -259,7 +267,7 @@ describe('the Christmas set', () => {
   it('the candy canes, frost swirls and Rudolph cheeks are mirror images left/right', () => {
     // Paint each design and check its centroid of moveTo points sits on the midline
     // (asymmetric designs — snowflakes, the gingerbread mint — are excluded on purpose).
-    for (const id of ['candy-cane', 'frost-queen', 'rudolph'] as const) {
+    for (const id of ['candy-cane', 'frost-queen', 'rudolph', 'peppermint-swirl', 'fairy-lights', 'nutcracker'] as const) {
       const { ctx, calls } = fakeCtx();
       paintFacePaint(ctx, frame, spec(id), { grain: false });
       const xs = calls.filter((c) => c.op === 'translate' || c.op === 'moveTo' || c.op === 'arc' || c.op === 'ellipse')

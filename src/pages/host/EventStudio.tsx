@@ -24,7 +24,10 @@ import { useCopilotStore } from '../../lib/copilotStore';
 import { useAiAccess } from '../../lib/aiAccess';
 import { supabase } from '../../lib/supabase';
 import { canEnterStudio, fetchCreditBalance, invalidateProSubscriptionCache, EVENT_RENAMED } from '../../lib/host';
-import { ToastProvider, useToast } from '../../components/ui/Toast';
+import { ToastProvider } from '../../components/ui/Toast';
+import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { themeMagic } from '../../components/magic/Magic';
+import { HostLoader, PaymentCelebration } from '../../components/magic/moments/hostHome';
 import { useAiJobSweep } from '../../lib/useAiJobSweep';
 import { subscribeToPosts } from '../../lib/db';
 import type { Post } from '../../types';
@@ -77,7 +80,7 @@ type LoadState =
       /** The DB resolver's answer for this event, or null when it could not be
        *  read — in which case the tab row stays exactly as it always was. */
       features: FeatureSet | null;
-      /** The Studio add-on (studioAllowed: admin / legacy / flag / fail-open). */
+      /** The Studio (studioAllowed: platform admins and legacy slugs only). */
       studio: boolean;
     };
 
@@ -103,30 +106,38 @@ function GuestLinkCopy({ url }: { url: string }) {
 
 /**
  * Checkout round-trip feedback: UpgradeModal's returnUrl is the page the host
- * was on, so Stripe can land back here with ?checkout=success|cancelled. Toast
- * it once (must sit under ToastProvider, hence a child component), refresh the
- * event row so the new plan tier shows, and strip the param so a refresh
- * doesn't re-announce it.
+ * was on, so Stripe can land back here with ?checkout=success|cancelled.
+ * Celebrate it once in the event's own theme (it reads the theme from the
+ * EventProvider above it, hence a child component; PaymentCelebration also
+ * announces the old toast text), refresh the event row so the new plan tier
+ * shows, and strip the param so a refresh doesn't repeat it.
  */
 function CheckoutReturn({ onRefresh }: { onRefresh: () => void }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { push } = useToast();
+  const { config } = useEvent();
+  const [paid, setPaid] = useState<{ outcome: CheckoutOutcome; n: number } | null>(null);
   const checkoutReturn = searchParams.get('checkout');
   useEffect(() => {
-    if (checkoutReturn !== 'success' && checkoutReturn !== 'cancelled') return;
-    if (checkoutReturn === 'success') {
-      push('Payment received — your plan updates within a minute of Stripe confirming.', 'success');
+    const ret = readCheckoutReturn(searchParams);
+    if (ret === null) return;
+    if (ret.outcome === 'success') {
       invalidateProSubscriptionCache();
       onRefresh();
-    } else {
-      push('Checkout cancelled — nothing was charged.', 'info');
     }
-    const next = new URLSearchParams(searchParams);
-    next.delete('checkout');
-    setSearchParams(next, { replace: true });
+    setPaid((p) => ({ outcome: ret.outcome, n: (p?.n ?? 0) + 1 }));
+    setSearchParams(ret.rest, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutReturn]);
-  return null;
+  return (
+    <PaymentCelebration
+      outcome={paid?.outcome ?? null}
+      fire={paid?.n}
+      scope="event"
+      theme={config.theme}
+      magic={themeMagic(config.theme, [config.themeVars?.['--color-accent'], config.themeVars?.['--color-accent-2']])}
+      onDismiss={() => setPaid(null)}
+    />
+  );
 }
 
 type ModerationMode = 'post' | 'pre';
@@ -429,11 +440,7 @@ export default function EventStudio() {
     return <Navigate to="/host" replace state={{ studioError: true }} />;
   }
   if (state.phase === 'loading') {
-    return (
-      <div data-platform className="absolute inset-0 app-bg flex items-center justify-center">
-        <div className="w-10 h-10 rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)] animate-spin" />
-      </div>
-    );
+    return <HostLoader label="Opening your event…" />;
   }
 
   const { event } = state;

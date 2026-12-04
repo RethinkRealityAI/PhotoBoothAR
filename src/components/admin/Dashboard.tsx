@@ -5,7 +5,7 @@
  * Beamwall AR Studio — the event dashboard: go-live checklist, live stats,
  * studio tools, and QR codes for the booth + wall.
  */
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -26,6 +26,8 @@ import { useStudioAccess } from './studioAccess';
 import { copyText } from '../../lib/clipboard';
 import { useEntitlements } from '../../lib/entitlements';
 import MediaKeepPanel from './MediaKeepPanel';
+import { themeMagic } from '../magic/Magic';
+import { GuestPreviewPanel, WentLiveCelebration } from '../magic/moments/hostEvent';
 
 interface Stats {
   published: number;
@@ -333,6 +335,8 @@ export default function Dashboard({
   const [going, setGoing] = useState(false);
   const [justLive, setJustLive] = useState(false);
   const [goError, setGoError] = useState<string | null>(null);
+  /** Bumped only on a CONFIRMED go-live (platform): plays the celebration once. */
+  const [celebrate, setCelebrate] = useState(0);
   // `status` is the freshly-loaded DB status (runtime.ts) — the source of
   // truth on load; `justLive` carries a confirmed in-session go-live so the
   // flip is instant instead of a full window.location.reload().
@@ -369,13 +373,16 @@ export default function Dashboard({
       // Confirmed by the DB write — flip in place (no reload), tell the host
       // shell so its status pill follows, and re-pull the stats.
       setJustLive(true);
+      if (platformStudio) setCelebrate((n) => n + 1);
       onStatusChange?.('live');
       reload();
     } else {
       // A silent button reset read as "nothing happened" — say why.
       setGoError('Couldn’t go live — check your connection and try again.');
     }
-  }, [eventUuid, going, onStatusChange, reload]);
+  }, [eventUuid, going, onStatusChange, reload, platformStudio]);
+  /** The event's own particles and colours for the platform's magic moments. */
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const copy = useStore((s) => s.copy);
   const logoUrl = useStore((s) => s.logoUrl);
   // Platform: the generic wordmark already IS the event name, so repeating it
@@ -397,10 +404,62 @@ export default function Dashboard({
   ];
   const statGrid = statItems.length === 4 ? 'grid grid-cols-2 sm:grid-cols-4 gap-3' : 'grid grid-cols-3 sm:grid-cols-5 gap-3';
 
+  // The checklist, stats and media panel. Legacy renders them straight into
+  // the column as before; the platform puts them beside "what guests see" on
+  // a desktop (same order, same logic).
+  const checklistEl = eventUuid && (
+    <GoLiveChecklist
+      steps={checklist}
+      live={live}
+      canGoLive={canGoLive}
+      going={going}
+      error={goError}
+      shareTo={platformStudio ? `${base}/share` : undefined}
+      onGoLive={goLive}
+      onPreview={() => window.open(`${basePath}/`, '_blank')}
+      platform={platformStudio}
+    />
+  );
+  const statsEl = (
+    <section>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className={`font-label uppercase tracking-luxe ${small10} text-champagne/50`}>Live Stats</h2>
+        <button
+          onClick={reload}
+          disabled={loading}
+          {...(platformStudio ? { 'aria-label': 'Refresh stats' } : {})}
+          className={platformStudio
+            ? 'min-w-11 min-h-11 flex items-center justify-center rounded-lg glass text-champagne/40 hover:text-gold-300 transition-colors disabled:opacity-30'
+            : 'p-1.5 rounded-lg glass text-champagne/40 hover:text-gold-300 transition-colors disabled:opacity-30'}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+      <div className={statGrid}>
+        {statItems.map((s) => (
+          <div key={s.label} className="glass-strong rounded-2xl border border-gold-400/15 p-4 text-center">
+            <p className="font-serif text-3xl font-semibold text-foil-static leading-none mb-1">
+              {loading ? <span className="animate-pulse">·</span> : s.value}
+            </p>
+            <p className={`font-label uppercase tracking-luxe ${platformStudio ? 'text-[11px]' : 'text-[9px]'} text-gold-400/70 mb-0.5`}>{s.label}</p>
+            <p className={`font-sans ${small10} text-champagne/35`}>{s.sub}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+  // How long the plan keeps the captures + Download everything (the
+  // retention reminder email links here). Platform only: the frozen legacy
+  // admin stays byte-identical.
+  const keepEl = platformStudio && eventUuid && (
+    <MediaKeepPanel eventId={eventId} eventUuid={eventUuid} eventName={copy.fullName} />
+  );
+
   return (
     <div className="absolute inset-0 overflow-y-auto hide-scrollbar">
       <EventBackground density={36} />
-      <div className="relative z-10 min-h-full p-6 md:p-10 flex flex-col gap-8">
+      {platformStudio && <WentLiveCelebration fire={celebrate} magic={magic} />}
+      <div className={`relative z-10 min-h-full p-6 md:p-10 flex flex-col gap-8${platformStudio ? ' w-full max-w-6xl mx-auto' : ''}`}>
 
         {/* Event header */}
         <header className="flex flex-col items-center text-center gap-4 pt-4 animate-rise-in">
@@ -415,54 +474,33 @@ export default function Dashboard({
           </div>
         </header>
 
-        {/* Go-live checklist — host DB events only (legacy code events have no status row) */}
-        {eventUuid && (
-          <GoLiveChecklist
-            steps={checklist}
-            live={live}
-            canGoLive={canGoLive}
-            going={going}
-            error={goError}
-            shareTo={platformStudio ? `${base}/share` : undefined}
-            onGoLive={goLive}
-            onPreview={() => window.open(`${basePath}/`, '_blank')}
-            platform={platformStudio}
-          />
-        )}
-
-        {/* Live stats */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className={`font-label uppercase tracking-luxe ${small10} text-champagne/50`}>Live Stats</h2>
-            <button
-              onClick={reload}
-              disabled={loading}
-              {...(platformStudio ? { 'aria-label': 'Refresh stats' } : {})}
-              className={platformStudio
-                ? 'min-w-11 min-h-11 flex items-center justify-center rounded-lg glass text-champagne/40 hover:text-gold-300 transition-colors disabled:opacity-30'
-                : 'p-1.5 rounded-lg glass text-champagne/40 hover:text-gold-300 transition-colors disabled:opacity-30'}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </button>
+        {/* Go-live checklist (host DB events only: legacy code events have no
+            status row), live stats, media panel. On the platform, at 1024px
+            and up, they sit beside what guests see. */}
+        {platformStudio ? (
+          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="flex min-w-0 flex-col gap-8">
+              {checklistEl}
+              {statsEl}
+              {keepEl}
+            </div>
+            <aside aria-label="What guests see" className="hidden lg:block lg:sticky lg:top-6">
+              <GuestPreviewPanel
+                pack={config.theme?.pack ?? null}
+                name={copy.fullName}
+                tagline={copy.tagline}
+                live={live}
+                href={`${basePath}/welcome`}
+                magic={magic}
+              />
+            </aside>
           </div>
-          <div className={statGrid}>
-            {statItems.map((s) => (
-              <div key={s.label} className="glass-strong rounded-2xl border border-gold-400/15 p-4 text-center">
-                <p className="font-serif text-3xl font-semibold text-foil-static leading-none mb-1">
-                  {loading ? <span className="animate-pulse">·</span> : s.value}
-                </p>
-                <p className={`font-label uppercase tracking-luxe ${platformStudio ? 'text-[11px]' : 'text-[9px]'} text-gold-400/70 mb-0.5`}>{s.label}</p>
-                <p className={`font-sans ${small10} text-champagne/35`}>{s.sub}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* How long the plan keeps the captures + Download everything (the
-            retention reminder email links here). Platform only: the frozen
-            legacy admin stays byte-identical. */}
-        {platformStudio && eventUuid && (
-          <MediaKeepPanel eventId={eventId} eventUuid={eventUuid} eventName={copy.fullName} />
+        ) : (
+          <>
+            {checklistEl}
+            {statsEl}
+            {keepEl}
+          </>
         )}
 
         {/* Action cards */}

@@ -71,6 +71,19 @@ const HEIGHT_FILL = 0.72;
  */
 export const MIN_FONT_PX = 30;
 
+/**
+ * What the lettering line says:
+ *   'guestName'  the guest's own name (asked for in the booth)
+ *   'fixed'      `text`, the same for every event that shows this frame
+ *   'eventText'  a line the HOST types for their event (a company name on a
+ *                shared library frame), stored per event in
+ *                events.config.arContent.frameText and resolved by
+ *                lib/frameText.ts. `text` is then only the sample shown when
+ *                the host has typed nothing and the event has no name.
+ */
+export type GuestLetteringToken = 'guestName' | 'fixed' | 'eventText';
+const TOKENS: ReadonlySet<string> = new Set<GuestLetteringToken>(['guestName', 'fixed', 'eventText']);
+
 const STYLES: ReadonlySet<string> = new Set<GuestLetteringStyle>(['script', 'serif', 'block', 'label']);
 const PLACEMENTS: ReadonlySet<string> = new Set(['top', 'bottom']);
 
@@ -87,7 +100,7 @@ export const DEFAULT_LETTERING_COLOR = '#FFFFFF';
  * failing the whole config (a white name is always readable over a frame).
  */
 export function normalizeGuestLettering(v: unknown): {
-  token: 'guestName' | 'fixed';
+  token: GuestLetteringToken;
   text: string;
   style: GuestLetteringStyle;
   color: string;
@@ -95,7 +108,7 @@ export function normalizeGuestLettering(v: unknown): {
 } | null {
   if (v === null || v === undefined || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  const token = o.token === 'fixed' ? 'fixed' : o.token === 'guestName' ? 'guestName' : null;
+  const token = typeof o.token === 'string' && TOKENS.has(o.token) ? (o.token as GuestLetteringToken) : null;
   if (!token) return null;
   const style = typeof o.style === 'string' && STYLES.has(o.style) ? (o.style as GuestLetteringStyle) : null;
   if (!style) return null;

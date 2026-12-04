@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   ENTITLEMENTS, LEGACY_ENTITLEMENTS, VIDEO_CLIP_BYTE_BUDGET, FAIR_USE_LINE,
   formatPostCap, formatRetention, formatVideoLength, videoBitsPerSecondFor,
+  isFreeEventUsedError, FREE_EVENT_USED_MESSAGE,
+  EVENT_PASS, PLUS, formatUsd, eventPassPrice, PLAN_LABEL, planCards, saleCountdown,
 } from './plans';
+import { readFileSync } from 'node:fs';
 
 describe('plan copy formatters', () => {
   it('describes an unlimited cap without a number', () => {
@@ -22,7 +25,7 @@ describe('plan copy formatters', () => {
   it('names video on Free, which records it since 2026-11-19', () => {
     expect(ENTITLEMENTS.free.videoEnabled).toBe(true);
     expect(formatPostCap(ENTITLEMENTS.free.maxPosts, ENTITLEMENTS.free.videoEnabled)).toBe(
-      'Up to 25 photos & videos',
+      'Up to 500 photos & videos',
     );
   });
 
@@ -57,10 +60,10 @@ describe('plan copy formatters', () => {
 });
 
 describe('video clip length tiers (owner decision 2026-11-19)', () => {
-  it('steps 30 → 30 → 60 → 90 seconds', () => {
+  it('steps 30 → 30 → 90 → 90 seconds (Event Pass = premium gets 90 s since 2026-12-01)', () => {
     expect(ENTITLEMENTS.free.videoMaxSec).toBe(30);
     expect(ENTITLEMENTS.essentials.videoMaxSec).toBe(30);
-    expect(ENTITLEMENTS.premium.videoMaxSec).toBe(60);
+    expect(ENTITLEMENTS.premium.videoMaxSec).toBe(90);
     expect(ENTITLEMENTS.deluxe.videoMaxSec).toBe(90);
   });
 
@@ -104,8 +107,86 @@ describe('entitlements the pricing page relies on', () => {
     expect(ENTITLEMENTS.premium.cardsStandard).toBe(true);
   });
 
-  it('expires free-tier photos in a week', () => {
-    // The number the landing table has to disclose.
-    expect(ENTITLEMENTS.free.retentionDays).toBe(7);
+  it('expires free-tier photos after 30 days', () => {
+    // The number the landing table has to disclose (holiday 2026 plans).
+    expect(ENTITLEMENTS.free.retentionDays).toBe(30);
+  });
+});
+
+describe('one free event per account (migration 058)', () => {
+  it('recognises the trigger error exactly', () => {
+    expect(isFreeEventUsedError({ message: 'free_event_used' })).toBe(true);
+    expect(isFreeEventUsedError({ message: ' free_event_used ' })).toBe(true);
+    expect(isFreeEventUsedError({ message: 'events_plan_tier_locked' })).toBe(false);
+    expect(isFreeEventUsedError({ message: 'not free_event_used at all' })).toBe(false);
+    expect(isFreeEventUsedError(null)).toBe(false);
+    expect(isFreeEventUsedError({})).toBe(false);
+  });
+
+  it('tells the host what to buy, not to retry', () => {
+    expect(FREE_EVENT_USED_MESSAGE).toContain('Event Pass');
+    expect(FREE_EVENT_USED_MESSAGE).toContain('Beamwall Plus');
+    expect(FREE_EVENT_USED_MESSAGE).not.toMatch(/connection|try again/i);
+  });
+});
+
+describe('holiday 2026 prices (migration 058)', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/058_holiday_plans.sql', import.meta.url), 'utf8');
+
+  it('match the catalogue rows Stripe charges', () => {
+    expect(sql).toContain(`amount_cents = ${EVENT_PASS.priceCents},`);
+    expect(sql).toContain(`sale_amount_cents = ${EVENT_PASS.saleCents},`);
+    expect(sql).toContain(`credits_granted = ${EVENT_PASS.credits},`);
+    expect(sql).toContain(`amount_cents = ${PLUS.monthlyCents},`);
+    expect(sql).toContain(`credits_granted = ${PLUS.monthlyCredits},`);
+    expect(sql).toContain(`${PLUS.yearlyCents}, 'year', ${PLUS.yearlyCredits}`);
+    const ends = sql.match(/sale_ends_at = '([^']+)'/)?.[1] ?? '';
+    expect(new Date(ends.replace(' ', 'T').replace('+00', 'Z')).toISOString())
+      .toBe(new Date(EVENT_PASS.saleEndsAt).toISOString());
+  });
+
+  it('match the plan defaults the resolver reads', () => {
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.free.maxPosts}'::jsonb\n where tier = 'free' and flag_key = 'maxPosts'`);
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.free.retentionDays}'::jsonb\n where tier = 'free' and flag_key = 'retentionDays'`);
+    expect(sql).toContain(`set value = '${ENTITLEMENTS.premium.videoMaxSec}'::jsonb\n where tier = 'premium' and flag_key = 'videoMaxSec'`);
+  });
+
+  it('shows the $19 holiday price until the end of Jan 6, then $29', () => {
+    const during = eventPassPrice(new Date('2026-12-24T12:00:00Z'));
+    expect(formatUsd(during.cents)).toBe('$19');
+    expect(during.wasCents).toBe(2900);
+    expect(eventPassPrice(new Date('2027-01-07T04:59:59Z')).cents).toBe(1900);
+    const after = eventPassPrice(new Date('2027-01-07T05:00:00Z'));
+    expect(formatUsd(after.cents)).toBe('$29');
+    expect(after.wasCents).toBeNull();
+    expect(after.saleEnds).toBeNull();
+  });
+
+  it('formats prices and names plans for customers', () => {
+    expect(formatUsd(1000)).toBe('$10');
+    expect(formatUsd(950)).toBe('$9.50');
+    expect(PLAN_LABEL.premium).toBe('Event Pass');
+    expect(PLAN_LABEL.free).toBe('Free');
+  });
+});
+
+describe('holiday deal on the plan cards', () => {
+  it('the Event Pass card carries the deal while the sale runs, and drops it after', () => {
+    const during = planCards(new Date('2026-12-10T12:00:00Z')).find((c) => c.name === 'Event Pass');
+    expect(during?.price).toBe('$19');
+    expect(during?.deal).toEqual({ label: 'Holiday deal', wasPrice: '$29', savePct: 34, endsAt: '2027-01-07T05:00:00.000Z' });
+    const after = planCards(new Date('2027-01-07T05:00:00Z')).find((c) => c.name === 'Event Pass');
+    expect(after?.price).toBe('$29');
+    expect(after?.deal).toBeUndefined();
+    expect(planCards(new Date('2026-12-10T12:00:00Z')).filter((c) => c.deal).length).toBe(1);
+  });
+
+  it('counts down in whole days, hours and minutes, and is null once over', () => {
+    const ends = new Date('2027-01-07T05:00:00Z');
+    expect(saleCountdown(new Date('2027-01-06T03:58:30Z'), ends)).toEqual({ days: 1, hours: 1, minutes: 1 });
+    expect(saleCountdown(new Date('2027-01-07T04:59:30Z'), ends)).toEqual({ days: 0, hours: 0, minutes: 0 });
+    expect(saleCountdown(ends, ends)).toBeNull();
+    expect(saleCountdown(new Date('2027-02-01T00:00:00Z'), ends)).toBeNull();
+    expect(saleCountdown(new Date('invalid'), ends)).toBeNull();
   });
 });

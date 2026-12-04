@@ -62,10 +62,10 @@ describe('resolveFeatures — precedence', () => {
   });
 
   it('an org override grants a paid capability', () => {
-    const f = resolveFeatures({ orgOverrides: { aiStudio: true }, now: NOW });
-    expect(f.aiStudio).toBe(true);
+    const f = resolveFeatures({ orgOverrides: { cardsStandard: true }, now: NOW });
+    expect(f.cardsStandard).toBe(true);
     expect(f.watermark).toBe(true); // untouched keys still inherit
-    expect(f.cardsStandard).toBe(false);
+    expect(f.cardsPremiumRender).toBe(false);
   });
 
   it('an event override beats an org override', () => {
@@ -159,7 +159,7 @@ describe('selectors — the preview reads the SAME functions the app does', () =
     expect(free.video).toBe(true);       // Free records video since 2026-11-19
     expect(free.videoMaxSec).toBe(30);
     expect(free.watermark).toBe(true);
-    expect(free.postCap).toBe(25);
+    expect(free.postCap).toBe(500);
     const deluxe = guestCapabilities(ENTITLEMENTS.deluxe);
     expect(deluxe.video).toBe(true);
     expect(deluxe.videoMaxSec).toBe(90);
@@ -291,24 +291,19 @@ describe('normalizeResolvedFeatures — reading the DB resolver in the browser',
   });
 });
 
-describe('studioAllowed — a sales gate that fails OPEN', () => {
+describe('studioAllowed — platform admins only (owner, 2026-11-30)', () => {
   const off = { ...ENTITLEMENTS.free, studio: false };
   const on = { ...ENTITLEMENTS.free, studio: true };
-  it('follows the resolved flag for a regular host', () => {
+  it('a regular host never gets in, whatever the resolved flag says', () => {
     expect(studioAllowed({ features: off, isPlatformAdmin: false, legacySlug: false })).toBe(false);
-    expect(studioAllowed({ features: on, isPlatformAdmin: false, legacySlug: false })).toBe(true);
+    expect(studioAllowed({ features: on, isPlatformAdmin: false, legacySlug: false })).toBe(false);
   });
-  it('a failed resolver read lets the host in', () => {
-    expect(studioAllowed({ features: null, isPlatformAdmin: false, legacySlug: false })).toBe(true);
+  it('a failed resolver read keeps a host out', () => {
+    expect(studioAllowed({ features: null, isPlatformAdmin: false, legacySlug: false })).toBe(false);
   });
   it('platform admins and legacy slugs always get in', () => {
     expect(studioAllowed({ features: off, isPlatformAdmin: true, legacySlug: false })).toBe(true);
+    expect(studioAllowed({ features: null, isPlatformAdmin: true, legacySlug: false })).toBe(true);
     expect(studioAllowed({ features: off, isPlatformAdmin: false, legacySlug: true })).toBe(true);
-  });
-  it('before 039 (no studio key) a regular host keeps the studio', () => {
-    const { studio: _omit, ...before039 } = ENTITLEMENTS.free;
-    expect('studio' in before039).toBe(false);
-    const f = normalizeResolvedFeatures(before039);
-    expect(studioAllowed({ features: f, isPlatformAdmin: false, legacySlug: false })).toBe(true);
   });
 });

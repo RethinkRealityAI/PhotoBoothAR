@@ -94,6 +94,8 @@ export const EMAIL_DESIGNS: Readonly<Record<string, { bg: string; accent: string
   'pop-party': { bg: '#7A2E5C', accent: '#FFD36B', fg: '#FFFFFF', kicker: 'Pop, pop, hooray, it’s your day' },
   'jewel-box': { bg: '#2A0E24', accent: '#E4B451', fg: '#FFFFFF', kicker: 'A little treasure, just for you' },
   'deep-blue': { bg: '#0F3A4A', accent: '#D7A54C', fg: '#FFFFFF', kicker: 'Dive in, something wonderful is waiting' },
+  'christmas-eve': { bg: '#12261C', accent: '#F2C46B', fg: '#FFFFFF', kicker: 'Come in from the cold' },
+  'holiday-sparkle': { bg: '#0F1A3A', accent: '#EBCB8B', fg: '#FFFFFF', kicker: 'Here’s to the season' },
 };
 
 /** MIRROR of EMAIL_HERO_VERSION / EMAIL_HERO_W / EMAIL_HERO_H in src/lib/designPacks.ts (parity-tested). */

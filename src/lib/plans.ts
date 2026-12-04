@@ -49,16 +49,22 @@ export interface Entitlements {
 }
 
 export const ENTITLEMENTS: Record<PlanTier, Entitlements> = {
+  // Holiday 2026 plans (owner decision 2026-12-01): every host gets every
+  // feature; plans differ on how much media, how long it is kept and the
+  // badge. Free = one event per account, up to 500 photos & videos, kept 30
+  // days, with the Beamwall badge (the watermark) as the free tier's marketing.
   free: {
-    maxPosts: 25,
+    maxPosts: 500,
     videoEnabled: true,
     videoMaxSec: 30,
     watermark: true,
-    aiStudio: false,
+    aiStudio: true, // AI frames: 3 free per event, then credits
+    // Keepsake cards stay a paid capability: they email and render, which
+    // costs per send. The post-event recap page (/r/:slug) is free for all.
     cardsStandard: false,
     cardsPremiumRender: false,
     projectionMode: true,
-    retentionDays: 7,
+    retentionDays: 30,
     studio: false,
   },
   essentials: {
@@ -73,10 +79,11 @@ export const ENTITLEMENTS: Record<PlanTier, Entitlements> = {
     retentionDays: 90,
     studio: false,
   },
+  // Sold as the "Event Pass" ($29 one-time) since 2026-12-01.
   premium: {
     maxPosts: null,
     videoEnabled: true,
-    videoMaxSec: 60,
+    videoMaxSec: 90,
     watermark: false,
     aiStudio: true,
     cardsStandard: true,
@@ -221,3 +228,138 @@ export function formatVideoLength(videoMaxSec: number): string {
 export const FAIR_USE_DAILY_POSTS = 2000;
 export const FAIR_USE_LINE =
   `Unlimited means no cap on photos or videos. Fair use is up to ${FAIR_USE_DAILY_POSTS.toLocaleString('en-US')} new shots a day per event.`;
+
+/* ── One free event per account (migration 058) ─────────────────────── */
+
+/** What a go-live attempt came to. */
+export type GoLiveResult = 'ok' | 'free_event_used' | 'failed';
+
+/**
+ * true when a failed go-live was refused because the account already used its
+ * one free event (events_free_slot_trg raises 'free_event_used'). PostgREST
+ * puts the exception text in `message`; matched exactly so an unrelated error
+ * mentioning the words is never mistaken for it.
+ */
+export function isFreeEventUsedError(err: { message?: unknown } | null | undefined): boolean {
+  return typeof err?.message === 'string' && err.message.trim() === 'free_event_used';
+}
+
+/** The line every go-live button shows when the free event is used up. */
+export const FREE_EVENT_USED_MESSAGE =
+  'Your free event is used up. Get an Event Pass for this event, or Beamwall Plus for unlimited events, to go live.';
+
+/* ── Holiday 2026 prices (migration 058) ─────────────────────────────── */
+/*
+ * Display copy for the pricing page, the upgrade modal and Billing. The
+ * billing_catalog rows are what Stripe actually charges; plans.test.ts reads
+ * supabase/migrations/058_holiday_plans.sql and fails if these drift from it.
+ */
+
+/** The one-time Event Pass = the 'premium' event package. */
+export const EVENT_PASS = {
+  tier: 'premium' as const,
+  priceCents: 2900,
+  saleCents: 1900,
+  /** End of Jan 6 2027, US Eastern. */
+  saleEndsAt: '2027-01-07T05:00:00Z',
+  credits: 50,
+};
+
+/** Beamwall Plus = the Pro subscription. Personal use. */
+export const PLUS = {
+  monthlyCents: 1000,
+  yearlyCents: 7900,
+  monthlyCredits: 60,
+  yearlyCredits: 720,
+  storageGb: 15,
+};
+
+/** Whole dollars when exact ("$19"), else two decimals ("$9.50"). */
+export function formatUsd(cents: number): string {
+  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+}
+
+/** What the Event Pass costs right now; `wasCents` is set only during the sale. */
+export function eventPassPrice(now: Date = new Date()): { cents: number; wasCents: number | null; saleEnds: Date | null } {
+  const ends = new Date(EVENT_PASS.saleEndsAt);
+  return now.getTime() < ends.getTime()
+    ? { cents: EVENT_PASS.saleCents, wasCents: EVENT_PASS.priceCents, saleEnds: ends }
+    : { cents: EVENT_PASS.priceCents, wasCents: null, saleEnds: null };
+}
+
+/** Customer-facing plan names (the tier keys are internal). */
+export const PLAN_LABEL: Record<PlanTier, string> = {
+  free: 'Free',
+  essentials: 'Essentials',
+  premium: 'Event Pass',
+  deluxe: 'Deluxe',
+};
+
+/* ── The plan cards (landing pricing + /beamy) ───────────────────────── */
+
+/** A time-boxed deal on a card: the struck-through price and when it ends. */
+export interface PlanDeal { label: string; wasPrice: string; savePct: number; endsAt: string; }
+
+export interface PlanCard { name: string; price: string; unit: string; blurb: string; features: string[]; popular?: boolean; deal?: PlanDeal; }
+
+/**
+ * Whole days / hours / minutes left until `ends`, floored, never negative —
+ * for the "ends in 36d 4h 12m" countdown on the holiday deal. null once over,
+ * so the page drops the countdown instead of showing 0d 0h 0m.
+ */
+export function saleCountdown(now: Date, ends: Date): { days: number; hours: number; minutes: number } | null {
+  const ms = ends.getTime() - now.getTime();
+  if (!(ms > 0)) return null;
+  const totalMin = Math.floor(ms / 60000);
+  return { days: Math.floor(totalMin / 1440), hours: Math.floor((totalMin % 1440) / 60), minutes: totalMin % 60 };
+}
+
+/** The line under the cards that points businesses at the sales-led plans. */
+export const PLANS_BUSINESS_LINE = 'Hosting events for clients? Ask us about planner and agency plans.';
+
+/**
+ * The three consumer plans (holiday 2026, migration 058), written once for
+ * every pricing surface so they cannot drift. Limits are formatted from
+ * ENTITLEMENTS; prices come from EVENT_PASS / PLUS, which plans.test.ts pins
+ * to the catalogue rows Stripe charges.
+ */
+export function planCards(now: Date = new Date()): PlanCard[] {
+  const E = ENTITLEMENTS;
+  const pass = eventPassPrice(now);
+  return [
+    {
+      name: 'Free', price: '$0', unit: 'your first party', blurb: 'Your first party is on us. Every feature included.',
+      features: [
+        '1 event per account', 'Every Look, the live wall and AI frames', formatPostCap(E.free.maxPosts, E.free.videoEnabled),
+        formatVideoLength(E.free.videoMaxSec), formatRetention(E.free.retentionDays), 'Small Beamwall badge on photos',
+      ],
+    },
+    {
+      name: PLAN_LABEL.premium, price: formatUsd(pass.cents),
+      unit: 'per event, one payment',
+      ...(pass.wasCents !== null && pass.saleEnds !== null ? {
+        deal: {
+          label: 'Holiday deal',
+          wasPrice: formatUsd(pass.wasCents),
+          savePct: Math.round((1 - pass.cents / pass.wasCents) * 100),
+          endsAt: pass.saleEnds.toISOString(),
+        },
+      } : {}),
+      blurb: 'One party, one payment, no subscription.',
+      features: [
+        formatPostCap(E.premium.maxPosts, E.premium.videoEnabled), 'No badge', formatVideoLength(E.premium.videoMaxSec),
+        'Keepsake cards', formatRetention(E.premium.retentionDays), `+${EVENT_PASS.credits} AI credits`,
+      ],
+      popular: true,
+    },
+    {
+      name: 'Beamwall Plus', price: formatUsd(PLUS.monthlyCents), unit: `a month, or ${formatUsd(PLUS.yearlyCents)} a year`,
+      blurb: 'For hosts with more than one party a year.',
+      features: [
+        'Unlimited events', `Everything in the ${PLAN_LABEL.premium}`, `${PLUS.storageGb} GB of photos & videos`,
+        `+${PLUS.monthlyCredits} AI credits a month`, 'Cancel anytime',
+      ],
+    },
+  ];
+}
+
