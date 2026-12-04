@@ -47,6 +47,7 @@ import QuickCreateForm, { QUICK_NAME_MAX } from '../../../components/host/QuickC
 import MagicField, { kitMagic, MagicBurst } from '../../../components/host/create/MagicField';
 import { DeviceStage, PhoneSplash } from '../../../components/host/create/EventDevices';
 import BeamyBuddy from '../../../components/host/create/BeamyBuddy';
+import LivelyBeamy from '../../../components/magic/LivelyBeamy';
 import ThemePackBackdrop from '../../../components/theme/ThemePackBackdrop';
 import SceneBackdrop from '../../../components/theme/SceneBackdrop';
 import beamyCutout from '../../../assets/sales/beamy.webp';
@@ -150,7 +151,7 @@ export default function QuickCreate() {
   const magicPhase: MagicPhase | null = phase.k === 'creating' ? 'creating' : phase.k === 'setup' ? 'setup' : phase.k === 'done' ? 'done' : null;
 
   return (
-    <div data-platform {...motionAttrs(reduced)} style={rootStyle} className="qc-root relative isolate min-h-dvh app-bg text-brand-fg flex flex-col overflow-x-hidden">
+    <div data-platform {...motionAttrs(reduced)} data-mg-kind={magic.kind} style={rootStyle} className="qc-root relative isolate min-h-dvh app-bg text-brand-fg flex flex-col overflow-x-hidden">
       {kit && <PageBackdrop kit={kit} phase={phase.k} />}
       {kit && <MagicField magic={magic} count={phase.k === 'ready' ? 18 : 34} />}
       <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-8 pt-4">
@@ -174,7 +175,9 @@ export default function QuickCreate() {
           />
         ) : phase.k === 'name' ? (
           <section aria-labelledby="qc-title" className="liquid-glass rounded-[28px] w-full max-w-xl px-6 py-9 sm:p-11 text-center">
-            <img src={beamyCutout} alt="" aria-hidden className="qc-beamy mx-auto mb-3 h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
+            <LivelyBeamy reduced={reduced} className="mx-auto mb-3">
+              <img src={beamyCutout} alt="" aria-hidden className="qc-beamy h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
+            </LivelyBeamy>
             <h1 id="qc-title" className="font-serif text-[30px] sm:text-[34px] leading-tight mb-2">Name your event. That’s it.</h1>
             <p className="text-[15px] text-brand-muted leading-relaxed mb-7">
               You get a live photo booth, a QR code and a live wall straight away. Make it yours whenever you like.
@@ -399,7 +402,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
           the preview devices alone (owner, 2026-12-01). */}
       <div className="qc-rise mb-6 lg:mb-8 lg:text-center" style={rise(0)}>
             <div className="flex items-center gap-3 lg:justify-center">
-              {!desktop && <img src="/mascot/beamy-greet.webp" alt="" aria-hidden className="qc-beamy h-14 w-auto" />}
+              {!desktop && <LivelyBeamy className="shrink-0"><img src="/mascot/beamy-greet.webp" alt="" aria-hidden className="qc-beamy h-14 w-auto" /></LivelyBeamy>}
               <div className="flex flex-col items-start gap-2 lg:items-center">
                 {!desktop && <p className="qc-bubble relative !py-1.5 !px-3 !text-[13.5px]" data-tail="left">{live ? 'Ta-da! Go on, try it!' : bubble}</p>}
                 {status}

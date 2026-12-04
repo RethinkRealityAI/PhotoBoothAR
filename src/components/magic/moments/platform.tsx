@@ -13,7 +13,7 @@
 import { type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Heart, Home, LogIn } from 'lucide-react';
-import { BeamyLoader, BeamyNote, MagicCelebration, MagicScope, type KitMagic } from '../Magic';
+import { BEAMY_STILL, BeamyLoader, BeamyNote, kitMagic, LivelyBeamy, MagicCelebration, MagicScope, type KitMagic } from '../Magic';
 import GoldFrameCard from '../../ui/GoldFrameCard';
 import { CrashFallback, RouteLoading } from '../../ui/ErrorBoundary';
 import AuthShell from '../../../pages/auth/AuthShell';
@@ -246,7 +246,42 @@ function SampleCard({ title }: { title: string }) {
   );
 }
 
+/** Beamy's four idle antics side by side, each in its own theme's colours. */
+const ANTIC_KITS: readonly { label: string; does: string; pack: string | null }[] = [
+  { label: 'Christmas', does: 'catches snowflakes', pack: 'christmas-village' },
+  { label: 'Wedding', does: 'tosses petals', pack: 'garden-romance' },
+  { label: 'Birthday', does: 'juggles confetti', pack: 'balloon-party' },
+  { label: 'Holiday party and Beamwall', does: 'twirls with sparkles', pack: 'midnight-sparkle' },
+];
+
+function BeamyAntics() {
+  return (
+    <div className="grid w-full grid-cols-2 gap-4 lg:grid-cols-4">
+      {ANTIC_KITS.map((k) => {
+        const m = kitMagic({ pack: k.pack });
+        return (
+          <MagicScope key={k.label} magic={m} className="flex flex-col items-center overflow-hidden rounded-2xl bg-black/35 px-3 pb-4 pt-14">
+            <LivelyBeamy pace range="34%" glow={<div className="qc-beamy-glow" aria-hidden />}>
+              <img src={BEAMY_STILL} alt="" aria-hidden width={360} height={330} className="qc-beamy relative h-24 w-auto sm:h-32" />
+            </LivelyBeamy>
+            <p className="mt-4 text-center text-sm font-semibold text-white">{k.label}</p>
+            <p className="text-center text-xs text-white/70">He {k.does}</p>
+          </MagicScope>
+        );
+      })}
+    </div>
+  );
+}
+
 export const SAMPLES: MagicSample[] = [
+  {
+    id: 'beamy-antics',
+    title: 'Beamy’s idle antics, one per theme',
+    where: 'everywhere Beamy appears; he also paces on the waiting live wall',
+    audience: 'everyone',
+    full: true,
+    render: () => <BeamyAntics />,
+  },
   {
     id: 'crash-full',
     title: 'App crash, full screen',
