@@ -23,6 +23,7 @@
  * .previewAllowed) plays the same flow with a fake event: no sign-in, no
  * database writes. `&slug=` points its links at a real test event.
  */
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Camera, Check, LayoutGrid, Loader2, Monitor, RefreshCw, Wand2 } from 'lucide-react';
@@ -423,7 +424,8 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
                 <button type="button" onClick={() => setPlansOpen(true)} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
                   See plans <ArrowRight className="w-4 h-4" aria-hidden />
                 </button>
-                {plansOpen && <UpgradeModal eventUuid={ev.id} currentTier="free" returnPath={`/host/events/${ev.id}`} onClose={() => setPlansOpen(false)} />}
+                {/* Portalled: a fixed dialog inside a blurred/animated card is trapped by it. */}
+                {plansOpen && createPortal(<UpgradeModal eventUuid={ev.id} currentTier="free" returnPath={`/host/events/${ev.id}`} onClose={() => setPlansOpen(false)} />, document.body)}
               </div>
             ) : (
               <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">

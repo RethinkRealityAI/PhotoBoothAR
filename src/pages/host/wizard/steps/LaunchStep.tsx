@@ -7,6 +7,7 @@
  * reads its own draft), so the last thing they see is exactly what guests
  * will get.
  */
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Camera, Check, ExternalLink, Gift, Image as ImageIcon, LayoutGrid, Loader2, Monitor, PartyPopper, Pencil, Printer, RefreshCw, Sparkles, Trophy, Zap, type LucideIcon } from 'lucide-react';
 import ShareActions from '../../../../components/host/ShareActions';
@@ -186,7 +187,8 @@ export default function LaunchStep() {
                     <Sparkles className="h-4 w-4" aria-hidden /> See plans
                   </button>
                 )}
-                {plansOpen && <UpgradeModal eventUuid={ev.id} currentTier="free" onClose={() => setPlansOpen(false)} />}
+                {/* Portalled: a fixed dialog inside a blurred/animated card is trapped by it. */}
+                {plansOpen && createPortal(<UpgradeModal eventUuid={ev.id} currentTier="free" onClose={() => setPlansOpen(false)} />, document.body)}
               </>
             )}
         </section>
