@@ -11,12 +11,15 @@
  * 401 → { error: 'unauthorized' }
  * 403 → { error: 'forbidden' }        caller is not a member of the org
  * 404 → { error: 'event_not_found' }
+ * 409 → { error: 'already_upgraded' }   event is already on the Event Pass (or deluxe)
+ * 409 → { error: 'already_subscribed' } org already has a live Plus subscription
  * 500 → { error: 'internal' | 'stripe_error' }
  * 503 → { error: 'billing_not_configured' }  STRIPE_SECRET_KEY not set yet
  * 503 → { error: 'billing_test_mode' }       STRIPE_SECRET_KEY is a test key
  *        (not sk_live_) and ALLOW_TEST_BILLING !== 'true' — prevents test-card
  *        checkouts from minting real entitlements; set ALLOW_TEST_BILLING=true
- *        in the function secrets to deliberately sandbox-test end-to-end.
+ *        in the function secrets to deliberately sandbox-test end-to-end, or
+ *        list ONE org in public.billing_testers (059) to let only it through.
  *
  * Prices are inline price_data (no pre-created Stripe products). All amounts
  * in cents, usd. Metadata {org_id, kind, tier?/pack?, event_uuid?} is read
@@ -109,11 +112,11 @@ Deno.serve(async (req: Request) => {
   if (!stripeKey) return json(503, { error: 'billing_not_configured' });
   // Refuse checkout on a non-live key: test-card sessions would otherwise mint
   // real entitlements via the webhook. ALLOW_TEST_BILLING='true' opts back in
-  // for deliberate sandbox end-to-end testing.
-  if (!stripeKey.startsWith('sk_live_') && Deno.env.get('ALLOW_TEST_BILLING') !== 'true') {
-    console.warn('[stripe-checkout] refused: STRIPE_SECRET_KEY is not sk_live_ and ALLOW_TEST_BILLING is not "true"');
-    return json(503, { error: 'billing_test_mode' });
-  }
+  // for everyone; an org listed in billing_testers (migration 059, service-role
+  // only) is let through on its own, so the team can run the real sandbox
+  // checkout on the live site without opening test cards to the public. That
+  // check needs the org, so it runs after step 3 below.
+  const testKeyLocked = !stripeKey.startsWith('sk_live_') && Deno.env.get('ALLOW_TEST_BILLING') !== 'true';
 
   let body: Record<string, unknown>;
   try {
@@ -169,6 +172,18 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (memErr) throw memErr;
       if (!member) return json(403, { error: 'forbidden' });
+      // Never sell a pass to an event that already has one (or better): a
+      // stale tab or a double tap would otherwise take a second payment.
+      const { data: tierRow, error: tierErr } = await sb
+        .from('events')
+        .select('plan_tier')
+        .eq('id', eventUuid)
+        .maybeSingle();
+      if (tierErr) throw tierErr;
+      const currentTier = (tierRow?.plan_tier as string | null) ?? 'free';
+      if (currentTier === 'premium' || currentTier === 'deluxe') {
+        return json(409, { error: 'already_upgraded' });
+      }
     } else if (kind === 'credit_pack' || kind === 'pro_subscription') {
       if (kind === 'credit_pack') {
         const pack = body.pack;
@@ -189,8 +204,36 @@ Deno.serve(async (req: Request) => {
       if (memErr) throw memErr;
       if (!member) return json(403, { error: 'forbidden' });
       orgId = member.org_id as string;
+      // One Plus subscription per account: a second checkout would bill twice.
+      if (kind === 'pro_subscription') {
+        const { data: sub, error: subErr } = await sb
+          .from('subscriptions')
+          .select('status, current_period_end')
+          .eq('org_id', orgId)
+          .maybeSingle();
+        if (subErr) throw subErr;
+        const end = Date.parse((sub?.current_period_end as string | null) ?? '');
+        const live = (sub?.status === 'active' || sub?.status === 'trialing' || sub?.status === 'past_due')
+          && (!Number.isFinite(end) || end > Date.now());
+        if (live) return json(409, { error: 'already_subscribed' });
+      }
     } else {
       return json(400, { error: 'invalid_body' });
+    }
+
+    // 3b. Test key: only a listed tester org may continue (see above).
+    if (testKeyLocked) {
+      const { data: tester, error: testerErr } = await sb
+        .from('billing_testers')
+        .select('org_id')
+        .eq('org_id', orgId)
+        .maybeSingle();
+      // A failed read refuses, like an unlisted org: fail closed.
+      if (testerErr || !tester) {
+        if (testerErr) console.error('[stripe-checkout] billing_testers read failed', testerErr);
+        console.warn('[stripe-checkout] refused: test key and org is not a billing tester');
+        return json(503, { error: 'billing_test_mode' });
+      }
     }
 
     // 4. Ensure the org has a Stripe customer.

@@ -13,6 +13,7 @@ import { AdminHeader, AdminNotice, AdminPage, AdminSearch, RefreshButton, StatTi
 import { fetchOrders, fetchRevenueSummary, type OrderRow } from '../../lib/admin';
 import type { RevenueSummary } from '../../lib/revenue';
 import { formatCents, formatDate } from '../../lib/adminFormat';
+import { adminPlanLabel } from '../../lib/plans';
 import { listFootnote, type ListQuery } from '../../lib/serverList';
 import { useServerList } from '../../lib/useServerList';
 import DataTable, { type Column } from '../../components/ui/DataTable';
@@ -28,7 +29,7 @@ const PAGE_SIZE = 50;
 const ORDER_KIND: Record<OrderRow['kind'], string> = {
   event_package: 'Event package',
   credit_pack: 'Credit pack',
-  pro_subscription: 'Pro subscription',
+  pro_subscription: 'Beamwall Plus',
 };
 
 function currencyTotals(byCurrency: Record<string, number>): string {
@@ -70,7 +71,7 @@ export default function Payments() {
   const columns: Column<OrderRow>[] = [
     { key: 'org', label: 'Organization', render: (o) => <span className="text-brand-fg font-medium">{o.orgName}</span> },
     { key: 'kind', label: 'Kind', render: (o) => <span>{ORDER_KIND[o.kind] ?? o.kind}</span> },
-    { key: 'tier', label: 'Tier', render: (o) => (o.tier ? <span className="capitalize">{o.tier}</span> : <span className="text-brand-muted/60">None</span>) },
+    { key: 'tier', label: 'Tier', render: (o) => (o.tier ? <span>{o.kind === 'credit_pack' ? `${o.tier} credits` : adminPlanLabel(o.tier)}</span> : <span className="text-brand-muted/60">None</span>) },
     { key: 'amount', label: 'Amount', render: (o) => formatCents(o.amount_total, o.currency) },
     { key: 'status', label: 'Status', render: (o) => <StatusPill status={o.status} /> },
     { key: 'date', label: 'Date', render: (o) => formatDate(o.created_at) },
@@ -94,14 +95,14 @@ export default function Payments() {
         </AdminNotice>
       ) : summary && summary.orderCount === 0 ? (
         <AdminNotice title="No payments yet">
-          Every checkout, credit pack and Pro renewal shows up here as soon as a customer pays.
+          Every Event Pass, Plus subscription and renewal, and credit pack shows up here as soon as a customer pays.
         </AdminNotice>
       ) : summary ? (
         <>
           <div className="grid gap-4 grid-cols-1 sm:grid-cols-3 mb-8">
             <StatTile label="Total revenue" value={currencyTotals(summary.totalsByCurrency)} sub={`${summary.orderCount} ${summary.orderCount === 1 ? 'order' : 'orders'}, refunds excluded`} />
             <StatTile label="One-time" value={currencyTotals(summary.oneTimeByCurrency)} sub="Event packages and credit packs" />
-            <StatTile label="Subscriptions" value={currencyTotals(summary.subscriptionByCurrency)} sub="Pro, including renewals" />
+            <StatTile label="Subscriptions" value={currencyTotals(summary.subscriptionByCurrency)} sub="Beamwall Plus, including renewals" />
           </div>
 
           {list.error !== null && <LoadError what="payments" code={list.error} onRetry={list.reload} />}

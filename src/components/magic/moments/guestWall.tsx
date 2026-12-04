@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
-import { BEAMY_STILL, BeamyLoader, BeamyNote, MagicScope, type KitMagic } from '../Magic';
+import { BEAMY_STILL, BeamyLoader, BeamyNote, LivelyBeamy, MagicScope, type KitMagic } from '../Magic';
 import BeamyBuddy from '../../host/create/BeamyBuddy';
 import { ParticleShape } from '../../host/create/MagicField';
 import { magicField } from '../../../lib/wizard/createMagic';
@@ -163,7 +163,7 @@ export function WallWaiting({
   }, [lines.length]);
   const line = lines.length > 0 ? lines[at % lines.length] : undefined;
   return (
-    <div {...motionAttrs(reduced)} className="qc-root ww-root absolute inset-0 overflow-hidden" style={magic.vars}>
+    <div {...motionAttrs(reduced)} data-mg-kind={magic.kind} className="qc-root ww-root absolute inset-0 overflow-hidden" style={magic.vars}>
       <style>{WAITING_CSS}</style>
       <div className="ww-halo" aria-hidden />
       {particles && <WaitingParticles magic={magic} />}
@@ -176,8 +176,9 @@ export function WallWaiting({
           paddingBottom: showOwnQR ? 0 : 'calc(90px * min(var(--wall-scale, 1), 1.6))',
         }}
       >
-        {/* Beamy and his line */}
-        <div className="flex shrink-0 flex-col items-center">
+        {/* Beamy and his line. He paces (his bubble walks with him) and does
+            the theme's idle antics between the 3D clips. */}
+        <div className="mg-pace flex shrink-0 flex-col items-center" style={{ ['--mg-range' as string]: 'clamp(16px, 4cqw, 120px)' } as CSSProperties}>
           {line && (
             <p
               key={line}
@@ -192,6 +193,7 @@ export function WallWaiting({
               clip={beatClip(WAITING_CLIPS[at % WAITING_CLIPS.length], reduced)}
               beat={at}
               live3d={beamy3d}
+              waddle
               className="h-full"
             />
           </div>
@@ -330,10 +332,9 @@ export function ConsoleKeyBeamy({ invalid }: { invalid: boolean }) {
   return (
     <div {...motionAttrs(reduced)} className="qc-root mx-auto mb-4 flex flex-col items-center" aria-hidden>
       <p key={line} className="qc-bubble relative mb-3 max-w-[240px] !text-[13px]">{line}</p>
-      <div className="relative">
-        <div className="qc-beamy-glow" />
+      <LivelyBeamy reduced={reduced} glow={<div className="qc-beamy-glow" />}>
         <img src={BEAMY_STILL} alt="" width={360} height={330} decoding="async" className="qc-beamy relative h-20 w-auto drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]" />
-      </div>
+      </LivelyBeamy>
     </div>
   );
 }

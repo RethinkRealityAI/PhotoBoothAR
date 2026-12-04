@@ -18,7 +18,7 @@ import { Check, Copy, ExternalLink, Loader2, PartyPopper, Pencil, Settings2, Spa
 import { fetchMyEvents, goLiveResult, updateEventName, updateEventStatus, type HostEventRow } from '../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../lib/plans';
 import { loadEventSnapshot, snapshotMetaFromRow, type EventSnapshot } from '../../lib/eventSnapshot';
-import { TierPill } from './UpgradeCard';
+import { EventTierPill, UpgradeModal } from './UpgradeCard';
 import StatusPill from '../../components/ui/StatusPill';
 import CopilotChat from '../../components/copilot/CopilotChat';
 import { useToast } from '../../components/ui/Toast';
@@ -105,7 +105,7 @@ function EventCard({
           <p className="font-sans text-[11px] capitalize text-brand-muted/60 mt-0.5">{ev.event_type}</p>
         </div>
         <div className="shrink-0 flex items-center gap-1">
-          <TierPill tier={ev.plan_tier} />
+          <EventTierPill eventUuid={ev.id} tier={ev.plan_tier} />
           <StatusPill status={ev.status} />
         </div>
       </div>
@@ -170,6 +170,8 @@ export default function Concierge() {
   /** The snapshot load failed — the copilot is unscoped even though an event is picked. */
   const [snapFailed, setSnapFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** The free event is used up: going live needs a plan, so the plans open. */
+  const [upgradeTarget, setUpgradeTarget] = useState<HostEventRow | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const { push } = useToast();
 
@@ -238,12 +240,20 @@ export default function Concierge() {
       push(result === 'free_event_used'
         ? FREE_EVENT_USED_MESSAGE
         : `Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
+      if (result === 'free_event_used') setUpgradeTarget(ev);
     }
     setBusyId(null);
   };
 
   return (
     <div className="h-full flex flex-col p-4 md:p-6 max-w-7xl mx-auto w-full min-h-0">
+      {upgradeTarget && (
+        <UpgradeModal
+          eventUuid={upgradeTarget.id}
+          currentTier={upgradeTarget.plan_tier}
+          onClose={() => setUpgradeTarget(null)}
+        />
+      )}
       <header className="shrink-0 flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h1 className="font-serif text-2xl md:text-3xl text-foil-static flex items-center gap-2.5">

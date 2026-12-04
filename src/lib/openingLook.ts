@@ -66,3 +66,16 @@ export function openingLookErrorCopy(failed: OpeningLookStore | null): string {
     ? 'Couldn’t change the look the booth opens with — nothing was changed. Check your connection and try again.'
     : 'Couldn’t finish changing the look the booth opens with — the booth may still open with the old one. Try again.';
 }
+
+/**
+ * The list with the opening look moved to the front, so the tile the booth
+ * opens on also leads its tab (ahead of magazine covers, which the booth
+ * otherwise puts first). Same array back when the id is absent or already
+ * first; a missing id changes nothing.
+ */
+export function leadWithOpeningLook<T extends { id: string }>(list: T[], openingId: string | null): T[] {
+  if (openingId === null) return list;
+  const i = list.findIndex((e) => e.id === openingId);
+  if (i <= 0) return list;
+  return [list[i], ...list.slice(0, i), ...list.slice(i + 1)];
+}

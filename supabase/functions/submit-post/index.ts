@@ -317,6 +317,26 @@ async function handleInit(sb: Client, body: Record<string, unknown>, ip: string)
     if ((count ?? 0) >= cap) return json(403, { error: 'post_limit_reached' });
   }
 
+  // Beamwall Plus storage (060): an event running ON Plus (no Event Pass of
+  // its own) shares the org's 15 GB of photos & videos. FAILS OPEN, unlike the
+  // resolver above: the meter is a sum over storage that can be slow, and the
+  // per-event daily ceiling below still bounds a flood, so a meter blip must
+  // not stop a party mid-night.
+  if (((event.plan_tier as string | null) ?? 'free') === 'free') {
+    const { data: storage, error: storageErr } = await sb.rpc('org_plus_storage_raw', {
+      p_org: event.org_id as string,
+    });
+    if (storageErr) {
+      console.error('[submit-post] org_plus_storage_raw failed (failing open)', storageErr);
+    } else {
+      const s = (storage ?? {}) as { plus?: unknown; usedBytes?: unknown; limitBytes?: unknown };
+      if (s.plus === true && typeof s.usedBytes === 'number' && typeof s.limitBytes === 'number'
+        && s.usedBytes >= s.limitBytes) {
+        return json(403, { error: 'storage_full' });
+      }
+    }
+  }
+
   // Quotas: counted at INIT — signed URLs are the gate to storage, so init
   // spam can't fill the bucket unmetered (a failed upload still consumes
   // quota; acceptable). Three layers, all in guest_quota:

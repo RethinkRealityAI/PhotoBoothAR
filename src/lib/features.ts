@@ -307,10 +307,10 @@ export function guestCapabilities(f: FeatureSet): GuestCapabilities {
 export function lockedReason(key: FeatureKey): string {
   switch (key) {
     case 'videoEnabled': return 'Video capture is turned off for this event.';
-    case 'aiStudio': return 'AI frames and 3D props are on paid plans.';
-    case 'cardsStandard': return 'Keepsake cards are on Premium and above.';
-    case 'cardsPremiumRender': return 'The rendered keepsake film is on Deluxe.';
-    case 'watermark': return 'Paid plans remove the Beamwall signature.';
+    case 'aiStudio': return 'AI frames and 3D props are not on this event’s plan.';
+    case 'cardsStandard': return 'Keepsake cards come with the Event Pass or Beamwall Plus.';
+    case 'cardsPremiumRender': return 'The rendered keepsake film is not on this event’s plan.';
+    case 'watermark': return 'The Event Pass and Beamwall Plus remove the Beamwall badge.';
     case 'studio': return 'The Studio is an add-on for teams and large organisations.';
     default: return 'This is on a higher plan.';
   }

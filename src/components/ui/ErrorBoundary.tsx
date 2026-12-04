@@ -22,6 +22,7 @@ import { reportError, SUPPORT_EMAIL } from '../../lib/errorReport';
 import { redactUrl } from '../../lib/supportModel';
 import { openSupportDialog } from '../../lib/supportStore';
 import { motionAttrs } from '../../lib/beamyMotion';
+import LivelyBeamy from '../magic/LivelyBeamy';
 
 const IS_LEGACY_BUILD = ((import.meta.env.VITE_EVENT as string | undefined) ?? '').trim() !== '';
 
@@ -41,8 +42,8 @@ export function StaticBeamy({ line, size = 'md', pulse = false }: { line?: strin
   return (
     <div className="relative flex shrink-0 flex-col items-center" aria-hidden>
       {line && <p className="qc-bubble relative mb-3 max-w-[240px] text-center !text-[14px]">{line}</p>}
-      <div className="relative">
-        <div className={`qc-beamy-glow${pulse ? ' mg-pulse' : ''}`} />
+      {/* LivelyBeamy is plain markup too (no hook, no provider, nothing lazy). */}
+      <LivelyBeamy glow={<div className={`qc-beamy-glow${pulse ? ' mg-pulse' : ''}`} />}>
         <img
           src={BEAMY_STILL}
           alt=""
@@ -51,7 +52,7 @@ export function StaticBeamy({ line, size = 'md', pulse = false }: { line?: strin
           decoding="async"
           className={`qc-beamy relative w-auto ${STILL_SIZE[size]} drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]`}
         />
-      </div>
+      </LivelyBeamy>
     </div>
   );
 }
