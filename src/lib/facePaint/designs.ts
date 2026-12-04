@@ -45,6 +45,7 @@ export const FACE_PAINT_DESIGN_IDS = [
   'saltire-face',
   'tricolour-face',
   'rival-flags',
+  'saltire-cheeks',
   // Celebration (weddings, anniversaries, galas)
   'wedding-rings',
   'gilded-lace',
@@ -1755,28 +1756,7 @@ function rivalFlags(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
       ctx.clip();
       hard(ctx);
       if (s === 'L') {
-        // Green above and below, black at the hoist and fly, a gold saltire.
-        ctx.fillStyle = jaGreen;
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, -h);
-        ctx.lineTo(w / 2, -h);
-        ctx.lineTo(0, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, h);
-        ctx.lineTo(w / 2, h);
-        ctx.lineTo(0, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = jaGold;
-        ctx.lineWidth = h * 0.2;
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, -h / 2 - h * 0.1);
-        ctx.lineTo(w / 2, h / 2 + h * 0.1);
-        ctx.moveTo(w / 2, -h / 2 - h * 0.1);
-        ctx.lineTo(-w / 2, h / 2 + h * 0.1);
-        ctx.stroke();
+        saltireFlagBody(ctx, w, h, jaGreen, '#111111', jaGold);
       } else {
         ctx.fillStyle = ngGreen;
         ctx.fillRect(-w / 2, -h, w / 3, h * 2);
@@ -1797,6 +1777,74 @@ function rivalFlags(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
     heartPath(ctx, E * 0.045);
     ctx.fill();
   });
+  hard(ctx);
+}
+
+/**
+ * The body of a diagonal-cross flag (Jamaica's layout) centred on (0,0), to be
+ * drawn inside an already-clipped w x h flag outline: field triangles above and
+ * below, the side colour at the hoist and fly, and a cross running corner to
+ * corner. The triangles and the cross share the same diagonals, so the colours
+ * meet on the cross's centre line however wide the flag is.
+ */
+function saltireFlagBody(ctx: PaintContext, w: number, h: number, field: string, side: string, cross: string): void {
+  // Past the corners, so the waving edges (which bulge beyond ±h/2) stay covered.
+  const k = 1.6;
+  const X = (w / 2) * k;
+  const Y = (h / 2) * k;
+  ctx.fillStyle = side;
+  ctx.fillRect(-X, -Y, X * 2, Y * 2);
+  ctx.fillStyle = field;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-X, -Y);
+  ctx.lineTo(X, -Y);
+  ctx.closePath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(X, Y);
+  ctx.lineTo(-X, Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = cross;
+  ctx.lineWidth = h * 0.19;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(-X, -Y);
+  ctx.lineTo(X, Y);
+  ctx.moveTo(X, -Y);
+  ctx.lineTo(-X, Y);
+  ctx.stroke();
+}
+
+/** A waving diagonal-cross flag on each cheek (Jamaica by default). */
+function saltireCheeks(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const field = c(colors, 0, '#009b3a');
+  const side = c(colors, 1, '#111111');
+  const cross = c(colors, 2, '#fed100');
+  // Close to the real flag's 1:2, but deep enough that the cross reads on a cheek.
+  const w = E * 0.48;
+  const h = E * 0.28;
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const centre = lerpPt(lerpPt(k.cheek, k.cheekbone, 0.45), k.underEye, 0.25);
+    withTransform(ctx, centre, -k.out * 0.08, () => {
+      ctx.save();
+      wavingFlagPath(ctx, w, h);
+      soft(ctx, field, edge(f, 0.8));
+      ctx.fillStyle = side;
+      ctx.fill();
+      ctx.clip();
+      hard(ctx);
+      saltireFlagBody(ctx, w, h, field, side, cross);
+      ctx.restore();
+      // A fine light edge, so a dark flag still reads on dark skin.
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = E * 0.008;
+      wavingFlagPath(ctx, w, h);
+      ctx.stroke();
+    });
+  }
   hard(ctx);
 }
 
@@ -2540,6 +2588,7 @@ export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'saltire-face', name: 'Saltire Flag', blurb: 'A full-face diagonal-cross flag (Jamaica to start)', slots: [{ label: 'Top and bottom', source: '#009b3a' }, { label: 'Sides', source: '#111111' }, { label: 'Cross', source: '#fed100' }], draw: saltireFace, fullFace: true, category: 'flags' },
   { id: 'tricolour-face', name: 'Tricolour Flag', blurb: 'A full-face three-band flag (Nigeria to start)', slots: [{ label: 'Left band', source: '#008751' }, { label: 'Middle band', source: '#ffffff' }, { label: 'Right band', source: '#008751' }], draw: tricolourFace, fullFace: true, category: 'flags' },
   { id: 'rival-flags', name: 'Rival Flags', blurb: 'Jamaica on one cheek, Nigeria on the other, a gold heart between', slots: [{ label: 'Jamaica green', source: '#009b3a' }, { label: 'Jamaica gold', source: '#fed100' }, { label: 'Nigeria green', source: '#008751' }], draw: rivalFlags, category: 'flags' },
+  { id: 'saltire-cheeks', name: 'Saltire Cheeks', blurb: 'A waving diagonal-cross flag on each cheek (Jamaica to start)', slots: [{ label: 'Top and bottom', source: '#009b3a' }, { label: 'Sides', source: '#111111' }, { label: 'Cross', source: '#fed100' }], draw: saltireCheeks, category: 'flags' },
   { id: 'wedding-rings', name: 'Wedding Rings', blurb: 'Two linked gold rings with a diamond glint and tiny hearts', slots: [{ label: 'Rings', source: 'accent2' }, { label: 'Hearts', source: '#d9573b' }, { label: 'Sparkle', source: '#ffffff' }], draw: weddingRings, category: 'celebration', shimmer: true },
   { id: 'gilded-lace', name: 'Gilded Lace', blurb: 'Gold filigree and pearls framing the eyes', slots: [{ label: 'Lace', source: 'accent2' }, { label: 'Pearls', source: '#fff6e6' }, { label: 'Accent', source: 'accent' }], draw: gildedLace, category: 'celebration', shimmer: true },
   { id: 'hibiscus-bloom', name: 'Hibiscus Bloom', blurb: 'A hibiscus in bloom by the eye, leaves and pollen', slots: [{ label: 'Petals', source: '#d9573b' }, { label: 'Pollen', source: '#f3c24e' }, { label: 'Leaves', source: '#2f7f73' }], draw: hibiscusBloom, category: 'celebration' },
