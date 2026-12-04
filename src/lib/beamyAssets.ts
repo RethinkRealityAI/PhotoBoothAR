@@ -106,7 +106,7 @@ export const HOME_ASSET_DEFAULTS: HomeAssets = {
     // panel before the Venetian mask took that slot). The neon shutter shades
     // that were here were retired from everything public 2026-11-23.
     { id: 'glasses', name: 'Gold masquerade', category: 'prop', url: `${P}beamy-masquerade.glb`, fit: { width: 0.574, at: [0, 0.267, 0.102], align: 'centre' }, line: 'Real 3D filters, right in the browser.' },
-    { id: 'elf', name: 'Elf hat', category: 'prop', url: `${P}elf-hat.glb`, fit: { width: 0.3, at: [0, 0.35, -0.01], align: 'base', tilt: -0.14 }, line: 'Scroll to see what I can do.' },
+    { id: 'santa', name: 'Santa hat', category: 'prop', url: `${P}santa-hat-hd.glb`, fit: { width: 0.36, at: [0, 0.31, -0.01], align: 'base', tilt: -0.1 }, line: 'Scroll to see what I can do.' },
     { id: 'tree', name: 'Christmas tree hat', category: 'prop', url: `${P}tree-hat.glb`, fit: { width: 0.27, at: [0, 0.33, 0], align: 'base' }, line: 'Snapchat and Instagram in one, right in the browser.' },
     { id: 'antlers', name: 'Reindeer antlers', category: 'prop', url: `${P}reindeer-antlers.glb`, fit: { width: 0.58, at: [0, 0.33, -0.02], align: 'base' }, line: 'Tap me for another look!' },
   ],
@@ -159,8 +159,8 @@ export const HOME_ASSET_DEFAULTS: HomeAssets = {
   ],
   // Full-colour library props around the hero (the old crown/halo/tiara GLBs
   // carry no material at all, so they rendered grey): a holly wreath, a
-  // Christmas tree, an elf hat.
-  sceneProps: ['holly-crown', 'holly-crown', 'tree-hat', 'elf-hat', 'holly-crown', 'elf-hat', 'tree-hat'].map((n) => `${P}${n}.glb`),
+  // Christmas tree, the HD Santa hat (the old elf hat was retired 2026-11-30).
+  sceneProps: ['holly-crown', 'holly-crown', 'tree-hat', 'santa-hat-hd', 'holly-crown', 'santa-hat-hd', 'tree-hat'].map((n) => `${P}${n}.glb`),
   wallPhotos: [],
   demoEventSlug: 'demo',
   keepsakePhotos: [],
