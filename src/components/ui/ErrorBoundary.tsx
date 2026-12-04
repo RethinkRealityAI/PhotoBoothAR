@@ -7,12 +7,170 @@
  * everything up to the nearest boundary on an uncaught render error — e.g. a 3D
  * view whose CDN-hosted asset/font fetch throws inside the R3F tree).
  * Renders a liquid-glass fallback with a Try-again that remounts the children.
+ *
+ * Platform builds show Beamy in the fallback (and in the route loader,
+ * RouteLoading below). Both must paint when a chunk has failed and with NO
+ * provider above them, so they are plain markup here: a plain <img> of the
+ * still, the global qc-* classes (styles/createMagic.css is in index.css),
+ * no hooks, nothing lazy, nothing from components/magic (it pulls the painted
+ * backdrops into the entry chunk). Legacy single-event builds keep the
+ * fallback they shipped with, byte for byte.
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Mail, RotateCcw } from 'lucide-react';
 import { reportError, SUPPORT_EMAIL } from '../../lib/errorReport';
 import { redactUrl } from '../../lib/supportModel';
 import { openSupportDialog } from '../../lib/supportStore';
+import { motionAttrs } from '../../lib/beamyMotion';
+
+const IS_LEGACY_BUILD = ((import.meta.env.VITE_EVENT as string | undefined) ?? '').trim() !== '';
+
+/** The cut-out still (same file as components/magic BEAMY_STILL; the service worker keeps it). */
+const BEAMY_STILL = '/mascot/beamy-greet.webp';
+
+/** Read once per render, no hook: these render where hooks are not allowed (a class) or not wanted. */
+function reducedNow(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const STILL_SIZE = { sm: 'h-14', md: 'h-24', lg: 'h-32 lg:h-44' } as const;
+
+/** Beamy, bobbing over a soft glow, with an optional bubble. Decorative. */
+export function StaticBeamy({ line, size = 'md', pulse = false }: { line?: string; size?: keyof typeof STILL_SIZE; pulse?: boolean }) {
+  return (
+    <div className="relative flex shrink-0 flex-col items-center" aria-hidden>
+      {line && <p className="qc-bubble relative mb-3 max-w-[240px] text-center !text-[14px]">{line}</p>}
+      <div className="relative">
+        <div className={`qc-beamy-glow${pulse ? ' mg-pulse' : ''}`} />
+        <img
+          src={BEAMY_STILL}
+          alt=""
+          width={360}
+          height={330}
+          decoding="async"
+          className={`qc-beamy relative w-auto ${STILL_SIZE[size]} drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]`}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The route loader on platform pages (App.tsx's Suspense fallback): Beamy
+ * over a pulsing glow. The wrapper keeps `bw-boot-delay`, so a chunk that
+ * arrives quickly shows only the page background, never a blink.
+ */
+export function RouteLoading({ contained = false }: { contained?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-label="Loading"
+      {...motionAttrs(reducedNow())}
+      className={`qc-root flex items-center justify-center app-bg ${contained ? 'h-full min-h-[260px] w-full' : 'h-full w-full'}`}
+    >
+      <div aria-hidden className="bw-boot-delay flex flex-col items-center gap-3">
+        <StaticBeamy size="md" pulse />
+        <span className="font-label text-[11px] uppercase tracking-luxe text-brand-muted/80">Loading</span>
+      </div>
+    </div>
+  );
+}
+
+export interface CrashFallbackProps {
+  label: string;
+  fullScreen?: boolean;
+  /** Gallery only: keep the full-screen card inside its box instead of the viewport. */
+  contained?: boolean;
+  onRetry: () => void;
+  onReport: () => void;
+  mailtoHref: string;
+}
+
+const linkBtn =
+  'inline-flex min-h-11 items-center gap-1.5 px-2 text-[12px] text-brand-muted underline-offset-4 transition-colors hover:text-brand-fg hover:underline';
+
+/**
+ * The platform crash fallback: a calm glass card with Beamy, the honest line
+ * and every way on (reload, try again, report, and the email last resort).
+ * Props only and no hooks, so the class boundary can render it directly.
+ */
+export function CrashFallback({ label, fullScreen = false, contained = false, onRetry, onReport, mailtoHref }: CrashFallbackProps) {
+  const motion = motionAttrs(reducedNow());
+  if (fullScreen) {
+    return (
+      <div {...motion} className={`qc-root ${contained ? 'absolute' : 'fixed'} inset-0 z-[100] overflow-y-auto bg-brand-bg`}>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(60% 50% at 30% 20%, color-mix(in srgb, var(--qc-a) 22%, transparent), transparent 70%), radial-gradient(55% 45% at 80% 90%, color-mix(in srgb, var(--qc-b) 18%, transparent), transparent 70%)',
+          }}
+        />
+        <div className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-6 px-4 py-10 lg:flex-row lg:gap-14">
+          <StaticBeamy size="lg" line="Oops, that one tripped me up." />
+          <div className="liquid-glass w-full max-w-md rounded-3xl px-6 py-8 text-center shadow-[0_24px_90px_rgba(0,0,0,0.45)] sm:px-8 lg:text-left">
+            <p className="font-serif text-2xl text-brand-fg">Something went wrong</p>
+            <p className="mt-3 text-sm leading-relaxed text-brand-muted">
+              The {label} hit an unexpected error. Reloading usually fixes it, and nothing you saved is lost.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="flex min-h-11 items-center gap-1.5 rounded-full bg-foil px-5 py-2.5 font-label text-[11px] font-bold uppercase tracking-luxe text-[color:var(--on-accent)] glow-accent transition active:scale-[0.98]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                Reload
+              </button>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="min-h-11 rounded-full liquid-glass-raised px-5 py-2.5 font-label text-[11px] font-semibold uppercase tracking-luxe text-brand-fg transition"
+              >
+                Try again
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 lg:justify-start">
+              <button type="button" onClick={onReport} className={linkBtn}>
+                <AlertTriangle className="h-3 w-3" aria-hidden />
+                Something broke? Tell us
+              </button>
+              {/* Last resort: if the database is down, the ticket cannot be filed. */}
+              <a href={mailtoHref} className={linkBtn}>
+                <Mail className="h-3 w-3" aria-hidden />
+                or email us directly
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div {...motion} className="qc-root absolute inset-0 flex items-center justify-center overflow-y-auto p-3 text-center">
+      {/* Mostly opaque: it can land over a light 3D scene or a QR tile. */}
+      <div className="liquid-glass flex max-w-xs flex-col items-center gap-2 rounded-3xl bg-brand-bg/85 px-5 py-5">
+        <StaticBeamy size="sm" />
+        <p className="text-sm font-medium text-brand-fg">The {label} hit a snag.</p>
+        <p className="text-[12px] text-brand-muted">Your work is safe.</p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-1 flex min-h-11 items-center gap-1.5 rounded-full liquid-glass-raised px-5 py-2 font-label text-[11px] uppercase tracking-widest text-brand-fg transition-colors"
+        >
+          <RotateCcw className="h-3 w-3" aria-hidden />
+          Try again
+        </button>
+        <div className="flex flex-wrap items-center justify-center">
+          <button type="button" onClick={onReport} className={linkBtn}>Something broke? Tell us</button>
+          <a href={mailtoHref} className={linkBtn}>or email us directly</a>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** "Something broke — tell us" mailto with the error message prefilled.
  *
@@ -90,6 +248,17 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
     const { label, fullScreen, silent } = this.props;
     if (silent) return null;
+    if (!IS_LEGACY_BUILD) {
+      return (
+        <CrashFallback
+          label={label}
+          fullScreen={fullScreen}
+          onRetry={() => this.setState({ error: null })}
+          onReport={() => openSupportDialog(this.reportPrefill())}
+          mailtoHref={supportMailto(label, this.state.error)}
+        />
+      );
+    }
     if (fullScreen) {
       return (
         <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-brand-bg px-8 text-center">

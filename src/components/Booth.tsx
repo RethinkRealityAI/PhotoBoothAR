@@ -157,6 +157,8 @@ import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
 import { effectiveOpeningLookId } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
+import { themeMagic } from './magic/Magic';
+import { BoothWarmup } from './magic/moments/guestBooth';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -2760,13 +2762,22 @@ export default function Booth() {
       {cameraWanted && !error && !ready && (
         <div className="absolute inset-0 z-10 flex items-center justify-center px-8">
           <div className="flex w-full max-w-xs flex-col items-center gap-4 animate-rise-in">
-            <div className="relative h-12 w-12">
-              <div className="absolute inset-0 rounded-full border border-gold-400/30 animate-pulse-glow" />
-              <div className="absolute inset-1 animate-spin rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)]" />
-            </div>
-            <p className="font-label uppercase tracking-luxe text-[10px] text-champagne/40">
-              {cameraSlow ? 'Still trying to reach your camera…' : 'Starting camera…'}
-            </p>
+            {/* Platform events: Beamy warms up the booth in the event's
+                colours (CSS only, gone the moment the camera is ready).
+                Coded events keep the spinner exactly as shipped. */}
+            {platformBooth ? (
+              <BoothWarmup magic={themeMagic(eventConfig.theme, eventConfig.accentHexes)} slow={cameraSlow} />
+            ) : (
+              <>
+                <div className="relative h-12 w-12">
+                  <div className="absolute inset-0 rounded-full border border-gold-400/30 animate-pulse-glow" />
+                  <div className="absolute inset-1 animate-spin rounded-full border-2 border-white/10 border-t-[color:var(--color-accent)]" />
+                </div>
+                <p className="font-label uppercase tracking-luxe text-[10px] text-champagne/40">
+                  {cameraSlow ? 'Still trying to reach your camera…' : 'Starting camera…'}
+                </p>
+              </>
+            )}
             {/* After ~8 s this is no longer a wait, it's a hang (some webviews
                 never resolve getUserMedia) — offer the CameraError screen's
                 ways-out so the guest is never stuck behind a spinner. */}

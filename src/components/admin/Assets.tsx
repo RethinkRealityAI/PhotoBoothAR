@@ -6,7 +6,7 @@
  * that uploads persist, lets you upload new assets directly, copy their URL, or
  * delete them. Auto-generated camera thumbnails (thumb-*) are hidden by default.
  */
-import { useEffect, useState, useCallback, useRef, ChangeEvent } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, ChangeEvent } from 'react';
 import {
   RefreshCw, Upload, Copy, Check, Trash2, X, Image as ImageIcon, Box, FileQuestion,
 } from 'lucide-react';
@@ -15,6 +15,8 @@ import { useEvent } from '../../events/EventContext';
 import { useStudioBase } from './studioBase';
 import { classifyAsset } from '../../lib/studio/dnd';
 import { copyText } from '../../lib/clipboard';
+import { themeMagic } from '../magic/Magic';
+import { AssetsEmptyNote } from '../magic/moments/hostEvent';
 
 function prettySize(bytes?: number): string {
   if (!bytes) return '';
@@ -93,8 +95,9 @@ function AssetCard({ asset, onDeleted }: { asset: StoredAsset; onDeleted: () => 
 export default function Assets() {
   // Assets are scoped to THIS event's folder — the library used to list the
   // whole bucket, so every host saw (and could delete) every other host's files.
-  const { eventId } = useEvent();
+  const { eventId, config } = useEvent();
   const platform = useStudioBase().startsWith('/host/');
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const [assets, setAssets] = useState<StoredAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -176,6 +179,8 @@ export default function Assets() {
               <div key={i} className="h-56 liquid-glass rounded-2xl animate-pulse" />
             ))}
           </div>
+        ) : visible.length === 0 && platform ? (
+          <AssetsEmptyNote magic={magic} onUpload={() => inputRef.current?.click()} />
         ) : visible.length === 0 ? (
           <div className="liquid-glass rounded-2xl p-12 text-center flex flex-col items-center gap-4">
             <div className="w-16 h-16 rounded-full bg-accent/10 border border-accent/25 flex items-center justify-center">

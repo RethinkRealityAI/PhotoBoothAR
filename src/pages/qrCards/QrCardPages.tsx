@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { BeamyLoader, MagicScope } from '../../components/magic/Magic';
 import QrCardEditor, { type QrEditorEvent } from './QrCardEditor';
 import type { EditorSaveState } from '../../components/editor/SaveChip';
 import { useSession } from '../../lib/auth';
@@ -37,8 +37,9 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
+/** Beamy over a pulsing glow in place of a bare spinner; `label` is announced. */
 function Spinner({ label }: { label: string }) {
-  return <Centered><Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none text-white/80" aria-label={label} /></Centered>;
+  return <Centered><MagicScope><BeamyLoader size="md" label={label} /></MagicScope></Centered>;
 }
 
 function Problem({ title, line, action }: { title: string; line: string; action?: ReactNode }) {

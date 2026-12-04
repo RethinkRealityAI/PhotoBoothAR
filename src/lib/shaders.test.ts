@@ -132,3 +132,49 @@ describe('ShadeGate', () => {
     expect(canReuseShade(g, 2.25, 'aurora-lumina', 720, 1280)).toBe(false);
   });
 });
+
+/**
+ * A LOST WebGL context (iOS drops the oldest when a page holds too many)
+ * answers createShader/createProgram with null. Passing that null on to
+ * shaderSource threw on real iPhones (client_errors, Dec 2026) and rejected
+ * the effect-stills pass. draw() must report "nothing drawn" instead.
+ */
+describe('ShaderRunner on a lost WebGL context', () => {
+  function fakeLostGl() {
+    const calls: string[] = [];
+    const gl = new Proxy({} as Record<string, unknown>, {
+      get(_t, key: string) {
+        if (key === 'createShader' || key === 'createProgram') return () => null;
+        if (key === 'isContextLost') return () => true;
+        if (key === 'shaderSource') {
+          return (s: unknown) => {
+            calls.push('shaderSource');
+            if (s === null) throw new TypeError("Argument 1 ('shader') must be an instance of WebGLShader");
+          };
+        }
+        if (/^[A-Z_0-9]+$/.test(key)) return 0; // GLenum constants
+        return () => null; // every other GL call is a no-op on a lost context
+      },
+    });
+    return { gl, calls };
+  }
+
+  it('draw() returns null instead of throwing, and keeps trying on later calls', async () => {
+    const { gl, calls } = fakeLostGl();
+    const canvas = { width: 0, height: 0, getContext: () => gl };
+    const g = globalThis as Record<string, unknown>;
+    const prevDoc = g.document;
+    g.document = { createElement: () => canvas };
+    try {
+      const { ShaderRunner } = await import('./shaders');
+      const runner = new ShaderRunner(64, 64);
+      expect(runner.available).toBe(true);
+      const src = { width: 64, height: 64 } as unknown as TexImageSource;
+      expect(() => runner.draw(src, 'none')).not.toThrow();
+      expect(runner.draw(src, 'none')).toBeNull();
+      expect(calls).toEqual([]); // never handed a null shader to shaderSource
+    } finally {
+      g.document = prevDoc;
+    }
+  });
+});

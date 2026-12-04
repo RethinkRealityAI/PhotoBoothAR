@@ -34,6 +34,8 @@ import { isPlatformBooth } from '../../lib/boothViewport';
 import type { Challenge } from '../../types';
 import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
+import { themeMagic } from '../magic/Magic';
+import { SentBackdrop, SentCelebration } from '../magic/moments/guestBooth';
 
 interface Props {
   dataUrl: string;
@@ -273,6 +275,8 @@ export default function SendOff({
   const copy = useStore((s) => s.copy);
   const GOLD_COLORS = config.accentHexes.slice(0, 3);
   const GOLD_DEEP = config.accentHexes;
+  /** Platform: the event's own particles and colours for the Sent! moment. */
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const dissolveCanvasRef = useRef<HTMLCanvasElement>(null);
   const dissolveRunnerRef = useRef<ShaderRunner | null>(null);
   const rafRef = useRef<number>(0);
@@ -370,9 +374,11 @@ export default function SendOff({
     };
   }, [dissolving]);
 
-  // Layered, classy gold confetti on success.
+  // Layered, classy gold confetti on success. Platform events celebrate with
+  // the event's own themed burst instead (SentCelebration below), which also
+  // plays, softened, under reduced motion; one celebration, never two.
   useEffect(() => {
-    if (!success) return;
+    if (!success || platform) return;
     const fire = (opts: confetti.Options) => confetti({ disableForReducedMotion: true, ...opts });
 
     // Opening shimmer: a wide, gentle fall of fine gold flakes.
@@ -424,6 +430,10 @@ export default function SendOff({
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-noir-900/95 vignette">
+      {/* Platform: once it has landed, the event's own scene shows behind the
+          success screen (the dark stage stays for the beam-up itself). */}
+      {platform && success && <SentBackdrop theme={config.theme} magic={magic} />}
+      {platform && <SentCelebration fire={success ? 1 : null} magic={magic} pendingApproval={pendingApproval} isVideo={isVideo} />}
       <AnimatePresence mode="wait">
         {!success ? (
           <motion.div

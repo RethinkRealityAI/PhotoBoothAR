@@ -59,6 +59,9 @@ import RemovalUndoBar from './ui/RemovalUndoBar';
 import { removals, usePendingRemovalIds } from '../lib/guestRemovalsStore';
 import FeaturedSpotlight from './wall/FeaturedSpotlight';
 import EmptyWall from './wall/EmptyWall';
+import { themeMagic } from './magic/Magic';
+import { WallLoading } from './magic/moments/guestWall';
+import { hasThemeBackdrop } from './theme/ThemePackBackdrop';
 import GridWall from './wall/GridWall';
 import ScrollingGridWall from './wall/ScrollingGridWall';
 import AlbumView from './wall/AlbumView';
@@ -835,15 +838,27 @@ export default function Wall() {
     paddingRight: qrRail && showQR ? qrRailW : 0,
   };
 
+  /** Platform walls: the event's magic for the loading and empty states, and
+   *  whether the empty wall paints the theme's particles. Only when the wall
+   *  paints none of its own: a 'sparkle' ambient and a painted theme pack
+   *  already do, and 'still' is a host asking for a quiet room. Legacy: none. */
+  const placeholderMagic = platform ? themeMagic(config.theme, config.accentHexes) : undefined;
+  const emptyParticles = platform && hostLook.ambient === 'glow'
+    && !(hostLook.backdrop.kind === 'event' && hasThemeBackdrop(config.theme));
+
   /** The placeholder shown in place of the grid when there is nothing to draw.
    *  Declared after `origin` because EmptyWall needs it. */
   const galleryPlaceholder =
     galleryState === 'failed' ? (
       <FetchFailed what="the wall" onRetry={retryPosts} retrying={retrying} />
     ) : galleryState === 'loading' ? (
-      <div className="flex h-full items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-white/15 border-t-[color:var(--color-accent)] animate-spin" />
-      </div>
+      placeholderMagic !== undefined ? (
+        <WallLoading magic={placeholderMagic} />
+      ) : (
+        <div className="flex h-full items-center justify-center">
+          <div className="w-8 h-8 rounded-full border-2 border-white/15 border-t-[color:var(--color-accent)] animate-spin" />
+        </div>
+      )
     ) : (
       <EmptyWall
         origin={`${origin}${basePath}`}
@@ -852,6 +867,7 @@ export default function Wall() {
         // projecting; two of them stacked was the previous result.
         showOwnQR={projectionMode || !showQR}
         boothHref={platform && !projectionMode ? `${basePath}/booth` : undefined}
+        magic={placeholderMagic !== undefined ? { kit: placeholderMagic, particles: emptyParticles } : undefined}
       />
     );
 

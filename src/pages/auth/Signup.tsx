@@ -90,7 +90,7 @@ export default function Signup() {
   // AuthShell scrolls and centres with my-auto (never items-center), so a
   // card taller than the viewport keeps its top in reach.
   return (
-    <AuthShell page="signup">
+    <AuthShell page="signup" moment={submitted ? 'signupSent' : null}>
       <div className="w-full animate-rise-in">
         <div className="glass-strong rounded-3xl px-6 py-7 sm:px-8 sm:py-10 shadow-[0_24px_90px_rgba(0,0,0,0.6)]">
           <Link

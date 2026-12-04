@@ -32,6 +32,8 @@ import { savePhoto, getGuestName, setGuestName as persistGuestName } from '../li
 import { useStore } from '../store';
 import { useEvent } from '../events/EventContext';
 import { useEntitlements } from '../lib/entitlements';
+import { themeMagic } from './magic/Magic';
+import { UploadDoneCard } from './magic/moments/guestBooth';
 
 type Step = 'upload' | 'frame' | 'details' | 'done';
 
@@ -59,7 +61,7 @@ function readDims(item: UploadItem): Promise<{ w: number; h: number }> {
 
 function UploadInner() {
   const navigate = useNavigate();
-  const { eventId, config, basePath } = useEvent();
+  const { eventId, config, basePath, source } = useEvent();
   const entitlements = useEntitlements();
   const watermark = entitlements.watermark;
   const videoAllowed = entitlements.videoEnabled;
@@ -75,7 +77,8 @@ function UploadInner() {
   const [guestName, setGuestName] = useState(() => getGuestName(eventId));
   const [posting, setPosting] = useState(false);
   const [progress, setProgress] = useState<PostProgress | null>(null);
-  const [result, setResult] = useState<{ posted: number; failed: number } | null>(null);
+  /** `postedIds` = the items that really went up (the platform success fans their thumbnails). */
+  const [result, setResult] = useState<{ posted: number; failed: number; postedIds: string[] } | null>(null);
   /** How many videos the plan refused on the last pick, so we can say so. */
   const [videosBlocked, setVideosBlocked] = useState(0);
 
@@ -211,6 +214,7 @@ function UploadInner() {
     const total = items.length;
     let done = 0;
     let failed = 0;
+    const postedIds: string[] = [];
     setProgress({ done, total, failed });
 
     if (guestName.trim()) persistGuestName(eventId, guestName.trim());
@@ -272,6 +276,7 @@ function UploadInner() {
             deleteToken,
           });
           done += 1;
+          postedIds.push(item.id);
         } else {
           failed += 1;
         }
@@ -283,7 +288,7 @@ function UploadInner() {
     }
 
     setPosting(false);
-    setResult({ posted: done, failed });
+    setResult({ posted: done, failed, postedIds });
     setStep('done');
   }, [posting, items, frames, guestName, eventId, watermark]);
 
@@ -477,7 +482,24 @@ function UploadInner() {
             )}
 
             {/* ── Step: Done ── */}
-            {step === 'done' && result && (
+            {/* Platform events: a burst in the event's colours, a fan of the
+                photos that went up and Beamy. Only when something posted;
+                "Nothing went up" stays the honest card below. */}
+            {step === 'done' && result && source === 'db' && result.posted > 0 && (
+              <motion.div key="done-magic" className="flex-1 min-h-0 flex items-center justify-center"
+                initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
+                <UploadDoneCard
+                  posted={result.posted}
+                  failed={result.failed}
+                  thumbs={items.filter((i) => i.kind === 'image' && result.postedIds.includes(i.id)).map((i) => i.srcUrl)}
+                  magic={themeMagic(config.theme, config.accentHexes)}
+                  fire={1}
+                  onMore={reset}
+                  onWall={() => navigate(`${basePath}/wall`)}
+                />
+              </motion.div>
+            )}
+            {step === 'done' && result && !(source === 'db' && result.posted > 0) && (
               <motion.div key="done" className="flex-1 min-h-0 flex items-center justify-center"
                 initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
                 <div className="liquid-glass rounded-3xl p-8 sm:p-10 max-w-sm text-center">

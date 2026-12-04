@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { BEAMY_LINES, BEAT_MS, REDUCED_BEAT_MS, beatClip, beatMs, nextLineIndex, type AuthBeamyPage } from './authBeamy';
+import {
+  BEAMY_LINES,
+  BEAT_MS,
+  MOMENT_LINES,
+  REDUCED_BEAT_MS,
+  beatClip,
+  beatMs,
+  nextLineIndex,
+  shellLine,
+  type AuthBeamyMoment,
+  type AuthBeamyPage,
+} from './authBeamy';
 
 const PAGES: AuthBeamyPage[] = ['signin', 'signup', 'reset'];
 
@@ -33,6 +44,40 @@ describe('beatClip', () => {
     expect(beatClip('Dance', true)).toBe('Wave');
     expect(beatClip('SideEye', true)).toBe('SideEye');
     expect(beatClip('Wave', true)).toBe('Wave');
+  });
+});
+
+describe('sent moments', () => {
+  const MOMENTS: AuthBeamyMoment[] = ['signupSent', 'resetSent'];
+
+  it.each(MOMENTS)('%s has one short happy line', (m) => {
+    const l = MOMENT_LINES[m];
+    expect(l.text.trim()).toBe(l.text);
+    expect(l.text.length).toBeGreaterThan(0);
+    expect(l.text.length).toBeLessThanOrEqual(60);
+    expect(['Dance', 'Hop', 'Wave']).toContain(l.clip);
+    expect(l.text).not.toMatch(/[—→]/);
+  });
+
+  it('points at the inbox after sign-up', () => {
+    expect(MOMENT_LINES.signupSent.text).toMatch(/inbox/i);
+  });
+
+  it('never claims a reset email went to a real account', () => {
+    // The form answers the same way for unknown addresses (anti-enumeration).
+    expect(MOMENT_LINES.resetSent.text).toMatch(/^if /i);
+  });
+
+  it('shellLine shows the moment over the cycling pitch', () => {
+    expect(shellLine('signup', 3, 'signupSent')).toBe(MOMENT_LINES.signupSent);
+    expect(shellLine('reset', 0, 'resetSent')).toBe(MOMENT_LINES.resetSent);
+    expect(shellLine('signup', 2, null)).toBe(BEAMY_LINES.signup[2]);
+    expect(shellLine('signin', BEAMY_LINES.signin.length, undefined)).toBe(BEAMY_LINES.signin[0]);
+  });
+
+  it('a moment line never names a competitor app', () => {
+    const all = MOMENTS.map((m) => MOMENT_LINES[m].text).join(' ');
+    expect(all).not.toMatch(/snap\s?chat|instagram|tiktok|facebook/i);
   });
 });
 

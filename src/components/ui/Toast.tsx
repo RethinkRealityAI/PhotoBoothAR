@@ -11,8 +11,9 @@
  * operator who looked away for four seconds had no way to learn it had.
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CircleCheck, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 
-type ToastTone = 'success' | 'error' | 'info';
+export type ToastTone = 'success' | 'error' | 'info';
 interface ToastItem { id: number; message: string; tone: ToastTone }
 
 const TONE_CLASS: Record<ToastTone, string> = {
@@ -20,6 +21,47 @@ const TONE_CLASS: Record<ToastTone, string> = {
   error: 'border-amber-400/30 text-amber-300',
   info: 'border-white/15 text-brand-fg',
 };
+
+/** A leading icon per tone, so a glance tells a success from a failure.
+ *  Legacy single-event builds keep the text-only toast they shipped with. */
+const TONE_ICON: Record<ToastTone, LucideIcon> | null = import.meta.env.VITE_EVENT
+  ? null
+  : { success: CircleCheck, error: TriangleAlert, info: Info };
+
+/**
+ * One toast. An error is a button (it stays until dismissed); the others are
+ * plain and leave on their own. Exported so the preview gallery shows the
+ * real thing.
+ */
+export function ToastView({ tone, message, onDismiss }: { tone: ToastTone; message: string; onDismiss?: () => void }) {
+  const Icon = TONE_ICON?.[tone];
+  const text = tone === 'error' ? (
+    <>
+      {message}
+      <span className="ml-2 opacity-60">— dismiss</span>
+    </>
+  ) : message;
+  const body = Icon ? (
+    <span className="flex items-start gap-2">
+      <Icon className="mt-px h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0">{text}</span>
+    </span>
+  ) : text;
+  return tone === 'error' ? (
+    <button
+      onClick={onDismiss}
+      className={`glass-strong pointer-events-auto min-h-11 rounded-xl px-4 py-3 text-left font-sans text-xs border shadow-lg animate-rise-in ${TONE_CLASS[tone]}`}
+    >
+      {body}
+    </button>
+  ) : (
+    <div
+      className={`glass-strong rounded-xl px-4 py-3 font-sans text-xs border shadow-lg animate-rise-in ${TONE_CLASS[tone]}`}
+    >
+      {body}
+    </div>
+  );
+}
 
 interface ToastContextValue { push: (message: string, tone?: ToastTone) => void }
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -53,25 +95,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-atomic="false"
         className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 z-[100] flex flex-col gap-2 items-end pointer-events-none sm:left-auto sm:max-w-sm"
       >
-        {toasts.map((t) =>
-          t.tone === 'error' ? (
-            <button
-              key={t.id}
-              onClick={() => dismiss(t.id)}
-              className={`glass-strong pointer-events-auto min-h-11 rounded-xl px-4 py-3 text-left font-sans text-xs border shadow-lg animate-rise-in ${TONE_CLASS[t.tone]}`}
-            >
-              {t.message}
-              <span className="ml-2 opacity-60">— dismiss</span>
-            </button>
-          ) : (
-            <div
-              key={t.id}
-              className={`glass-strong rounded-xl px-4 py-3 font-sans text-xs border shadow-lg animate-rise-in ${TONE_CLASS[t.tone]}`}
-            >
-              {t.message}
-            </div>
-          ),
-        )}
+        {toasts.map((t) => (
+          <ToastView key={t.id} tone={t.tone} message={t.message} onDismiss={() => dismiss(t.id)} />
+        ))}
       </div>
     </ToastContext.Provider>
   );

@@ -21,6 +21,9 @@ import {
 } from '../../lib/plans';
 import { eventOrgHasActivePro, startCheckout } from '../../lib/host';
 import Modal from '../../components/ui/Modal';
+import { useOptionalEvent } from '../../events/EventContext';
+import { themeMagic } from '../../components/magic/Magic';
+import { UpgradeInviteBar } from '../../components/magic/moments/hostHome';
 
 /* Shared with the landing pricing table (src/lib/entitlements.ts) so the two
    descriptions of the same plan cannot drift apart again. */
@@ -268,6 +271,9 @@ export function UpgradeModal({
  */
 export default function UpgradeCard({ eventUuid, planTier }: { eventUuid: string; planTier: string }) {
   const [open, setOpen] = useState(false);
+  // The studio renders this inside the event's EventProvider: its glow wears
+  // the event's colours. Anywhere else it falls back to the brand's.
+  const config = useOptionalEvent()?.config;
   const tier = normalizeTier(planTier);
   const plusActive = usePlusActive(eventUuid);
   if (tier === 'deluxe') return null;
@@ -284,16 +290,12 @@ export default function UpgradeCard({ eventUuid, planTier }: { eventUuid: string
 
   return (
     <>
-      <div className="shrink-0 flex items-center gap-3 px-4 py-2 border-b border-accent/10 bg-white/[0.02]">
-        <TierPill tier={tier} />
-        <p className="flex-1 font-sans text-[11px] text-brand-muted/60 truncate">{pitch}</p>
-        <button
-          onClick={() => setOpen(true)}
-          className="shrink-0 flex items-center gap-1.5 rounded-full bg-foil px-4 min-h-11 font-label uppercase tracking-luxe text-[11px] font-bold text-white glow-accent transition active:scale-[0.98]"
-        >
-          Upgrade <ArrowUpRight className="w-3 h-3" />
-        </button>
-      </div>
+      <UpgradeInviteBar
+        magic={themeMagic(config?.theme, [config?.themeVars?.['--color-accent'], config?.themeVars?.['--color-accent-2']])}
+        pill={<TierPill tier={tier} />}
+        pitch={pitch}
+        onUpgrade={() => setOpen(true)}
+      />
       {open && <UpgradeModal eventUuid={eventUuid} currentTier={tier} onClose={() => setOpen(false)} />}
     </>
   );

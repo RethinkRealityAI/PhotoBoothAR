@@ -12,11 +12,12 @@
  *
  * Platform surface (outside EventProvider), noindex: these are sent one to one.
  */
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
 import RevealExperience from '../../components/reveals/RevealExperience';
 import '../../components/reveals/reveals.css';
-import { THEME_PALETTES, type RevealDoc } from '../../lib/reveals/revealModel';
+import type { RevealDoc } from '../../lib/reveals/revealModel';
+import { RevealStatus } from '../../components/magic/moments/platform';
 import { demoDoc, isPosterQuery } from '../../lib/reveals/revealScene';
 import { usePageTitle } from '../../lib/usePageTitle';
 import { useNoIndex } from '../sales/components/pageMeta';
@@ -61,36 +62,7 @@ export default function RevealPage() {
   return <RevealState load={load} onRetry={retry} />;
 }
 
-function RevealState({ load, onRetry }: { load: Load; onRetry: () => void }) {
-  const p = THEME_PALETTES.periwinkle;
-  const style = {
-    '--rv-bg-top': p.bgTop, '--rv-bg-bottom': p.bgBottom, '--rv-panel': p.panel, '--rv-fg': p.fg,
-    '--rv-muted': p.muted, '--rv-accent': p.accent, '--rv-on-accent': p.onAccent, '--rv-core': p.core,
-  } as CSSProperties;
-  return (
-    <div className="rv-root" data-platform data-brand="2" style={style}>
-      <div className="rv-state">
-        {load.kind === 'loading' && (
-          <div className="rv-state-box" role="status" aria-live="polite">
-            <span className="rv-hint-dot" aria-hidden style={{ width: 14, height: 14 }} />
-            <p>Beamy is fetching your reveal...</p>
-          </div>
-        )}
-        {load.kind === 'missing' && (
-          <div className="rv-state-box">
-            <h1 className="rv-display">This reveal has gone back in its box</h1>
-            <p>The link may be old, or it was taken down. There is plenty more to see on Beamwall.</p>
-            <Link to="/" className="rv-chipbtn rv-focus">Go to Beamwall</Link>
-          </div>
-        )}
-        {load.kind === 'failed' && (
-          <div className="rv-state-box" role="alert">
-            <h1 className="rv-display">We could not reach Beamy</h1>
-            <p>Check your connection and try again.</p>
-            <button type="button" className="rv-chipbtn rv-focus" onClick={onRetry}>Try again</button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+/** The copy names Beamy, so he now appears (moments/platform RevealStatus). */
+function RevealState({ load, onRetry }: { load: Exclude<Load, { kind: 'ready' }>; onRetry: () => void }) {
+  return <RevealStatus kind={load.kind} onRetry={onRetry} />;
 }
