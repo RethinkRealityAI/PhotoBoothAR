@@ -5,6 +5,7 @@ import {
   cameraHintSeen,
   markCameraHintSeen,
   sendOffFooterLines,
+  sentMessage,
   skipBoothSplash,
   BOOTH_ENTERED_KEY,
   boothEnteredThisVisit,
@@ -137,5 +138,23 @@ describe('booth entered this visit (skip the splash on the way back)', () => {
     markBoothEntered(s, '');
     expect(s.length).toBe(0);
     expect(boothEnteredThisVisit(s, '')).toBe(false);
+  });
+});
+
+describe('sentMessage', () => {
+  it('thanks once and mentions the wall once, with the right noun', () => {
+    expect(sentMessage('Thank you for celebrating Mariba & Philip. Your photo just landed on the wall!', true, false))
+      .toBe('Thank you for celebrating Mariba & Philip! Your video is on the live wall.');
+    expect(sentMessage('Thank you for celebrating with us at Gala 2026!', false, false))
+      .toBe('Thank you for celebrating with us at Gala 2026! Your photo is on the live wall.');
+  });
+  it('falls back when the thank-you is empty or only about the wall', () => {
+    expect(sentMessage('', false, false)).toBe('Thanks for celebrating! Your photo is on the live wall.');
+    expect(sentMessage(undefined, true, false)).toBe('Thanks for celebrating! Your video is on the live wall.');
+    expect(sentMessage('Welcome to the party — see you on the wall!', false, false))
+      .toBe('Thanks for celebrating! Your photo is on the live wall.');
+  });
+  it('never promises the wall before approval', () => {
+    expect(sentMessage('Thanks for coming.', false, true)).toBe('Thanks for coming! Your photo joins the live wall once the hosts approve it.');
   });
 });

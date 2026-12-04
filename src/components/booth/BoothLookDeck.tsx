@@ -30,7 +30,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowLeftRight, Ban, Circle, Dices, EyeOff, Film, LayoutGrid, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Ban, Circle, Dices, EyeOff, Film, LayoutGrid, Sparkles, SwitchCamera } from 'lucide-react';
 import LookThumb from './LookThumb';
 import type { DeckSection, DeckSelection } from '../../lib/boothDeck';
 import {
@@ -183,6 +183,9 @@ export interface BoothLookDeckProps extends LookHandlers {
   /** Hides the deck and top bar to show the whole frame (bottom-left, beside
    *  the strip button, so it is one tap rather than inside the menu). */
   onHideControls: () => void;
+  /** Front/back camera, in the same bottom-left pill as hide controls (Dapo,
+   *  Dec 2 2026). Absent = the device has one camera: no button. */
+  onFlip?: () => void;
   pendingIds?: ReadonlySet<string>;
   stripMode?: boolean;
   stripShots?: number;
@@ -198,7 +201,7 @@ export interface BoothLookDeckProps extends LookHandlers {
 export default function BoothLookDeck({
   sections, selection, sparkles, onToggleSparkles,
   onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onOpenAll, sheetOpen,
-  holdForVideo, recording, shutter, onHideControls, pendingIds,
+  holdForVideo, recording, shutter, onHideControls, onFlip, pendingIds,
   stripMode = false, stripShots, onOpenStripPicker,
   colorSlot = null, guestHex = null, onGuestHex, hintEnabled,
 }: BoothLookDeckProps) {
@@ -629,7 +632,7 @@ export default function BoothLookDeck({
         </div>
       </div>
 
-      {/* Shutter row: strip + hide controls · SHUTTER (tap = photo, hold =
+      {/* Shutter row: strip + hide controls + camera switch · SHUTTER (tap = photo, hold =
           video) · More looks. The Photo / Video switch is gone. */}
       <div className="relative flex min-h-[76px] w-full max-w-md items-center justify-center px-3">
         {/* Wrapped like More looks: the glass classes set `position:
@@ -667,6 +670,17 @@ export default function BoothLookDeck({
               >
                 <EyeOff className="h-[18px] w-[18px]" />
               </button>
+              {onFlip && (
+                <button
+                  type="button"
+                  onClick={() => { haptic('toggle'); onFlip(); }}
+                  aria-label="Switch camera (front / back)"
+                  title="Switch camera"
+                  className="pressable flex h-10 w-10 items-center justify-center rounded-full text-brand-fg/85"
+                >
+                  <SwitchCamera className="h-[18px] w-[18px]" />
+                </button>
+              )}
             </div>
           </div>
         )}
