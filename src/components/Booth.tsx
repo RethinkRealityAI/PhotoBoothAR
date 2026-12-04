@@ -154,7 +154,7 @@ import { holdStep, HOLD_TO_RECORD_MS, type HoldEvent, type HoldState } from '../
 import type { Transform2D, Experience, ExperienceLayer, AnchorConfig, Challenge } from '../types';
 import { layerToPiece } from '../lib/studio/draftMapping';
 import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
-import { effectiveOpeningLookId } from '../lib/openingLook';
+import { effectiveOpeningLookId, leadWithOpeningLook } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
 import { themeMagic } from './magic/Magic';
@@ -837,8 +837,12 @@ export default function Booth() {
     // which guest booths don't run (GUEST_HAND_TRACKING): leave it out.
     // Sky effects: AR tiles in the Effects tab (hosts can hide them like any built-in).
     const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null) : [];
-    return [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky];
-  }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles]);
+    const list = [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky];
+    // The look the booth opens on also leads its tab (platform only; legacy order unchanged).
+    return source === 'db'
+      ? leadWithOpeningLook(list, effectiveOpeningLookId(wallSettings.defaultExperienceId, eventConfig.defaultExperienceId))
+      : list;
+  }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles, wallSettings.defaultExperienceId]);
 
   // Pre-select from route param
   useEffect(() => {
