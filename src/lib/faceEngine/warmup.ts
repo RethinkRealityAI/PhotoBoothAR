@@ -95,8 +95,8 @@ function describe(e: unknown): string {
 /** A whole response, read to the end so the HTTP cache keeps it too. A
  *  non-2xx or an HTML answer (Netlify serves index.html at 200 for a missing
  *  file) is a failure, never "warmed". */
-export async function fetchWholeFile(url: string): Promise<void> {
-  const res = await fetch(url, { credentials: 'same-origin' });
+export async function fetchWholeFile(url: string, signal?: AbortSignal): Promise<void> {
+  const res = await fetch(url, { credentials: 'same-origin', signal });
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   if ((res.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${url} answered HTML`);
   await res.arrayBuffer();
