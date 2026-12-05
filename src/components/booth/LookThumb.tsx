@@ -12,19 +12,20 @@
  * and stays if it can't be drawn.
  */
 import { useEffect, useState } from 'react';
-import { Box, Palette, Square, Wand2 } from 'lucide-react';
+import { Box, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
-import type { LookTab } from '../../lib/lookTerms';
+import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
-export const TAB_ICON: Record<LookTab, typeof Square> = {
+export const TAB_ICON: Record<BoothTab, typeof Square> = {
   frames: Square,
   props: Box,
   paint: Palette,
   effects: Wand2,
+  decor: SprayCan,
 };
 
 /** Fills its (relative, overflow-hidden) parent. */
@@ -38,7 +39,8 @@ export default function LookThumb({ item }: { item: LookItem }) {
     }
     return <EffectStill shaderId={item.shaderId ?? 'none'} />;
   }
-  if (isWorldLook(exp)) return <WorldThumb exp={item.exp} />;
+  // A standing Frame (Props' 3D tile, or a Frame in Decorate): its art on a floor grid.
+  if (isWorldLook(exp) || typeof exp.config?.decor?.frameUrl === 'string') return <WorldThumb exp={item.exp} />;
   const src = exp.thumbnail_url ?? (category === 'frame' ? exp.asset_url : null);
   if (src) {
     return (
@@ -66,7 +68,7 @@ export default function LookThumb({ item }: { item: LookItem }) {
  * Frame's own art standing on a floor grid underneath, in the event's accent.
  */
 function WorldThumb({ exp }: { exp: LookItem['exp'] }) {
-  const art = exp.thumbnail_url ?? exp.config.world?.frameUrl ?? null;
+  const art = exp.thumbnail_url ?? exp.config.world?.frameUrl ?? exp.config.decor?.frameUrl ?? null;
   return (
     <span className="relative flex h-full w-full flex-col items-center justify-end overflow-hidden" style={{ background: 'rgba(9,11,20,0.7)' }}>
       <svg viewBox="0 0 60 60" className="absolute inset-0 h-full w-full" aria-hidden preserveAspectRatio="none">

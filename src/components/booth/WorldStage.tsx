@@ -57,11 +57,11 @@ const FLOOR_LOCK = qs.get('wlock') !== '0';
 const BOARD_DEPTH = 0.045;
 const GRID_FACTOR = 4;
 /** Orientation samples needed before Place unlocks (sensors settle). */
-const SETTLE_SAMPLES = 12;
+export const SETTLE_SAMPLES = 12;
 /** No sensor event within this long after asking → the phone has none (or refused). */
 const NO_SENSOR_MS = 1500;
 /** With no sensors, a fixed view: 12° below the horizon. */
-const STATIC_BETA = 78;
+export const STATIC_BETA = 78;
 
 type Phase = 'intro' | 'placing' | 'placed';
 
@@ -110,7 +110,7 @@ function screenAngle(): number {
   return typeof legacy === 'number' ? legacy : 0;
 }
 
-function useMotionSensors(store: WorldStore, enabled: boolean, onSensorState: (s: boolean) => void) {
+export function useMotionSensors(store: Pick<WorldStore, 'history' | 'samples' | 'sensors'>, enabled: boolean, onSensorState: (s: boolean) => void) {
   useEffect(() => {
     if (!enabled) return;
     const q = new THREE.Quaternion();
@@ -218,8 +218,50 @@ async function buildBoard(url: string, maxAniso: number): Promise<BoardParts> {
   return { texture, walls, w, h };
 }
 
+/**
+ * The same standing board as <Board> below, built as a plain group (Decorate
+ * stands Frames up beside its pieces in its own scene). Base on the floor,
+ * centred, metres, art facing +z. No contact shadow: the caller adds its own.
+ * `dispose()` on the returned group's userData frees the GPU objects.
+ */
+export async function buildFrameStand(url: string, maxAniso: number): Promise<THREE.Group> {
+  const { w, h, texture, walls } = await buildBoard(url, maxAniso);
+  const lift = 0.018;
+  const footX = Math.max(0.12, w / 2 - 0.16);
+  const g = new THREE.Group();
+  const board = new THREE.Group();
+  board.position.y = lift;
+  const front = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.02, toneMapped: false }),
+  );
+  front.position.set(0, h / 2, BOARD_DEPTH / 2 + 0.0005);
+  front.renderOrder = 3;
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({ map: texture, color: '#2b2b30', alphaTest: 0.5, roughness: 0.7, metalness: 0.05 }),
+  );
+  back.position.set(0, h / 2, -BOARD_DEPTH / 2 - 0.0005);
+  back.rotation.y = Math.PI;
+  const sides = new THREE.Mesh(walls, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, side: THREE.DoubleSide }));
+  board.add(front, back, sides);
+  g.add(board);
+  const footGeo = new THREE.BoxGeometry(0.07, lift, 0.42);
+  const footMat = new THREE.MeshStandardMaterial({ color: '#1c1c22', roughness: 0.32, metalness: 0.85 });
+  for (const x of [-footX, footX]) {
+    const foot = new THREE.Mesh(footGeo, footMat);
+    foot.position.set(x, lift / 2, 0);
+    g.add(foot);
+  }
+  g.userData.dispose = () => {
+    texture.dispose(); walls.dispose(); footGeo.dispose(); footMat.dispose();
+    for (const m of [front, back, sides]) { if (m.geometry !== walls) m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+  };
+  return g;
+}
+
 /** Soft contact shadow: one dark colour fading to clear. */
-function makeShadowTexture(): THREE.Texture {
+export function makeShadowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
@@ -233,7 +275,7 @@ function makeShadowTexture(): THREE.Texture {
 }
 
 /** The reticle: a thin accent ring of four arcs, a soft halo and a centre dot. */
-function makeReticleTexture(accent: string): THREE.Texture {
+export function makeReticleTexture(accent: string): THREE.Texture {
   const S = 512;
   const c = document.createElement('canvas');
   c.width = S; c.height = S;
@@ -712,7 +754,7 @@ export function askMotionAccess(): void {
 }
 
 /** Re-render when the engine's state changes, and poll its tracking status. */
-function useEngineState(engine: WorldSession | null) {
+export function useEngineState(engine: WorldSession | null) {
   const [, bump] = useState(0);
   const [limitedSince, setLimitedSince] = useState<number | null>(null);
   useEffect(() => {

@@ -31,6 +31,13 @@ const ENTRIES = [
     href: 'https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE',
   },
   {
+    name: 'Poly Haven models',
+    by: 'Poly Haven and its artists',
+    use: 'Photo-scanned pieces you place and paint in Decorate (shell, cake, goblets, candles, lantern, bust, chest, ukulele, vase, whale).',
+    licence: 'CC0 1.0 (public domain)',
+    href: 'https://polyhaven.com/license',
+  },
+  {
     name: 'three.js',
     by: 'three.js authors',
     use: '3D rendering.',

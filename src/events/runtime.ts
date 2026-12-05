@@ -19,6 +19,7 @@ import { isEmptyBrief, normalizeBrief } from '../lib/eventBrief';
 import { isUntouchedTemplateTheme } from '../lib/eventTemplates';
 import { normalizeScene, resolveSceneImageUrl } from '../lib/sceneThemes';
 import { normalizeEventTheme, themePackById, themePackVars } from '../lib/themePacks';
+import { normalizeDecorSets } from '../lib/decor/library';
 import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
@@ -169,6 +170,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   // fonts load. Absent/unknown = everything below exactly as before.
   const theme = normalizeEventTheme(cfg.theme);
   const themeVars = theme ? themePackVars(theme) : null;
+  // Decorate mode (lib/decor/library): only sets that exist; none = no Decor tab.
+  const decorSets = normalizeDecorSets(cfg.decor);
   const brandLook = !theme && (cfg.look === 'beamwall' || (cfg.look === undefined && isUntouchedTemplateTheme(rawThemeVars)));
 
   return {
@@ -195,6 +198,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothScreen ? { boothScreen } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),
+    ...(decorSets.length > 0 ? { decorSets } : {}),
   };
 }
 
