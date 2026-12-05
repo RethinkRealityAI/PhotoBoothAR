@@ -96,7 +96,7 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
         >
           {/* Search box */}
           <div className="flex items-center gap-2">
-            <label className="wall-glass flex flex-1 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12">
+            <label className="wall-glass flex flex-1 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12">
               <Search className="h-5 w-5 shrink-0 text-[color:var(--color-accent)]" aria-hidden />
               <input
                 ref={inputRef}
