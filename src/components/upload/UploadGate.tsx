@@ -140,7 +140,9 @@ export default function UploadGate({ children }: { children: ReactNode }) {
 
   const runtimeHash = !IS_LEGACY && uploadCfg !== 'loading' ? uploadCfg?.passcodeHash ?? null : null;
   const runtimeLoading = !IS_LEGACY && uploadCfg === 'loading';
-  const uploadsClosed = !IS_LEGACY && !runtimeLoading && !runtimeHash;
+  // The host opened uploads to everyone: no passcode, no doors.
+  const runtimeOpen = !IS_LEGACY && uploadCfg !== 'loading' && uploadCfg?.open === true;
+  const uploadsClosed = !IS_LEGACY && !runtimeLoading && !runtimeHash && !runtimeOpen;
 
   const submit = useCallback(
     async (e: FormEvent) => {
@@ -164,6 +166,8 @@ export default function UploadGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (phase === 'unlocking' && reduced.current) setPhase('open');
   }, [phase]);
+
+  if (runtimeOpen) return <div className="absolute inset-0 overflow-hidden">{children}</div>;
 
   const opening = phase === 'unlocking';
   const showOverlay = phase !== 'open';

@@ -284,7 +284,8 @@ export default function Settings() {
   const [uploadCode, setUploadCode] = useState('');
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadSaved, setUploadSaved] = useState(false);
-  const uploadsOpen = Boolean(uploadCfg?.passcodeHash);
+  const uploadsOpenToAll = uploadCfg?.open === true;
+  const uploadsOpen = Boolean(uploadCfg?.passcodeHash) || uploadsOpenToAll;
 
   useEffect(() => {
     if (!isDbEvent) return;
@@ -309,6 +310,13 @@ export default function Settings() {
     setUploadBusy(false);
     setUploadSaved(true);
     setTimeout(() => setUploadSaved(false), 2500);
+  };
+
+  const openUploadsToAll = async () => {
+    setUploadBusy(true);
+    await saveUploadSettings(eventId, { passcodeHash: null, open: true });
+    setUploadCfg({ passcodeHash: null, open: true });
+    setUploadBusy(false);
   };
 
   const closeUploads = async () => {
@@ -923,7 +931,7 @@ export default function Settings() {
                       uploadsOpen ? 'bg-emerald-500/15 text-emerald-400' : 'bg-champagne/10 text-champagne/40'
                     }`}
                   >
-                    {uploadsOpen ? 'Open with passcode' : 'Closed'}
+                    {uploadsOpenToAll ? 'Open to everyone' : uploadsOpen ? 'Open with passcode' : 'Closed'}
                   </span>
                 </div>
                 <div className="flex gap-2">
@@ -942,6 +950,15 @@ export default function Settings() {
                     {uploadSaved ? <><Check className="w-3.5 h-3.5" /> Saved</> : <><Save className="w-3.5 h-3.5" /> Save</>}
                   </button>
                 </div>
+                {!uploadsOpenToAll && (
+                  <button
+                    onClick={openUploadsToAll}
+                    disabled={uploadBusy}
+                    className="block text-[10px] font-label uppercase tracking-widest text-champagne/60 hover:text-emerald-400 transition-colors disabled:opacity-40"
+                  >
+                    Open to everyone (no passcode)
+                  </button>
+                )}
                 {uploadsOpen && (
                   <button
                     onClick={closeUploads}
