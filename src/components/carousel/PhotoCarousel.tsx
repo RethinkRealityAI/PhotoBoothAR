@@ -45,6 +45,7 @@ import {
   safeThreeColor,
   type ScreenRect,
 } from '../../lib/carouselRing';
+import { frontSlot, wrapIndex } from '../../lib/wallNav';
 
 export interface CarouselItem {
   id: string;
@@ -104,6 +105,13 @@ export interface PhotoCarouselProps {
   /** Override the derived ring radius. Normally left alone. */
   radius?: number;
   className?: string;
+  /**
+   * Someone paged the ring by hand (the live wall's arrows / swipe): each new
+   * `seq` turns it one card in `dir`, from wherever it has drifted to. Ignored
+   * while `focusIndex` is set (an arrival owns the ring). Pass autoSpin 0
+   * while browsing, or the drift takes over again.
+   */
+  nudge?: { seq: number; dir: 1 | -1 };
 }
 
 const CARD_H = 2.4;
@@ -331,9 +339,9 @@ function reflectionFade(): THREE.CanvasTexture {
 
 function Ring({
   items, focusIndex, autoSpin, hiddenIds, onFrontRect, onSelect, radius, pointerParallax, aimY,
-  cameraY, reflect = false,
+  cameraY, reflect = false, nudge,
 }: Required<Pick<PhotoCarouselProps, 'items' | 'radius'>> &
-  Pick<PhotoCarouselProps, 'focusIndex' | 'autoSpin' | 'hiddenIds' | 'onFrontRect' | 'onSelect' | 'pointerParallax'> & {
+  Pick<PhotoCarouselProps, 'focusIndex' | 'autoSpin' | 'hiddenIds' | 'onFrontRect' | 'onSelect' | 'pointerParallax' | 'nudge'> & {
     /** Live camera aim, owned above and written by <Framing>. */
     aimY: { current: number };
     /** Live camera rest height, owned above and written by <Framing>. */
@@ -355,6 +363,21 @@ function Ring({
 
   const { camera, gl } = useThree();
 
+  // A manual page: aim one card on from the card nearest the front (or from
+  // the last aim, so quick presses add up), the short way round.
+  const manualTarget = useRef<number | null>(null);
+  const seenNudge = useRef(nudge?.seq ?? 0);
+  useEffect(() => {
+    const g = group.current;
+    if (nudge === undefined || nudge.seq === seenNudge.current || g === null) return;
+    seenNudge.current = nudge.seq;
+    const n = items.length;
+    if (n < 2) return;
+    const from = manualTarget.current ?? g.rotation.y;
+    const to = rotationForIndex(wrapIndex(frontSlot(from, n) + nudge.dir, n), n);
+    manualTarget.current = from + shortestAngleDelta(from, to);
+  }, [nudge, items.length]);
+
   useFrame((state, delta) => {
     const g = group.current;
     if (!g) return;
@@ -365,8 +388,14 @@ function Ring({
     if (target !== null) {
       const to = g.rotation.y + shortestAngleDelta(g.rotation.y, target);
       g.rotation.y = THREE.MathUtils.damp(g.rotation.y, to, 3.2, d);
+      manualTarget.current = null;
+    } else if (manualTarget.current !== null) {
+      g.rotation.y = THREE.MathUtils.damp(g.rotation.y, manualTarget.current, 4.2, d);
     }
-    if (autoSpin) g.rotation.y += autoSpin * d;
+    if (autoSpin) {
+      manualTarget.current = null;
+      g.rotation.y += autoSpin * d;
+    }
     ringRotation.current = g.rotation.y;
 
     if (pointerParallax) {
@@ -497,6 +526,7 @@ export default function PhotoCarousel({
   framing = 'hero',
   radius,
   className,
+  nudge,
 }: PhotoCarouselProps) {
   const [failed, setFailed] = useState(false);
   const aliveRef = useRef(true);
@@ -589,6 +619,7 @@ export default function PhotoCarousel({
           aimY={aimY}
           cameraY={cameraY}
           reflect={stage}
+          nudge={nudge}
         />
       </Canvas>
     </div>

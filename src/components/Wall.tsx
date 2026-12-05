@@ -122,6 +122,8 @@ import { findDecision, mineChipVisible, minePosts, readPostParam, stripPostParam
 import { LOCAL_BURST, newBucket, takeToken, type Bucket, type Point, type ReactionEmoji } from '../lib/wallReactions';
 import { createReactTransport, type ReactTransport } from '../lib/wallReactTransport';
 import { useReactionFloaters } from './wall/ReactionLayer';
+import { WallNavContext } from './wall/WallNav';
+import { WALL_NAV_HOLD_MS } from '../lib/wallNav';
 import { haptic } from '../lib/haptics';
 
 type ViewMode = 'mosaic' | 'slideshow' | 'leaderboard' | 'carousel';
@@ -319,7 +321,22 @@ export default function Wall() {
     const t = setTimeout(() => setCycleNow(Date.now()), msUntilNextCycle(show, Date.now()) + 50);
     return () => clearTimeout(t);
   }, [platform, show, cycleNow]);
-  const cycleIndex = platform ? cycleIndexAt(show, cycleNow) : -1;
+  // Someone paging a layout by hand holds the rotation on it too, until a
+  // little after they stop (WallNav); it then rejoins the shared clock.
+  const liveCycleIndex = platform ? cycleIndexAt(show, cycleNow) : -1;
+  const liveCycleRef = useRef(liveCycleIndex);
+  liveCycleRef.current = liveCycleIndex;
+  const [cycleHold, setCycleHold] = useState<number | null>(null);
+  const cycleHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (cycleHoldTimer.current !== null) clearTimeout(cycleHoldTimer.current); }, []);
+  const navContext = useMemo(() => ({
+    onManual: () => {
+      setCycleHold((h) => h ?? liveCycleRef.current);
+      if (cycleHoldTimer.current !== null) clearTimeout(cycleHoldTimer.current);
+      cycleHoldTimer.current = setTimeout(() => setCycleHold(null), WALL_NAV_HOLD_MS + 3000);
+    },
+  }), []);
+  const cycleIndex = platform ? (cycleHold ?? liveCycleIndex) : -1;
   const [viewOverride, setViewOverride] = useState<PlatformView | null>(
     () => (platform && !preview ? readPersistedPlatformView(eventId) : null),
   );
@@ -1073,6 +1090,7 @@ export default function Wall() {
             ) : (
               <>
                 <ScrollingGridWall
+                  navigable={!preview}
                   posts={wallPosts}
                   cols={splitGridSize}
                   freshIds={freshIds}
@@ -1106,6 +1124,7 @@ export default function Wall() {
         return (
           <>
             <GridWall
+              navigable={!preview}
               posts={wallPosts}
               gridSize={hostLook.gridSize}
               transition={hostLook.transition}
@@ -1131,6 +1150,7 @@ export default function Wall() {
               onTileRect={handleTileRect}
               onSelect={setLightboxPost}
               platformPolish
+              navigable={!preview}
             />
             {gallerySpotlight}
           </>
@@ -1150,6 +1170,8 @@ export default function Wall() {
                 areaH={Math.max(0, viewport.height - (projectionMode ? 0 : headerH) - (gridAreaStyle.paddingBottom as number))}
                 savedIds={savedIds}
                 onSelect={setLightboxPost}
+                navigable={!preview}
+                paused={ceremony !== null || lightboxPost !== null || !visible}
               />
             </div>
             {gallerySpotlight}
@@ -1164,6 +1186,8 @@ export default function Wall() {
             onSelect={setLightboxPost}
             projectionMode={projectionMode}
             stage
+            navigable={!preview}
+            paused={ceremony !== null || lightboxPost !== null || !visible}
           />
         );
       case 'album':
@@ -1181,6 +1205,7 @@ export default function Wall() {
             tone={tone}
             captions={hostLook.captions}
             memoryKey={eventId}
+            navigable={!preview}
           />
           </div>
         );
@@ -1194,6 +1219,7 @@ export default function Wall() {
             slideshowInterval={wallSettings.slideshowInterval ?? 6}
             ambient
             framed
+            navigable={!preview}
           />
         );
     }
@@ -1258,6 +1284,7 @@ export default function Wall() {
       {/* ── Platform walls: the host's layout (or this device's tab), each
              view crossfading into the next. ── */}
       {platform && (
+        <WallNavContext.Provider value={navContext}>
         <AnimatePresence initial={false}>
           <motion.div
             key={platformView === 'grid' ? `grid-${hostLook.gridSize}` : platformView}
@@ -1272,6 +1299,7 @@ export default function Wall() {
             {renderPlatformView()}
           </motion.div>
         </AnimatePresence>
+        </WallNavContext.Provider>
       )}
 
       {!platform && (<>

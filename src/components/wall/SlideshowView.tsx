@@ -19,6 +19,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Post } from '../../types';
 import { Wordmark } from '../ui/EventLogo';
 import { usePageVisible } from './wallHooks';
+import { WallNavArrows, useWallNav } from './WallNav';
+import { wrapIndex } from '../../lib/wallNav';
 import { kenBurnsFor } from '../../lib/kenBurns';
 
 interface Props {
@@ -35,6 +37,9 @@ interface Props {
   /** Platform walls: drift without zooming past 1, so a framed post's edges
    *  (frame art) stay on screen. Off (the default) = the shipped drift. */
   framed?: boolean;
+  /** Platform wall: swipe, the shared arrows and arrow keys; the show holds
+   *  a while after each manual move. Legacy keeps its hover arrows. */
+  navigable?: boolean;
 }
 
 // Ken-Burns drift — cycled per slide (images only). See lib/kenBurns.ts:
@@ -71,6 +76,7 @@ export default function SlideshowView({
   slideshowInterval,
   ambient = false,
   framed = false,
+  navigable = false,
 }: Props) {
   const advanceMs = (slideshowInterval ?? 6) * 1000 || DEFAULT_ADVANCE_INTERVAL;
   const [showControls, setShowControls] = useState(false);
@@ -98,9 +104,18 @@ export default function SlideshowView({
   const visibleRef = useRef(visible);
   useEffect(() => { visibleRef.current = visible; }, [visible]);
 
+  // Paging by hand (platform): the show holds while someone looks.
+  const nav = useWallNav({
+    axis: 'x',
+    enabled: navigable && posts.length > 1,
+    onStep: (dir) => onIndexChange(wrapIndex(idxRef.current + dir, posts.length)),
+  });
+  const heldRef = useRef(false);
+  heldRef.current = navigable && nav.held;
+
   const resetAuto = useCallback(() => {
     if (autoTimer.current) clearInterval(autoTimer.current);
-    if (posts.length <= 1 || !visibleRef.current) return;
+    if (posts.length <= 1 || !visibleRef.current || heldRef.current) return;
     autoTimer.current = setInterval(() => {
       onIndexChange((idxRef.current + 1) % Math.max(posts.length, 1));
     }, advanceMsRef.current);
@@ -111,7 +126,7 @@ export default function SlideshowView({
     return () => {
       if (autoTimer.current) clearInterval(autoTimer.current);
     };
-  }, [resetAuto, visible]);
+  }, [resetAuto, visible, nav.held]);
 
   // Re-arm the interval when the admin changes slideshowInterval live.
   useEffect(() => {
@@ -151,6 +166,12 @@ export default function SlideshowView({
     <div
       className={ambient ? 'absolute inset-0 overflow-hidden' : 'absolute inset-0 overflow-hidden bg-noir-900'}
       onMouseMove={handleMouseMove}
+      style={navigable ? nav.bind.style : undefined}
+      onPointerDown={navigable ? nav.bind.onPointerDown : undefined}
+      onPointerUp={navigable ? nav.bind.onPointerUp : undefined}
+      onPointerCancel={navigable ? nav.bind.onPointerCancel : undefined}
+      onClickCapture={navigable ? nav.bind.onClickCapture : undefined}
+      onDragStart={navigable ? nav.bind.onDragStart : undefined}
     >
       {/* Cross-fading posts with Ken-Burns (images) or plain fade (videos) */}
       <AnimatePresence mode="sync">
@@ -282,8 +303,12 @@ export default function SlideshowView({
         </div>
       )}
 
+      {navigable && (
+        <WallNavArrows axis="x" enabled={posts.length > 1} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />
+      )}
+
       {/* Prev / Next controls — hidden in projection mode, auto-hide */}
-      {!projectionMode && (
+      {!navigable && !projectionMode && (
         <AnimatePresence>
           {showControls && posts.length > 1 && (
             <>
