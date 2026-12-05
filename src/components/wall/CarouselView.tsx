@@ -52,6 +52,7 @@ import PhotoCarousel, { hasWebGL, ringSlotsFor, type CarouselItem } from '../car
 import { ringWindow } from '../../lib/carouselRing';
 import type { BeamRect } from '../../lib/wallArrivals';
 import type { Post } from '../../types';
+import { WallNavArrows, useWallNav } from './WallNav';
 
 interface Props {
   posts: Post[];
@@ -68,6 +69,10 @@ interface Props {
   /** Platform wall: the 'stage' framing — bigger cards, a gently downward
    *  camera, floor reflections. Legacy walls leave it off. */
   stage?: boolean;
+  /** Platform wall: swipe / arrows / arrow keys turn the ring a card at a time. */
+  navigable?: boolean;
+  /** Lightbox open etc.: no paging. */
+  paused?: boolean;
 }
 
 /** 'stage' fades the canvas into the wall at its sides and bottom, so the
@@ -87,6 +92,7 @@ const IDLE_SPIN = (Math.PI * 2) / 75;
 
 export default function CarouselView({
   posts, beamingIds, onTileRect, onSelect, accent, projectionMode = false, stage = false,
+  navigable = false, paused = false,
 }: Props) {
   const framing = stage ? 'stage' : 'ring';
   const [usable] = useState(() => hasWebGL());
@@ -172,6 +178,15 @@ export default function CarouselView({
     [items, ringPosts, onSelect],
   );
 
+  // Turning the ring by hand; the idle spin holds while someone browses.
+  const [nudge, setNudge] = useState<{ seq: number; dir: 1 | -1 }>({ seq: 0, dir: 1 });
+  const navEnabled = navigable && items.length > 1 && beamingIndex === undefined && !paused;
+  const nav = useWallNav({
+    axis: 'x',
+    enabled: navEnabled,
+    onStep: (dir) => setNudge((n) => ({ seq: n.seq + 1, dir })),
+  });
+
   if (!usable) return null;
 
   return (
@@ -179,12 +194,24 @@ export default function CarouselView({
     // resolves its insets against the ancestor's PADDING box, so it would
     // ignore the room the wall reserves for its header and QR rail and spin
     // the ring straight back underneath them.
+    // The arrows sit OUTSIDE the masked box: the stage mask fades the sides,
+    // and would fade them with it.
+    <div
+      className="relative h-full w-full"
+      style={navigable ? nav.bind.style : undefined}
+      onPointerDown={navigable ? nav.bind.onPointerDown : undefined}
+      onPointerUp={navigable ? nav.bind.onPointerUp : undefined}
+      onPointerCancel={navigable ? nav.bind.onPointerCancel : undefined}
+      onClickCapture={navigable ? nav.bind.onClickCapture : undefined}
+      onDragStart={navigable ? nav.bind.onDragStart : undefined}
+    >
     <div ref={boxRef} className="relative h-full w-full" style={stage ? STAGE_MASK : undefined}>
       {items.length > 0 && (
         <PhotoCarousel
           items={items}
           focusIndex={beamingIndex}
-          autoSpin={beamingIndex === undefined ? IDLE_SPIN : 0}
+          autoSpin={beamingIndex === undefined && !nav.held ? IDLE_SPIN : 0}
+          nudge={navigable ? nudge : undefined}
           hiddenIds={hiddenIds}
           onFrontRect={handleFrontRect}
           onSelect={onSelect ? onSelectItem : undefined}
@@ -197,6 +224,8 @@ export default function CarouselView({
           className="absolute inset-0"
         />
       )}
+    </div>
+    {navigable && <WallNavArrows axis="x" enabled={navEnabled} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />}
     </div>
   );
 }

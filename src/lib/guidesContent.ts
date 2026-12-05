@@ -1266,7 +1266,7 @@ const RUN_THE_NIGHT: GuideDoc = {
       steps: [
         {
           title: 'Pick how it shows',
-          body: 'Gallery lays every photo out in a grid. Carousel turns a slow 3D ring of them, and a new photo beams straight onto the card at the front. Slideshow gives each one the whole screen in turn. Leaderboard puts the challenge scores up so the room starts competing. Projection mode is the one to use on an actual projector — it drops the interface and goes edge to edge.',
+          body: 'Gallery lays every photo out in a grid. Carousel turns a slow 3D ring of them, and a new photo beams straight onto the card at the front. Slideshow gives each one the whole screen in turn. Leaderboard puts the challenge scores up so the room starts competing. Projection mode is the one to use on an actual projector — it drops the interface and goes edge to edge. Whatever the layout, anyone at the screen can flip through it: swipe, tap the arrows that appear when you touch the screen or move the mouse, or press the arrow keys. The wall waits on what they found for a few seconds, then carries on by itself.',
           tip: 'Slideshow reads best on a big screen far from the crowd; Gallery reads best on a TV people can walk up to; Carousel is the one people stop and watch.',
           screen: 'wall-grid',
         },

@@ -247,6 +247,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         demo: { label: 'Open the album wall', path: '/e/guest-magic-test/wall' },
       },
       {
+        id: 'wall-browse',
+        title: 'Flip through the wall',
+        line: 'Anyone at the screen can swipe or tap arrows to page through every wall style, then it carries on by itself.',
+        detail: 'Works on touch screens, laptops and with arrow keys. Arrows only show when someone touches the screen.',
+        icon: 'monitor',
+        tag: 'New',
+        demo: { label: 'Try it on the demo wall', path: '/e/guest-magic-test/wall' },
+      },
+      {
         id: 'wall-music',
         title: 'Music for the room',
         line: 'Hosts pick a mood (ambient, chill, lounge or upbeat) and the venue screen plays it, crossfading song to song.',

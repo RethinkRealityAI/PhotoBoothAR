@@ -25,6 +25,8 @@ import { MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
 import { gridScrolls, loopHeight, loopIndexes, wrapOffset } from '../../lib/scrollingGrid';
 import { TileMedia } from './GridWall';
 import { usePrefersReducedMotion } from './wallHooks';
+import { WallNavArrows, useWallNav } from './WallNav';
+import { easeInOutCubic } from '../../lib/wallNav';
 
 interface Props {
   posts: Post[];
@@ -36,10 +38,14 @@ interface Props {
   onTileRect?: (id: string, rect: BeamRect | null) => void;
   onSelect?: (post: Post) => void;
   paused?: boolean;
+  /** Platform wall: swipe up/down, arrows or keys glide a screenful at a time. */
+  navigable?: boolean;
 }
 
 /** One row passes every this many seconds: calm, but clearly moving. */
 const SECONDS_PER_ROW = 6;
+/** A screenful glided by hand takes this long. */
+const GLIDE_MS = 900;
 const EDGE_FADE = 'linear-gradient(to bottom, transparent 0, #000 3%, #000 97%, transparent 100%)';
 
 function Tile({
@@ -88,7 +94,7 @@ function Tile({
 }
 
 export default function ScrollingGridWall({
-  posts, cols, freshIds, beamingIds, savedIds, onTileRect, onSelect, paused = false,
+  posts, cols, freshIds, beamingIds, savedIds, onTileRect, onSelect, paused = false, navigable = false,
 }: Props) {
   const reduced = usePrefersReducedMotion();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -136,8 +142,34 @@ export default function ScrollingGridWall({
     if (trackRef.current !== null) trackRef.current.style.transform = 'translate3d(0,0,0)';
   }, [arriving]);
 
+  // Gliding by hand: one screenful (all the rows on screen) up or down.
+  const glide = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+  const navEnabled = navigable && scrolls && periodH > 0 && !paused && !arriving;
+  const nav = useWallNav({
+    axis: 'y',
+    enabled: navEnabled,
+    onStep: (dir) => {
+      cancelAnimationFrame(glide.current);
+      const from = offset.current;
+      const by = dir * cols * (tileH + box.gap);
+      const write = (v: number) => {
+        offset.current = wrapOffset(v, 0, periodH);
+        if (trackRef.current !== null) trackRef.current.style.transform = `translate3d(0, ${-offset.current}px, 0)`;
+      };
+      if (reduced) { write(from + by); return; }
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - t0) / GLIDE_MS);
+        write(from + by * easeInOutCubic(t));
+        if (t < 1) glide.current = requestAnimationFrame(tick);
+      };
+      glide.current = requestAnimationFrame(tick);
+    },
+  });
+
   useEffect(() => {
-    if (!scrolls || periodH <= 0 || paused || arriving || reduced) return;
+    if (!scrolls || periodH <= 0 || paused || nav.held || arriving || reduced) return;
     const speed = (tileH + box.gap) / SECONDS_PER_ROW;
     let raf = 0;
     let last = performance.now();
@@ -152,7 +184,7 @@ export default function ScrollingGridWall({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [scrolls, periodH, paused, arriving, reduced, tileH, box.gap]);
+  }, [scrolls, periodH, paused, nav.held, arriving, reduced, tileH, box.gap]);
 
   return (
     <div
@@ -160,7 +192,12 @@ export default function ScrollingGridWall({
       className="wall-grid relative h-full w-full overflow-hidden"
       // Soft top and bottom edges while drifting, so rows fade in and out
       // instead of being sliced by the frame.
-      style={scrolls ? { maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE } : undefined}
+      style={{ ...(scrolls ? { maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE } : {}), ...(navigable ? nav.bind.style : {}) }}
+      onPointerDown={navigable ? nav.bind.onPointerDown : undefined}
+      onPointerUp={navigable ? nav.bind.onPointerUp : undefined}
+      onPointerCancel={navigable ? nav.bind.onPointerCancel : undefined}
+      onClickCapture={navigable ? nav.bind.onClickCapture : undefined}
+      onDragStart={navigable ? nav.bind.onDragStart : undefined}
     >
       {tileH > 0 && (
         <div
@@ -187,6 +224,7 @@ export default function ScrollingGridWall({
           ))}
         </div>
       )}
+      {navigable && <WallNavArrows axis="y" enabled={navEnabled} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />}
     </div>
   );
 }
