@@ -1114,6 +1114,8 @@ export async function setStudioSettings(eventId: string, patch: Partial<StudioSe
  */
 export interface UploadSettings {
   passcodeHash?: string | null;
+  /** true = anyone with the link can upload, no passcode. */
+  open?: boolean;
 }
 
 /** Returns null when the row has never been configured (vs configured-closed). */
