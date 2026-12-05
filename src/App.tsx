@@ -21,6 +21,7 @@ import { useAiAccess } from './lib/aiAccess';
 // (BeamyPage, below) is lazy: it pulls the 3D stack, which must never reach
 // the eager entry.
 import EventProvider, { useEvent } from './events/EventContext';
+import { isPlatformBooth, useZoomLock } from './lib/boothViewport';
 import { EVENT_ID } from './events/active';
 import ErrorBoundary, { RouteLoading } from './components/ui/ErrorBoundary';
 import { lazyRoute } from './lib/lazyRoute';
@@ -258,6 +259,18 @@ const DEFAULT_EVENT_SLUG =
  *  pinned a published greeting card as the event landing
  *  (events.config.primary_card → config.primaryCardPublicId), guests go
  *  straight to the card viewer instead — the remote-celebration mode. */
+/**
+ * Platform guest pages (booth, wall, upload, welcome, my photos, challenges)
+ * behave like an app: no accidental pinch or double-tap zoom (Dapo, Dec 5
+ * 2026). Host, admin and marketing pages stay zoomable (WCAG 1.4.4), and the
+ * frozen legacy builds are untouched.
+ */
+function GuestZoomLock() {
+  const { source } = useEvent();
+  useZoomLock(isPlatformBooth(source));
+  return null;
+}
+
 function EventIndexRedirect() {
   const { config, basePath } = useEvent();
   // The query string rides along to the landing route (as it does in
@@ -401,7 +414,7 @@ export default function App() {
               {import.meta.env.DEV && (
                 <Route path="/dev/reveal-editor" element={<Suspense fallback={null}><DevRevealEditorHarness /></Suspense>} />
               )}
-              <Route path="/e/:slug" element={<EventProvider><Outlet /></EventProvider>}>
+              <Route path="/e/:slug" element={<EventProvider><GuestZoomLock /><Outlet /></EventProvider>}>
                 {guestRoutes()}
                 {/* /e/:slug/admin/* falls through here — the studio moved to /host */}
                 <Route path="*" element={<EventIndexRedirect />} />
