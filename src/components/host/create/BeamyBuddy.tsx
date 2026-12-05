@@ -14,6 +14,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { canUseWebgl } from '../../wall/wallHooks';
 import type { GreeterClip } from '../../../lib/authBeamy';
+import LivelyBeamy from '../../magic/LivelyBeamy';
 
 /** The cut-out still (public/mascot, 17 KB). */
 const beamyStill = '/mascot/beamy-greet.webp';
@@ -45,11 +46,13 @@ function useActorAllowed(enabled: boolean): boolean {
   return go;
 }
 
-export default function BeamyBuddy({ clip = 'Wave', beat = 0, live3d = true, className = '' }: {
+export default function BeamyBuddy({ clip = 'Wave', beat = 0, live3d = true, waddle = false, className = '' }: {
   clip?: GreeterClip;
   beat?: number;
   /** Allow the 3D rig (desktop only either way). */
   live3d?: boolean;
+  /** Rock as if walking: for a caller that paces him (an `mg-pace` ancestor). */
+  waddle?: boolean;
   className?: string;
 }) {
   const allowed = useActorAllowed(live3d);
@@ -58,7 +61,8 @@ export default function BeamyBuddy({ clip = 'Wave', beat = 0, live3d = true, cla
   const onError = useCallback(() => { setFailed(true); setReady(false); }, []);
   return (
     <div className={`relative aspect-[360/330] ${className}`} aria-hidden>
-      <div className="qc-beamy-glow" />
+      {/* His themed idle antics wrap the still and the rig alike. */}
+      <LivelyBeamy fill waddle={waddle} glow={<div className="qc-beamy-glow" />}>
       <img
         src={beamyStill}
         alt=""
@@ -77,6 +81,7 @@ export default function BeamyBuddy({ clip = 'Wave', beat = 0, live3d = true, cla
           </Suspense>
         </Quiet>
       )}
+      </LivelyBeamy>
     </div>
   );
 }

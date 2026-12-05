@@ -138,7 +138,7 @@ describe('the design registry', () => {
       'game-day', 'flag-cheeks', 'eye-black', 'glitter-freckles', 'hearts', 'stars', 'tiger', 'sugar-skull',
       'candy-cane', 'rudolph', 'snowflakes', 'frost-queen', 'gingerbread',
       'butterfly', 'hero-mask', 'rainbow', 'lightning-bolt', 'unicorn', 'cat', 'neon-tribal',
-      'saltire-face', 'tricolour-face', 'rival-flags',
+      'saltire-face', 'tricolour-face', 'rival-flags', 'saltire-cheeks',
       'wedding-rings', 'gilded-lace', 'hibiscus-bloom',
       'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
     ]);
@@ -173,7 +173,7 @@ describe('the design registry', () => {
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'party').map((d) => d.id))
       .toEqual(['butterfly', 'hero-mask', 'rainbow', 'lightning-bolt', 'unicorn', 'cat', 'neon-tribal']);
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'flags').map((d) => d.id))
-      .toEqual(['saltire-face', 'tricolour-face', 'rival-flags']);
+      .toEqual(['saltire-face', 'tricolour-face', 'rival-flags', 'saltire-cheeks']);
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'celebration').map((d) => d.id))
       .toEqual(['wedding-rings', 'gilded-lace', 'hibiscus-bloom']);
     expect(categoryOf({})).toBe(FACE_PAINT_CATEGORIES[0].id);

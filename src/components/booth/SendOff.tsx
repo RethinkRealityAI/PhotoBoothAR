@@ -29,7 +29,8 @@ import {
   keepsakeOptInMessage,
   hasKeepsakeOptIn,
 } from '../../lib/keepsakeContacts';
-import { sendOffFooterLines, pointsLabel } from '../../lib/guestFlow';
+import { sendOffFooterLines, pointsLabel, sentMessage } from '../../lib/guestFlow';
+import { wallCtaColors } from '../../lib/wallCta';
 import { isPlatformBooth } from '../../lib/boothViewport';
 import type { Challenge } from '../../types';
 import KeepShotActions from './KeepShotActions';
@@ -158,7 +159,7 @@ function GoldBeam({ play }: { play: boolean }) {
 function WallLanding({ dataUrl, isVideo, reduced }: { dataUrl: string; isVideo: boolean; reduced: boolean }) {
   const SLOT = 1; // centre of the top row
   return (
-    <div className="relative flex flex-col items-center gap-3">
+    <div className="relative flex flex-col items-center">
       <div
         role="img"
         aria-label={`Your ${isVideo ? 'video' : 'photo'} on the live wall`}
@@ -210,15 +211,6 @@ function WallLanding({ dataUrl, isVideo, reduced }: { dataUrl: string; isVideo: 
           ),
         )}
       </div>
-      <motion.p
-        initial={{ opacity: 0, y: reduced ? 0 : 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: reduced ? 0.2 : 1.05, duration: 0.45 }}
-        className="flex items-center gap-1.5 font-sans text-[13px] font-medium text-champagne/85"
-      >
-        <LayoutGrid className="h-3.5 w-3.5 text-gold-300" aria-hidden />
-        It&rsquo;s on the live wall
-      </motion.p>
     </div>
   );
 }
@@ -277,6 +269,17 @@ export default function SendOff({
   const GOLD_DEEP = config.accentHexes;
   /** Platform: the event's own particles and colours for the Sent! moment. */
   const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
+  /** Platform: "See it on the wall" wears a complementary colour of the theme
+   *  so it cannot be mistaken for a third foil button (lib/wallCta.ts). */
+  const wallCta = useMemo(() => {
+    // The accent Download is actually painted with (branding overrides
+    // included); accentHexes[0] is only the fallback.
+    let live = '';
+    try {
+      live = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim();
+    } catch { /* no DOM: fall back */ }
+    return wallCtaColors(live !== '' ? live : config.accentHexes[0], config.accentHexes, config.theme?.pack);
+  }, [config.accentHexes, config.theme]);
   const dissolveCanvasRef = useRef<HTMLCanvasElement>(null);
   const dissolveRunnerRef = useRef<ShaderRunner | null>(null);
   const rafRef = useRef<number>(0);
@@ -582,9 +585,28 @@ export default function SendOff({
                 animate={{ opacity: 1, y: 0, letterSpacing: '0em' }}
                 transition={{ delay: 0.35, duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                 className="font-serif text-4xl text-foil"
+                style={platform ? { filter: 'drop-shadow(0 2px 10px rgba(0,0,0,0.55))' } : undefined}
               >
                 Sent!
               </motion.h2>
+              {platform ? (
+                /* One short line on a soft scrim: it sits over busy theme art
+                   (a sunset, a village), where plain 70% text went unread. */
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.55, duration: 0.6 }}
+                  className="mx-auto max-w-xs rounded-2xl px-4 py-2.5 font-sans text-[15px] font-medium leading-snug text-ivory"
+                  style={{
+                    background: 'rgba(0,0,0,0.32)',
+                    backdropFilter: 'blur(6px)',
+                    WebkitBackdropFilter: 'blur(6px)',
+                    textShadow: '0 1px 6px rgba(0,0,0,0.5)',
+                  }}
+                >
+                  {sentMessage(copy.thankYou, isVideo, pendingApproval)}
+                </motion.p>
+              ) : (
               <motion.p
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -596,6 +618,7 @@ export default function SendOff({
                   : `Your ${isVideo ? 'video' : 'photo'} is on its way to the live wall.`}
                 {copy.thankYou ? ` ${copy.thankYou}` : null}
               </motion.p>
+              )}
               {platform && completedChallenge && (
                 <motion.p
                   initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
@@ -626,12 +649,47 @@ export default function SendOff({
                       Download and Share are separate buttons; Download never
                       opens the share sheet (iPhone: see KeepShotActions). */}
                   <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
-                  <button
-                    onClick={onTakeAnother}
-                    className="glass min-h-12 rounded-xl px-6 font-label text-xs uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"
+                  {/* The wall is the payoff: one big button spanning Download
+                      and Share, in the theme's complementary colour. */}
+                  <Link
+                    to={postId && !pendingApproval
+                      ? `${basePath}/wall?post=${encodeURIComponent(postId)}`
+                      : `${basePath}/wall`}
+                    className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
+                    style={{
+                      background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,
+                      color: wallCta.text,
+                      boxShadow: `0 10px 28px -10px rgba(${wallCta.glowRgb},0.85), inset 0 1px 0 rgba(255,255,255,0.35)`,
+                    }}
                   >
-                    Take another
-                  </button>
+                    {!reduced && (
+                      <motion.span
+                        aria-hidden
+                        initial={{ x: '-120%' }}
+                        animate={{ x: '320%' }}
+                        transition={{ delay: 1.5, duration: 1.1, ease: [0.4, 0, 0.2, 1] }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12"
+                        style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)' }}
+                      />
+                    )}
+                    <LayoutGrid className="relative h-5 w-5 shrink-0" aria-hidden />
+                    <span className="relative">{pendingApproval ? 'See the live wall' : 'See it on the wall'}</span>
+                  </Link>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={onTakeAnother}
+                      className="glass min-h-12 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"
+                    >
+                      Take another
+                    </button>
+                    <Link
+                      to={`${basePath}/me`}
+                      className="glass flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory"
+                    >
+                      <Film className="h-4 w-4 shrink-0" aria-hidden />
+                      My media
+                    </Link>
+                  </div>
                   {nextChallenge && onNextChallenge && (
                     <button
                       onClick={() => onNextChallenge(nextChallenge)}
@@ -649,24 +707,6 @@ export default function SendOff({
                       <ChevronRight className="h-4 w-4 shrink-0 text-champagne/50" aria-hidden />
                     </button>
                   )}
-                  <div className="grid grid-cols-2 gap-3">
-                    <Link
-                      to={postId && !pendingApproval
-                        ? `${basePath}/wall?post=${encodeURIComponent(postId)}`
-                        : `${basePath}/wall`}
-                      className="glass flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/70 transition-colors hover:text-ivory"
-                    >
-                      <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden />
-                      {postId && !pendingApproval ? 'Find it on the wall' : 'Live wall'}
-                    </Link>
-                    <Link
-                      to={`${basePath}/me`}
-                      className="glass flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/70 transition-colors hover:text-ivory"
-                    >
-                      <Film className="h-4 w-4 shrink-0" aria-hidden />
-                      My media
-                    </Link>
-                  </div>
                 </>
               ) : (
               <>

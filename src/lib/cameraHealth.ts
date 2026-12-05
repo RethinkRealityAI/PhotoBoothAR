@@ -20,6 +20,15 @@ export const MUTE_GRACE_MS = 2_500;
 export const STALL_PLAY_MS = 1_500;
 /** Still no frame this long: re-open the camera. */
 export const STALL_REACQUIRE_MS = 4_000;
+/**
+ * A camera opened moments ago that showed frames and then stopped is re-opened
+ * after this short stall instead of STALL_REACQUIRE_MS (first re-open only). Samsung phones freeze
+ * the picture ~1-3 s after a front/back flip or after another page released
+ * the camera (Dapo's Galaxy, Dec 3-4 2026: 10 of 10 flips), and a re-open
+ * brings it back; waiting the full 4 s left the guest staring at a still.
+ */
+export const FRESH_STREAM_MS = 10_000;
+export const FRESH_STALL_REACQUIRE_MS = 1_500;
 /** Never re-open more often than this (a camera that will not come back must not loop). */
 export const REACQUIRE_MIN_GAP_MS = 5_000;
 /** After this many re-opens with no healthy picture in between, stop and leave it to the guest. */
@@ -45,6 +54,10 @@ export interface CameraHealthSample {
   sinceReacquireMs: number;
   /** Re-opens since the picture was last healthy. */
   reacquiresInARow: number;
+  /** Time since this stream opened (absent = unknown, treated as old). */
+  streamAgeMs?: number;
+  /** This stream has shown at least one frame (absent = unknown). */
+  sawFrame?: boolean;
 }
 
 export type CameraHealthAction = 'ok' | 'wait' | 'play' | 'reacquire' | 'give-up';
@@ -57,6 +70,17 @@ export interface CameraHealthVerdict {
   reason?: CameraReacquireReason;
 }
 
+/**
+ * How long a stall may last before a re-open: short for a fresh stream that
+ * already showed frames, but only for the first re-open in a row, so a phone
+ * that is merely slow can never be rushed into the give-up screen.
+ */
+function stallLimitMs(s: CameraHealthSample): number {
+  const fresh = s.sawFrame === true && s.reacquiresInARow === 0
+    && s.streamAgeMs !== undefined && s.streamAgeMs < FRESH_STREAM_MS;
+  return fresh ? FRESH_STALL_REACQUIRE_MS : STALL_REACQUIRE_MS;
+}
+
 export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict {
   // A hidden page never re-opens (it can hang or be refused there) and a
   // hidden page's camera is expected to be muted/stalled.
@@ -65,7 +89,7 @@ export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict 
   let reason: CameraReacquireReason | undefined;
   if (s.track === null || s.track === 'ended') reason = 'ended';
   else if (s.mutedForMs >= MUTE_GRACE_MS) reason = 'muted';
-  else if (s.pictureStarted && s.mutedForMs === 0 && s.frameStalledMs >= STALL_REACQUIRE_MS) reason = 'stalled';
+  else if (s.pictureStarted && s.mutedForMs === 0 && s.frameStalledMs >= stallLimitMs(s)) reason = 'stalled';
 
   if (reason === undefined) {
     // Muted but within grace: the OS usually hands it back on its own.

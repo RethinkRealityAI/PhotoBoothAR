@@ -39,7 +39,8 @@ export default function LookThumb({ item }: { item: LookItem }) {
     }
     return <EffectStill shaderId={item.shaderId ?? 'none'} />;
   }
-  if (isWorldLook(exp)) return <WorldThumb exp={item.exp} />;
+  // A standing Frame (Props' 3D tile, or a Frame in Decorate): its art on a floor grid.
+  if (isWorldLook(exp) || typeof exp.config?.decor?.frameUrl === 'string') return <WorldThumb exp={item.exp} />;
   const src = exp.thumbnail_url ?? (category === 'frame' ? exp.asset_url : null);
   if (src) {
     return (
@@ -67,7 +68,7 @@ export default function LookThumb({ item }: { item: LookItem }) {
  * Frame's own art standing on a floor grid underneath, in the event's accent.
  */
 function WorldThumb({ exp }: { exp: LookItem['exp'] }) {
-  const art = exp.thumbnail_url ?? exp.config.world?.frameUrl ?? null;
+  const art = exp.thumbnail_url ?? exp.config.world?.frameUrl ?? exp.config.decor?.frameUrl ?? null;
   return (
     <span className="relative flex h-full w-full flex-col items-center justify-end overflow-hidden" style={{ background: 'rgba(9,11,20,0.7)' }}>
       <svg viewBox="0 0 60 60" className="absolute inset-0 h-full w-full" aria-hidden preserveAspectRatio="none">

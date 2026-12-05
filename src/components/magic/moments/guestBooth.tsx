@@ -23,7 +23,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera, Images, LifeBuoy, RefreshCw, Upload } from 'lucide-react';
 import {
-  BEAMY_STILL, BeamyLoader, BeamyNote, kitMagic, MagicBurst, MagicCelebration, MagicField, MagicScope, type KitMagic,
+  BEAMY_STILL, BeamyLoader, BeamyNote, kitMagic, LivelyBeamy, MagicBurst, MagicCelebration, MagicField, MagicScope, type KitMagic,
 } from '../Magic';
 import ThemePackBackdrop, { hasThemeBackdrop } from '../../theme/ThemePackBackdrop';
 import type { EventTheme } from '../../../lib/themePacks';
@@ -45,8 +45,7 @@ function BeamySays({ line, size, beside = false, className = '' }: {
   className?: string;
 }) {
   const art = (
-    <div className="relative shrink-0">
-      <div className="qc-beamy-glow" aria-hidden />
+    <LivelyBeamy className="shrink-0" glow={<div className="qc-beamy-glow" aria-hidden />}>
       <img
         src={BEAMY_STILL}
         alt=""
@@ -56,7 +55,7 @@ function BeamySays({ line, size, beside = false, className = '' }: {
         decoding="async"
         className={`qc-beamy relative w-auto ${size} drop-shadow-[0_14px_22px_rgba(10,8,40,0.45)]`}
       />
-    </div>
+    </LivelyBeamy>
   );
   if (beside) {
     return (

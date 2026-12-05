@@ -23,6 +23,7 @@
  * .previewAllowed) plays the same flow with a fake event: no sign-in, no
  * database writes. `&slug=` points its links at a real test event.
  */
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Camera, Check, LayoutGrid, Loader2, Monitor, RefreshCw, Wand2 } from 'lucide-react';
@@ -30,6 +31,7 @@ import { useSession } from '../../../lib/auth';
 import { usePageTitle } from '../../../lib/usePageTitle';
 import { goLiveResult } from '../../../lib/host';
 import { FREE_EVENT_USED_MESSAGE } from '../../../lib/plans';
+import { UpgradeModal } from '../UpgradeCard';
 import { quickCreateEvent, setUpDefaultBooth, type WizardEvent } from '../../../lib/wizard/wizardApi';
 import { countPicks } from '../../../lib/wizard/defaultBooth';
 import { DEFAULT_KIT_ID, eventKitById, kitPicks, type EventKit, type EventKitId } from '../../../lib/wizard/eventKits';
@@ -45,6 +47,7 @@ import QuickCreateForm, { QUICK_NAME_MAX } from '../../../components/host/QuickC
 import MagicField, { kitMagic, MagicBurst } from '../../../components/host/create/MagicField';
 import { DeviceStage, PhoneSplash } from '../../../components/host/create/EventDevices';
 import BeamyBuddy from '../../../components/host/create/BeamyBuddy';
+import LivelyBeamy from '../../../components/magic/LivelyBeamy';
 import ThemePackBackdrop from '../../../components/theme/ThemePackBackdrop';
 import SceneBackdrop from '../../../components/theme/SceneBackdrop';
 import beamyCutout from '../../../assets/sales/beamy.webp';
@@ -148,7 +151,7 @@ export default function QuickCreate() {
   const magicPhase: MagicPhase | null = phase.k === 'creating' ? 'creating' : phase.k === 'setup' ? 'setup' : phase.k === 'done' ? 'done' : null;
 
   return (
-    <div data-platform {...motionAttrs(reduced)} style={rootStyle} className="qc-root relative isolate min-h-dvh app-bg text-brand-fg flex flex-col overflow-x-hidden">
+    <div data-platform {...motionAttrs(reduced)} data-mg-kind={magic.kind} style={rootStyle} className="qc-root relative isolate min-h-dvh app-bg text-brand-fg flex flex-col overflow-x-hidden">
       {kit && <PageBackdrop kit={kit} phase={phase.k} />}
       {kit && <MagicField magic={magic} count={phase.k === 'ready' ? 18 : 34} />}
       <header className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-8 pt-4">
@@ -172,7 +175,9 @@ export default function QuickCreate() {
           />
         ) : phase.k === 'name' ? (
           <section aria-labelledby="qc-title" className="liquid-glass rounded-[28px] w-full max-w-xl px-6 py-9 sm:p-11 text-center">
-            <img src={beamyCutout} alt="" aria-hidden className="qc-beamy mx-auto mb-3 h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
+            <LivelyBeamy reduced={reduced} className="mx-auto mb-3">
+              <img src={beamyCutout} alt="" aria-hidden className="qc-beamy h-24 w-auto drop-shadow-[0_16px_26px_rgba(10,8,40,0.5)]" />
+            </LivelyBeamy>
             <h1 id="qc-title" className="font-serif text-[30px] sm:text-[34px] leading-tight mb-2">Name your event. That’s it.</h1>
             <p className="text-[15px] text-brand-muted leading-relaxed mb-7">
               You get a live photo booth, a QR code and a live wall straight away. Make it yours whenever you like.
@@ -299,6 +304,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
   const [retryFailed, setRetryFailed] = useState(false);
   // The account's one free event is used: retrying cannot help, a plan can.
   const [needsPlan, setNeedsPlan] = useState(freeEventUsed);
+  const [plansOpen, setPlansOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const desktop = useIsDesktop();
   useEffect(() => { headingRef.current?.focus(); }, []);
@@ -396,7 +402,7 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
           the preview devices alone (owner, 2026-12-01). */}
       <div className="qc-rise mb-6 lg:mb-8 lg:text-center" style={rise(0)}>
             <div className="flex items-center gap-3 lg:justify-center">
-              {!desktop && <img src="/mascot/beamy-greet.webp" alt="" aria-hidden className="qc-beamy h-14 w-auto" />}
+              {!desktop && <LivelyBeamy className="shrink-0"><img src="/mascot/beamy-greet.webp" alt="" aria-hidden className="qc-beamy h-14 w-auto" /></LivelyBeamy>}
               <div className="flex flex-col items-start gap-2 lg:items-center">
                 {!desktop && <p className="qc-bubble relative !py-1.5 !px-3 !text-[13.5px]" data-tail="left">{live ? 'Ta-da! Go on, try it!' : bubble}</p>}
                 {status}
@@ -418,9 +424,11 @@ function Ready({ kit, ev, live, freeEventUsed, looksFailures, onLive }: {
             ) : needsPlan ? (
               <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-white/[0.08] px-4 py-3 text-[14.5px]">
                 <p className="mb-3">{FREE_EVENT_USED_MESSAGE} Your booth is saved and ready for when you do.</p>
-                <Link to={`/host/events/${ev.id}`} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
+                <button type="button" onClick={() => setPlansOpen(true)} className="bg-foil pressable inline-flex items-center gap-2 rounded-full px-5 min-h-11 text-[14px] font-semibold">
                   See plans <ArrowRight className="w-4 h-4" aria-hidden />
-                </Link>
+                </button>
+                {/* Portalled: a fixed dialog inside a blurred/animated card is trapped by it. */}
+                {plansOpen && createPortal(<UpgradeModal eventUuid={ev.id} currentTier="free" returnPath={`/host/events/${ev.id}`} onClose={() => setPlansOpen(false)} />, document.body)}
               </div>
             ) : (
               <div role="alert" className="mt-4 lg:mx-auto lg:max-w-xl rounded-2xl bg-[rgba(255,120,140,0.16)] px-4 py-3 text-[14.5px]">

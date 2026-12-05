@@ -20,11 +20,20 @@ import {
   type Facing, type CameraFailure,
 } from '../../lib/camera';
 import {
-  cameraHealthVerdict, tickIsTrustworthy, STALL_PLAY_MS, type CameraReacquireReason,
+  cameraHealthVerdict, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
 
 /** How often the camera watchdog samples the stream. */
 const WATCHDOG_PERIOD_MS = 1_000;
+/**
+ * A front/back flip waits this long between releasing one camera and opening
+ * the other. Samsung phones hand the new camera over while the old one is
+ * still closing, and its picture then froze a second or two later (Dec 4
+ * 2026). The watchdog still catches any freeze that gets through.
+ */
+const FLIP_SETTLE_MS = 350;
+/** Watchdog ticks while a fresh stream is being watched closely. */
+const FRESH_WATCH_PERIOD_MS = 400;
 
 /** Something the hook did on its own to bring the camera back (for telemetry). */
 export interface CameraIncident {
@@ -104,6 +113,8 @@ export function useCameraStream(
   const micPrimedRef = useRef(false);
   const onIncidentRef = useRef(opts.onIncident);
   onIncidentRef.current = opts.onIncident;
+  /** The facing of the camera last opened (null = none yet): a change is a flip. */
+  const openedFacingRef = useRef<Facing | null>(null);
   /** Self-healing bookkeeping (lib/cameraHealth.ts): survives the camera effect's re-runs. */
   const healRef = useRef({ lastReacquireAt: Number.NEGATIVE_INFINITY, inARow: 0 });
 
@@ -161,6 +172,13 @@ export function useCameraStream(
         const prime = primeMicRef.current && !micPrimedRef.current;
         micPrimedRef.current = micPrimedRef.current || prime;
         const src = sourceRef.current;
+        // A flip: give the phone a moment to close the camera just released.
+        const flipping = !src && openedFacingRef.current !== null && openedFacingRef.current !== facingMode;
+        if (flipping) {
+          await new Promise((r) => setTimeout(r, FLIP_SETTLE_MS));
+          if (cancelled) return;
+        }
+        openedFacingRef.current = src ? null : facingMode;
         localStream = src
           ? await src.acquire()
           : await getCameraStream({ facingMode, primeMic: prime }); // the microphone itself joins below
@@ -285,7 +303,8 @@ export function useCameraStream(
     track.addEventListener('mute', onMute);
     track.addEventListener('unmute', onUnmute);
 
-    let lastFrameAt = performance.now();
+    const openedAt = performance.now();
+    let lastFrameAt = openedAt;
     /** A frame arrived since this stream opened (a re-open only counts as healed then). */
     let sawFrame = false;
     let lastTime = video?.currentTime ?? 0;
@@ -300,9 +319,18 @@ export function useCameraStream(
 
     let lastTick = performance.now();
     let gaveUp = false;
-    const id = window.setInterval(() => {
+    // Closer sampling while the stream is fresh (a flip's freeze shows up in
+    // the first seconds), then the normal once-a-second pace.
+    let period = FRESH_WATCH_PERIOD_MS;
+    let id = 0;
+    const tick = () => {
       const now = performance.now();
-      const onTime = tickIsTrustworthy(now - lastTick, WATCHDOG_PERIOD_MS);
+      if (period !== WATCHDOG_PERIOD_MS && now - openedAt >= FRESH_STREAM_MS) {
+        period = WATCHDOG_PERIOD_MS;
+        window.clearInterval(id);
+        id = window.setInterval(tick, period);
+      }
+      const onTime = tickIsTrustworthy(now - lastTick, period);
       lastTick = now;
       const visible = nowVisible();
       if (!hasRvfc && video && video.currentTime !== lastTime) { lastTime = video.currentTime; lastFrameAt = now; sawFrame = true; }
@@ -322,6 +350,8 @@ export function useCameraStream(
         pictureStarted,
         sinceReacquireMs: now - h.lastReacquireAt,
         reacquiresInARow: h.inARow,
+        streamAgeMs: now - openedAt,
+        sawFrame,
       });
       if (verdict.action === 'play') playVideo();
       else if (verdict.action === 'reacquire' && verdict.reason) reacquire(verdict.reason);
@@ -333,7 +363,8 @@ export function useCameraStream(
         // dark booth.
         setError('NotReadableError');
       }
-    }, WATCHDOG_PERIOD_MS);
+    };
+    id = window.setInterval(tick, period);
     return () => {
       window.clearInterval(id);
       track.removeEventListener('mute', onMute);

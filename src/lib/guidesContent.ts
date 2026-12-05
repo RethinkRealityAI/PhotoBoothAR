@@ -18,6 +18,7 @@
  * asserts that map BOTH ways, so shipping a new tab without writing the copy
  * turns a test red instead of quietly leaving a hole in the guides.
  */
+import { AI_IN_PLANS } from './plans';
 
 /* ------------------------------------------------------------------ */
 /* Guides                                                              */
@@ -709,15 +710,15 @@ const MAKE_A_FRAME: GuideDoc = {
           tip: 'Even if you plan to make your own, add one first so your booth is never empty while you experiment. Some frames print a line of your own, like your company name on a holiday-party frame: once one is on, a Your words on frames box appears in the Frames tab. Type your line there and it saves itself; leave it empty and the frame prints your event’s name.',
           screen: 'setup-looks',
         },
-        {
+        ...(AI_IN_PLANS ? [{
           title: 'Make one with AI, in the same tab',
           body: `In Looks, just below the picker, Make a frame with AI needs no writing at all: Pick a look (one is already chosen from your occasion), pick your colours, leave Add the event name on to have your names and date drawn in, and press Generate. It comes back cut out and shown on a phone with the booth’s buttons outlined — press Use as booth frame and guests get it, opening first. Prefer your own words? Describe it yourself swaps to a free-text box. The Generate button says free while your event still has free frames (the first 3 on every event), then shows the price. Teams with the Studio add-on get the full version inside the Studio: ${GUIDE_COUNTS.frameArchetypes} layouts — Border, Full scene, Two faces, Corners or Banner — and lettering styles for your names.`,
           tip: 'Name a colour and a style in the description — "ivory and gold, art-deco" gets you much further than "wedding".',
-        },
+        }] : []),
         {
           title: 'Write the prompt yourself, anywhere',
           body: 'Use any image generator you already pay for — the prompts further down are written to work in all of them, and each one shows you the frame it makes. Save the result, then upload it. The only rule is the green-window rule those prompts all end with.',
-          tip: 'Beamwall’s own AI Frame Studio runs on these same engines, so a prompt that works there works here.',
+          ...(AI_IN_PLANS ? { tip: 'Beamwall’s own AI Frame Studio runs on these same engines, so a prompt that works there works here.' } : {}),
         },
         {
           title: 'Bring a designer’s file, or import from Higgsfield',
@@ -830,7 +831,9 @@ const MAKE_A_FRAME: GuideDoc = {
     {
       kind: 'tools',
       title: 'Where to render them',
-      blurb: 'Any of these will do the job. Beamwall’s own AI Frame Studio runs on the same engines, with your first 3 frames per event free — a Gemini render costs 1 credit, a Higgsfield render 2, and bringing your own key makes them free.',
+      blurb: AI_IN_PLANS
+        ? 'Any of these will do the job. Beamwall’s own AI Frame Studio runs on the same engines, with your first 3 frames per event free — a Gemini render costs 1 credit, a Higgsfield render 2, and bringing your own key makes them free.'
+        : 'Any of these will do the job. Save the frame it makes, then upload it to your event.',
       toolNames: ['Higgsfield', 'Google Gemini', 'ChatGPT'],
     },
     {
@@ -883,13 +886,13 @@ const MAKE_3D_PROPS: GuideDoc = {
         {
           title: 'Customise a library prop',
           body: 'The curated library goes further: pick a model, then recolour each part of it separately and choose a finish — matte, metal, gloss. You can also engrave a name into it, and if you set that name to the guest token, every single guest sees their OWN name on the prop. Some pieces also give guests a colour row in the booth, so they can switch it themselves: the masquerade mask and the Bashment and Wayfarer shades include Jamaica and Nigeria flag colourways. All of this is free.',
-          tip: 'This is why customising beats generating: one prop, personalised per guest, at zero credits.',
+          tip: 'One prop, personalised per guest, and nothing to spend.',
         },
-        {
+        ...(AI_IN_PLANS ? [{
           title: 'Generate one with AI',
           body: 'Describe the object and let the AI build it. A generated prop costs about 10 credits, comes back under 50,000 polygons, and can take up to ten minutes — start it before you need it, not during the party.',
           tip: 'Ten minutes is a real ten minutes. Kick it off, go do the wall settings, come back.',
-        },
+        }] : []),
         {
           title: 'Upload your own model',
           body: 'Have a 3D file already? Drop a GLB or GLTF into the Assets tab and it auto-fits to roughly 24 cm — about head-sized — so you are not fighting with scale. Position it on the anchor you want and you are done.',
@@ -913,18 +916,18 @@ const MAKE_3D_PROPS: GuideDoc = {
         {
           label: 'Complexity',
           value: 'Under 50,000 polygons',
-          why: 'What the AI route returns, and a good ceiling for anything you upload — heavier models stutter on older phones.',
+          why: 'A good ceiling for anything you upload — heavier models stutter on older phones.',
         },
         {
           label: 'Textures',
           value: 'Plain colours load fastest',
           why: 'An untextured model is a fraction of the download. On venue wifi that is the difference between instant and awkward.',
         },
-        {
+        ...(AI_IN_PLANS ? [{
           label: 'AI generation',
           value: '≈10 credits, up to ~10 minutes',
           why: 'Worth it for one hero prop. Not worth it for something the library already has.',
-        },
+        }] : []),
         {
           label: 'Library props',
           value: 'Free, unlimited',
@@ -940,10 +943,10 @@ const MAKE_3D_PROPS: GuideDoc = {
         `Props get much better when they do something. Magic Triggers watch your guest and fire an effect when they make a gesture: there are ${GUIDE_COUNTS.triggerSources} cues in the Studio — smile, open mouth, wink and brow raise from the face, and closed fist, open palm, pinch, peace sign and hand-to-temple from the hands — and ${GUIDE_COUNTS.triggerActions} things they can set off: a Burst (confetti, hearts, sparkles or fireworks, and for Christmas a snow flurry, a present drop, candy canes, jingle bells or shooting stars), an energy Blast, a Reveal that makes a hidden object appear, an Animate that shakes or spins a piece, and an Effect pulse that flashes the whole look.`,
         'For now, guest booths track faces only, which keeps the camera as smooth and sharp as the phone allows. The hand cues and hand-held gear like the gauntlet stay in the Studio, but guests will not see them, so build your reactions on the face cues.',
         `You can have up to ${GUIDE_COUNTS.maxTriggers} of these in one scene, and each one waits about 2.5 seconds before it can fire again, so a guest holding a grin does not machine-gun the effect.`,
-        'Guests never have to guess. When they pick a Look that reacts, a short "Try this" card pops up over the camera saying what to do and what happens, like Open your mouth wide, then Confetti pops. It closes on its own after a few seconds, and a small button on the side of the screen brings it back.',
+        'Guests never have to guess. When they pick a Look that reacts, a short "Try this" card pops up over the camera saying what to do and what happens, like Open your mouth wide, then Confetti pops. It closes on its own after a few seconds, and a small button on the side of the screen brings it back. Guests who want a calm photo can tap the sparkle at the top of the booth to switch gestures off, and tap it again to bring them back.',
         'Frames can move too. In the 2D view, pick a piece of your frame and choose an Entrance (Fade, Rise, Drop, Bloom, From left, From right or Spin in) with a delay, so the pieces arrive one after another, then an idle motion such as Float, Sway, Twinkle or Drift to keep it gently alive. The motion is part of the frame, so it plays in videos as well as on screen, and guests get a Replay button to run the entrance again whenever they like, for example just before they start recording.',
         `Four Power-Ups build the fancy versions for you. Power FX pairs a prop like the visor with a gesture-fired energy blast that erupts from the prop itself. 3D Name Jewelry turns a name into a necklace, earrings or floating text. All four write ordinary objects back into your scene, so you can keep editing them afterwards. A scene holds up to ${GUIDE_COUNTS.maxObjects} pieces on top of its frame.`,
-        `Face Paint is the third: living paint that sits on your guest's actual skin, so it stretches when they smile and stays put when they turn. Pick a look — Game Day stripes, Flag Cheeks, Eye Black, Glitter Freckles, Hearts, Stars, Tiger or Sugar Skull, or one of the party looks: Butterfly, Hero Mask, Rainbow, Lightning Bolt, Unicorn, Cat or Neon Festival — and it starts in your event colours. For the holidays there's a Christmas set too: Candy Cane, Rudolph, Snowflakes, Frost Queen, Gingerbread, Holly Sprig with gold leaf, Peppermint Swirl, Fairy Lights strung across the brow, Nutcracker and North Star, which start in their classic festive colours. There are flags too: a full-face Saltire Flag and Tricolour Flag, and Rival Flags with Jamaica on one cheek and Nigeria on the other. For weddings and celebrations there's Wedding Rings, Gilded Lace and Hibiscus Bloom. Unicorn, Neon Festival, Snowflakes, Frost Queen, Holly Sprig, Fairy Lights, North Star, Wedding Rings and Gilded Lace even twinkle on your guest's face, and hold still for anyone who has turned motion off on their phone. Every look is yours to adjust: change any colour, soften it with Paint strength, or stamp your own logo on the left cheek, right cheek, both cheeks or forehead. Press Test on my face to see it on you in the 3D Live view. It reads the right way round in the mirror and in the saved photo. Face paint uses our advanced face tracker. On the few phones that can't run it, guests still get the rest of your scene, just without the paint.`,
+        `Face Paint is the third: living paint that sits on your guest's actual skin, so it stretches when they smile and stays put when they turn. Pick a look — Game Day stripes, Flag Cheeks, Eye Black, Glitter Freckles, Hearts, Stars, Tiger or Sugar Skull, or one of the party looks: Butterfly, Hero Mask, Rainbow, Lightning Bolt, Unicorn, Cat or Neon Festival — and it starts in your event colours. For the holidays there's a Christmas set too: Candy Cane, Rudolph, Snowflakes, Frost Queen, Gingerbread, Holly Sprig with gold leaf, Peppermint Swirl, Fairy Lights strung across the brow, Nutcracker and North Star, which start in their classic festive colours. There are flags too: a full-face Saltire Flag and Tricolour Flag, Saltire Cheeks with a diagonal-cross flag on each cheek, and Rival Flags with Jamaica on one cheek and Nigeria on the other. For weddings and celebrations there's Wedding Rings, Gilded Lace and Hibiscus Bloom. Unicorn, Neon Festival, Snowflakes, Frost Queen, Holly Sprig, Fairy Lights, North Star, Wedding Rings and Gilded Lace even twinkle on your guest's face, and hold still for anyone who has turned motion off on their phone. Every look is yours to adjust: change any colour, soften it with Paint strength, or stamp your own logo on the left cheek, right cheek, both cheeks or forehead. Press Test on my face to see it on you in the 3D Live view. It reads the right way round in the mirror and in the saved photo. Face paint uses our advanced face tracker. On the few phones that can't run it, guests still get the rest of your scene, just without the paint.`,
         `Coloured Contacts is the fourth: lenses that follow your guest's eyes, move with every glance and disappear behind a blink, just like real ones. Choose a style — Natural, Vivid, Starburst, Cat Eye, Heart Eyes, Star Eyes, Glow or Full Eye — then pick a colour by name (Sapphire, Emerald, Honey, Violet and more) or any colour you like, and set Lens strength and Lens size. Natural keeps your guest's own pupil and the sparkle in their eye, so it reads like everyday coloured contacts; Glow pulses softly; Full Eye covers the whole eye for a blackout or whiteout costume look. Contacts work on their own or together with Face Paint. The preview has two tabs: Example shows the look on a pair of sample eyes, and Live camera shows it on your own eyes as you change it. Test on my eyes adds the lenses and opens the full stage. They follow one guest at a time and use the same advanced face tracker as Face Paint, so on the few phones that can't run it, guests get the rest of your scene without the lenses.`,
       ],
     },
@@ -1033,10 +1036,13 @@ const USE_THE_STUDIO: GuideDoc = {
       title: 'Worth knowing early',
       body: [
         'Test on phone does what it says: it gives you a link to open on your own handset so you can check the AR on a real camera without publishing anything to guests.',
+        // The Copilot is an AI surface: hidden from hosts while AI is off (AI_IN_PLANS).
+        ...(AI_IN_PLANS ? [
         `The Copilot floats on every host screen. It plans with you rather than acting behind your back — it proposes up to ${GUIDE_COUNTS.copilotMaxActions} changes at a time, and every one of them is a card you confirm before anything is written. One change is one card. Two or more arrive together as a single plan card with a box ticked beside each step: untick what you do not want and press Run selected. The free steps run in order, and a step that spends credits opens its own card last, so you always see the cost before it goes. While it is thinking there is a Stop button; press it and the chat simply says Stopped.`,
         'With the Studio add-on, ask it for a whole look — "put my guests in a moonlit jungle, with a filter to match" — and instead of guessing at three separate pieces it offers to open the Scene Director, the studio tool that designs frame, filter and 3D prop together, with your brief already typed in. Ask for a person, or for help with billing or your account, and it offers to open a support message for you, pre-filled with what you were trying to do. Both are cards you confirm; nothing happens on its own.',
         'The cards show their work. Rename the event, move the date or edit a challenge and the card shows a before → after line. Pick a frame or a 3D prop and you choose from thumbnails, not names. A pack of challenges arrives as a list you can untick or retitle one mission at a time. And the chips under its hello change with your event — while it has no challenges, one of them adds the starter pack in a single tap, and the greeting says so.',
         'Three small things. Rate any reply with a thumb up or down — hover it on a desktop, or just look under it on a phone. The microphone in the message box takes dictation on browsers that can listen (Chrome and Safari can; where the browser cannot, the button simply is not there) — what you say lands in the box for you to read and edit, and nothing is sent until you press send. And if a 3D prop it ordered is still sculpting when the wait runs long, the card offers Keep waiting: it picks the same job back up, so nothing is charged twice.',
+        ] : []),
         'Small type is a choice, not a rule. Larger text, in the host menu beside Support, scales the chats and their cards up on that device — the studio canvas stays exactly as it is — and stays on until you tap it again.',
       ],
     },
@@ -1069,11 +1075,11 @@ const USE_THE_STUDIO: GuideDoc = {
           value: `${GUIDE_COUNTS.triggerActions} actions`,
           why: 'Burst, Blast, Reveal, Animate and Filter — each with its own styles.',
         },
-        {
+        ...(AI_IN_PLANS ? [{
           label: 'Frame layouts in AI Frame Studio',
           value: `${GUIDE_COUNTS.frameArchetypes}`,
           why: 'Border, Full scene, Two faces, Corners and Banner.',
-        },
+        }] : []),
         {
           label: 'Power-Ups',
           value: `${GUIDE_COUNTS.powerUps}`,
@@ -1290,7 +1296,8 @@ const RUN_THE_NIGHT: GuideDoc = {
       title: 'What guests can do from their phones',
       body: [
         'Not sure what to wear? The Surprise me tile at the start of the Looks row puts a random frame, prop and effect on in one tap, always a combination that works together.',
-        'Before and after a photo is sent, guests get two buttons: Download saves the real photo or clip straight to their phone, and Share opens the share sheet for Instagram, WhatsApp and AirDrop, carrying your event’s name. On an iPhone, Download shows the photo full size so a press and hold saves it to Photos. Find it on the wall opens the live wall on their own photo, and a Mine chip shows just theirs. Guests can take their own photos down too: Remove from wall on one of theirs, or Select to remove in My photos for several at once, with a few seconds to undo. Only the phone that took a photo can remove it.',
+        'Dark venue? The lightning button at the top of the booth is a flash: Off, Auto or On, and Auto only fires when the room is dark. On the selfie camera the whole screen glows warm white for the shot and lights the guest’s face, and a video gets a bright ring of light around the screen instead. On the back camera it turns on the phone’s own light, where the browser allows it (Android phones do; iPhones don’t, so the button hides there).',
+        'Before and after a photo is sent, guests get two buttons: Download saves the real photo or clip straight to their phone, and Share opens the share sheet for Instagram, WhatsApp and AirDrop, carrying your event’s name. On an iPhone, Download shows the photo full size so a press and hold saves it to Photos. A big See it on the wall button, in a colour that complements your theme, opens the live wall on their own photo, and a Mine chip shows just theirs. Guests can take their own photos down too: Remove from wall on one of theirs, or Select to remove in My photos for several at once, with a few seconds to undo. Only the phone that took a photo can remove it.',
         'Anyone looking at a photo on the wall from their phone can send it a reaction: a heart, a laugh, fire, heart eyes, applause or a party popper. It floats up from that photo on the big screen, so the person in it sees the room cheering.',
       ],
     },
@@ -1317,7 +1324,7 @@ const RUN_THE_NIGHT: GuideDoc = {
         'Then pick the opening: the moment the link opens, before the card itself. Envelope breaks a wax seal and lets the light out. Satin ribbon unties a bow. Grand reveal parts the screen like stage doors onto a card floating in 3D. Paper airplane glides in and unfolds. Stardust gathers glowing particles into the card. Pop-up paper springs up in layers that drift as the phone tilts. Straight to the card skips the moment entirely. Each tile says which occasions it suits. The ones marked 3D need a phone that can draw 3D, and on one that cannot, the envelope plays instead, so nobody misses the moment.',
         'The email that delivers it comes in three styles. Glow is calm and roomy: your title, a glimpse of the photos and one button. Sealed is a closed envelope with a glowing wax seal carrying an initial, and it shows nothing until they open it. Spotlight puts one big photo from the card across the whole email with your title over it. None of them print a greeting or your event’s name, so the title you wrote is the headline. Colours sets whose palette the card and the email wear: Automatic uses your event’s colours when you have set custom branding and the Beamwall look otherwise, Beamwall always uses the soft dusk-blue look, and Event colours always uses yours.',
         'Press Preview to see it full screen, exactly as they will: the opening, then the card, holding every message that is in it so far, even while friends are still adding to it. Flip the opening, the card style and the colours along the bottom and watch it change. Nothing there is saved until you press Use these. Everything else in How it arrives saves the moment you tap it, and you can still change the opening, style and colours after the card has gone out; the next person to open the link sees your new choice.',
-        'When it is full you can render it into a short film, which costs around 30 credits. Guests can also bulk-save everything they appear in from their own gallery, so nobody has to ask you for their photos afterwards.',
+        'Guests can also bulk-save everything they appear in from their own gallery, so nobody has to ask you for their photos afterwards.',
       ],
     },
     {
@@ -1357,41 +1364,41 @@ const RUN_THE_NIGHT: GuideDoc = {
       kind: 'spec',
       title: 'What things cost',
       rows: [
-        {
+        ...(AI_IN_PLANS ? [{
           label: 'Your first 3 AI images',
           value: 'Free, on every event',
           why: 'Enough to find a look you like before you spend anything.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'AI frame — Gemini',
           value: '1 credit',
           why: 'The cheaper engine. Strong on graphic and illustrated designs.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'AI frame — Higgsfield',
           value: '2 credits',
           why: 'The better-looking engine, especially for photoreal scenes and character hands.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'Bring your own AI key',
           value: 'Free',
           why: 'Already paying an AI provider? Use your key and Beamwall charges nothing for generation.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'A failed cut-out',
           value: 'Retried free',
           why: 'If the transparent window does not key cleanly, the retry is on us — you never pay twice for one frame.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'AI 3D prop',
           value: '≈10 credits',
           why: 'Up to ten minutes to build. The library props cost nothing at all.',
-        },
-        {
+        }] : []),
+        ...(AI_IN_PLANS ? [{
           label: 'Keepsake film render',
           value: '≈30 credits',
           why: 'One render turns a full card into a shareable film.',
-        },
+        }] : []),
         {
           label: 'Photos and videos',
           value: 'Unlimited with the Event Pass or Plus',

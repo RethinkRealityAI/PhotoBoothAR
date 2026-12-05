@@ -36,7 +36,7 @@ export function visionFileset() {
  * triggers the fetch-remote-assets workflow, which has the egress this sandbox
  * lacks). Until it lands, the remote copy is used and behaviour is unchanged.
  */
-const LOCAL_MODEL_URL = '/models/face_landmarker.task';
+export const LOCAL_MODEL_URL = '/models/face_landmarker.task';
 const REMOTE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 

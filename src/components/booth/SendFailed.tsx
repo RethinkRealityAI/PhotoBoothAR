@@ -29,6 +29,8 @@ function failureCopy(errorKind?: string): string {
       return "This event isn't accepting photos right now — ask your host!";
     case 'post_limit_reached':
       return "This event's wall is full — it has reached its photo limit. You can still save your shot below.";
+    case 'storage_full':
+      return "This event's photo storage is full — let your host know. You can still save your shot below.";
     case 'video_not_allowed':
       return "This event's plan doesn't allow video — try a photo instead.";
     case 'quota_exceeded':
@@ -40,7 +42,7 @@ function failureCopy(errorKind?: string): string {
 
 /** Failure kinds a retry can only re-trigger deterministically (plan caps, not
  *  transient/network) — the same submit will fail again, so hide "Try again". */
-const PERMANENT_KINDS = new Set(['video_not_allowed', 'quota_exceeded', 'post_limit_reached']);
+const PERMANENT_KINDS = new Set(['video_not_allowed', 'quota_exceeded', 'post_limit_reached', 'storage_full']);
 
 export default function SendFailed({ dataUrl, mediaType = 'image', errorKind, onRetry, onBackToBooth }: Props) {
   const { config, basePath } = useEvent();

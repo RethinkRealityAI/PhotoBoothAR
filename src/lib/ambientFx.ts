@@ -11,7 +11,7 @@
 export type AmbientKind = 'snow' | 'glint';
 
 /** The hero looks that snow (lib/beamyAssets heroLooks ids); every other look glints. */
-export const SNOW_LOOKS: readonly string[] = ['holiday', 'elf', 'tree', 'antlers'];
+export const SNOW_LOOKS: readonly string[] = ['holiday', 'santa', 'tree', 'antlers'];
 
 export function ambientFor(lookId: string | undefined): AmbientKind {
   return lookId !== undefined && SNOW_LOOKS.includes(lookId) ? 'snow' : 'glint';

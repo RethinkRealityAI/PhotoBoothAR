@@ -34,6 +34,9 @@ import { FROM_WELCOME_STATE } from '../lib/guestFlow';
 import { PrivacyLine } from './booth/Welcome';
 import { isPrivateTry } from '../lib/privateTry';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
+import { fetchWholeFile, shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
+import { readFaceEngineOverride } from '../lib/faceEngine/engineSelect';
+import { track } from '../lib/telemetry';
 import type { Post } from '../types';
 
 /** Platform events get the immersive page; coded legacy events keep the
@@ -41,6 +44,41 @@ import type { Post } from '../types';
 export default function GuestWelcome() {
   const { source } = useEvent();
   return source === 'db' ? <SceneGuestWelcome /> : <LegacyGuestWelcome />;
+}
+
+const IS_LEGACY_BUILD = ((import.meta.env.VITE_EVENT as string | undefined) ?? '').trim() !== '';
+
+/** Download the booth's face engine while the guest reads this page, so a
+ *  slow venue network costs them nothing at the booth (lib/faceEngine/warmup). */
+function useFaceEngineWarmup(platformEvent: boolean) {
+  useEffect(() => {
+    let store: Storage | null = null;
+    try { store = window.sessionStorage; } catch { store = null; }
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const warm = shouldWarmFaceEngine({
+      legacy: IS_LEGACY_BUILD || !platformEvent,
+      saveData: conn?.saveData === true,
+      effectiveType: conn?.effectiveType ?? null,
+      override: readFaceEngineOverride(window.location.search, store),
+    });
+    if (!warm) return;
+    const timer = window.setTimeout(() => {
+      void warmFaceEngineOnce({
+        fetchFile: fetchWholeFile,
+        importEngine: () => import('../lib/faceEngine/xr8Engine'),
+        now: () => performance.now(),
+      }).then((r) => {
+        if ('error' in r) {
+          track('engine_warm', { ok: false, ms: Math.round(r.ms), stage: r.stage, file: r.file ?? null, error: r.error.slice(0, 120) });
+        } else {
+          track('engine_warm', { ok: true, ms: Math.round(r.ms) });
+        }
+      });
+    }, WARM_START_DELAY_MS);
+    // Leaving within the delay (straight into the booth) starts nothing here:
+    // the booth downloads the engine itself, as it always has.
+    return () => window.clearTimeout(timer);
+  }, [platformEvent]);
 }
 
 /**
@@ -57,6 +95,7 @@ function SceneGuestWelcome() {
   // 100vh-vs-visible gap can't double-scroll it, and the booth opens from the
   // top. Scroll lock only — pinch-zoom stays available here (WCAG 1.4.4).
   useViewportLock(isPlatformBooth(source), false);
+  useFaceEngineWarmup(source === 'db');
   const {
     wallSettings, fetchWallSettings,
     posts, fetchPosts, prependPost, updatePost, removePost,
