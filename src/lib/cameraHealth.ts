@@ -103,6 +103,24 @@ export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict 
 }
 
 /**
+ * The mute clock after a watchdog tick: when the current mute "started" for
+ * the grace period. Hidden time and a late tick never count, the same rule as
+ * a frozen picture: iOS mutes the camera a moment BEFORE the page reports
+ * hidden, keeps it muted while away and unmutes it a few ms after the return.
+ * The first tick after the return runs before that unmute (often before the
+ * visibilitychange event itself) and, with the away time counted, re-opened a
+ * camera iOS was about to hand back: an extra getUserMedia and a blank booth
+ * for up to 4 s (Dec 4-5 2026 triage: 6 of 6 iOS returns). Restarting the
+ * clock gives the OS the full grace after the guest is back. 0 = not muted.
+ */
+export function muteClockAfterTick(
+  mutedSince: number, now: number, tick: { visible: boolean; onTime: boolean },
+): number {
+  if (mutedSince === 0) return 0;
+  return tick.visible && tick.onTime ? mutedSince : now;
+}
+
+/**
  * The watchdog's own clock can be late (a long main-thread task, a throttled
  * tab). A late tick must not read as a frozen camera: the frame callbacks were
  * blocked by the same task. True when this tick came on time.
