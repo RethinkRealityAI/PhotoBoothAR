@@ -1997,6 +1997,10 @@ export default function Booth() {
   // how far the box runs past each edge, so the stage's own chips and sheets
   // stay on-screen (--stage-bleed-x / --stage-bleed-y).
   const [fillStage, setFillStage] = useState<{ w: number; h: number; bx: number; by: number } | null>(null);
+  // A magazine cover is type to its edges (masthead, side columns, the guest's
+  // name), so it never runs off-screen: with one on, the stage is the fitted
+  // box (Dapo, Dec 5 2026: the cover was cut off on a tall Samsung).
+  const frameMustFit = coverTemplateOfId(frameExp?.id) !== null;
   useEffect(() => {
     if (!platformBooth) return;
     const el = stageAreaRef.current;
@@ -2005,14 +2009,14 @@ export default function Booth() {
       const r = entries[0]?.contentRect;
       if (!r) return;
       // Phones only: from `sm` up the booth keeps its framed, inset stage.
-      const box = fillStageBox(r.width, r.height, r.width < 640 ? MAX_STAGE_TRIM : 0);
+      const box = fillStageBox(r.width, r.height, r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : 0);
       if (box.w <= 0) { setFillStage(null); return; }
       const bleed = stageBleed(box, r.width, r.height);
       setFillStage((prev) => (prev && prev.w === box.w && prev.h === box.h ? prev : { w: box.w, h: box.h, bx: bleed.x, by: bleed.y }));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [phase, platformBooth]);
+  }, [phase, platformBooth, frameMustFit]);
   /** The stage runs off the screen's edges (so it has no rounded corners or ring). */
   const stageCovers = fillStage !== null && (fillStage.bx > 0.5 || fillStage.by > 0.5);
   useEffect(() => {
