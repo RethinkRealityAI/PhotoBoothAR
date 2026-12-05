@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGrid, gridRotationMs, rotateGrid, syncGrid, type GridState } from './wallGrid';
+import { createGrid, gridRotationMs, pageGrid, rotateGrid, syncGrid, type GridState } from './wallGrid';
 
 const ids = (n: number, prefix = 'p') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
@@ -229,5 +229,33 @@ describe('gridRotationMs', () => {
     expect(gridRotationMs(3)).toBeGreaterThan(gridRotationMs(4));
     expect(gridRotationMs(4)).toBeGreaterThan(gridRotationMs(5));
     expect(gridRotationMs(5)).toBeGreaterThanOrEqual(3000);
+  });
+});
+
+describe('pageGrid', () => {
+  it('shows one page of posts at once, in order, and wraps', () => {
+    const all = ids(20);
+    const s0 = createGrid(all, 9);
+    expect(pageGrid(s0, all, 9, 1).cells).toEqual(all.slice(9, 18));
+    // The last page is short: the rest of its cells are empty.
+    expect(pageGrid(s0, all, 9, 2).cells).toEqual([...all.slice(18), ...Array(7).fill(null)]);
+    expect(pageGrid(s0, all, 9, 3).cells).toEqual(all.slice(0, 9));
+    expect(pageGrid(s0, all, 9, -1).cells).toEqual([...all.slice(18), ...Array(7).fill(null)]);
+  });
+  it('never puts a photo on screen twice', () => {
+    const all = [...ids(12), 'p3', 'p4'];
+    const s = pageGrid(createGrid(all, 9), all, 9, 1);
+    expectNoDuplicates(s);
+  });
+  it('rotation afterwards brings in photos the person did not just see', () => {
+    const all = ids(30);
+    const paged = pageGrid(createGrid(all, 9), all, 9, 1);
+    const r = rotateGrid(paged, all, { random: () => 0 });
+    expect(r.change).not.toBeNull();
+    // Pages 0 (left) and 1 (shown) are both freshly stamped; the incoming photo is from further on.
+    expect(Number(r.change!.id!.slice(1))).toBeGreaterThanOrEqual(18);
+  });
+  it('an empty grid stays empty', () => {
+    expect(pageGrid(createGrid([], 0), [], 0, 2).cells).toEqual([]);
   });
 });

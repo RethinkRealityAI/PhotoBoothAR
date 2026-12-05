@@ -25,12 +25,13 @@
  * <video autoPlay loop muted playsInline>.
  */
 
-import { useEffect, useRef, useMemo, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useMemo, useCallback, useState } from 'react';
 import { Post } from '../../types';
 import PostImage from '../ui/PostImage';
 import {
   MARQUEE_VIDEO_CAP,
   advanceOffset,
+  wrapOffset,
   autoplayVideoIds,
   boundRowItems,
   marqueeMetrics,
@@ -38,6 +39,13 @@ import {
   type MarqueeMetrics,
 } from '../../lib/wallRuntime';
 import { usePageVisible, usePrefersReducedMotion } from './wallHooks';
+import { WallNavArrows, useWallNav } from './WallNav';
+import { easeInOutCubic } from '../../lib/wallNav';
+
+/** A manual slide of the rows: one per press/swipe (seq), by px. */
+interface Nudge { seq: number; px: number }
+/** How long a manual slide takes. */
+const GLIDE_MS = 850;
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                            */
@@ -234,9 +242,12 @@ interface RowProps {
   /** Whether the wall is on screen at all — rAF is stopped when it is not. */
   active: boolean;
   onSelect?: (post: Post) => void;
+  /** Someone slid the rows by hand: glide by nudge.px (all rows the same way). */
+  nudge?: Nudge;
+  reduced?: boolean;
 }
 
-function MarqueeRow({ items, halfLen, direction, pxPerSec, metrics, playable, savedIds, active, onSelect }: RowProps) {
+function MarqueeRow({ items, halfLen, direction, pxPerSec, metrics, playable, savedIds, active, onSelect, nudge, reduced = false }: RowProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   // We store offset as a plain mutable ref to avoid React re-renders on each frame.
   // Right-scrolling rows start mid-strip so they look continuous from frame 0.
@@ -279,6 +290,30 @@ function MarqueeRow({ items, halfLen, direction, pxPerSec, metrics, playable, sa
       lastTsRef.current = null;
     };
   }, [tick, active]);
+
+  // A manual slide: glide the strip by nudge.px with an ease, wrapping like
+  // the drift does. The parent stops the drift (active=false) meanwhile.
+  const glideRef = useRef(0);
+  const seenSeq = useRef(nudge?.seq ?? 0);
+  useEffect(() => {
+    if (nudge === undefined || nudge.seq === seenSeq.current) return;
+    seenSeq.current = nudge.seq;
+    cancelAnimationFrame(glideRef.current);
+    const from = offsetRef.current;
+    const write = (v: number) => {
+      offsetRef.current = wrapOffset(v, halfLen);
+      if (trackRef.current) trackRef.current.style.transform = `translateX(${-offsetRef.current}px)`;
+    };
+    if (reduced) { write(from + nudge.px); return; }
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / GLIDE_MS);
+      write(from + nudge.px * easeInOutCubic(t));
+      if (t < 1) glideRef.current = requestAnimationFrame(step);
+    };
+    glideRef.current = requestAnimationFrame(step);
+  }, [nudge, halfLen, reduced]);
+  useEffect(() => () => cancelAnimationFrame(glideRef.current), []);
 
   return (
     <div className="overflow-hidden" style={{ width: '100%' }}>
@@ -324,10 +359,33 @@ interface MarqueeGridProps {
    *  set, rows are sized to FIT it (fitMarqueeMetrics) instead of the legacy
    *  viewport sizing that runs under the chrome. */
   areaH?: number;
+  /** Platform wall: swipe / arrows / arrow keys slide every row a screenful. */
+  navigable?: boolean;
+  /** Stop and hold (lightbox open, arrival on screen). */
+  paused?: boolean;
 }
 
-export default function MarqueeGrid({ posts, scrollSpeed, viewportH, savedIds, onSelect, areaH }: MarqueeGridProps) {
+export default function MarqueeGrid({ posts, scrollSpeed, viewportH, savedIds, onSelect, areaH, navigable = false, paused = false }: MarqueeGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!navigable || el === null) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [navigable]);
+  // Sliding by hand: every row moves the way the finger went, most of a
+  // screen at a time; the drift holds while the person looks.
+  const [nudge, setNudge] = useState<Nudge>({ seq: 0, px: 0 });
+  const navEnabled = navigable && posts.length > 0 && !paused;
+  const nav = useWallNav({
+    axis: 'x',
+    enabled: navEnabled,
+    onStep: (dir) => setNudge((n) => ({ seq: n.seq + 1, px: dir * Math.max(240, width * 0.8) })),
+  });
 
   // Compute effective px/s — honour reduced motion with a ~30% cap
   const reducedMotion = usePrefersReducedMotion();
@@ -374,7 +432,12 @@ export default function MarqueeGrid({ posts, scrollSpeed, viewportH, savedIds, o
     <div
       ref={containerRef}
       className="absolute inset-0 flex flex-col justify-center overflow-hidden py-2"
-      style={{ gap: metrics.gap }}
+      style={{ gap: metrics.gap, ...(navigable ? nav.bind.style : {}) }}
+      onPointerDown={navigable ? nav.bind.onPointerDown : undefined}
+      onPointerUp={navigable ? nav.bind.onPointerUp : undefined}
+      onPointerCancel={navigable ? nav.bind.onPointerCancel : undefined}
+      onClickCapture={navigable ? nav.bind.onClickCapture : undefined}
+      onDragStart={navigable ? nav.bind.onDragStart : undefined}
     >
       {rowData.map((rd, rowIdx) => {
         if (rd.items.length === 0) return null;
@@ -389,11 +452,14 @@ export default function MarqueeGrid({ posts, scrollSpeed, viewportH, savedIds, o
             metrics={metrics}
             playable={playable}
             savedIds={savedIds}
-            active={visible}
+            active={visible && !nav.held && !(navigable && paused)}
             onSelect={onSelect}
+            nudge={navigable ? nudge : undefined}
+            reduced={reducedMotion}
           />
         );
       })}
+      {navigable && <WallNavArrows axis="x" enabled={navEnabled} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />}
     </div>
   );
 }
