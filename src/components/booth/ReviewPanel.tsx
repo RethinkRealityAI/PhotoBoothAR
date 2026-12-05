@@ -32,13 +32,17 @@ import { useStore } from '../../store';
 import { isPlatformBooth } from '../../lib/boothViewport';
 import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
+import TagEditor from '../tags/TagEditor';
+import { useTagSuggestions } from '../tags/useTagSuggestions';
+import { EMPTY_TAGGING, isEmptyTagging, type PostTagging } from '../../lib/postTags';
 
 interface Props {
   dataUrl: string;             // JPEG data-url for image; object URL for video
   mediaType?: 'image' | 'video';
   durationMs?: number;
   onRetake: () => void;
-  onSend: (guestName: string, message: string) => void;
+  /** `tagging` = people + hashtags (platform booths only; absent = none). */
+  onSend: (guestName: string, message: string, tagging?: PostTagging) => void;
   selectedChallenge?: Challenge | null;
   /** The in-memory capture bytes (videos), so saving skips a re-read. */
   blob?: Blob | null;
@@ -73,6 +77,12 @@ export default function ReviewPanel({
   // onto the default event and lost the shot).
   const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  /** Photo tags: platform booths, never the private homepage demo (its wall
+   *  is this phone alone, so there is nobody to find the photo). */
+  const taggingOn = platform && !isPrivateTry(eventId);
+  const [tagging, setTagging] = useState<PostTagging>(EMPTY_TAGGING);
+  const tagSuggestions = useTagSuggestions(taggingOn && extrasOpen);
+  const tagged = !isEmptyTagging(tagging);
 
   // Challenge photos must carry a name so the leaderboard can crown winners.
   const nameRequired = !!selectedChallenge;
@@ -133,7 +143,7 @@ export default function ReviewPanel({
     }
     setSubmitted(true);
     haptic('capture');
-    onSend(guestName.trim(), message.trim());
+    onSend(guestName.trim(), message.trim(), taggingOn && tagged ? tagging : undefined);
   }
 
   const durationSec = durationMs ? Math.round(durationMs / 1000) : 0;
@@ -252,7 +262,11 @@ export default function ReviewPanel({
             className="pressable glass flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 font-label text-[10px] uppercase tracking-wide text-champagne/60 hover:text-ivory transition-colors"
           >
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${extrasOpen ? 'rotate-180' : ''}`} />
-            {extrasOpen ? 'Hide extras' : 'Add a name or note'}
+            {extrasOpen
+              ? 'Hide extras'
+              : taggingOn
+                ? (tagged ? `Tagged · ${[...tagging.people, ...tagging.tags.map((t) => `#${t}`)].slice(0, 3).join(' ')}` : 'Tag friends, add a name or note')
+                : 'Add a name or note'}
           </button>
           {!platform && (
           <button
@@ -286,7 +300,9 @@ export default function ReviewPanel({
               transition={{ duration: reduced ? 0 : 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="overflow-hidden"
             >
-              <div className="space-y-3 pt-1">
+              {/* Capped and scrollable: with tags open the sheet must never
+                  push Send off the top of a short phone. */}
+              <div className={taggingOn ? 'space-y-3 pt-1 max-h-[42dvh] overflow-y-auto overscroll-contain hide-scrollbar' : 'space-y-3 pt-1'}>
                 <input
                   ref={nameInputRef}
                   type="text"
@@ -298,6 +314,18 @@ export default function ReviewPanel({
                     nameMissing ? 'border-gold-400/60 focus:border-gold-400' : 'border-gold-400/20 focus:border-gold-400/50'
                   }`}
                 />
+                {taggingOn && (
+                  <div className="rounded-2xl border border-gold-400/15 bg-noir-800/30 p-3">
+                    <TagEditor
+                      value={tagging}
+                      onChange={setTagging}
+                      presets={tagSuggestions.presets}
+                      popularTags={tagSuggestions.popularTags}
+                      nameSuggestions={tagSuggestions.nameSuggestions}
+                      selfName={guestName.trim() || tagSuggestions.selfName}
+                    />
+                  </div>
+                )}
                 <div className="relative">
                   <textarea
                     placeholder="Leave a message for the wall… (optional)"

@@ -418,6 +418,65 @@ export async function setPostHidden(eventId: string, id: string, hidden: boolean
   return true;
 }
 
+/** The names and hashtags already on an event's wall (newest 400 visible
+ *  photos), for tag suggestions. [] on failure: suggestions are a nicety. */
+export async function fetchTagCorpus(
+  eventId: string,
+): Promise<{ people: string[] | null; tags: string[] | null; guest_name: string | null }[]> {
+  if (isPrivateTry(eventId)) return [];
+  const { data, error } = await supabase
+    .from('posts')
+    .select('people, tags, guest_name')
+    .eq('event_id', eventId)
+    .eq('hidden', false)
+    .eq('approved', true)
+    .order('created_at', { ascending: false })
+    .limit(400);
+  if (error) {
+    console.error('[db] fetchTagCorpus', error);
+    return [];
+  }
+  return (data ?? []) as { people: string[] | null; tags: string[] | null; guest_name: string | null }[];
+}
+
+/** Host: replace a photo's tags (posts_member_update RLS). The caller passes
+ *  lists already cleaned by lib/postTags. */
+export async function setPostTagging(
+  eventId: string,
+  id: string,
+  tagging: { people: string[]; tags: string[] },
+): Promise<boolean> {
+  const { error } = await supabase
+    .from('posts')
+    .update({ people: tagging.people, tags: tagging.tags })
+    .eq('id', id)
+    .eq('event_id', eventId);
+  if (error) {
+    console.error('[db] setPostTagging', error);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Guest: take one name off a photo (submit-post `untag`). Anyone may remove a
+ * name, nobody can add one this way. Returns the photo's names afterwards, or
+ * null when it did not go through.
+ */
+export async function untagPost(eventId: string, postId: string, name: string): Promise<string[] | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('submit-post', {
+      body: { action: 'untag', eventSlug: eventId, postId, name },
+    });
+    if (error) throw error;
+    const people = (data as { people?: unknown } | null)?.people;
+    return Array.isArray(people) ? people.filter((p): p is string => typeof p === 'string') : null;
+  } catch (e) {
+    console.error('[db] untagPost', e);
+    return null;
+  }
+}
+
 export async function deletePost(eventId: string, id: string): Promise<boolean> {
   const { error } = await supabase.from('posts').delete().eq('id', id).eq('event_id', eventId);
   if (error) {
@@ -629,6 +688,9 @@ export interface SubmitPostInput {
   challengeId?: string | null;
   width?: number;
   height?: number;
+  /** Photo tags (migration 061, lib/postTags). Cleaned again on the server. */
+  people?: string[];
+  tags?: string[];
 }
 
 /** Legacy direct upload+insert path — grandfathered RLS allows it for the
@@ -767,6 +829,10 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
         height: input.height ?? null,
         mediaType,
         durationMs: input.durationMs ?? null,
+        // Only sent when there is something to send, so a request from a
+        // guest who tagged nobody is byte-identical to before.
+        ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
+        ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
       },
     });
     if (finErr) throw finErr;

@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Download, Share2, X, Check, Trash2 } from 'lucide-react';
+import { Download, Share2, X, Check, Trash2, Hash, UserRound } from 'lucide-react';
 import { Post } from '../../types';
 import { useEvent } from '../../events/EventContext';
 import { useDialog } from '../../lib/useDialog';
@@ -17,6 +17,7 @@ import { isMp4Type, shareableVideo, withExtension } from '../../lib/mp4Export';
 import { canShareFiles } from '../../lib/bulkSave';
 import { isDeleteToken } from '../../lib/postDelete';
 import { REACTION_EMOJIS, REACTION_LABELS, type Point, type ReactionEmoji } from '../../lib/wallReactions';
+import { postTagging } from '../../lib/postTags';
 
 /** Extension for a fetched blob's real type (storage sets it at upload). */
 function extForType(type: string, isVideo: boolean): string {
@@ -26,7 +27,7 @@ function extForType(type: string, isVideo: boolean): string {
   return 'jpg';
 }
 
-export default function WallLightbox({ post, onClose, platform = false, onReact, onRemove }: {
+export default function WallLightbox({ post, onClose, platform = false, onReact, onRemove, onSearch, onUntag }: {
   post: Post;
   onClose: () => void;
   /** Platform walls only: Share hands over the real file, not a link. Legacy
@@ -38,6 +39,11 @@ export default function WallLightbox({ post, onClose, platform = false, onReact,
   /** Platform phones only: take THIS device's own post down (with Undo). Shown
    *  only when this device holds the post's delete token. */
   onRemove?: (post: Post, deleteToken: string) => void;
+  /** Platform walls: a tapped #hashtag or name opens the wall search on it. */
+  onSearch?: (query: string) => void;
+  /** Platform phones: take one name off this photo ("that's me, remove
+   *  it"). Resolves false when it did not go through. */
+  onUntag?: (post: Post, name: string) => Promise<boolean>;
 }) {
   const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Moment');
   const { config, eventId } = useEvent();
@@ -48,6 +54,19 @@ export default function WallLightbox({ post, onClose, platform = false, onReact,
   const copy = useStore((s) => s.copy);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const tagging = postTagging(post);
+  const hasTags = tagging.people.length > 0 || tagging.tags.length > 0;
+  /** "Remove my name" mode: name chips get an × instead of searching. */
+  const [untagging, setUntagging] = useState(false);
+  const [untagNote, setUntagNote] = useState<string | null>(null);
+  async function untag(name: string) {
+    if (!onUntag) return;
+    setBusy(true);
+    const ok = await onUntag(post, name);
+    setBusy(false);
+    setUntagNote(ok ? `${name} was taken off this photo.` : 'That didn’t go through. Try again in a moment.');
+    if (ok) setUntagging(false);
+  }
   const isVideo = post.media_type === 'video';
   const ext = isVideo ? (post.image_url.includes('.mp4') ? 'mp4' : 'webm') : 'jpg';
   const filename = `${config.copy.filePrefix}-${post.id.slice(0, 8)}.${ext}`;
@@ -170,6 +189,50 @@ export default function WallLightbox({ post, onClose, platform = false, onReact,
             {post.message && <p className="font-sans text-champagne/70 text-sm mt-0.5">{post.message}</p>}
           </div>
         )}
+
+        {/* Photo tags (platform): tap one to see every photo with it. */}
+        {platform && hasTags && (
+          <div className="mt-3 flex max-w-[92vw] flex-wrap items-center justify-center gap-1.5" aria-label="Tagged on this photo">
+            {tagging.people.map((name) => (
+              <button
+                key={`p:${name}`}
+                type="button"
+                disabled={busy}
+                onClick={() => (untagging ? void untag(name) : onSearch?.(`@${name}`))}
+                aria-label={untagging ? `Remove ${name} from this photo` : `Find photos of ${name}`}
+                className={`pressable inline-flex items-center gap-1.5 rounded-full px-3 min-h-11 font-sans text-[13px] transition-colors disabled:opacity-50 ${
+                  untagging ? 'bg-red-500/20 text-red-100 border border-red-300/40' : 'wall-glass text-ivory'
+                }`}
+              >
+                <UserRound className="h-3.5 w-3.5 opacity-80" aria-hidden />
+                {name}
+                {untagging && <X className="h-3.5 w-3.5" aria-hidden />}
+              </button>
+            ))}
+            {!untagging && tagging.tags.map((tag) => (
+              <button
+                key={`t:${tag}`}
+                type="button"
+                onClick={() => onSearch?.(`#${tag}`)}
+                aria-label={`Find photos tagged #${tag}`}
+                className="pressable inline-flex items-center gap-1 rounded-full px-3 min-h-11 font-sans text-[13px] wall-glass text-[color:var(--color-accent)]"
+              >
+                <Hash className="h-3.5 w-3.5" aria-hidden />
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
+        {platform && onUntag && tagging.people.length > 0 && (
+          <button
+            type="button"
+            onClick={() => { setUntagNote(null); setUntagging((u) => !u); }}
+            className="mt-1 inline-flex items-center min-h-11 px-3 font-sans text-[12px] text-champagne/60 underline underline-offset-2 hover:text-ivory"
+          >
+            {untagging ? 'Cancel' : 'Your name here? Remove it'}
+          </button>
+        )}
+        {untagNote && <p role="status" className="mt-1 font-sans text-[12px] text-champagne/75">{untagNote}</p>}
 
         <div className="mt-4 flex items-center gap-3">
           <button

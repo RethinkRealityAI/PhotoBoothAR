@@ -121,7 +121,7 @@ import { emitFx } from '../lib/studio/fxBus';
 import { submitPostDetailed, getStudioSettings } from '../lib/db';
 import { DEFAULT_STUDIO_SETTINGS, HEAD_SCALE_MIN, HEAD_SCALE_MAX, type StudioSettings } from '../lib/studio/occluder';
 import {
-  savePhoto, addCompletedChallenge, getCompletedChallenges, setGuestName, getGuestName, hasSkippedGuestName, skipGuestName,
+  savePhoto, addCompletedChallenge, getCompletedChallenges, setGuestName, getGuestName, hasSkippedGuestName, skipGuestName, rememberTaggedNames,
   getGuestInitials, setGuestInitials,
   getCoverNames, setCoverNames, hasAskedCoverNames, markCoverNamesAsked,
 } from '../lib/session';
@@ -168,6 +168,7 @@ import StripPicker from './booth/StripPicker';
 import { ShutterFace } from './ui/BrandShutter';
 import { holdStep, HOLD_TO_RECORD_MS, type HoldEvent, type HoldState } from '../lib/shutterHold';
 import type { Transform2D, Experience, ExperienceLayer, AnchorConfig, Challenge } from '../types';
+import type { PostTagging } from '../lib/postTags';
 import { layerToPiece } from '../lib/studio/draftMapping';
 import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
 import { effectiveOpeningLookId, leadWithOpeningLook } from '../lib/openingLook';
@@ -780,14 +781,14 @@ export default function Booth() {
   // AI challenge photo-check: the reason shown on a failed check, and the
   // name/message the guest already entered (so "post anyway" can go straight through).
   const [checkReason, setCheckReason] = useState('');
-  const pendingSendRef = useRef<{ guestName: string; message: string } | null>(null);
+  const pendingSendRef = useRef<{ guestName: string; message: string; tagging?: PostTagging } | null>(null);
   // Failed-send handling: the failure kind (drives the SendFailed copy) and the
   // last submit args so "Try again" re-runs the exact same upload.
   const [sendError, setSendError] = useState<string | undefined>(undefined);
   // True when the accepted post is awaiting host approval (pre-moderation
   // events) — drives the honest "sent for review" success copy.
   const [pendingApproval, setPendingApproval] = useState(false);
-  const lastSubmitRef = useRef<{ guestName: string; message: string; withChallenge: boolean } | null>(null);
+  const lastSubmitRef = useRef<{ guestName: string; message: string; withChallenge: boolean; tagging?: PostTagging } | null>(null);
 
   // ── Transient booth hint (capture/recording failures) ─────────────────
   // The booth's own pill idiom (same as faceHint/triggerHint) instead of a
@@ -2418,9 +2419,9 @@ export default function Booth() {
   /** The actual upload. `withChallenge=false` posts WITHOUT tagging the
    *  challenge (used by "post anyway" after a failed AI check → no points). */
   const doSubmit = useCallback(
-    async (guestName: string, message: string, withChallenge: boolean) => {
+    async (guestName: string, message: string, withChallenge: boolean, tagging?: PostTagging) => {
       if (!capturedDataUrl) return;
-      lastSubmitRef.current = { guestName, message, withChallenge };
+      lastSubmitRef.current = { guestName, message, withChallenge, tagging };
       setPhase('sending');
 
       const isVideo = capturedMediaTypeRef.current === 'video';
@@ -2447,6 +2448,8 @@ export default function Booth() {
           // 9:16 so nothing laid out wrong, but the stored metadata was false.
           width: isVideo ? PREVIEW_W : CAPTURE_W,
           height: isVideo ? PREVIEW_H : CAPTURE_H,
+          // Photo tags (platform review panel only; absent = none).
+          ...(tagging ? { people: tagging.people, tags: tagging.tags } : {}),
         }),
         sendTimeoutFor(blob),
         { post: null, error: 'network' },
@@ -2481,6 +2484,7 @@ export default function Booth() {
       // Remember the name (so challenge mode doesn't re-ask) + mark the
       // challenge complete so it drops off this guest's list.
       if (guestName) setGuestName(eventId, guestName);
+      if (tagging) rememberTaggedNames(eventId, tagging.people);
       if (taggedChallenge) {
         addCompletedChallenge(eventId, taggedChallenge.id);
         setSelectedChallenge(null); // done — don't re-tag the next shot
@@ -2492,7 +2496,7 @@ export default function Booth() {
   );
 
   const handleSend = useCallback(
-    async (guestName: string, message: string) => {
+    async (guestName: string, message: string, tagging?: PostTagging) => {
       if (!capturedDataUrl) return;
       const isVideo = capturedMediaTypeRef.current === 'video';
 
@@ -2500,7 +2504,7 @@ export default function Booth() {
       // requires one. Fails OPEN (any error → the shot still posts): a booth
       // must never trap a guest on an AI hiccup.
       if (!isVideo && challengeNeedsCheck(selectedChallenge) && selectedChallenge) {
-        pendingSendRef.current = { guestName, message };
+        pendingSendRef.current = { guestName, message, tagging };
         setPhase('checking');
         const part = await fileToImagePart(dataUrlToBlob(capturedDataUrl));
         // Bounded wait, same fail-OPEN contract as validateChallengePhoto: a
@@ -2524,7 +2528,7 @@ export default function Booth() {
           return;
         }
       }
-      await doSubmit(guestName, message, true);
+      await doSubmit(guestName, message, true, tagging);
     },
     [capturedDataUrl, selectedChallenge, eventId, doSubmit, source],
   );
@@ -3633,7 +3637,7 @@ export default function Booth() {
           onRetake={handleRetake}
           onPostAnyway={() => {
             const p = pendingSendRef.current;
-            doSubmit(p?.guestName ?? '', p?.message ?? '', false);
+            doSubmit(p?.guestName ?? '', p?.message ?? '', false, p?.tagging);
           }}
         />
       )}
@@ -3793,7 +3797,7 @@ export default function Booth() {
           errorKind={sendError}
           onRetry={() => {
             const p = lastSubmitRef.current;
-            if (p) doSubmit(p.guestName, p.message, p.withChallenge);
+            if (p) doSubmit(p.guestName, p.message, p.withChallenge, p.tagging);
           }}
           onBackToBooth={handleTakeAnother}
         />

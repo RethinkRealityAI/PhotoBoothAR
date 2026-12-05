@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAiAccess } from '../../../../lib/aiAccess';
-import { Briefcase, Cake, CalendarDays, Gem, PartyPopper, Pencil, Sparkles, type LucideIcon } from 'lucide-react';
+import { Briefcase, Cake, CalendarDays, Gem, Hash, PartyPopper, Pencil, Sparkles, type LucideIcon } from 'lucide-react';
 import type { TemplateId } from '../../../../lib/eventTemplates';
 import { createEvent, isSlugVisiblyTaken, updateEventDate, updateEventName } from '../../../../lib/host';
 import { slugify } from '../../../../lib/slug';
@@ -20,6 +20,7 @@ import { WIZARD_STEPS } from '../../../../lib/wizard/wizardModel';
 import { StageBar, StepShell, WizardFooter, WizardFrame } from '../chrome';
 import { StageBarContext } from '../StageCard';
 import { useWizard } from '../wizardContext';
+import { MAX_EVENT_HASHTAGS, normalizeTags, parseHashtagInput } from '../../../../lib/postTags';
 import WelcomePreview from '../WelcomePreview';
 
 const ICONS: Record<TemplateId, LucideIcon> = { wedding: Gem, birthday: Cake, party: PartyPopper, gala: Sparkles, corporate: Briefcase };
@@ -33,7 +34,12 @@ interface Fields {
   noDate: boolean;
   slug: string;
   slugTouched: boolean;
+  /** Photo hashtags as typed ("#ForeverWeDO #afterparty"). */
+  hashtags: string;
 }
+
+/** The hashtags field → what is stored (events.config.hashtags). */
+const hashtagsOf = (f: Fields): string[] => parseHashtagInput(f.hashtags).slice(0, MAX_EVENT_HASHTAGS);
 
 function Form({ f, set, mode, slugNote }: {
   f: Fields;
@@ -121,6 +127,33 @@ function Form({ f, set, mode, slugNote }: {
           </label>
         </div>
       </div>
+
+      <div>
+        <label htmlFor="wz-hashtags" className="wz-label">Photo hashtags <span className="font-normal text-white/60">(optional)</span></label>
+        <div className="relative">
+          <Hash className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-white/70" aria-hidden />
+          <input
+            id="wz-hashtags"
+            className="wz-input !pl-12"
+            value={f.hashtags}
+            maxLength={200}
+            placeholder="#AdaAndTolu2026 #afterparty"
+            autoComplete="off"
+            autoCapitalize="off"
+            onChange={(e) => set({ hashtags: e.target.value })}
+          />
+        </div>
+        <p className="mt-2 text-[13px] text-white/65">
+          Guests get these as one-tap tags on their photos, and can search the live wall by them.
+        </p>
+        {hashtagsOf(f).length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2" aria-label="Your hashtags">
+            {hashtagsOf(f).map((t) => (
+              <span key={t.toLowerCase()} className="inline-flex items-center rounded-full bg-white/14 px-3 py-1 text-[13.5px] font-medium">#{t}</span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -145,7 +178,7 @@ function Layout({ form, preview, headExtra, notice }: { form: React.ReactNode; p
 function CreateBasics({ onCreated }: { onCreated: (ev: WizardEvent) => void }) {
   // The chat assistant is behind the owner's AI switch (migration 054).
   const ai = useAiAccess();
-  const [f, setF] = useState<Fields>({ name: '', occasion: 'party', date: '', noDate: false, slug: '', slugTouched: false });
+  const [f, setF] = useState<Fields>({ name: '', occasion: 'party', date: '', noDate: false, slug: '', slugTouched: false, hashtags: '' });
   const [slugNote, setSlugNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +225,11 @@ function CreateBasics({ onCreated }: { onCreated: (ev: WizardEvent) => void }) {
       };
       // The starting look. Retried once; the event exists either way and the
       // next steps write the same fields again.
-      const seed = initialEventConfig(f.occasion, f.name.trim(), new Date().toISOString());
+      const tags = hashtagsOf(f);
+      const seed = {
+        ...initialEventConfig(f.occasion, f.name.trim(), new Date().toISOString()),
+        ...(tags.length > 0 ? { hashtags: tags } : {}),
+      };
       const seeded = (await saveEventConfig(base, seed)) ?? (await saveEventConfig(base, seed)) ?? base;
       onCreated(seeded);
     } finally {
@@ -251,7 +288,9 @@ function EditBasics() {
     noDate: startYmd === '',
     slug: ev.slug,
     slugTouched: true,
+    hashtags: normalizeTags(ev.config.hashtags).map((t) => `#${t}`).join(' '),
   });
+  const startTags = normalizeTags(ev.config.hashtags).join(' ');
   const set = (p: Partial<Fields>) => setF((prev) => ({ ...prev, ...p }));
   const fRef = useRef(f);
   fRef.current = f;
@@ -268,8 +307,15 @@ function EditBasics() {
       w.reportSave('saving');
       if (name !== ev.name) ok = (await updateEventName(ev.id, name)) && ok;
       if (date !== startYmd) ok = (await updateEventDate(ev.id, date)) && ok;
+      const tags = hashtagsOf(cur);
+      let config = ev.config;
+      if (tags.join(' ') !== startTags) {
+        const saved = await saveEventConfig(ev, { hashtags: tags });
+        ok = saved !== null && ok;
+        if (saved) config = saved.config;
+      }
       w.reportSave(ok ? 'saved' : 'error');
-      if (ok) w.setEv({ ...ev, name, starts_at: date ? new Date(`${date}T00:00:00`).toISOString() : null });
+      if (ok) w.setEv({ ...ev, config, name, starts_at: date ? new Date(`${date}T00:00:00`).toISOString() : null });
       return ok;
     });
     return () => w.setBeforeContinue(null);

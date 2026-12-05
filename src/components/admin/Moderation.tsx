@@ -9,7 +9,8 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Trash2, RefreshCw, Check, X, Wifi, Play } from 'lucide-react';
 import EventBackground from '../ui/EventBackground';
-import { fetchPostsResult, setPostHidden, deletePost, subscribeToPosts } from '../../lib/db';
+import { fetchPostsResult, setPostHidden, deletePost, subscribeToPosts, setPostTagging } from '../../lib/db';
+import { postTagging, withoutPerson, withoutTag } from '../../lib/postTags';
 import { useEvent } from '../../events/EventContext';
 import { useStudioBase } from './studioBase';
 import { themeMagic } from '../magic/Magic';
@@ -37,9 +38,11 @@ interface PostCardProps {
   onRefresh: () => void;
   onDelete: (id: string) => void;
   onUpdate: (p: Post) => void;
+  /** Platform studio: show the photo's tags with a remove control each. */
+  canEditTags?: boolean;
 }
 
-function PostCard({ post, onRefresh, onDelete, onUpdate }: PostCardProps) {
+function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: PostCardProps) {
   const { eventId } = useEvent();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -48,6 +51,21 @@ function PostCard({ post, onRefresh, onDelete, onUpdate }: PostCardProps) {
     setBusy(true);
     const ok = await setPostHidden(eventId, post.id, !post.hidden);
     if (ok) onUpdate({ ...post, hidden: !post.hidden });
+    setBusy(false);
+  };
+
+  const tagging = postTagging(post);
+  const [tagError, setTagError] = useState(false);
+  /** Take one name or hashtag off the photo (it leaves every wall at once). */
+  const removeTag = async (kind: 'person' | 'tag', value: string) => {
+    setBusy(true);
+    setTagError(false);
+    const next = kind === 'person'
+      ? { people: withoutPerson(tagging.people, value), tags: tagging.tags }
+      : { people: tagging.people, tags: withoutTag(tagging.tags, value) };
+    const ok = await setPostTagging(eventId, post.id, next);
+    if (ok) onUpdate({ ...post, ...next });
+    else setTagError(true);
     setBusy(false);
   };
 
@@ -126,6 +144,29 @@ function PostCard({ post, onRefresh, onDelete, onUpdate }: PostCardProps) {
             "{post.message}"
           </p>
         )}
+        {canEditTags && (tagging.people.length > 0 || tagging.tags.length > 0) && (
+          <ul className="flex flex-wrap gap-1" aria-label="Tags on this photo">
+            {[
+              ...tagging.people.map((v) => ({ kind: 'person' as const, v, label: v })),
+              ...tagging.tags.map((v) => ({ kind: 'tag' as const, v, label: `#${v}` })),
+            ].map(({ kind, v, label }) => (
+              <li key={`${kind}:${v}`}>
+                <button
+                  type="button"
+                  onClick={() => void removeTag(kind, v)}
+                  disabled={busy}
+                  aria-label={`Remove ${label} from this photo`}
+                  title="Remove this tag"
+                  className="inline-flex items-center gap-1 min-h-11 max-w-full rounded-full px-2.5 text-xs font-sans text-champagne/85 bg-white/[0.06] border border-white/10 hover:text-red-300 hover:border-red-400/40 transition-colors disabled:opacity-40"
+                >
+                  <span className="truncate">{label}</span>
+                  <X className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {tagError && <p role="alert" className="text-xs text-red-300">Couldn’t remove that tag. Try again.</p>}
         {/* Actions: every target ≥44px, text ≥12px. While a delete is being
             confirmed the row turns into the confirmation (Delete + Cancel), so
             the destructive tap gets its own words instead of a bare ✓ squeezed
@@ -364,6 +405,7 @@ export default function Moderation() {
                 onRefresh={load}
                 onUpdate={handleUpdate}
                 onDelete={handleDelete}
+                canEditTags={platform}
               />
             ))}
           </div>
