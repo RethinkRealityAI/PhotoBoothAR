@@ -59,6 +59,11 @@ import { isPaintLook } from '../lib/lookStrip';
 import { mergePaintLayers } from '../lib/paintSlot';
 import { haptic } from '../lib/haptics';
 import Countdown from './booth/Countdown';
+import FlashLight, { type FlashLightState } from './booth/FlashLight';
+import {
+  SCREEN_FLASH, TORCH_SETTLE_MS, flashHint, flashKindFor, nextFlashMode, readFlashMode, sampleLuma,
+  setTorch, shouldFlash, torchAvailable, writeFlashMode, type FlashMode,
+} from '../lib/boothFlash';
 import ReviewPanel from './booth/ReviewPanel';
 import ChallengeCheck from './booth/ChallengeCheck';
 import SendOff from './booth/SendOff';
@@ -806,6 +811,61 @@ export default function Booth() {
     setFrameLockRecording(recording);
     return () => setFrameLockRecording(false);
   }, [recording, source]);
+  // ── Flash (lib/boothFlash.ts) ─────────────────────────────────────────
+  // Platform booths with our own camera (not world mode, where 8th Wall owns
+  // it). Selfie camera: the screen lights the face. Back camera: the phone's
+  // light, only where the browser offers it on this camera. The light is
+  // switched on the RUNNING camera track: it never reopens the camera.
+  const flashAllowed = source === 'db' && arFrameId === null;
+  const [flashMode, setFlashMode] = useState<FlashMode>(() => readFlashMode(safeSessionStorage(), eventId));
+  const [torchOk, setTorchOk] = useState(false);
+  useEffect(() => {
+    // Some Android browsers report the light only once the picture is running.
+    setTorchOk(flashAllowed && ready && torchAvailable(stream?.getVideoTracks()[0]));
+  }, [flashAllowed, ready, stream]);
+  const flashKind = flashAllowed ? flashKindFor(facingMode, torchOk) : null;
+  const [flashLight, setFlashLight] = useState<FlashLightState>('off');
+  /** Read by the capture functions, which run from long-lived callbacks. */
+  const flashRef = useRef({ mode: flashMode, kind: flashKind });
+  flashRef.current = { mode: flashMode, kind: flashKind };
+  /** Puts out whatever light is on (the torch or the screen). */
+  const lightsOutRef = useRef<(() => void) | null>(null);
+  const lightsOut = useCallback(() => {
+    const out = lightsOutRef.current;
+    lightsOutRef.current = null;
+    out?.();
+  }, []);
+  useEffect(() => lightsOut, [lightsOut, stream]); // a new camera (flip) or leaving the booth
+  const cycleFlash = useCallback(() => {
+    const next = nextFlashMode(flashMode);
+    setFlashMode(next);
+    writeFlashMode(safeSessionStorage(), eventId, next);
+    if (flashKind) showBoothHint(flashHint(next, flashKind));
+  }, [flashMode, flashKind, eventId, showBoothHint]);
+  /**
+   * Light the shot when the switch (and, on Auto, the room) says so. Resolves
+   * once the light is up and the camera has had a moment to adjust to it.
+   * `hold`: a video keeps its light until lightsOut() (the screen becomes a
+   * ring light so the guest can still see themselves).
+   */
+  async function lightUp(hold: boolean): Promise<void> {
+    const { mode, kind } = flashRef.current;
+    if (!kind || mode === 'off') return;
+    const luma = mode === 'auto' ? sampleLuma(videoRef.current) : null;
+    if (!shouldFlash(mode, luma)) return;
+    lightsOut();
+    if (kind === 'torch') {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!(await setTorch(track, true))) return; // no light after all: take the shot as it is
+      lightsOutRef.current = () => { void setTorch(track, false); };
+      if (!hold) await new Promise((r) => setTimeout(r, TORCH_SETTLE_MS));
+      return;
+    }
+    setFlashLight(hold ? 'ring' : 'flash');
+    lightsOutRef.current = () => setFlashLight('off');
+    if (!hold) await new Promise((r) => setTimeout(r, SCREEN_FLASH.rampMs + SCREEN_FLASH.settleMs));
+  }
+
   // Elapsed recording time is published to <RecordingClock> subscribers instead
   // of held as Booth state — see RecordingClock. `recording` (a boolean that
   // flips twice per clip) stays state because the layout genuinely changes.
@@ -2080,7 +2140,13 @@ export default function Booth() {
     const stage = stageRef.current;
     if (!stage) { setPhase('camera'); return; }
     try {
-      const dataUrl = await stage.capturePhoto();
+      await lightUp(false);
+      let dataUrl: string;
+      try {
+        dataUrl = await stage.capturePhoto();
+      } finally {
+        lightsOut();
+      }
       // The shutter BUTTON already buzzes on press; this is the confirmation
       // that a frame actually landed — which is a different event entirely once
       // a timer or a strip puts seconds between the two.
@@ -2199,6 +2265,7 @@ export default function Booth() {
   function beginRecording(canvas: HTMLCanvasElement) {
     setPhase('camera');
     setRecording(true);
+    void lightUp(true); // the clip starts at once; the light comes up with it
     publishRecordingMs(0);
     recordStartRef.current = performance.now();
 
@@ -2206,6 +2273,7 @@ export default function Booth() {
      *  state and tell the guest — never a stuck red ring or silent truncation. */
     const failRecording = (rec: StreamRecorder, e: unknown) => {
       console.error('[Booth] recording failed', e);
+      lightsOut();
       rec.dispose();
       if (recorderRef.current === rec) recorderRef.current = null;
       setRecording(false);
@@ -2248,6 +2316,7 @@ export default function Booth() {
         failRecording(rec, e);
       } else {
         console.error('[Booth] recording failed to start', e);
+        lightsOut();
         setRecording(false);
         publishRecordingMs(0);
         showBoothHint('Recording failed — try again');
@@ -2261,6 +2330,7 @@ export default function Booth() {
     // Clip length is measured at the tap: stop() then spends a moment turning
     // the recording into a plain MP4 (lib/mp4Export.ts).
     const stoppedAt = performance.now();
+    lightsOut();
     const blob = await rec.stop();
     rec.dispose();
     recorderRef.current = null;
@@ -2870,6 +2940,7 @@ export default function Booth() {
                   canFlip={canFlip && !lookDeckUi}
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
+                  flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
                   gestures={showGestureToggle(lookDeckUi, allTriggers.length > 0, gesturesOn)
                     ? { on: gesturesOn, onToggle: toggleGestures }
                     : undefined}
@@ -3360,6 +3431,9 @@ export default function Booth() {
 
         </div>
       )}
+
+      {/* ── The selfie camera's light (screen flash / ring light) ────────── */}
+      <FlashLight state={flashLight} />
 
       {/* ── White flash ───────────────────────────────────────────────── */}
       <AnimatePresence>
