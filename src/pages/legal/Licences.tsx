@@ -33,9 +33,16 @@ const ENTRIES = [
   {
     name: 'Poly Haven models',
     by: 'Poly Haven and its artists',
-    use: 'Photo-scanned pieces you place and paint in Decorate (shell, cake, goblets, candles, lantern, bust, chest, ukulele, vase, whale).',
+    use: 'Photo-scanned pieces you place and paint in Decorate (shell, cake, goblets, candles, lanterns, bust, chest, ukulele, vases, whale, mirror, tea set, clocks, bottles, duck and more).',
     licence: 'CC0 1.0 (public domain)',
     href: 'https://polyhaven.com/license',
+  },
+  {
+    name: 'BlenderKit CC0 models',
+    by: 'BlenderKit artists',
+    use: 'Decorate pieces for weddings, birthdays, the holidays and New Year (gifts, lanterns, cottage, toys, chocolates, gold number balloons and more).',
+    licence: 'CC0 1.0 (public domain)',
+    href: 'https://www.blenderkit.com/docs/licenses/',
   },
   {
     name: 'three.js',
