@@ -16,4 +16,6 @@ export interface UploadItem {
   frameId: string | null;    // catalog Experience id; null = no frame
   crop: UploadCrop;
   message: string;
+  /** Names tagged on THIS photo, on top of the batch's (lib/postTags). */
+  people?: string[];
 }

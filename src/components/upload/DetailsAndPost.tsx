@@ -8,11 +8,14 @@
  */
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Film } from 'lucide-react';
+import { Send, Film, Tag, ChevronDown, UserRound } from 'lucide-react';
 import { Experience } from '../../types';
 import { UploadItem } from './types';
 import FramedThumb from './FramedThumb';
 import { useDialog } from '../../lib/useDialog';
+import TagEditor from '../tags/TagEditor';
+import type { TagSuggestions } from '../tags/useTagSuggestions';
+import type { PostTagging } from '../../lib/postTags';
 
 export interface PostProgress {
   done: number;
@@ -29,11 +32,21 @@ interface Props {
   onPost: () => void;
   posting: boolean;
   progress: PostProgress | null;
+  /** Platform events: people + hashtags for the whole batch, and per-photo
+   *  names. Absent (legacy builds) = no tagging UI at all. */
+  tagging?: {
+    value: PostTagging;
+    onChange: (v: PostTagging) => void;
+    suggestions: TagSuggestions;
+  };
 }
 
 export default function DetailsAndPost({
-  items, frames, guestName, onGuestName, onUpdate, onPost, posting, progress,
+  items, frames, guestName, onGuestName, onUpdate, onPost, posting, progress, tagging,
 }: Props) {
+  const [tagsOpen, setTagsOpen] = useState(true);
+  /** The photo whose own names are being edited (one at a time). */
+  const [taggingItem, setTaggingItem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   // Dialog behaviour for the confirm sheet, enabled only while it is shown.
   // Closing is blocked while posting — Escape must not abandon an upload that
@@ -82,9 +95,48 @@ export default function DetailsAndPost({
 
       {/* Per-item review list */}
       <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar space-y-2.5 pr-1">
+        {/* Tags for the whole batch: people + hashtags, Instagram-style. */}
+        {tagging && (
+          <div className="glass rounded-2xl border border-gold-400/20 p-3.5">
+            <button
+              type="button"
+              onClick={() => setTagsOpen((o) => !o)}
+              aria-expanded={tagsOpen}
+              className="pressable flex w-full items-center gap-2 min-h-11 text-left"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-foil text-[color:var(--on-accent)] glow-accent">
+                <Tag className="h-4 w-4" aria-hidden />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-serif italic text-lg text-ivory leading-tight">Tag people &amp; hashtags</span>
+                <span className="block font-sans text-[12px] text-champagne/60 truncate">
+                  {tagging.value.people.length + tagging.value.tags.length > 0
+                    ? [...tagging.value.people, ...tagging.value.tags.map((t) => `#${t}`)].join(' · ')
+                    : `So friends can find ${items.length === 1 ? 'it' : 'them'} on the wall`}
+                </span>
+              </span>
+              <ChevronDown className={`h-4 w-4 text-champagne/60 transition-transform ${tagsOpen ? 'rotate-180' : ''}`} aria-hidden />
+            </button>
+            {tagsOpen && (
+              <div className="pt-3">
+                <TagEditor
+                  value={tagging.value}
+                  onChange={tagging.onChange}
+                  presets={tagging.suggestions.presets}
+                  popularTags={tagging.suggestions.popularTags}
+                  nameSuggestions={tagging.suggestions.nameSuggestions}
+                  selfName={tagging.suggestions.selfName || guestName}
+                  hint={items.length > 1 ? 'These go on every photo. Tag someone on one photo with its Tag button below.' : undefined}
+                />
+              </div>
+            )}
+          </div>
+        )}
         {items.map((item) => {
+          const own = item.people ?? [];
           return (
-            <div key={item.id} className="flex gap-3 items-center glass rounded-2xl border border-gold-400/12 p-2.5">
+            <div key={item.id} className="glass rounded-2xl border border-gold-400/12 p-2.5">
+            <div className="flex gap-3 items-center">
               <div className="relative w-12 aspect-[9/16] shrink-0">
                 <FramedThumb item={item} frames={frames} className="w-full h-full" rounded="rounded-lg" />
                 {item.kind === 'video' && (
@@ -97,8 +149,35 @@ export default function DetailsAndPost({
                 value={item.message}
                 onChange={(e) => onUpdate(item.id, { message: e.target.value.slice(0, 100) })}
                 maxLength={100}
-                className="flex-1 bg-noir-800/50 border border-gold-400/15 rounded-lg px-3 py-2.5 font-sans text-[13px] text-ivory placeholder-champagne/30 outline-none focus:border-gold-400/45 transition-colors"
+                className="flex-1 min-w-0 bg-noir-800/50 border border-gold-400/15 rounded-lg px-3 py-2.5 font-sans text-[13px] text-ivory placeholder-champagne/30 outline-none focus:border-gold-400/45 transition-colors"
               />
+              {tagging && items.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setTaggingItem((cur) => (cur === item.id ? null : item.id))}
+                  aria-expanded={taggingItem === item.id}
+                  aria-label={own.length > 0 ? `Tagged on this photo: ${own.join(', ')}` : 'Tag people on this photo'}
+                  className={`pressable shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 min-h-11 font-label uppercase tracking-wide text-[10px] transition-colors ${
+                    own.length > 0 ? 'bg-foil text-[color:var(--on-accent)]' : 'glass text-champagne/75 hover:text-ivory border border-gold-400/15'
+                  }`}
+                >
+                  <UserRound className="h-3.5 w-3.5" aria-hidden />
+                  {own.length > 0 ? own.length : 'Tag'}
+                </button>
+              )}
+            </div>
+            {tagging && taggingItem === item.id && (
+              <div className="pt-3 px-1">
+                <TagEditor
+                  peopleOnly
+                  value={{ people: own, tags: [] }}
+                  onChange={(v) => onUpdate(item.id, { people: v.people })}
+                  nameSuggestions={tagging.suggestions.nameSuggestions}
+                  selfName={tagging.suggestions.selfName || guestName}
+                  hint="Just this photo."
+                />
+              </div>
+            )}
             </div>
           );
         })}

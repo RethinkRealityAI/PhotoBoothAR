@@ -29,7 +29,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, ChevronDown, Download, Maximize, Music2, QrCode, SkipForward } from 'lucide-react';
+import { Check, ChevronDown, Download, Maximize, Music2, QrCode, Search, SkipForward } from 'lucide-react';
 import { Wordmark } from '../ui/EventLogo';
 import GuestNav, { useGuestDests } from '../ui/GuestNav';
 import ShareButton from '../ui/ShareButton';
@@ -67,6 +67,8 @@ interface Props<Id extends string> {
     nowPlaying: string | null;
     onSkip?: () => void;
   };
+  /** Opens the hashtag/name search (platform walls). Absent = no button. */
+  onSearch?: () => void;
 }
 
 const px = (n: number): CSSProperties => ({ fontSize: `calc(${n}px * var(--wall-scale, 1))` });
@@ -234,7 +236,7 @@ function SwitchRow({ on, onToggle, title, hint, Icon }: {
 }
 
 export default function WallHeader<Id extends string>({
-  barRef, tabs, active, onSelect, count, socket, showQR, onToggleQR, onProject, driftStyle, extra, music,
+  barRef, tabs, active, onSelect, count, socket, showQR, onToggleQR, onProject, driftStyle, extra, music, onSearch,
 }: Props<Id>) {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   /** Install this wall as its own full-screen app (venue laptop, kiosk
@@ -370,6 +372,19 @@ export default function WallHeader<Id extends string>({
         </div>
 
         <div className="flex min-w-0 items-center justify-end gap-2">
+          {onSearch !== undefined && (
+            <button
+              type="button"
+              onClick={() => { haptic('tap'); onSearch(); }}
+              aria-label="Search the wall by hashtag or name"
+              title="Search by #hashtag or name"
+              className={`${PILL} max-sm:px-0 max-sm:min-w-11 max-sm:justify-center`}
+              style={LABEL}
+            >
+              <Search className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="hidden xl:inline">Search</span>
+            </button>
+          )}
           {display}
           <button
             type="button"

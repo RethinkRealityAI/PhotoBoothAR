@@ -23,6 +23,7 @@ import { normalizeDecorSets } from '../lib/decor/library';
 import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
+import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
 
 export interface RuntimeEvent {
   /** slug — doubles as the posts/experiences/app_settings event_id. */
@@ -165,6 +166,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const powerUps = powerUpTriggers(cfg.powerUps);
   // Beamy's booth intro (setup wizard): only stored when the host touched it.
   const boothIntro = cfg.boothIntro !== undefined ? normalizeBoothIntro(cfg.boothIntro) : undefined;
+  // The host's photo hashtags (Basics step): suggested when guests tag a photo.
+  const hashtags = normalizeTags(cfg.hashtags).slice(0, MAX_EVENT_HASHTAGS);
   // A full theme pack (lib/themePacks): when set, it IS the look — its
   // tokens replace themeVars, the brand look is off, and its own self-hosted
   // fonts load. Absent/unknown = everything below exactly as before.
@@ -198,6 +201,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothScreen ? { boothScreen } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),
+    ...(hashtags.length > 0 ? { hashtags } : {}),
     ...(decorSets.length > 0 ? { decorSets } : {}),
   };
 }

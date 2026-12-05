@@ -333,6 +333,11 @@ export interface Post {
   hidden: boolean;
   width: number | null;
   height: number | null;
+  /** Names tagged in the photo (migration 061, lib/postTags). Optional: older
+   *  rows, the private demo and legacy builds never carry them. */
+  people?: string[] | null;
+  /** Hashtags WITHOUT '#', case as typed (migration 061). */
+  tags?: string[] | null;
 }
 
 /**

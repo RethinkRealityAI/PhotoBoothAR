@@ -121,6 +121,9 @@ export interface EventConfig {
    *  already resolved to booth triggers. Absent = none — merged after the
    *  selected filter's own triggers (lib/wizard/powerUps). */
   powerUps?: TriggerConfig[];
+  /** The host's suggested photo hashtags (events.config.hashtags, without '#';
+   *  lib/postTags). DB events only; absent = none set. */
+  hashtags?: string[];
   /** Beamy's booth intro settings (events.config.boothIntro, lib/boothIntro).
    *  DB events only; absent = the default intro, on. */
   boothIntro?: BoothIntroConfig;

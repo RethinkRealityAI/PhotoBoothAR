@@ -28,7 +28,9 @@ import { UploadItem } from './upload/types';
 import { compositeUpload, DEFAULT_CROP } from './booth/capture';
 import { buildCatalog } from '../lib/catalog';
 import { submitPostDetailed } from '../lib/db';
-import { savePhoto, getGuestName, setGuestName as persistGuestName } from '../lib/session';
+import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames } from '../lib/session';
+import { EMPTY_TAGGING, normalizePeople, type PostTagging } from '../lib/postTags';
+import { useTagSuggestions } from './tags/useTagSuggestions';
 import { useStore } from '../store';
 import { useEvent } from '../events/EventContext';
 import { useEntitlements } from '../lib/entitlements';
@@ -81,6 +83,10 @@ function UploadInner() {
   const [result, setResult] = useState<{ posted: number; failed: number; postedIds: string[] } | null>(null);
   /** How many videos the plan refused on the last pick, so we can say so. */
   const [videosBlocked, setVideosBlocked] = useState(0);
+  /** People + hashtags for the whole batch (platform events only). */
+  const [batchTagging, setBatchTagging] = useState<PostTagging>(EMPTY_TAGGING);
+  const taggingOn = source === 'db';
+  const tagSuggestions = useTagSuggestions(taggingOn && step === 'details');
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -256,6 +262,8 @@ function UploadInner() {
         // token comes back with the post — the plain wrapper drops it, and it is
         // never recoverable afterwards (post_secrets, migration 035). The
         // failure branch is unchanged: a null post still just counts as failed.
+        // Tags: the batch's names + this photo's own, the batch's hashtags.
+        const people = taggingOn ? normalizePeople([...batchTagging.people, ...(item.people ?? [])]) : [];
         const { post, deleteToken } = await submitPostDetailed(eventId, {
           blob,
           mediaType: item.kind,
@@ -264,6 +272,7 @@ function UploadInner() {
           experienceId: item.frameId ?? null,
           width,
           height,
+          ...(taggingOn ? { people, tags: batchTagging.tags } : {}),
         });
 
         if (post) {
@@ -288,9 +297,12 @@ function UploadInner() {
     }
 
     setPosting(false);
+    if (taggingOn && done > 0) {
+      rememberTaggedNames(eventId, normalizePeople([...batchTagging.people, ...items.flatMap((i) => i.people ?? [])]));
+    }
     setResult({ posted: done, failed, postedIds });
     setStep('done');
-  }, [posting, items, frames, guestName, eventId, watermark]);
+  }, [posting, items, frames, guestName, eventId, watermark, taggingOn, batchTagging]);
 
   const reset = useCallback(() => {
     items.forEach((i) => URL.revokeObjectURL(i.srcUrl));
@@ -299,6 +311,7 @@ function UploadInner() {
     setSelectedIds(new Set());
     setProgress(null);
     setResult(null);
+    setBatchTagging(EMPTY_TAGGING);
     setStep('upload');
   }, [items]);
 
@@ -470,6 +483,7 @@ function UploadInner() {
                     onPost={handlePost}
                     posting={posting}
                     progress={progress}
+                    tagging={taggingOn ? { value: batchTagging, onChange: setBatchTagging, suggestions: tagSuggestions } : undefined}
                   />
                 </div>
                 {!posting && (

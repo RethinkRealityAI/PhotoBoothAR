@@ -38,8 +38,9 @@ import { BookOpen, Columns2, GalleryHorizontal, LayoutDashboard, LayoutGrid, Mon
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../store';
 import { useEvent } from '../events/EventContext';
-import { fetchPostsResult, subscribeToPosts, subscribeToSettings } from '../lib/db';
-import { getSavedPhotos } from '../lib/session';
+import { fetchPostsResult, subscribeToPosts, subscribeToSettings, untagPost } from '../lib/db';
+import { getSavedPhotos, getGuestName, getCoverNames } from '../lib/session';
+import WallSearch from './wall/WallSearch';
 import { Post } from '../types';
 import EventBackground from './ui/EventBackground';
 import { Wordmark } from './ui/EventLogo';
@@ -752,6 +753,28 @@ export default function Wall() {
     () => (platform && !preview && removingIds.size > 0 ? posts.filter((p) => !removingIds.has(p.id)) : posts),
     [platform, preview, removingIds, posts],
   );
+  // ── Search by #hashtag or name (platform, not the wizard preview) ──
+  /** null = closed; otherwise the query it opened on. */
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const viewerNames = useMemo(
+    () => (searchQuery === null ? [] : [getGuestName(eventId), ...getCoverNames(eventId)].filter(Boolean)),
+    [eventId, searchQuery],
+  );
+  const openSearch = useCallback((q: string) => {
+    setLightboxPost(null);
+    setSearchQuery(q);
+  }, []);
+  /** A guest taking a name off a photo. The realtime UPDATE reaches every
+   *  other screen; this one updates at once. */
+  const untagFromWall = useCallback(async (post: Post, name: string): Promise<boolean> => {
+    const people = await untagPost(eventId, post.id, name);
+    if (people === null) return false;
+    const next = { ...post, people };
+    updatePost(next);
+    setLightboxPost((cur) => (cur?.id === post.id ? next : cur));
+    return true;
+  }, [eventId, updatePost]);
+
   const removeFromWall = useCallback((post: Post, deleteToken: string) => {
     removals.schedule(eventId, [{ id: post.id, origin: 'db', deleteToken }]);
     setLightboxPost(null);
@@ -1392,6 +1415,7 @@ export default function Wall() {
             onToggleQR={toggleQR}
             onProject={() => setProjectionMode(true)}
             driftStyle={driftStyle}
+            onSearch={preview ? undefined : () => openSearch('')}
             music={musicOn ? {
               on: !musicCtl.muted,
               onToggle: () => musicCtl.setMuted(!musicCtl.muted),
@@ -1689,6 +1713,21 @@ export default function Wall() {
         )}
       </AnimatePresence>
 
+      {/* ── Search by #hashtag or name: under the lightbox, so a result opens
+             on top and closing it lands back on the results ── */}
+      <AnimatePresence>
+        {platform && !preview && searchQuery !== null && (
+          <WallSearch
+            key="wall-search"
+            posts={guestPosts}
+            initialQuery={searchQuery}
+            viewerNames={viewerNames}
+            onOpenPost={setLightboxPost}
+            onClose={() => setSearchQuery(null)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* ── Tap-a-photo lightbox: view + download/share from the wall ── */}
       <AnimatePresence>
         {lightboxPost && (
@@ -1699,6 +1738,8 @@ export default function Wall() {
             platform={platform}
             onReact={reactionsOn ? (emoji, at) => handleReact(lightboxPost.id, emoji, at) : undefined}
             onRemove={platform && !preview ? removeFromWall : undefined}
+            onSearch={platform && !preview ? openSearch : undefined}
+            onUntag={platform && !preview ? untagFromWall : undefined}
           />
         )}
       </AnimatePresence>

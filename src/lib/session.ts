@@ -24,7 +24,8 @@ type KeySuffix =
   | 'guestNameSkipped'
   | 'keepsakeOptIn'
   | 'coverNames'
-  | 'coverNamesAsked';
+  | 'coverNamesAsked'
+  | 'taggedNames';
 
 function scopedKey(eventId: string, suffix: KeySuffix): string {
   return `pbar.${eventId}.${suffix}`;
@@ -198,6 +199,34 @@ export function setCoverNames(eventId: string, names: string[]): void {
   try {
     localStorage.setItem(scopedKey(eventId, 'coverNames'), JSON.stringify(names.slice(0, 3)));
     localStorage.setItem(scopedKey(eventId, 'coverNamesAsked'), '1');
+  } catch {
+    /* non-fatal */
+  }
+}
+
+/** Names this device has tagged at this event, most recent first: offered
+ *  first the next time the guest tags a photo (lib/postTags). */
+export function getTaggedNames(eventId: string): string[] {
+  try {
+    const raw = readKey(eventId, 'taggedNames');
+    const v = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string').slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberTaggedNames(eventId: string, names: string[]): void {
+  if (names.length === 0) return;
+  try {
+    const seen = new Set<string>();
+    const next = [...names, ...getTaggedNames(eventId)].filter((n) => {
+      const k = n.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 12);
+    localStorage.setItem(scopedKey(eventId, 'taggedNames'), JSON.stringify(next));
   } catch {
     /* non-fatal */
   }

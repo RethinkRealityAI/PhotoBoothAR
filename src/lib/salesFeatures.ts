@@ -291,6 +291,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         icon: 'smartphone',
         tag: 'New',
       },
+      {
+        id: 'tags-search',
+        title: 'Tag friends, search the wall',
+        line: 'Guests tag who is in a photo and add hashtags like #afterparty, then search the wall to find every photo of a friend.',
+        detail: 'The host’s own hashtags are one tap. Search puts the guest’s own photos first. Anyone can take their name off a photo, and hosts can remove any tag.',
+        icon: 'users',
+        tag: 'New',
+      },
     ],
   },
   {

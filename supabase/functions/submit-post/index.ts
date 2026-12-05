@@ -16,6 +16,12 @@
  *        finalize of a path that already has a post returns that post (no
  *        deleteToken), and the plan cap is re-checked here [403
  *        post_limit_reached] — init's check alone could be replayed past.
+ *   { action: 'untag', eventSlug, postId, name }
+ *     -> takes one tagged name off a photo (people[], migration 061):
+ *        { people }. Anyone may REMOVE a name — a guest taking their own name
+ *        off a photo someone else posted has no account to prove who they
+ *        are, and removal can only ever reduce what the wall shows. Nothing
+ *        can be ADDED this way; rate-limited per IP.
  *   { action: 'delete_post', eventSlug, postId, deleteToken, sessionId? }
  *     -> a guest removing their OWN moment: removes the storage object first,
  *        then the row: { deleted: true }. Deliberately NOT gated on the event
@@ -220,6 +226,54 @@ function asIntOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 }
 
+/* ── Photo tags (migration 061) ──────────────────────────────────────────
+ * MIRRORS src/lib/postTags.ts (normalizePersonName / normalizeTag / tagKey,
+ * pinned by postTags.test.ts) — Deno cannot import from src/. Same caps
+ * (10 names, 10 hashtags, 40 / 30 characters), same character rules, same
+ * case-blind de-duplication. Junk in never fails a post: it is dropped. */
+const MAX_POST_PEOPLE = 10;
+const MAX_POST_TAGS = 10;
+const PERSON_NAME_MAX = 40;
+const HASHTAG_MAX = 30;
+/** Name removals per (event, IP) per hour. */
+const UNTAG_IP_QUOTA_MAX = 40;
+
+function nameKey(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function cleanName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/^[\s@#]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, PERSON_NAME_MAX)
+    .trim();
+}
+
+function cleanTag(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.normalize('NFC').replace(/[^\p{L}\p{N}_]/gu, '').slice(0, HASHTAG_MAX);
+}
+
+function cleanList(raw: unknown, clean: (v: unknown) => string, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of raw.slice(0, 50)) {
+    const c = clean(v);
+    const k = nameKey(c);
+    if (c === '' || seen.has(k)) continue;
+    seen.add(k);
+    out.push(c);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 function trimmedOrNull(value: unknown, maxLen: number): string | null {
   if (typeof value !== 'string') return null;
   const t = value.trim().slice(0, maxLen);
@@ -379,6 +433,8 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
     height,
     mediaType,
     durationMs,
+    people,
+    tags,
   } = body;
 
   const event = await getLiveEvent(sb, eventSlug);
@@ -487,6 +543,10 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
       height: asIntOrNull(height),
       approved: moderation !== 'pre',
       hidden: false,
+      // Photo tags (061). Always written, as [] when absent, so the insert
+      // shape does not depend on what the client sent.
+      people: cleanList(people, cleanName, MAX_POST_PEOPLE),
+      tags: cleanList(tags, cleanTag, MAX_POST_TAGS),
     })
     .select()
     .single();
@@ -532,6 +592,53 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
 
   // Quota is counted at init (signed-URL issuance), not here.
   return json(200, deleteToken ? { post, deleteToken } : { post });
+}
+
+// ---------------------------------------------------------------------------
+// untag — take one name off a photo (migration 061)
+// ---------------------------------------------------------------------------
+async function handleUntag(
+  sb: Client,
+  body: Record<string, unknown>,
+  ip: string,
+): Promise<Response> {
+  const { eventSlug, postId, name } = body;
+
+  // Any status: taking your name off a photo is not a party-hours privilege,
+  // exactly like delete_post.
+  const event = await getEventRow(sb, eventSlug);
+  if (!event) return json(404, { error: 'event_not_found' });
+  if (typeof postId !== 'string' || !UUID_RE.test(postId)) {
+    return json(400, { error: 'invalid_post_id' });
+  }
+  const target = nameKey(cleanName(name));
+  if (target === '') return json(400, { error: 'invalid_name' });
+
+  if (!(await bumpQuota(sb, event.slug, `untag:${ip}`, QUOTA_WINDOW_MS, UNTAG_IP_QUOTA_MAX))) {
+    return json(429, { error: 'rate_limited' });
+  }
+
+  const { data: post, error: postErr } = await sb
+    .from('posts')
+    .select('id, people')
+    .eq('id', postId)
+    .eq('event_id', event.slug)
+    .maybeSingle();
+  if (postErr) throw postErr;
+  if (!post) return json(404, { error: 'post_not_found' });
+
+  const before = Array.isArray(post.people) ? (post.people as unknown[]).filter((p): p is string => typeof p === 'string') : [];
+  const after = before.filter((p) => nameKey(p) !== target);
+  // Already gone is done (a second tap, or the host got there first).
+  if (after.length === before.length) return json(200, { people: before });
+
+  const { error: updErr } = await sb
+    .from('posts')
+    .update({ people: after })
+    .eq('id', postId)
+    .eq('event_id', event.slug);
+  if (updErr) throw updErr;
+  return json(200, { people: after });
 }
 
 // ---------------------------------------------------------------------------
@@ -683,6 +790,8 @@ Deno.serve(async (req: Request) => {
         return await handleFinalize(sb, body);
       case 'delete_post':
         return await handleDeletePost(sb, body, clientIp(req));
+      case 'untag':
+        return await handleUntag(sb, body, clientIp(req));
       default:
         return json(400, { error: 'unknown_action' });
     }
