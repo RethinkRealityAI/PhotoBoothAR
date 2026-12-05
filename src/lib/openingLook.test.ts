@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveOpeningLookId, openingLookErrorCopy, openingLookStores } from './openingLook';
+import { effectiveOpeningLookId, leadWithOpeningLook, openingLookErrorCopy, openingLookStores } from './openingLook';
 
 describe('effectiveOpeningLookId', () => {
   it('the wall value wins over events.config (the booth order)', () => {
@@ -50,5 +50,19 @@ describe('openingLookErrorCopy', () => {
     expect(openingLookErrorCopy('wall')).toMatch(/may still open with the old one/);
     // A failure outside the opening-look writes keeps the picker's old line.
     expect(openingLookErrorCopy(null)).toBe('Couldn’t save. Check your connection and try again.');
+  });
+});
+
+describe('leadWithOpeningLook', () => {
+  const list = [{ id: 'cover:a' }, { id: 'cover:b' }, { id: 'frame-1' }, { id: 'frame-2' }];
+
+  it('moves the opening look to the front, keeping the rest in order', () => {
+    expect(leadWithOpeningLook(list, 'frame-2').map((e) => e.id)).toEqual(['frame-2', 'cover:a', 'cover:b', 'frame-1']);
+  });
+
+  it('returns the same list when there is no opening look, it is missing, or it already leads', () => {
+    expect(leadWithOpeningLook(list, null)).toBe(list);
+    expect(leadWithOpeningLook(list, 'gone')).toBe(list);
+    expect(leadWithOpeningLook(list, 'cover:a')).toBe(list);
   });
 });

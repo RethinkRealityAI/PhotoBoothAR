@@ -65,6 +65,11 @@ import { isPaintLook } from '../lib/lookStrip';
 import { mergePaintLayers } from '../lib/paintSlot';
 import { haptic } from '../lib/haptics';
 import Countdown from './booth/Countdown';
+import FlashLight, { type FlashLightState } from './booth/FlashLight';
+import {
+  SCREEN_FLASH, TORCH_SETTLE_MS, flashHint, flashKindFor, nextFlashMode, readFlashMode, sampleLuma,
+  setTorch, shouldFlash, torchAvailable, writeFlashMode, type FlashMode,
+} from '../lib/boothFlash';
 import ReviewPanel from './booth/ReviewPanel';
 import ChallengeCheck from './booth/ChallengeCheck';
 import SendOff from './booth/SendOff';
@@ -142,6 +147,11 @@ import RevealShimmer from './booth/RevealShimmer';
 import { REVEAL_SHIMMER_MS } from '../lib/studio/reveal';
 import { introFieldsOf } from '../lib/studio/animation';
 import { gestureCoachFor } from '../lib/gestureCoach';
+import {
+  effectiveTriggers, gestureToastCopy, readGesturesOn, showGestureToggle, writeGesturesOn,
+  type GestureToast as GestureToastCopy,
+} from '../lib/gestureToggle';
+import GestureToast from './booth/GestureToast';
 import GestureCoach, { GestureCoachChip } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
@@ -160,7 +170,7 @@ import { holdStep, HOLD_TO_RECORD_MS, type HoldEvent, type HoldState } from '../
 import type { Transform2D, Experience, ExperienceLayer, AnchorConfig, Challenge } from '../types';
 import { layerToPiece } from '../lib/studio/draftMapping';
 import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
-import { effectiveOpeningLookId } from '../lib/openingLook';
+import { effectiveOpeningLookId, leadWithOpeningLook } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
 import { themeMagic } from './magic/Magic';
@@ -814,6 +824,61 @@ export default function Booth() {
     setFrameLockRecording(recording);
     return () => setFrameLockRecording(false);
   }, [recording, source]);
+  // ── Flash (lib/boothFlash.ts) ─────────────────────────────────────────
+  // Platform booths with our own camera (not world mode, where 8th Wall owns
+  // it). Selfie camera: the screen lights the face. Back camera: the phone's
+  // light, only where the browser offers it on this camera. The light is
+  // switched on the RUNNING camera track: it never reopens the camera.
+  const flashAllowed = source === 'db' && arFrameId === null;
+  const [flashMode, setFlashMode] = useState<FlashMode>(() => readFlashMode(safeSessionStorage(), eventId));
+  const [torchOk, setTorchOk] = useState(false);
+  useEffect(() => {
+    // Some Android browsers report the light only once the picture is running.
+    setTorchOk(flashAllowed && ready && torchAvailable(stream?.getVideoTracks()[0]));
+  }, [flashAllowed, ready, stream]);
+  const flashKind = flashAllowed ? flashKindFor(facingMode, torchOk) : null;
+  const [flashLight, setFlashLight] = useState<FlashLightState>('off');
+  /** Read by the capture functions, which run from long-lived callbacks. */
+  const flashRef = useRef({ mode: flashMode, kind: flashKind });
+  flashRef.current = { mode: flashMode, kind: flashKind };
+  /** Puts out whatever light is on (the torch or the screen). */
+  const lightsOutRef = useRef<(() => void) | null>(null);
+  const lightsOut = useCallback(() => {
+    const out = lightsOutRef.current;
+    lightsOutRef.current = null;
+    out?.();
+  }, []);
+  useEffect(() => lightsOut, [lightsOut, stream]); // a new camera (flip) or leaving the booth
+  const cycleFlash = useCallback(() => {
+    const next = nextFlashMode(flashMode);
+    setFlashMode(next);
+    writeFlashMode(safeSessionStorage(), eventId, next);
+    if (flashKind) showBoothHint(flashHint(next, flashKind));
+  }, [flashMode, flashKind, eventId, showBoothHint]);
+  /**
+   * Light the shot when the switch (and, on Auto, the room) says so. Resolves
+   * once the light is up and the camera has had a moment to adjust to it.
+   * `hold`: a video keeps its light until lightsOut() (the screen becomes a
+   * ring light so the guest can still see themselves).
+   */
+  async function lightUp(hold: boolean): Promise<void> {
+    const { mode, kind } = flashRef.current;
+    if (!kind || mode === 'off') return;
+    const luma = mode === 'auto' ? sampleLuma(videoRef.current) : null;
+    if (!shouldFlash(mode, luma)) return;
+    lightsOut();
+    if (kind === 'torch') {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!(await setTorch(track, true))) return; // no light after all: take the shot as it is
+      lightsOutRef.current = () => { void setTorch(track, false); };
+      if (!hold) await new Promise((r) => setTimeout(r, TORCH_SETTLE_MS));
+      return;
+    }
+    setFlashLight(hold ? 'ring' : 'flash');
+    lightsOutRef.current = () => setFlashLight('off');
+    if (!hold) await new Promise((r) => setTimeout(r, SCREEN_FLASH.rampMs + SCREEN_FLASH.settleMs));
+  }
+
   // Elapsed recording time is published to <RecordingClock> subscribers instead
   // of held as Booth state — see RecordingClock. `recording` (a boolean that
   // flips twice per clip) stays state because the layout genuinely changes.
@@ -852,8 +917,12 @@ export default function Booth() {
     const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null) : [];
     // Decorate: pieces to place and paint, only for events whose host switched a set on.
     const decor = source === 'db' ? decorExperiences(eventConfig.decorSets ?? []) : [];
-    return [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor];
-  }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles]);
+    const list = [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor];
+    // The look the booth opens on also leads its tab (platform only; legacy order unchanged).
+    return source === 'db'
+      ? leadWithOpeningLook(list, effectiveOpeningLookId(wallSettings.defaultExperienceId, eventConfig.defaultExperienceId))
+      : list;
+  }, [eventConfig, experiences, linkedGlobals, experiencesLoaded, presetOverrides, source, coverSettings, coverArt, skyTiles, wallSettings.defaultExperienceId]);
   /**
    * What the deck shows: platform booths add a standing "3D" tile per Frame
    * (World mode). Events with Decorate on show those Frames in the Decor tab
@@ -1354,7 +1423,7 @@ export default function Booth() {
   // (collectTriggers dedupes by id; power-up ids are prefixed). Absent on
   // every event that never set them → the list below is unchanged.
   const eventPowerUps = eventConfig.powerUps;
-  const triggers = useMemo<TriggerConfig[]>(
+  const allTriggers = useMemo<TriggerConfig[]>(
     () => (source !== 'db'
       ? []
       : collectTriggers([
@@ -1366,6 +1435,12 @@ export default function Booth() {
       ])),
     [source, attachExp, frameExp, effectExp, paintExp, eventPowerUps],
   );
+  // The guest's gesture switch (top bar; lib/gestureToggle.ts). Off = the
+  // engine sees no triggers at all: no detection loop, no bursts or beams, no
+  // "Try this" card, and no hybrid MediaPipe expression path. Remembered per
+  // event for this tab. Every legacy event has no triggers, so it is inert.
+  const [gesturesOn, setGesturesOn] = useState(() => readGesturesOn(safeSessionStorage(), eventId));
+  const triggers = effectiveTriggers(allTriggers, gesturesOn);
   const hasTriggers = triggers.length > 0;
   /**
    * The selected LOOK's own triggers, without the event-wide power-ups. Hand
@@ -1384,8 +1459,8 @@ export default function Booth() {
     [source],
   );
   const lookTriggers = useMemo<TriggerConfig[]>(
-    () => (source !== 'db' ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
-    [source, attachExp, frameExp, effectExp, paintExp],
+    () => (source !== 'db' || !gesturesOn ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
+    [source, attachExp, frameExp, effectExp, paintExp, gesturesOn],
   );
 
   // ── Face-tracking engine (per filter) ─────────────────────────────────
@@ -1428,7 +1503,9 @@ export default function Booth() {
   );
   // Layer ids that a reveal trigger hides until it fires; `revealedIds` is the
   // runtime set already fired. NEVER persisted — a fresh scene starts all hidden.
-  const revealTargetIds = useMemo(() => revealTargetIdsOf(triggers), [triggers]);
+  // From ALL triggers, gestures on or off: with gestures off a reveal target
+  // shows straight away (the whole Look, minus the surprise) instead of never.
+  const revealTargetIds = useMemo(() => revealTargetIdsOf(allTriggers), [allTriggers]);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   useEffect(() => { setRevealedIds(new Set()); }, [activeTriggerExp]);
   // One-shot `animate` pulses per layer id — a Map write per FIRE (≤ once per
@@ -1444,8 +1521,8 @@ export default function Booth() {
   // copies had drifted (Preview ANDed the two conditions, so an eye-hidden
   // reveal target could never appear there however often the trigger fired).
   const layerVisible = useCallback(
-    (l: { id: string; hidden?: boolean }) => isLayerVisible(l, revealTargetIds, revealedIds),
-    [revealTargetIds, revealedIds],
+    (l: { id: string; hidden?: boolean }) => isLayerVisible(l, revealTargetIds, gesturesOn ? revealedIds : revealTargetIds),
+    [revealTargetIds, revealedIds, gesturesOn],
   );
 
   // ── Multi-layer (studio) scenes ───────────────────────────────────────
@@ -1894,6 +1971,21 @@ export default function Booth() {
   const closeCoach = useCallback(() => setCoachOpen(false), []);
   const coachShownRef = useRef('');
 
+  // Flipping the gesture switch: remember it, and say so with a small Beamy
+  // note. Turning gestures back on counts as having seen this Look's "Try
+  // this" card (the note already names the gesture), so the two never stack.
+  const [gestureToast, setGestureToast] = useState<(GestureToastCopy & { on: boolean; id: number }) | null>(null);
+  const clearGestureToast = useCallback(() => setGestureToast(null), []);
+  const toggleGestures = useCallback(() => {
+    const on = !gesturesOn;
+    setGesturesOn(on);
+    writeGesturesOn(safeSessionStorage(), eventId, on);
+    const fullCoach = on ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null;
+    if (fullCoach) coachShownRef.current = fullCoach.key;
+    setCoachOpen(false);
+    setGestureToast({ ...gestureToastCopy(on, fullCoach), on, id: Date.now() });
+  }, [gesturesOn, eventId, allTriggers]);
+
   // ── Face/hand-tracking hint ───────────────────────────────────────────
   // A 3D piece is invisible until the tracker finds its subject — without
   // feedback that reads as "broken". A scene whose 3D pieces are ALL
@@ -2104,7 +2196,13 @@ export default function Booth() {
     const stage = stageRef.current;
     if (!stage) { setPhase('camera'); return; }
     try {
-      const dataUrl = await stage.capturePhoto();
+      await lightUp(false);
+      let dataUrl: string;
+      try {
+        dataUrl = await stage.capturePhoto();
+      } finally {
+        lightsOut();
+      }
       // The shutter BUTTON already buzzes on press; this is the confirmation
       // that a frame actually landed — which is a different event entirely once
       // a timer or a strip puts seconds between the two.
@@ -2223,6 +2321,7 @@ export default function Booth() {
   function beginRecording(canvas: HTMLCanvasElement) {
     setPhase('camera');
     setRecording(true);
+    void lightUp(true); // the clip starts at once; the light comes up with it
     publishRecordingMs(0);
     recordStartRef.current = performance.now();
 
@@ -2230,6 +2329,7 @@ export default function Booth() {
      *  state and tell the guest — never a stuck red ring or silent truncation. */
     const failRecording = (rec: StreamRecorder, e: unknown) => {
       console.error('[Booth] recording failed', e);
+      lightsOut();
       rec.dispose();
       if (recorderRef.current === rec) recorderRef.current = null;
       setRecording(false);
@@ -2272,6 +2372,7 @@ export default function Booth() {
         failRecording(rec, e);
       } else {
         console.error('[Booth] recording failed to start', e);
+        lightsOut();
         setRecording(false);
         publishRecordingMs(0);
         showBoothHint('Recording failed — try again');
@@ -2285,6 +2386,7 @@ export default function Booth() {
     // Clip length is measured at the tap: stop() then spends a moment turning
     // the recording into a plain MP4 (lib/mp4Export.ts).
     const stoppedAt = performance.now();
+    lightsOut();
     const blob = await rec.stop();
     rec.dispose();
     recorderRef.current = null;
@@ -2889,9 +2991,15 @@ export default function Booth() {
                   onToggleUi={() => setUiHidden((h) => !h)}
                   recording={recording}
                   recordingMs={ms}
-                  canFlip={canFlip}
+                  // Platform booths switch cameras from the shutter row (beside
+                  // hide controls); the legacy bar keeps its circle.
+                  canFlip={canFlip && !lookDeckUi}
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
+                  flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
+                  gestures={showGestureToggle(lookDeckUi, allTriggers.length > 0, gesturesOn)
+                    ? { on: gesturesOn, onToggle: toggleGestures }
+                    : undefined}
                   compact={lookDeckUi ? {
                     backTo: `${basePath}/welcome`,
                     // The timer moves up here on platform booths, camera-app
@@ -2918,6 +3026,9 @@ export default function Booth() {
                 />
               )}
             </RecordingClock>
+          )}
+          {lookDeckUi && phase === 'camera' && ready && (
+            <GestureToast toast={gestureToast} onDone={clearGestureToast} />
           )}
 
           {/* Stage — a TRUE 9:16 box, letterboxed inside whatever space is left.
@@ -3331,6 +3442,7 @@ export default function Booth() {
                 recording={recording}
                 shutter={shutterNode}
                 onHideControls={() => setUiHidden(true)}
+                onFlip={canFlip ? () => { if (!recording) flipOrLeave(); } : undefined}
                 pendingIds={pendingExperienceIds}
                 stripMode={stripMode}
                 stripShots={stripCount}
@@ -3396,6 +3508,9 @@ export default function Booth() {
 
         </div>
       )}
+
+      {/* ── The selfie camera's light (screen flash / ring light) ────────── */}
+      <FlashLight state={flashLight} />
 
       {/* ── White flash ───────────────────────────────────────────────── */}
       <AnimatePresence>

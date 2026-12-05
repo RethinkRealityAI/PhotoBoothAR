@@ -12,8 +12,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Coins, CreditCard, ExternalLink, Link2, RefreshCw, Sparkles } from 'lucide-react';
 import {
   fetchMyOrgResult, fetchCreditBalance, fetchSubscription, fetchLedgerResult,
-  startCheckout, openPortal, invalidateProSubscriptionCache,
-  type HostOrg, type SubscriptionRow, type LedgerRow, type CheckoutBody,
+  startCheckout, openPortal, invalidateProSubscriptionCache, fetchPlusStorage,
+  type HostOrg, type PlusStorage, type SubscriptionRow, type LedgerRow, type CheckoutBody,
 } from '../../lib/host';
 import {
   fetchProviderKeyStatus, setProviderKey, clearProviderKey, providerKeyErrorMessage,
@@ -21,7 +21,8 @@ import {
 } from '../../lib/providerKeys';
 import { splitCombinedKey, validateKeyInput, KEY_FIELD_MAX } from '../../lib/providerKeysModel';
 import { BillingPendingNotice } from './UpgradeCard';
-import { PLUS, formatUsd } from '../../lib/plans';
+import { AI_IN_PLANS, PLUS, formatUsd, plusStorageState } from '../../lib/plans';
+import { useAiAccess } from '../../lib/aiAccess';
 import { useToast } from '../../components/ui/Toast';
 import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
 import { LedgerEmptyNote, PaymentCelebration } from '../../components/magic/moments/hostHome';
@@ -84,11 +85,16 @@ export default function Billing() {
   const [orgLoadFailed, setOrgLoadFailed] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
+  /** Plus storage use (060); null = not loaded or the read failed (no bar). */
+  const [plusStorage, setPlusStorage] = useState<PlusStorage | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   /** The ledger read failed — not a record of zero purchases. */
   const [ledgerFailed, setLedgerFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null); // 'pro' | 'portal' | pack id
+  // Credits only buy AI. While AI is off for this host, selling packs would
+  // take money for something they cannot use, so the top-up hides.
+  const aiAllowed = useAiAccess() === true;
   /** Only the long-lived "billing setup pending" banner stays inline; success
    *  and failure feedback are toasts (errors persist until dismissed). */
   const [notice, setNotice] = useState<'pending' | null>(null);
@@ -110,13 +116,15 @@ export default function Billing() {
     setOrgLoadFailed(failed);
     setOrg(myOrg);
     if (myOrg) {
-      const [bal, sub, ledgerResult, keyResult] = await Promise.all([
+      const [bal, sub, ledgerResult, keyResult, storage] = await Promise.all([
         fetchCreditBalance(myOrg.orgId),
         fetchSubscription(myOrg.orgId),
         fetchLedgerResult(myOrg.orgId, 20),
         fetchProviderKeyStatus('higgsfield', myOrg.orgId),
+        fetchPlusStorage(myOrg.orgId),
       ]);
       setBalance(bal);
+      setPlusStorage(storage);
       setSubscription(sub);
       // Same rule as the ledger below: a failed read is not a record of "no key".
       if (keyResult.error !== null || keyResult.data === null) {
@@ -279,8 +287,10 @@ export default function Billing() {
         <div className="mb-5"><BillingPendingNotice onDismiss={() => setNotice(null)} /></div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 mb-6">
-        {/* Credits */}
+      <div className={`grid gap-4 mb-6 ${aiAllowed ? 'md:grid-cols-2' : ''}`}>
+        {/* Credits only buy AI generations, so the card shows only while AI
+            is on for this host (platform switch, 054). */}
+        {aiAllowed && (
         <div className="liquid-glass rounded-2xl p-5 flex flex-col gap-4">
           <div className="flex items-center gap-2 text-brand-muted/60">
             <Coins className="w-4 h-4 text-accent/80" />
@@ -303,7 +313,7 @@ export default function Billing() {
               <RefreshCw className="w-3 h-3" /> Couldn’t load — retry
             </button>
           )}
-          <div>
+          {aiAllowed && <div>
             <p className="font-sans text-[10px] uppercase tracking-widest text-brand-muted/40 mb-2">Top up</p>
             {noOrg ? (
               <p className="font-sans text-[11px] text-brand-muted/60 leading-relaxed">
@@ -325,10 +335,11 @@ export default function Billing() {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
         </div>
+        )}
 
-        {/* Pro subscription */}
+        {/* Beamwall Plus (the Pro subscription) */}
         <div className="liquid-glass rounded-2xl p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-brand-muted/60">
@@ -347,9 +358,38 @@ export default function Billing() {
           <ul className="font-sans text-[11px] text-brand-muted/70 space-y-1 leading-snug">
             <li>· Unlimited events, each at Event Pass level</li>
             <li>· {PLUS.storageGb} GB of photos &amp; videos</li>
-            <li>· {PLUS.monthlyCredits} credits every month</li>
+            {AI_IN_PLANS && <li>· {PLUS.monthlyCredits} credits every month</li>}
             <li>· For your own parties. Hosting for clients? Ask us about planner plans.</li>
           </ul>
+          {subActive && plusStorage?.plus && (() => {
+            const st = plusStorageState(plusStorage.usedBytes, plusStorage.limitBytes);
+            const bar = st.level === 'full' ? 'bg-red-400' : st.level === 'near' ? 'bg-amber-300' : 'bg-[color:var(--color-accent)]';
+            return (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between font-sans text-[11px] text-brand-muted/80">
+                  <span>Photos &amp; videos</span>
+                  <span>{st.label}</span>
+                </div>
+                <div
+                  className="h-1.5 rounded-full bg-white/[0.08] overflow-hidden"
+                  role="progressbar"
+                  aria-label="Plus storage used"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(st.pct)}
+                >
+                  <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(st.pct, st.pct > 0 ? 2 : 0)}%` }} />
+                </div>
+                {st.level !== 'ok' && (
+                  <p className={`font-sans text-[11px] leading-snug ${st.level === 'full' ? 'text-red-300' : 'text-amber-200'}`}>
+                    {st.level === 'full'
+                      ? 'Storage is full: guests can’t add new photos to your Plus events. Download and delete some, or get an Event Pass for a big event.'
+                      : 'Nearly full. Download photos you want to keep, or get an Event Pass for your next big event (it has its own storage).'}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           {subscription?.current_period_end && subActive && (
             <p className="font-sans text-[10px] text-brand-muted/50">
               Renews {new Date(subscription.current_period_end).toLocaleDateString()}
@@ -393,6 +433,9 @@ export default function Billing() {
         </div>
       </div>
 
+      {/* AI-only: provider keys and the credit ledger mean nothing while AI is
+          off for this host (platform switch, 054). */}
+      {aiAllowed && (<>
       {/* Connected accounts — bring your own provider credentials */}
       <div className="liquid-glass rounded-2xl p-5 mb-6 flex flex-col gap-4">
         <div className="flex items-center gap-2 text-brand-muted/60">
@@ -589,6 +632,7 @@ export default function Billing() {
           </div>
         )}
       </div>
+      </>)}
     </div>
   );
 }

@@ -160,6 +160,20 @@ export async function fetchSubscription(orgId: string): Promise<SubscriptionRow 
   return data as SubscriptionRow;
 }
 
+/** Plus storage use (060 my_plus_storage). Null when the read failed or the
+ *  caller is not a member: never paint that as "0 GB used". */
+export interface PlusStorage { plus: boolean; usedBytes: number; limitBytes: number }
+export async function fetchPlusStorage(orgId: string): Promise<PlusStorage | null> {
+  const { data, error } = await supabase.rpc('my_plus_storage', { p_org: orgId });
+  if (error || !data) {
+    if (error) console.error('[host] fetchPlusStorage', error);
+    return null;
+  }
+  const d = data as Partial<PlusStorage>;
+  if (typeof d.usedBytes !== 'number' || typeof d.limitBytes !== 'number') return null;
+  return { plus: d.plus === true, usedBytes: d.usedBytes, limitBytes: d.limitBytes };
+}
+
 export interface LedgerRow {
   id: number;
   delta: number;

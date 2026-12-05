@@ -19,7 +19,7 @@ import PostImage from '../../components/ui/PostImage';
 import beamyCutout from '../../assets/sales/beamy.webp';
 import { RESTORE_STATUS, archivedLabel, canArchiveStatus, canDeleteStatus, confirmNameMatches, isArchivedStatus, partitionByArchived } from '../../lib/eventArchive';
 import { setupChip, setupPath } from '../../lib/wizard/wizardModel';
-import { TierPill, UpgradeModal } from './UpgradeCard';
+import { EventTierPill, UpgradeModal } from './UpgradeCard';
 import { entitlementsFor, normalizeTier } from '../../lib/entitlements';
 import { supabase } from '../../lib/supabase';
 import StatusPill from '../../components/ui/StatusPill';
@@ -539,6 +539,9 @@ export default function EventsList() {
       push(result === 'free_event_used'
         ? FREE_EVENT_USED_MESSAGE
         : `Couldn’t update “${ev.name}” — check your connection and try again.`, 'error');
+      // The free event is used up: this is the moment to show the plans, not
+      // only a toast that names them.
+      if (result === 'free_event_used') setUpgradeTarget(ev);
     }
     setBusyId(null);
   };
@@ -726,7 +729,7 @@ export default function EventsList() {
       ev.status === 'ended' && { label: 'Re-open…', icon: <Radio className={i} />, onSelect: () => setReopenTarget(ev), disabled: busyId === ev.id },
       // No upgrade on an archived event — selling a bigger plan for something
       // the host has just retired is the wrong ask.
-      !archivedEv && normalizeTier(ev.plan_tier) !== 'deluxe' && { label: 'Upgrade plan', icon: <ArrowUpRight className={i} />, onSelect: () => setUpgradeTarget(ev) },
+      !archivedEv && normalizeTier(ev.plan_tier) !== 'deluxe' && normalizeTier(ev.plan_tier) !== 'premium' && { label: 'Upgrade plan', icon: <ArrowUpRight className={i} />, onSelect: () => setUpgradeTarget(ev) },
       // Archiving a LIVE event is deliberately not offered — end it first, so
       // nobody retires a party that is still running.
       canArchiveStatus(ev.status) && { label: 'Archive', icon: <Archive className={i} />, onSelect: () => setArchiveTarget(ev), disabled: busyId === ev.id },
@@ -1084,7 +1087,7 @@ export default function EventsList() {
                     <span className={chip}><Images className="w-3.5 h-3.5" aria-hidden /> {covers[spotlight.id].count.toLocaleString()} moment{covers[spotlight.id].count === 1 ? '' : 's'}</span>
                   )}
                   <span className={chip}>{typeLabel(spotlight.event_type)}</span>
-                  <TierPill tier={spotlight.plan_tier} />
+                  <EventTierPill eventUuid={spotlight.id} tier={spotlight.plan_tier} />
                 </div>
                 {notes(spotlight)}
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
