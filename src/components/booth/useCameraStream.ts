@@ -20,7 +20,7 @@ import {
   type Facing, type CameraFailure,
 } from '../../lib/camera';
 import {
-  cameraHealthVerdict, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
+  cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
 
 /** How often the camera watchdog samples the stream. */
@@ -337,9 +337,14 @@ export function useCameraStream(
       const pictureStarted = readyRef.current;
       // Hidden time, a late tick and the wait for the first picture never
       // count as a frozen camera.
-      if (!visible || !onTime || !pictureStarted) { lastFrameAt = now; if (!visible) return; }
+      if (!visible || !onTime || !pictureStarted) { lastFrameAt = now; }
+      // Same for a mute (not gated on pictureStarted: a camera iOS mutes
+      // right after opening must still be re-opened).
+      mutedSince = muteClockAfterTick(mutedSince, now, { visible, onTime });
+      if (!visible) return;
       const h = healRef.current;
-      const mutedForMs = mutedSince === 0 ? 0 : now - mutedSince;
+      // At least 1 while muted: 0 means "not muted" to the verdict.
+      const mutedForMs = mutedSince === 0 ? 0 : Math.max(1, now - mutedSince);
       const stalled = now - lastFrameAt;
       if (sawFrame && mutedForMs === 0 && stalled < STALL_PLAY_MS) h.inARow = 0; // healthy again
       const verdict = cameraHealthVerdict({

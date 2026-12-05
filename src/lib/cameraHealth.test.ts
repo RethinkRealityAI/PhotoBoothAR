@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraHealthVerdict, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
+  cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
   REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STREAM_MS,
   type CameraHealthSample,
 } from './cameraHealth';
@@ -81,5 +81,27 @@ describe('fresh-stream freeze (Samsung flip, Dec 4 2026)', () => {
   });
   it('an unknown age behaves exactly as before', () => {
     expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, sawFrame: true }).action).toBe('play');
+  });
+});
+
+describe('muteClockAfterTick (iOS return, Dec 5 2026 triage)', () => {
+  const on = { visible: true, onTime: true };
+  it('not muted stays not muted', () => {
+    expect(muteClockAfterTick(0, 50_000, on)).toBe(0);
+    expect(muteClockAfterTick(0, 50_000, { visible: false, onTime: false })).toBe(0);
+  });
+  it('a mute seen on visible, on-time ticks keeps its start', () => {
+    expect(muteClockAfterTick(1_000, 3_000, on)).toBe(1_000);
+  });
+  it('hidden time and a late tick restart the clock', () => {
+    expect(muteClockAfterTick(1_000, 60_000, { visible: false, onTime: true })).toBe(60_000);
+    expect(muteClockAfterTick(1_000, 60_000, { visible: true, onTime: false })).toBe(60_000);
+  });
+  it('the first tick after a return waits for iOS to unmute instead of re-opening', () => {
+    // Muted at 10 s, page hidden, intervals paused; the first tick back runs at 70 s, late.
+    const since = muteClockAfterTick(10_000, 70_000, { visible: true, onTime: false });
+    expect(v({ mutedForMs: Math.max(1, 70_000 - since) }).action).toBe('wait');
+    // Still muted 2.5 s after the return: re-opened as before.
+    expect(v({ mutedForMs: 72_500 - since })).toEqual({ action: 'reacquire', reason: 'muted' });
   });
 });
