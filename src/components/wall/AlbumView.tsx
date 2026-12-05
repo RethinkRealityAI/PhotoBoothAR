@@ -34,6 +34,8 @@ import PostImage from '../ui/PostImage';
 import type { BeamRect } from '../../lib/wallArrivals';
 import { albumHoldSec, albumPages, albumSpreads, nextSpread, pageSlots, spreadOf } from '../../lib/albumLayout';
 import { usePrefersReducedMotion } from './wallHooks';
+import { WallNavArrows, useWallNav } from './WallNav';
+import { wrapIndex, type NavStep } from '../../lib/wallNav';
 
 interface Props {
   posts: Post[];
@@ -49,9 +51,13 @@ interface Props {
   compact?: boolean;
   /** Remember the open page across remounts (the wall's layout rotation). */
   memoryKey?: string;
+  /** Platform wall: swipe / arrows / arrow keys turn the pages by hand. */
+  navigable?: boolean;
 }
 
 const TURN_SEC = 1.35;
+/** A page turned by hand turns quicker: the person is waiting for it. */
+const MANUAL_TURN_SEC = 0.85;
 /** Where the album was, per wall, so rotating away and back resumes it. */
 const lastSpread = new Map<string, number>();
 
@@ -263,7 +269,7 @@ function Page({
 
 export default function AlbumView({
   posts, freshIds, beamingIds, onTileRect, onSelect, paused = false, tone = 'dark', captions = true,
-  compact = false, memoryKey,
+  compact = false, memoryKey, navigable = false,
 }: Props) {
   const reduced = usePrefersReducedMotion();
   const colors = paper(tone);
@@ -290,6 +296,9 @@ export default function AlbumView({
 
   const [spread, setSpread] = useState(() => (memoryKey ? lastSpread.get(memoryKey) ?? 0 : 0));
   const [turningTo, setTurningTo] = useState<number | null>(null);
+  /** Forward turns lift the right page; backward ones the left. */
+  const [turnDir, setTurnDir] = useState<NavStep>(1);
+  const [turnSec, setTurnSec] = useState(TURN_SEC);
   const safe = count === 0 ? 0 : Math.min(spread, count - 1);
 
   // A photo mid-ceremony must be on screen NOW (see the header): show its
@@ -323,18 +332,38 @@ export default function AlbumView({
     setPendingNewest(spreadOf(spreads, newestId));
   }, [newestId, spreads]);
 
+  // Turning by hand. A tap mid-turn is ignored rather than queued: the
+  // page under the finger is the one they meant.
+  const nav = useWallNav({
+    axis: 'x',
+    enabled: navigable && count > 1 && !paused && beamingSpread < 0,
+    onStep: (dir) => {
+      if (turningTo !== null) return;
+      const to = wrapIndex(shown + dir, count);
+      setPendingNewest(-1);
+      if (reduced) { setSpread(to); return; }
+      setTurnDir(dir);
+      setTurnSec(MANUAL_TURN_SEC);
+      setTurningTo(to);
+    },
+  });
+
   const hold = (compact ? 3.5 : albumHoldSec(count)) * 1000;
   useEffect(() => {
-    if (paused || turningTo !== null || count <= 1 || beamingSpread >= 0) return;
+    if (paused || nav.held || turningTo !== null || count <= 1 || beamingSpread >= 0) return;
     const t = setTimeout(() => {
       const to = nextSpread(shown, count, pendingNewest);
       setPendingNewest(-1);
       if (to === shown) return;
       if (reduced) setSpread(to);
-      else setTurningTo(to);
+      else {
+        setTurnDir(1);
+        setTurnSec(TURN_SEC);
+        setTurningTo(to);
+      }
     }, hold);
     return () => clearTimeout(t);
-  }, [paused, turningTo, count, shown, pendingNewest, hold, reduced, beamingSpread]);
+  }, [paused, nav.held, turningTo, count, shown, pendingNewest, hold, reduced, beamingSpread]);
 
   const finishTurn = useCallback(() => {
     setTurningTo((to) => {
@@ -363,7 +392,16 @@ export default function AlbumView({
   const upcoming = turningTo === null && count > 1 ? spreads[nextSpread(shown, count, pendingNewest)] : undefined;
 
   return (
-    <div ref={host} className="wall-album absolute inset-0 flex items-center justify-center" style={{ perspective: Math.max(1600, bookW * 2.2) }}>
+    <div
+      ref={host}
+      className="wall-album absolute inset-0 flex items-center justify-center"
+      style={{ perspective: Math.max(1600, bookW * 2.2), ...nav.bind.style }}
+      onPointerDown={nav.bind.onPointerDown}
+      onPointerUp={nav.bind.onPointerUp}
+      onPointerCancel={nav.bind.onPointerCancel}
+      onClickCapture={nav.bind.onClickCapture}
+      onDragStart={nav.bind.onDragStart}
+    >
       {bookW > 0 && (
         <div className="relative" style={{ width: bookW, height: bookH, transformStyle: 'preserve-3d' }}>
           {/* The album's cover edge and shadow under the pages. */}
@@ -389,28 +427,49 @@ export default function AlbumView({
           {perSpread === 2 ? (
             <>
               <div className="absolute left-0 top-0" style={{ width: pageW, height: pageH }}>
-                <Page {...pageProps} ids={cur[0]} side="left" number={pageNo(shown, 0)} />
+                {/* Turning back, the left page lifts away and uncovers the page before. */}
+                <Page {...pageProps} ids={to && turnDir < 0 ? to[0] : cur[0]} side="left" number={pageNo(to && turnDir < 0 ? turningTo ?? 0 : shown, 0)} />
               </div>
               <div className="absolute top-0" style={{ left: pageW, width: pageW, height: pageH }}>
-                <Page {...pageProps} ids={to ? to[1] : cur[1]} side="right" number={pageNo(to ? turningTo ?? 0 : shown, 1)} />
+                <Page {...pageProps} ids={to && turnDir > 0 ? to[1] : cur[1]} side="right" number={pageNo(to && turnDir > 0 ? turningTo ?? 0 : shown, 1)} />
               </div>
-              {to !== null && (
+              {to !== null && turnDir < 0 && (
+                <motion.div
+                  key={`leaf-back-${shown}-${turningTo}`}
+                  className="absolute left-0 top-0"
+                  style={{ width: pageW, height: pageH, transformOrigin: 'right center', transformStyle: 'preserve-3d', zIndex: 5 }}
+                  initial={{ rotateY: 0 }}
+                  animate={{ rotateY: 180 }}
+                  transition={{ duration: turnSec, ease: [0.45, 0, 0.25, 1] }}
+                  onAnimationComplete={finishTurn}
+                >
+                  <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
+                    <Page {...pageProps} ids={cur[0]} side="left" number={pageNo(shown, 0)} beamingIds={undefined} onTileRect={undefined} />
+                    <LeafShade from="left" sec={turnSec} />
+                  </div>
+                  <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+                    <Page {...pageProps} ids={to[1]} side="right" number={pageNo(turningTo ?? 0, 1)} beamingIds={undefined} onTileRect={undefined} />
+                    <LeafShade from="right" sec={turnSec} />
+                  </div>
+                </motion.div>
+              )}
+              {to !== null && turnDir > 0 && (
                 <motion.div
                   key={`leaf-${shown}-${turningTo}`}
                   className="absolute top-0"
                   style={{ left: pageW, width: pageW, height: pageH, transformOrigin: 'left center', transformStyle: 'preserve-3d', zIndex: 5 }}
                   initial={{ rotateY: 0 }}
                   animate={{ rotateY: -180 }}
-                  transition={{ duration: TURN_SEC, ease: [0.45, 0, 0.25, 1] }}
+                  transition={{ duration: turnSec, ease: [0.45, 0, 0.25, 1] }}
                   onAnimationComplete={finishTurn}
                 >
                   <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
                     <Page {...pageProps} ids={cur[1]} side="right" number={pageNo(shown, 1)} beamingIds={undefined} onTileRect={undefined} />
-                    <LeafShade from="right" />
+                    <LeafShade from="right" sec={turnSec} />
                   </div>
                   <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
                     <Page {...pageProps} ids={to[0]} side="left" number={pageNo(turningTo ?? 0, 0)} beamingIds={undefined} onTileRect={undefined} />
-                    <LeafShade from="left" />
+                    <LeafShade from="left" sec={turnSec} />
                   </div>
                 </motion.div>
               )}
@@ -423,21 +482,38 @@ export default function AlbumView({
           ) : (
             <>
               <div className="absolute inset-0">
-                <Page {...pageProps} ids={to ? to[0] : cur[0]} side="single" number={pageNo(to ? turningTo ?? 0 : shown, 0)} />
+                <Page {...pageProps} ids={to && turnDir > 0 ? to[0] : cur[0]} side="single" number={pageNo(to && turnDir > 0 ? turningTo ?? 0 : shown, 0)} />
               </div>
-              {to !== null && (
+              {/* Turning back, the previous page swings back down over this one. */}
+              {to !== null && turnDir < 0 && (
+                <motion.div
+                  key={`leaf-back-${shown}-${turningTo}`}
+                  className="absolute inset-0"
+                  style={{ transformOrigin: 'left center', transformStyle: 'preserve-3d', zIndex: 5 }}
+                  initial={{ rotateY: -140, opacity: 0 }}
+                  animate={{ rotateY: 0, opacity: 1 }}
+                  transition={{ duration: turnSec, ease: [0.45, 0, 0.25, 1], opacity: { duration: turnSec, ease: [0, 0, 0.3, 1] } }}
+                  onAnimationComplete={finishTurn}
+                >
+                  <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
+                    <Page {...pageProps} ids={to[0]} side="single" number={pageNo(turningTo ?? 0, 0)} beamingIds={undefined} onTileRect={undefined} />
+                    <LeafShade from="right" sec={turnSec} />
+                  </div>
+                </motion.div>
+              )}
+              {to !== null && turnDir > 0 && (
                 <motion.div
                   key={`leaf-${shown}-${turningTo}`}
                   className="absolute inset-0"
                   style={{ transformOrigin: 'left center', transformStyle: 'preserve-3d', zIndex: 5 }}
                   initial={{ rotateY: 0, opacity: 1 }}
                   animate={{ rotateY: -140, opacity: 0 }}
-                  transition={{ duration: TURN_SEC, ease: [0.45, 0, 0.25, 1], opacity: { duration: TURN_SEC, ease: [0.7, 0, 1, 1] } }}
+                  transition={{ duration: turnSec, ease: [0.45, 0, 0.25, 1], opacity: { duration: turnSec, ease: [0.7, 0, 1, 1] } }}
                   onAnimationComplete={finishTurn}
                 >
                   <div className="absolute inset-0" style={{ backfaceVisibility: 'hidden' }}>
                     <Page {...pageProps} ids={cur[0]} side="single" number={pageNo(shown, 0)} beamingIds={undefined} onTileRect={undefined} />
-                    <LeafShade from="right" />
+                    <LeafShade from="right" sec={turnSec} />
                   </div>
                 </motion.div>
               )}
@@ -445,12 +521,15 @@ export default function AlbumView({
           )}
         </div>
       )}
+      {navigable && (
+        <WallNavArrows axis="x" enabled={navigable && count > 1 && !paused && beamingSpread < 0} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />
+      )}
     </div>
   );
 }
 
 /** The page darkening as it lifts and turns. */
-function LeafShade({ from }: { from: 'left' | 'right' }) {
+function LeafShade({ from, sec = TURN_SEC }: { from: 'left' | 'right'; sec?: number }) {
   return (
     <motion.div
       aria-hidden
@@ -460,7 +539,7 @@ function LeafShade({ from }: { from: 'left' | 'right' }) {
       }}
       initial={{ opacity: 0 }}
       animate={{ opacity: [0, 1, 0] }}
-      transition={{ duration: TURN_SEC, times: [0, 0.5, 1] }}
+      transition={{ duration: sec, times: [0, 0.5, 1] }}
     />
   );
 }

@@ -17,12 +17,13 @@
  * reports its DOMRect through `onTileRect`, so ArrivalBeam can reassemble the
  * guest's photo into exactly that rectangle and hand over.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Post } from '../../types';
 import PostImage from '../ui/PostImage';
 import { MOSAIC_VIDEO_CAP, autoplayVideoIds, mosaicTileMaxH } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
+import { WallNavArrows, useWallNav } from './WallNav';
 
 interface Props {
   posts: Post[];
@@ -41,6 +42,8 @@ interface Props {
   viewportH?: number;
   /** Tap a card to open it (download/share). */
   onSelect?: (post: Post) => void;
+  /** Platform wall: arrows / arrow keys glide a screenful (it already scrolls by touch). */
+  navigable?: boolean;
   /** Platform walls: the event accent instead of the legacy gold for the
    *  fresh ring and play badge, and a scroller that actually scrolls (see
    *  below). Off (the default) = byte-identical legacy. */
@@ -209,7 +212,41 @@ function PostCard({
   );
 }
 
-export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, viewportH, onTileRect, onSelect, platformPolish }: Props) {
+export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, viewportH, onTileRect, onSelect, platformPolish, navigable = false }: Props) {
+  // Masonry already scrolls natively (wheel, touch, trackpad). Navigable adds
+  // arrows and keys that glide a screenful, wrapping from the end back to the
+  // start, and holds the wall's layout rotation while someone scrolls.
+  const scroller = useRef<HTMLDivElement>(null);
+  const columns = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    if (!navigable) return;
+    const el = scroller.current;
+    const inner = columns.current;
+    if (el === null || inner === null) return;
+    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 8);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [navigable]);
+  const nav = useWallNav({
+    axis: 'y',
+    enabled: navigable && overflows && (beamingIds?.size ?? 0) === 0,
+    swipe: false,
+    onStep: (dir) => {
+      const el = scroller.current;
+      if (el === null) return;
+      const max = el.scrollHeight - el.clientHeight;
+      const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const behavior: ScrollBehavior = smooth ? 'smooth' : 'auto';
+      if (dir > 0 && el.scrollTop >= max - 4) el.scrollTo({ top: 0, behavior });
+      else if (dir < 0 && el.scrollTop <= 4) el.scrollTo({ top: max, behavior });
+      else el.scrollBy({ top: dir * el.clientHeight * 0.85, behavior });
+    },
+  });
+
   const playable = useMemo(() => autoplayVideoIds(posts, MOSAIC_VIDEO_CAP), [posts]);
   const maxH = mosaicTileMaxH(viewportH ?? 0);
 
@@ -269,14 +306,22 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
     return (
       // The last visible row is always cut by the screen edge (the wall
       // scrolls); a short fade turns that hard crop into a soft run-off.
-      <div
-        className="w-full h-full overflow-y-auto hide-scrollbar px-4 pt-4 pb-24 sm:pb-4"
-        style={{
-          maskImage: 'linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 56px), transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 56px), transparent 100%)',
-        }}
-      >
-        <div style={columnsStyle}>{content}</div>
+      <div className="relative w-full h-full">
+        <div
+          ref={scroller}
+          className="w-full h-full overflow-y-auto hide-scrollbar px-4 pt-4 pb-24 sm:pb-4"
+          style={{
+            maskImage: 'linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 56px), transparent 100%)',
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 56px), transparent 100%)',
+          }}
+          onWheel={navigable && overflows ? nav.poke : undefined}
+          onTouchMove={navigable && overflows ? nav.poke : undefined}
+        >
+          <div ref={columns} style={columnsStyle}>{content}</div>
+        </div>
+        {navigable && (
+          <WallNavArrows axis="y" enabled={overflows && (beamingIds?.size ?? 0) === 0} held={false} onStep={nav.step} />
+        )}
       </div>
     );
   }

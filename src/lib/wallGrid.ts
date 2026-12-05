@@ -232,3 +232,28 @@ export function rotateGrid(
   state.lastShown[incoming] = state.tick;
   return { state, change: { cell: pick, id: incoming, reason: 'rotate' } };
 }
+
+/**
+ * Show page `page` of the posts all at once: someone paged the grid by hand
+ * (lib/wallNav). Cells take ids[page·n … page·n+n-1] in order, empty past the
+ * end; the page wraps. Every photo that leaves or enters is stamped as shown
+ * now, so when the calm rotation resumes it brings in the longest-unseen
+ * photos, not the ones the person just paged past.
+ */
+export function pageGrid(prev: GridState, ids: readonly string[], cellCount: number, page: number): GridState {
+  const n = Math.max(0, Math.floor(cellCount));
+  const unique = dedupe(ids);
+  const pages = n > 0 ? Math.max(1, Math.ceil(unique.length / n)) : 1;
+  const p = ((Math.trunc(Number.isFinite(page) ? page : 0) % pages) + pages) % pages;
+  const tick = prev.tick + 1;
+  const lastShown = { ...prev.lastShown };
+  const seen = { ...prev.seen };
+  for (const id of prev.cells) if (id !== null) lastShown[id] = tick;
+  const cells: (string | null)[] = Array.from({ length: n }, (_, i) => unique[p * n + i] ?? null);
+  for (const id of cells) {
+    if (id === null) continue;
+    lastShown[id] = tick;
+    seen[id] = true;
+  }
+  return { cells, lastCell: null, tick, lastShown, seen };
+}

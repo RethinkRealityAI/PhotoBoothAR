@@ -23,7 +23,9 @@ import type { Post } from '../../types';
 import PostImage from '../ui/PostImage';
 import { MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
-import { createGrid, gridRotationMs, rotateGrid, syncGrid } from '../../lib/wallGrid';
+import { createGrid, gridRotationMs, pageGrid, rotateGrid, syncGrid } from '../../lib/wallGrid';
+import { pageCount, wrapIndex } from '../../lib/wallNav';
+import { WallNavArrows, useWallNav } from './WallNav';
 import { gridCellCount, type WallGridSize, type WallTransition } from '../../lib/sceneThemes';
 import { usePrefersReducedMotion } from './wallHooks';
 
@@ -43,6 +45,8 @@ interface Props {
   /** Small previews: no words at all (captions, chips, empty-cell copy) —
    *  unreadable at thumbnail size. */
   compact?: boolean;
+  /** Platform wall: swipe / arrows / arrow keys page the whole grid. */
+  navigable?: boolean;
 }
 
 interface Motion {
@@ -94,6 +98,10 @@ function motionFor(kind: WallTransition, reduced: boolean): Motion {
   }
 }
 
+function withDelay(t: TargetAndTransition, delay: number): TargetAndTransition {
+  return { ...t, transition: { ...(t.transition ?? {}), delay } };
+}
+
 export function TileMedia({ post, canPlay }: { post: Post; canPlay: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -127,7 +135,7 @@ export function TileMedia({ post, canPlay }: { post: Post; canPlay: boolean }) {
 }
 
 function GridTile({
-  post, cell, isFresh, isBeaming, isMine, canPlay, motionSpec, onTileRect, onSelect, firstEmpty, compact,
+  post, cell, isFresh, isBeaming, isMine, canPlay, motionSpec, onTileRect, onSelect, firstEmpty, compact, delay = 0,
 }: {
   post: Post | undefined;
   cell: number;
@@ -140,6 +148,8 @@ function GridTile({
   onSelect?: (p: Post) => void;
   firstEmpty: boolean;
   compact: boolean;
+  /** Seconds to wait before turning: a page turned by hand ripples across. */
+  delay?: number;
 }) {
   const tileRef = useRef<HTMLDivElement>(null);
   const id = post?.id;
@@ -198,8 +208,8 @@ function GridTile({
             tabIndex={onSelect ? 0 : -1}
             aria-label={post.guest_name ? `Photo by ${post.guest_name}` : 'Event photo'}
             initial={motionSpec.initial}
-            animate={motionSpec.animate}
-            exit={motionSpec.exit}
+            animate={delay > 0 ? withDelay(motionSpec.animate, delay) : motionSpec.animate}
+            exit={delay > 0 ? withDelay(motionSpec.exit, delay) : motionSpec.exit}
             style={{
               backfaceVisibility: 'hidden',
               cursor: onSelect ? 'pointer' : 'default',
@@ -236,7 +246,7 @@ function GridTile({
 
 export default function GridWall({
   posts, gridSize, transition, freshIds, beamingIds, savedIds, onTileRect, onSelect, paused = false,
-  intervalMs, compact = false,
+  intervalMs, compact = false, navigable = false,
 }: Props) {
   const cellCount = gridCellCount(gridSize);
   const ids = useMemo(() => posts.map((p) => p.id), [posts]);
@@ -267,10 +277,33 @@ export default function GridWall({
     });
   }, [ids, cellCount]);
 
+  // Paging by hand: the whole grid turns to the next screenful of photos, in
+  // a ripple from the top-left corner.
+  const pages = pageCount(ids.length, cellCount);
+  const pageRef = useRef(0);
+  const [page, setPage] = useState<number | null>(null);
+  const [wave, setWave] = useState(false);
+  const waveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (waveTimer.current !== null) clearTimeout(waveTimer.current); }, []);
+  const navEnabled = navigable && pages > 1 && !paused && (beamingIds?.size ?? 0) === 0;
+  const nav = useWallNav({
+    axis: 'x',
+    enabled: navEnabled,
+    onStep: (dir) => {
+      const to = wrapIndex(pageRef.current + dir, pages);
+      pageRef.current = to;
+      setPage(to);
+      setWave(true);
+      if (waveTimer.current !== null) clearTimeout(waveTimer.current);
+      waveTimer.current = setTimeout(() => setWave(false), 2000);
+      setGrid((g) => pageGrid(g, idsRef.current, cellCount, to));
+    },
+  });
+
   // The calm rotation: one tile per tick, nothing while paused.
   const every = intervalMs ?? gridRotationMs(gridSize);
   useEffect(() => {
-    if (paused) return;
+    if (paused || nav.held) return;
     const t = setInterval(() => {
       setGrid((g) => {
         const r = rotateGrid(g, idsRef.current, { protect: protectRef.current });
@@ -278,7 +311,7 @@ export default function GridWall({
       });
     }, every);
     return () => clearInterval(t);
-  }, [paused, every]);
+  }, [paused, every, nav.held]);
 
   const shownPosts = useMemo(
     () => grid.cells.map((id) => (id === null ? undefined : byId.get(id))),
@@ -290,7 +323,7 @@ export default function GridWall({
   );
   const firstEmptyCell = shownPosts.findIndex((p) => p === undefined);
 
-  return (
+  const tiles = (
     <div
       className="wall-grid grid h-full w-full"
       style={{
@@ -316,8 +349,31 @@ export default function GridWall({
           onSelect={onSelect}
           firstEmpty={cell === firstEmptyCell}
           compact={compact}
+          delay={wave && !reduced ? ((cell % gridSize) + Math.floor(cell / gridSize)) * 0.06 : 0}
         />
       ))}
+    </div>
+  );
+  if (!navigable) return tiles;
+  return (
+    <div
+      className="relative h-full w-full"
+      style={nav.bind.style}
+      onPointerDown={nav.bind.onPointerDown}
+      onPointerUp={nav.bind.onPointerUp}
+      onPointerCancel={nav.bind.onPointerCancel}
+      onClickCapture={nav.bind.onClickCapture}
+      onDragStart={nav.bind.onDragStart}
+    >
+      {tiles}
+      <WallNavArrows
+        axis="x"
+        enabled={navEnabled}
+        held={nav.held}
+        holdSeq={nav.holdSeq}
+        onStep={nav.step}
+        status={page === null ? undefined : `Page ${page + 1} of ${pages}`}
+      />
     </div>
   );
 }
