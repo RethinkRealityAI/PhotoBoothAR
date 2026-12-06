@@ -45,14 +45,18 @@ export interface WallNavBind {
 }
 
 export function useWallNav({
-  axis, enabled, onStep, swipe = true,
+  axis, enabled, onStep, swipe = true, busy = false,
 }: {
   axis: NavAxis;
-  /** False while paging makes no sense: one page only, an arrival on screen, the lightbox open. */
+  /** False while paging makes no sense: one page only, the lightbox open. */
   enabled: boolean;
   onStep: (step: NavStep) => void;
   /** Leave off where the browser already scrolls natively (masonry). */
   swipe?: boolean;
+  /** The layout cannot move right now (an arrival is landing). A step taken
+   *  meanwhile is kept, not dropped, and runs the moment it is free again:
+   *  a tap that "does nothing" reads as broken. */
+  busy?: boolean;
 }): { held: boolean; holdSeq: number; step: (s: NavStep) => void; poke: () => void; bind: WallNavBind } {
   const { onManual } = useContext(WallNavContext);
   const [held, setHeld] = useState(false);
@@ -78,11 +82,27 @@ export function useWallNav({
     if (holdTimer.current !== null) clearTimeout(holdTimer.current);
   }, []);
 
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  /** Net steps taken while busy (tap → twice = two pages on). */
+  const queued = useRef(0);
   const step = useCallback((s: NavStep) => {
     if (!enabledRef.current) return;
-    onStepRef.current(s);
     hold();
+    if (busyRef.current) {
+      queued.current = Math.max(-3, Math.min(3, queued.current + s));
+      return;
+    }
+    onStepRef.current(s);
   }, [hold]);
+  useEffect(() => {
+    if (busy || queued.current === 0) return;
+    const n = queued.current;
+    queued.current = 0;
+    if (!enabledRef.current) return;
+    const dir: NavStep = n > 0 ? 1 : -1;
+    for (let i = 0; i < Math.abs(n); i += 1) onStepRef.current(dir);
+  }, [busy]);
 
   /** Native scrolling (wheel, touch) counts as browsing too; it fires many
    *  times a second, so it re-arms the hold at most twice a second. */
@@ -112,25 +132,44 @@ export function useWallNav({
 
   const start = useRef<{ id: number; x: number; y: number } | null>(null);
   const swallowClick = useRef(false);
+  /** Ends the gesture wherever the finger or mouse is let go — a drag that
+   *  leaves the wall (onto the header, off the window) still counts. */
+  const endListener = useRef<((e: PointerEvent) => void) | null>(null);
+  const stopListening = useCallback(() => {
+    const l = endListener.current;
+    if (l === null) return;
+    endListener.current = null;
+    window.removeEventListener('pointerup', l, true);
+    window.removeEventListener('pointercancel', l, true);
+  }, []);
+  useEffect(() => stopListening, [stopListening]);
   const bind: WallNavBind = {
     onPointerDown: (e) => {
       if (!swipe || !enabledRef.current) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       start.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      stopListening();
+      const onEnd = (ev: PointerEvent) => {
+        const s0 = start.current;
+        if (s0 === null || s0.id !== ev.pointerId) return;
+        start.current = null;
+        stopListening();
+        if (ev.type !== 'pointerup') return;
+        const s = swipeStep(ev.clientX - s0.x, ev.clientY - s0.y, axis);
+        if (s === null) return;
+        // The release of a swipe also lands as a click on whatever tile it
+        // ended on: swallow that one, so a swipe never opens the lightbox.
+        swallowClick.current = true;
+        setTimeout(() => { swallowClick.current = false; }, 350);
+        step(s);
+      };
+      endListener.current = onEnd;
+      window.addEventListener('pointerup', onEnd, true);
+      window.addEventListener('pointercancel', onEnd, true);
     },
-    onPointerUp: (e) => {
-      const s0 = start.current;
-      start.current = null;
-      if (s0 === null || s0.id !== e.pointerId) return;
-      const s = swipeStep(e.clientX - s0.x, e.clientY - s0.y, axis);
-      if (s === null) return;
-      // The release of a swipe also lands as a click on whatever tile it
-      // ended on: swallow that one, so a swipe never opens the lightbox.
-      swallowClick.current = true;
-      setTimeout(() => { swallowClick.current = false; }, 400);
-      step(s);
-    },
-    onPointerCancel: () => { start.current = null; },
+    // Handled by the window listener above; kept so layouts can spread `bind`.
+    onPointerUp: () => {},
+    onPointerCancel: () => {},
     onClickCapture: (e) => {
       if (!swallowClick.current) return;
       swallowClick.current = false;
@@ -140,8 +179,11 @@ export function useWallNav({
     // A mouse drag over a photo would start the browser's image drag and
     // the swipe would never finish.
     onDragStart: (e) => { if (swipe) e.preventDefault(); },
+    // No browser panning at all on a swiped layout (the wall itself never
+    // scrolls): with `pan-y` a slightly diagonal swipe was claimed by the
+    // browser, which cancels the pointer and the swipe was lost.
     style: swipe
-      ? { touchAction: axis === 'x' ? 'pan-y pinch-zoom' : 'pan-x pinch-zoom', userSelect: 'none', WebkitUserSelect: 'none' }
+      ? { touchAction: 'pinch-zoom', userSelect: 'none', WebkitUserSelect: 'none' }
       : {},
   };
 
@@ -187,8 +229,8 @@ function Chevron({ dir }: { dir: 'left' | 'right' | 'up' | 'down' }) {
 }
 
 function Arrow({
-  dir, label, onClick, style, reduced,
-}: { dir: 'left' | 'right' | 'up' | 'down'; label: string; onClick: () => void; style: CSSProperties; reduced: boolean }) {
+  dir, label, onClick, style, reduced, visible,
+}: { dir: 'left' | 'right' | 'up' | 'down'; label: string; onClick: () => void; style: CSSProperties; reduced: boolean; visible: boolean }) {
   const [bursts, setBursts] = useState(0);
   const offset = dir === 'left' ? { x: -10 } : dir === 'right' ? { x: 10 } : dir === 'up' ? { y: -10 } : { y: 10 };
   return (
@@ -196,12 +238,15 @@ function Arrow({
       type="button"
       aria-label={label}
       className="wall-nav-arrow pointer-events-auto absolute flex items-center justify-center rounded-full"
+      // Faded out, never removed: on a touch screen the first tap is also what
+      // reveals the arrows, so a hidden arrow must still catch that tap.
       initial={{ opacity: 0, ...offset }}
-      animate={{ opacity: 1, x: 0, y: 0 }}
+      animate={visible ? { opacity: 1, x: 0, y: 0 } : { opacity: 0, ...offset }}
       exit={{ opacity: 0, ...offset }}
       whileHover={reduced ? undefined : { scale: 1.08 }}
       whileTap={{ scale: 0.9 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         setBursts((n) => n + 1);
@@ -261,23 +306,23 @@ export function WallNavArrows({
 }) {
   const reduced = usePrefersReducedMotion();
   const revealed = useReveal(hint);
-  const shown = enabled && (revealed || held);
+  const shown = revealed || held;
   const edge = 'max(10px, calc(18px * var(--wall-scale, 1)))';
   return (
     <div className="pointer-events-none absolute inset-0" style={{ zIndex: 30 }}>
       <AnimatePresence>
-        {shown && (axis === 'x' ? (
+        {enabled && (axis === 'x' ? (
           <>
-            <Arrow key="prev" dir="left" label="Previous page" reduced={reduced} onClick={() => onStep(-1)}
+            <Arrow key="prev" dir="left" label="Previous page" reduced={reduced} visible={shown} onClick={() => onStep(-1)}
               style={{ left: edge, top: '50%', marginTop: 'min(-22px, calc(-28px * var(--wall-scale, 1)))' }} />
-            <Arrow key="next" dir="right" label="Next page" reduced={reduced} onClick={() => onStep(1)}
+            <Arrow key="next" dir="right" label="Next page" reduced={reduced} visible={shown} onClick={() => onStep(1)}
               style={{ right: edge, top: '50%', marginTop: 'min(-22px, calc(-28px * var(--wall-scale, 1)))' }} />
           </>
         ) : (
           <>
-            <Arrow key="prev" dir="up" label="Previous page" reduced={reduced} onClick={() => onStep(-1)}
+            <Arrow key="prev" dir="up" label="Previous page" reduced={reduced} visible={shown} onClick={() => onStep(-1)}
               style={{ right: edge, top: 'calc(50% - max(50px, calc(64px * var(--wall-scale, 1))))' }} />
-            <Arrow key="next" dir="down" label="Next page" reduced={reduced} onClick={() => onStep(1)}
+            <Arrow key="next" dir="down" label="Next page" reduced={reduced} visible={shown} onClick={() => onStep(1)}
               style={{ right: edge, top: 'calc(50% + max(6px, calc(8px * var(--wall-scale, 1))))' }} />
           </>
         ))}

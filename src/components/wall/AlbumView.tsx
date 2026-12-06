@@ -13,16 +13,17 @@
  * Polaroid edge around a frame reads as a frame in a frame. The photo corners
  * are what make it an album.
  *
- * Placement is pure and deterministic (lib/albumLayout): a photo keeps its
- * spot and tilt all night, and the pages fill in the order photos were taken,
- * so new photos only ever extend the last page or start a new one.
+ * Placement is pure and deterministic (lib/albumLayout). The book opens on
+ * the NEWEST page, newest photo first, and turning onward goes back through
+ * the evening; only that newest page changes as photos arrive, so a page a
+ * guest already turned past never reshuffles.
  *
  * THE ARRIVAL BEAM STILL LANDS. ArrivalBeam measures its destination once,
  * when the ceremony starts, so a photo that is mid-ceremony must already be
  * on screen in that same commit: the spread holding a beaming photo is shown
  * straight away (no page turn) and the photo reports its rectangle from a
  * layout effect, held invisible until the beam lands — the GridWall contract.
- * After an arrival the next turn goes to the newest page, so the room sees it.
+ * After an arrival the next turn goes back to the front, so the room sees it.
  *
  * Only the open spread (and, mid-turn, the one being turned to) is mounted,
  * so a 400-photo album costs the same as an 8-photo one.
@@ -32,7 +33,7 @@ import { motion } from 'motion/react';
 import type { Post } from '../../types';
 import PostImage from '../ui/PostImage';
 import type { BeamRect } from '../../lib/wallArrivals';
-import { albumHoldSec, albumPages, albumSpreads, nextSpread, pageSlots, spreadOf } from '../../lib/albumLayout';
+import { albumHoldSec, albumPagesNewestFirst, albumSpreads, nextSpread, pageSlots, spreadOf } from '../../lib/albumLayout';
 import { usePrefersReducedMotion } from './wallHooks';
 import { WallNavArrows, useWallNav } from './WallNav';
 import { wrapIndex, type NavStep } from '../../lib/wallNav';
@@ -290,7 +291,7 @@ export default function AlbumView({
   const perSpread: 1 | 2 = twoUp ? 2 : 1;
   const ids = useMemo(() => posts.map((p) => p.id), [posts]);
   const byId = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
-  const pages = useMemo(() => albumPages(ids), [ids]);
+  const pages = useMemo(() => albumPagesNewestFirst(ids), [ids]);
   const spreads = useMemo(() => albumSpreads(pages, perSpread), [pages, perSpread]);
   const count = spreads.length;
 
@@ -332,16 +333,19 @@ export default function AlbumView({
     setPendingNewest(spreadOf(spreads, newestId));
   }, [newestId, spreads]);
 
-  // Turning by hand. A tap mid-turn is ignored rather than queued: the
-  // page under the finger is the one they meant.
+  // Turning by hand. A tap mid-turn is never dropped: the page being turned
+  // lands at once and the next turn starts from it, so quick taps flip
+  // through the book instead of seeming to do nothing.
   const nav = useWallNav({
     axis: 'x',
-    enabled: navigable && count > 1 && !paused && beamingSpread < 0,
+    enabled: navigable && count > 1,
+    busy: paused || beamingSpread >= 0,
     onStep: (dir) => {
-      if (turningTo !== null) return;
-      const to = wrapIndex(shown + dir, count);
+      const from = turningTo ?? shown;
+      const to = wrapIndex(from + dir, count);
       setPendingNewest(-1);
-      if (reduced) { setSpread(to); return; }
+      if (turningTo !== null) setSpread(turningTo);
+      if (reduced) { setTurningTo(null); setSpread(to); return; }
       setTurnDir(dir);
       setTurnSec(MANUAL_TURN_SEC);
       setTurningTo(to);
@@ -522,7 +526,7 @@ export default function AlbumView({
         </div>
       )}
       {navigable && (
-        <WallNavArrows axis="x" enabled={navigable && count > 1 && !paused && beamingSpread < 0} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />
+        <WallNavArrows axis="x" enabled={navigable && count > 1} held={nav.held} holdSeq={nav.holdSeq} onStep={nav.step} />
       )}
     </div>
   );

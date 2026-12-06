@@ -10,9 +10,11 @@
  * keeps its exact spot and angle on its page all evening, every screen draws
  * the same album, and tests can pin it.
  *
- * Pages fill in the order photos were taken (oldest first), so a new photo
- * only ever lands on the last page or starts a new one: the pages a guest
- * has already seen never reshuffle.
+ * Pages are CUT in the order photos were taken (oldest first), so a new photo
+ * only ever lands on the newest page or starts a new one: a page a guest has
+ * already seen never reshuffles. The book is SHOWN newest first
+ * (albumPagesNewestFirst): it opens on the latest photos and turning onward
+ * goes back through the evening.
  */
 
 /** How many photos go on page `i`: 4, 4, 3, repeating — the variety reads
@@ -32,6 +34,14 @@ export function albumPages(idsNewestFirst: readonly string[]): string[][] {
     at += n;
   }
   return pages;
+}
+
+/**
+ * The album as the wall shows it: the newest page first, and on every page the
+ * newest photo first. Only the newest page ever changes as photos arrive.
+ */
+export function albumPagesNewestFirst(idsNewestFirst: readonly string[]): string[][] {
+  return albumPages(idsNewestFirst).reverse().map((page) => [...page].reverse());
 }
 
 /** Pages → spreads (2 pages side by side on a wide screen, 1 on a narrow one). */

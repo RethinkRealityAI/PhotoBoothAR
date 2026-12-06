@@ -380,10 +380,11 @@ export default function MarqueeGrid({ posts, scrollSpeed, viewportH, savedIds, o
   // Sliding by hand: every row moves the way the finger went, most of a
   // screen at a time; the drift holds while the person looks.
   const [nudge, setNudge] = useState<Nudge>({ seq: 0, px: 0 });
-  const navEnabled = navigable && posts.length > 0 && !paused;
+  const navEnabled = navigable && posts.length > 0;
   const nav = useWallNav({
     axis: 'x',
     enabled: navEnabled,
+    busy: paused,
     onStep: (dir) => setNudge((n) => ({ seq: n.seq + 1, px: dir * Math.max(240, width * 0.8) })),
   });
 

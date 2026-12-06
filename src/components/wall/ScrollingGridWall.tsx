@@ -145,10 +145,11 @@ export default function ScrollingGridWall({
   // Gliding by hand: one screenful (all the rows on screen) up or down.
   const glide = useRef(0);
   useEffect(() => () => cancelAnimationFrame(glide.current), []);
-  const navEnabled = navigable && scrolls && periodH > 0 && !paused && !arriving;
+  const navEnabled = navigable && scrolls && periodH > 0;
   const nav = useWallNav({
     axis: 'y',
     enabled: navEnabled,
+    busy: paused || arriving,
     onStep: (dir) => {
       cancelAnimationFrame(glide.current);
       const from = offset.current;

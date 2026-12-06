@@ -5,6 +5,10 @@
  * MosaicGrid — responsive masonry-style grid of all wall posts, newest first.
  * Columns: 2 on sm, 3 on md, 4 on lg, 5 on xl.
  *
+ * Platform walls place every card themselves (lib/wallMasonry): newest across
+ * the top row, left to right, each card in the shortest column. Legacy walls
+ * keep the CSS `columns` box, which fills down one column before the next.
+ *
  * Supports media_type:'image'|'video'.
  *
  * Videos: only the newest MOSAIC_VIDEO_CAP actually play. Browsers cap
@@ -24,6 +28,7 @@ import PostImage from '../ui/PostImage';
 import { MOSAIC_VIDEO_CAP, autoplayVideoIds, mosaicTileMaxH } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
 import { WallNavArrows, useWallNav } from './WallNav';
+import { masonryColumns, masonryLayout } from '../../lib/wallMasonry';
 
 interface Props {
   posts: Post[];
@@ -233,7 +238,8 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
   }, [navigable]);
   const nav = useWallNav({
     axis: 'y',
-    enabled: navigable && overflows && (beamingIds?.size ?? 0) === 0,
+    enabled: navigable && overflows,
+    busy: (beamingIds?.size ?? 0) > 0,
     swipe: false,
     onStep: (dir) => {
       const el = scroller.current;
@@ -250,6 +256,27 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
   const playable = useMemo(() => autoplayVideoIds(posts, MOSAIC_VIDEO_CAP), [posts]);
   const maxH = mosaicTileMaxH(viewportH ?? 0);
 
+  // Platform: measure the room once per resize and place every card.
+  const [room, setRoom] = useState<{ w: number; cols: number; gap: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!platformPolish) return;
+    const el = columns.current;
+    if (el === null) return;
+    const measure = () => {
+      const scale = parseFloat(getComputedStyle(el).getPropertyValue('--wall-scale')) || 1;
+      const next = { w: el.clientWidth, cols: masonryColumns(window.innerWidth), gap: 12 * scale };
+      setRoom((cur) => (cur && cur.w === next.w && cur.cols === next.cols && cur.gap === next.gap ? cur : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [platformPolish]);
+  const placed = useMemo(
+    () => (platformPolish && room !== null && room.w > 0 ? masonryLayout(posts, room.w, room.cols, room.gap, maxH) : null),
+    [platformPolish, room, posts, maxH],
+  );
+
   const columnsStyle = {
     columns: 'var(--wall-cols, 4)',
     columnGap: 'calc(12px * var(--wall-scale, 1))',
@@ -263,16 +290,21 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
         @media (min-width: 1536px) { :root { --wall-cols: 5 } }
       `}</style>
 
-      {posts.map((post, i) => {
+      {(platformPolish && placed === null ? [] : posts).map((post, i) => {
         const isFresh = freshIds?.has(post.id) ?? false;
         const isBeaming = beamingIds?.has(post.id) ?? false;
+        const box = placed?.boxes.get(post.id);
         return (
           <motion.div
             key={post.id}
             className="break-inside-avoid"
-            style={{ marginBottom: 'calc(12px * var(--wall-scale, 1))' }}
-            initial={{ opacity: 0, y: 24, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            style={box
+              ? { position: 'absolute', left: 0, top: 0, width: box.w, height: box.h }
+              : { marginBottom: 'calc(12px * var(--wall-scale, 1))' }}
+            // Placed cards glide to their new spot when a photo arrives and
+            // everything moves along one place.
+            initial={box ? { opacity: 0, x: box.x, y: box.y + 24, scale: 0.94 } : { opacity: 0, y: 24, scale: 0.94 }}
+            animate={box ? { opacity: 1, x: box.x, y: box.y, scale: 1 } : { opacity: 1, y: 0, scale: 1 }}
             transition={{
               duration: 0.55,
               delay: Math.min(i * 0.04, 0.8),
@@ -317,10 +349,10 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
           onWheel={navigable && overflows ? nav.poke : undefined}
           onTouchMove={navigable && overflows ? nav.poke : undefined}
         >
-          <div ref={columns} style={columnsStyle}>{content}</div>
+          <div ref={columns} className="relative w-full" style={{ height: placed?.height ?? 0 }}>{content}</div>
         </div>
         {navigable && (
-          <WallNavArrows axis="y" enabled={overflows && (beamingIds?.size ?? 0) === 0} held={false} onStep={nav.step} />
+          <WallNavArrows axis="y" enabled={overflows} held={false} onStep={nav.step} />
         )}
       </div>
     );
