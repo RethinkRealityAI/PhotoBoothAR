@@ -89,6 +89,7 @@ vi.mock('./xr8Engine', () => ({
   },
 }));
 
+const MP_LANDMARKS = { t: 9, landmarks: [], matrix: [], aspect: 0.5625 };
 vi.mock('./mediapipeEngine', () => ({
   createMediapipeEngine: (opts: { onLost?: (reason: string) => void } = {}) => ({
     id: 'mediapipe',
@@ -109,6 +110,7 @@ vi.mock('./mediapipeEngine', () => ({
     getAnalysedFrame: () => (h.state.mpSnapshot ? (h.state.mpFrame as HTMLCanvasElement) : null),
     getDetectionCanvas: () => null,
     lastStagingMs: () => 0,
+    getLatestLandmarks: () => (h.state.mpReady ? MP_LANDMARKS : null),
     isReady: () => h.state.mpReady,
     poll: (_v: unknown, now: number) => { h.state.mpPolls++; return h.state.mpReady ? sample(now, { smile: 1 }) : null; },
     pollBlendshapes: (_v: unknown, now: number) => { h.state.mpBlendPolls++; return h.state.mpReady ? sample(now, { smile: 0.5 }) : null; },
@@ -407,6 +409,23 @@ describe('face-engine manager', () => {
     expect(m.faceMeshAvailable()).toBe(false);
     expect(m.getTrackedFaceMesh()).toBeNull();
     expect(m.getTrackedFaceMeshTopology()).toBeNull();
+    // Face Paint's backup source: MediaPipe's landmarks, now that MediaPipe is the pose engine.
+    expect(m.getMediapipeFaceLandmarks()).toBe(MP_LANDMARKS);
+  });
+
+  it('MediaPipe landmarks are handed to Face Paint ONLY while MediaPipe is the pose engine on a platform surface', async () => {
+    m.setFaceTrackingMode('hybrid');
+    h.state.xr8Init = 'manual';
+    await m.initFaceEngine(); // hybrid: MediaPipe drives the pose until 8th Wall is up
+    await until(() => m.getActiveFaceEngineInfo().active === 'mediapipe');
+    expect(m.getMediapipeFaceLandmarks()).toBe(MP_LANDMARKS);
+    await until(() => h.state.xr8Ctl.length > 0);
+    h.state.xr8Ctl[0].resolve();
+    await until(() => m.getActiveFaceEngineInfo().active === 'hybrid');
+    expect(m.getMediapipeFaceLandmarks()).toBeNull(); // 8th Wall's own mesh is the one to use
+    m.setFaceTrackingMode('mediapipe', { legacy: true });
+    await until(() => m.getActiveFaceEngineInfo().active === 'mediapipe');
+    expect(m.getMediapipeFaceLandmarks()).toBeNull(); // legacy output stays byte-identical
   });
 
   describe('frame-lock', () => {

@@ -13,6 +13,8 @@ const fl = vi.hoisted(() => ({
   throwNext: 0,
   resets: 0,
   alive: true,
+  /** What the next detections return (null = no face). */
+  face: null as unknown,
 }));
 vi.mock('../faceTracking', () => ({
   getFaceLandmarker: () => (fl.alive
@@ -20,7 +22,7 @@ vi.mock('../faceTracking', () => ({
       detectForVideo: (input: unknown) => {
         fl.inputs.push(input);
         if (fl.throwNext > 0) { fl.throwNext--; throw new Error('context lost'); }
-        return { faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [] };
+        return fl.face ?? { faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [] };
       },
     }
     : null),
@@ -85,7 +87,7 @@ const vid = (w = 1080, h = 1920) => {
 beforeEach(() => {
   made = [];
   frame = 1;
-  Object.assign(fl, { inputs: [], throwNext: 0, resets: 0, alive: true });
+  Object.assign(fl, { inputs: [], throwNext: 0, resets: 0, alive: true, face: null });
   FRAME_INFERENCE_TOKEN.frame = Number.NaN;
   (globalThis as { document?: unknown }).document = {
     createElement: () => fakeCanvas(),
@@ -108,6 +110,27 @@ describe('detectInputSize', () => {
 });
 
 describe('mediapipe engine detection path', () => {
+  it('keeps the latest pose sample\'s landmarks for Face Paint, and clears them when the face goes', () => {
+    const e = createMediapipeEngine();
+    const v = vid();
+    const data = Array.from({ length: 16 }, (_, i) => i);
+    const points = lm(478);
+    fl.face = result({ faceLandmarks: [points], facialTransformationMatrixes: [{ rows: 4, columns: 4, data }] });
+    expect(e.getLatestLandmarks()).toBeNull();
+    e.poll(v, 100);
+    expect(e.getLatestLandmarks()).toEqual({ t: 100, landmarks: points, matrix: data, aspect: 1080 / 1920 });
+    fl.face = null;
+    frame++;
+    e.poll(v, 200);
+    expect(e.getLatestLandmarks()).toBeNull();
+    fl.face = result({ faceLandmarks: [points], facialTransformationMatrixes: [{ rows: 4, columns: 4, data }] });
+    frame++;
+    e.poll(v, 300);
+    e.dispose();
+    expect(e.getLatestLandmarks()).toBeNull();
+    fl.face = null;
+  });
+
   it('legacy (default) path: the landmarker reads the <video> element itself — no canvas, no token', () => {
     const e = createMediapipeEngine();
     const v = vid();

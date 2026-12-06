@@ -97,6 +97,21 @@ export interface MediapipeFaceEngine extends FaceEngine {
   getDetectionCanvas(): HTMLCanvasElement | null;
   /** Main-thread cost of the latest frame staging (snapshot + downscale), ms. Diagnostics. */
   lastStagingMs(): number;
+  /**
+   * The latest POSE sample's raw landmarks (normalized to the full frame) with its matrix, or
+   * null when that sample found no face. Face Paint builds its mesh from these when 8th Wall
+   * is not running (lib/facePaint/mpMesh.ts). The arrays are the result's own: read, never keep.
+   */
+  getLatestLandmarks(): MediapipeLandmarks | null;
+}
+
+export interface MediapipeLandmarks {
+  /** performance.now() of the sample (same `t` as its FaceSample). */
+  t: number;
+  landmarks: ArrayLike<{ x: number; y: number }>;
+  matrix: ArrayLike<number>;
+  /** Width / height of the frame the landmarks are normalized to. */
+  aspect: number;
 }
 
 export interface MediapipeEngineOptions {
@@ -130,6 +145,7 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
   let smallCtx: CanvasRenderingContext2D | null = null;
   let throws = 0;
   let stagingMs = 0;
+  let latestLm: MediapipeLandmarks | null = null;
 
   function ensure2d(c: HTMLCanvasElement | null, w: number, h: number): CanvasRenderingContext2D | null {
     if (!c) return null;
@@ -214,7 +230,12 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
       markDetected(gate, now, videoTime);
       const out = detect(stage(video, snapshotOn), now);
       snapValid = out !== null && snapshotOn && snap !== null && platform;
-      return out === null ? null : sampleFromResult(out.r, now);
+      if (out === null) return null;
+      const lm = out.r?.faceLandmarks?.[0];
+      const mx = out.r?.facialTransformationMatrixes?.[0]?.data;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      latestLm = lm && mx && vw > 0 && vh > 0 ? { t: now, landmarks: lm, matrix: mx, aspect: vw / vh } : null;
+      return sampleFromResult(out.r, now);
     },
     pollBlendshapes(video, now) {
       if (getFaceLandmarker() === null) return null;
@@ -254,12 +275,16 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
     lastStagingMs() {
       return stagingMs;
     },
+    getLatestLandmarks() {
+      return latestLm;
+    },
     dispose() {
       // Deliberately does NOT close the landmarker: it is a cached module
       // singleton (faceTracking.ts) the hand tracker's fileset sits beside, it
       // holds no WebGL context (CPU delegate), and re-creating it on every
       // filter switch would leave the guest untracked for the re-init.
       snapValid = false;
+      latestLm = null;
     },
   };
 }
