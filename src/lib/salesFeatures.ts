@@ -308,6 +308,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         icon: 'users',
         tag: 'New',
       },
+      {
+        id: 'wall-save',
+        title: 'Save the whole wall',
+        line: 'Guests and hosts pick as many photos and clips off the wall as they like, or all of them, and save them in one go.',
+        detail: 'Straight to Photos on an iPhone, or one .zip. Search results save in one tap. Never shown on the projected venue screen.',
+        icon: 'smartphone',
+        tag: 'New',
+        demo: { label: 'Try it on the demo wall', path: '/e/guest-magic-test/wall' },
+      },
     ],
   },
   {

@@ -34,13 +34,15 @@
  */
 import { useEffect, useState, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen, Columns2, GalleryHorizontal, LayoutDashboard, LayoutGrid, MonitorPlay, Orbit, QrCode, Trash2, Trophy, UserRound, X } from 'lucide-react';
+import { BookOpen, Columns2, Download, GalleryHorizontal, LayoutDashboard, LayoutGrid, MonitorPlay, Orbit, QrCode, Trash2, Trophy, UserRound, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../store';
 import { useEvent } from '../events/EventContext';
 import { fetchPostsResult, subscribeToPosts, subscribeToSettings, untagPost } from '../lib/db';
 import { getSavedPhotos, getGuestName, getCoverNames } from '../lib/session';
 import WallSearch from './wall/WallSearch';
+import WallSaveSheet from './wall/WallSaveSheet';
+import { wallSaveVisible, type WallSaveFilter } from '../lib/wallSave';
 import { Post } from '../types';
 import EventBackground from './ui/EventBackground';
 import { Wordmark } from './ui/EventLogo';
@@ -119,7 +121,7 @@ import {
   useWakeLock,
   useWallViewport,
 } from './wall/wallHooks';
-import { findDecision, mineChipVisible, minePosts, readPostParam, stripPostParam } from '../lib/wallFindYours';
+import { findDecision, MINE_MAX_WIDTH, mineChipVisible, minePosts, readPostParam, stripPostParam } from '../lib/wallFindYours';
 import { LOCAL_BURST, newBucket, takeToken, type Bucket, type Point, type ReactionEmoji } from '../lib/wallReactions';
 import { createReactTransport, type ReactTransport } from '../lib/wallReactTransport';
 import { useReactionFloaters } from './wall/ReactionLayer';
@@ -819,6 +821,24 @@ export default function Wall() {
     setSlideshowIndex(0);
   }, []);
 
+  // ── Save photos (bulk): any real platform wall that is not projecting ──
+  const saveOn = wallSaveVisible({ platform, preview, projecting: projectionMode });
+  /** null = closed; otherwise what it opened with. */
+  const [saveSheet, setSaveSheet] = useState<{ filter: WallSaveFilter; preselect: string[] } | null>(null);
+  useEffect(() => {
+    if (!saveOn) setSaveSheet(null);
+  }, [saveOn]);
+  /** Phones: a labelled chip under the bar (the header icon is sm+ only). */
+  const savePhoneChip = saveOn && viewport.width < MINE_MAX_WIDTH;
+  const openSave = useCallback((preselect: string[] = []) => {
+    setLightboxPost(null);
+    setSearchQuery(null);
+    // Showing only theirs: open on Mine with all of them picked.
+    setSaveSheet(filterMine && preselect.length === 0
+      ? { filter: 'mine', preselect: minePosts(guestPosts, savedIds).map((p) => p.id) }
+      : { filter: 'all', preselect });
+  }, [filterMine, guestPosts, savedIds]);
+
   /** Effective QR visibility: this device's override, else the host's setting.
    *  Declared here because the empty-wall placeholder below needs it. */
   //
@@ -1444,15 +1464,16 @@ export default function Wall() {
             onProject={() => setProjectionMode(true)}
             driftStyle={driftStyle}
             onSearch={preview ? undefined : () => openSearch('')}
+            onSave={saveOn ? () => openSave() : undefined}
             music={musicOn ? {
               on: !musicCtl.muted,
               onToggle: () => musicCtl.setMuted(!musicCtl.muted),
               nowPlaying: musicCtl.track ? `${musicCtl.track.title} · ${musicCtl.track.artist}` : null,
               onSkip: musicCtl.status === 'playing' ? musicCtl.skip : undefined,
             } : undefined}
-            extra={mineChip && galleryState === 'ready' && platformView !== 'leaderboard' ? (
+            extra={(mineChip || savePhoneChip) && galleryState === 'ready' && platformView !== 'leaderboard' ? (
               <div className="flex items-center justify-center gap-2">
-              <button
+              {mineChip && <button
                 type="button"
                 onClick={toggleMine}
                 aria-pressed={filterMine}
@@ -1463,7 +1484,19 @@ export default function Wall() {
               >
                 <UserRound className="h-4 w-4" aria-hidden />
                 {filterMine ? `Yours (${mineCount}) · Show all` : `Mine (${mineCount})`}
-              </button>
+              </button>}
+              {savePhoneChip && (
+                <button
+                  type="button"
+                  onClick={() => openSave()}
+                  aria-label={filterMine ? 'Save my photos' : 'Save photos'}
+                  className="wall-tab wall-glass pressable flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 min-h-11 font-sans font-medium text-champagne hover:text-ivory transition-colors"
+                  style={{ fontSize: 'calc(12px * var(--wall-scale, 1))' }}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  {filterMine ? 'Save' : 'Save photos'}
+                </button>
+              )}
               {/* Showing only theirs: the way to take some down, in bulk. */}
               {filterMine && (
                 <Link
@@ -1752,6 +1785,22 @@ export default function Wall() {
             viewerNames={viewerNames}
             onOpenPost={setLightboxPost}
             onClose={() => setSearchQuery(null)}
+            onSaveResults={saveOn ? (ids) => openSave(ids) : undefined}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── Save photos: pick many (or all) and keep them in one go ── */}
+      <AnimatePresence>
+        {saveOn && saveSheet !== null && (
+          <WallSaveSheet
+            key="wall-save"
+            posts={guestPosts}
+            mineIds={savedIds}
+            preselect={saveSheet.preselect}
+            initialFilter={saveSheet.filter}
+            viewportWidth={viewport.width}
+            onClose={() => setSaveSheet(null)}
           />
         )}
       </AnimatePresence>
