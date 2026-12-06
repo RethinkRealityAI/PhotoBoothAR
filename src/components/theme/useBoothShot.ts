@@ -21,6 +21,8 @@ import { buildCatalog } from '../../lib/catalog';
 import { effectiveOpeningLookId } from '../../lib/openingLook';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
+import { coverTemplateOfId, normalizeCovers } from '../../lib/cover/spec';
+import { useCoverArt } from '../booth/useCoverArt';
 import { BOOTH_STANDIN } from './samplePhotos';
 
 /** Newest photos checked before giving up and cropping a strip. */
@@ -141,6 +143,44 @@ export function useHeroFrameUrl(): string | undefined {
   );
 }
 
+/** Longest the phone screen waits for an opening cover to be drawn before
+ *  falling back to the catalogue frame. */
+const COVER_DRAW_TIMEOUT_MS = 4000;
+
+/**
+ * When the opening Look is one of the event's magazine covers (platform
+ * only), that cover's art drawn on this device. Covers are drawn at runtime
+ * (useCoverArt), so they are never in the catalogue heroFrameUrl reads.
+ * `pending` while it is being drawn; a cover that fails to draw (or takes
+ * longer than COVER_DRAW_TIMEOUT_MS) stops being pending with no url, and
+ * the screen falls back to the catalogue frame.
+ */
+function useOpeningCover(): { pending: boolean; url?: string } {
+  const { config, source } = useEvent();
+  const wallDefault = useStore((s) => s.wallSettings.defaultExperienceId);
+  const template = source === 'db'
+    ? coverTemplateOfId(effectiveOpeningLookId(wallDefault, config.defaultExperienceId))
+    : null;
+  const rawCovers = config.arContent.covers;
+  const covers = useMemo(
+    () => (template === null ? [] : normalizeCovers(rawCovers).filter((c) => c.template === template)),
+    [template, rawCovers],
+  );
+  const art = useCoverArt(covers, config.copy.eventName, []);
+  const [timedOut, setTimedOut] = useState(false);
+  const wanted = covers.length > 0;
+  useEffect(() => {
+    setTimedOut(false);
+    if (!wanted) return;
+    const t = setTimeout(() => setTimedOut(true), COVER_DRAW_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [wanted, template]);
+  if (!wanted || template === null) return { pending: false };
+  const url = art[template];
+  if (url !== undefined) return { pending: false, url };
+  return { pending: !timedOut };
+}
+
 /** The looks floating round the booth preview (scenePage.boothShowcase). */
 export function useBoothShowcase(max = 6): ShowcaseCard[] {
   const catalog = useBoothCatalog();
@@ -171,11 +211,13 @@ function decodeImage(url: string): Promise<void> {
  *  empty screen meanwhile, and the finished screen arrives once. */
 export function useBoothScreen(): BoothScreen | null {
   const { config } = useEvent();
-  const frameUrl = useHeroFrameUrl();
+  const heroUrl = useHeroFrameUrl();
+  const cover = useOpeningCover();
+  const frameUrl = cover.url ?? heroUrl;
   const experiencesLoaded = useStore((s) => s.experiencesLoaded);
   const target = useMemo(
-    () => (experiencesLoaded ? boothScreen(frameUrl, BOOTH_STANDIN, config.boothScreen) : null),
-    [experiencesLoaded, frameUrl, config.boothScreen],
+    () => (experiencesLoaded && !cover.pending ? boothScreen(frameUrl, BOOTH_STANDIN, config.boothScreen) : null),
+    [experiencesLoaded, cover.pending, frameUrl, config.boothScreen],
   );
   const [shown, setShown] = useState<BoothScreen | null>(null);
   useEffect(() => {
