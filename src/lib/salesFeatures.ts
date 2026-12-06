@@ -249,7 +249,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'wall-browse',
         title: 'Flip through the wall',
-        line: 'Anyone at the screen can swipe or tap arrows to page through every wall style, then it carries on by itself.',
+        line: 'Anyone at the screen can swipe or tap arrows to page through every wall style, newest photos first, then it carries on by itself.',
         detail: 'Works on touch screens, laptops and with arrow keys. Arrows only show when someone touches the screen.',
         icon: 'monitor',
         tag: 'New',

@@ -486,12 +486,12 @@ export function gridCellCount(size: WallGridSize): number {
 /** Names and one-line descriptions for each layout — the wall's view tabs
  *  and the host's Wall design picker read the same words. */
 export const WALL_LAYOUT_META: Readonly<Record<WallLayout, { label: string; blurb: string }>> = {
-  grid: { label: 'Grid', blurb: 'An edge-to-edge wall of live tiles that turn over one at a time.' },
+  grid: { label: 'Grid', blurb: 'An edge-to-edge wall of live tiles, newest first, turning a page at a time.' },
   masonry: { label: 'Gallery', blurb: 'Every photo in a flowing masonry wall, newest first.' },
   marquee: { label: 'Scrolling', blurb: 'Rows of photos gliding past in opposite directions.' },
   carousel: { label: 'Carousel', blurb: 'A slow turning ring of photos in 3D.' },
   slideshow: { label: 'Slideshow', blurb: 'One photo at a time, full screen, with a gentle drift.' },
-  album: { label: 'Album', blurb: 'Photos stamped onto the pages of an album that turns a page every few seconds.' },
+  album: { label: 'Album', blurb: 'Photos stamped onto album pages, newest first, turning a page every few seconds.' },
 };
 
 export const WALL_TRANSITION_META: Readonly<Record<WallTransition, { label: string }>> = {

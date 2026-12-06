@@ -257,3 +257,51 @@ export function pageGrid(prev: GridState, ids: readonly string[], cellCount: num
   }
   return { cells, lastCell: null, tick, lastShown, seen };
 }
+
+/* ------------------------------------------------------------------ */
+/* Newest first (the live wall's grid since Dec 2026)                   */
+/* ------------------------------------------------------------------ */
+//
+// Dapo: "make sure the live wall photos are showing by date and time so most
+// recent first". The grid now reads like a book of pages in date order: page
+// one is the newest photos (top-left = the very latest), and the grid turns
+// to the next page of older photos on a calm cadence, then back to the
+// front. A new photo sends it back to page one, where it lands top-left.
+// The rotation scheduler above (rotateGrid/syncGrid) is kept for reference
+// and its tests, but no layout draws with it any more.
+
+/** How long the grid holds one page before turning to the next. */
+export function gridPageMs(gridSize: number): number {
+  if (gridSize <= 3) return 9000;
+  if (gridSize === 4) return 11000;
+  return 13000;
+}
+
+/** Page `page` of the newest-first ids, cell by cell (null past the end). Wraps. */
+export function gridPageCells(ids: readonly string[], cellCount: number, page: number): (string | null)[] {
+  const n = Math.max(0, Math.floor(cellCount));
+  const unique = dedupe(ids);
+  const pages = n > 0 ? Math.max(1, Math.ceil(unique.length / n)) : 1;
+  const p = ((Math.trunc(Number.isFinite(page) ? page : 0) % pages) + pages) % pages;
+  return Array.from({ length: n }, (_, i) => unique[p * n + i] ?? null);
+}
+
+/**
+ * Which page to show after the post list changed. A genuinely new photo
+ * (a newest id the grid has not seen before) sends the grid back to the
+ * front; anything else (a removal, an older backfill) keeps the page, wrapped
+ * into range.
+ */
+export function datedGridPage(
+  page: number,
+  ids: readonly string[],
+  cellCount: number,
+  seen: ReadonlySet<string>,
+): { page: number; arrival: boolean } {
+  const newest = ids[0];
+  if (newest !== undefined && !seen.has(newest)) return { page: 0, arrival: true };
+  const n = Math.max(1, Math.floor(cellCount));
+  const pages = Math.max(1, Math.ceil(dedupe(ids).length / n));
+  const p = Number.isFinite(page) ? Math.trunc(page) : 0;
+  return { page: ((p % pages) + pages) % pages, arrival: false };
+}

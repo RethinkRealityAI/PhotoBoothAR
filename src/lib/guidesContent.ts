@@ -1272,7 +1272,7 @@ const RUN_THE_NIGHT: GuideDoc = {
         },
         {
           title: 'Give the wall its own look',
-          body: 'In your event’s Wall tab, open Wall design. Layout sets how the photos fill the screen: Grid, Gallery, Scrolling (rows gliding past in opposite directions), Carousel or Slideshow. Grid comes in 3 × 3, 4 × 4 or 5 × 5 live tiles that turn over one at a time, and you choose how a tile changes: Flip, Fade or Zoom. Backdrop sets what sits behind the photos: your event theme, one of the gradients, a solid colour or an image of your own. Light or dark sets the text, and Auto follows the backdrop you picked. The preview updates as you go, so you can see it before the room does.',
+          body: 'In your event’s Wall tab, open Wall design. Layout sets how the photos fill the screen: Grid, Gallery, Scrolling (rows gliding past in opposite directions), Carousel or Slideshow. Every layout shows the newest photos first. Grid comes in 3 × 3, 4 × 4 or 5 × 5 live tiles that turn a page at a time through the night’s photos, and you choose how a tile changes: Flip, Fade or Zoom. Backdrop sets what sits behind the photos: your event theme, one of the gradients, a solid colour or an image of your own. Light or dark sets the text, and Auto follows the backdrop you picked. The preview updates as you go, so you can see it before the room does.',
           tip: 'A dark backdrop reads best on a projector; a light one suits a daytime TV in a bright room.',
         },
         {

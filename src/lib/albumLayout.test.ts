@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { albumHoldSec, albumPages, albumSpreads, nextSpread, pageSlots, photosOnPage, spreadOf, tiltFor } from './albumLayout';
+import { albumHoldSec, albumPages, albumPagesNewestFirst, albumSpreads, nextSpread, pageSlots, photosOnPage, spreadOf, tiltFor } from './albumLayout';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${n - 1 - i}`); // newest first: p(n-1)..p0
 
@@ -17,6 +17,17 @@ describe('albumLayout', () => {
     const after = albumPages(ids(10));
     expect(after.slice(0, before.length - 1)).toEqual(before.slice(0, -1));
     expect(after[after.length - 1]).toContain('p9');
+  });
+
+  it('shows the newest page first, newest photo first, and keeps older pages still', () => {
+    const pages = albumPagesNewestFirst(ids(12));
+    expect(pages[0]).toEqual(['p11']);
+    expect(pages[1]).toEqual(['p10', 'p9', 'p8']);
+    expect(pages[3]).toEqual(['p3', 'p2', 'p1', 'p0']);
+    const before = albumPagesNewestFirst(ids(13));
+    const after = albumPagesNewestFirst(ids(14));
+    expect(after[0]).toEqual(['p13', 'p12', 'p11']);
+    expect(after.slice(1)).toEqual(before.slice(1));
   });
 
   it('pairs pages into spreads and finds a post', () => {

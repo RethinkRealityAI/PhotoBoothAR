@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGrid, gridRotationMs, pageGrid, rotateGrid, syncGrid, type GridState } from './wallGrid';
+import { createGrid, datedGridPage, gridPageCells, gridPageMs, gridRotationMs, pageGrid, rotateGrid, syncGrid, type GridState } from './wallGrid';
 
 const ids = (n: number, prefix = 'p') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
@@ -257,5 +257,26 @@ describe('pageGrid', () => {
   });
   it('an empty grid stays empty', () => {
     expect(pageGrid(createGrid([], 0), [], 0, 2).cells).toEqual([]);
+  });
+});
+
+describe('newest-first grid pages', () => {
+  const ids = Array.from({ length: 22 }, (_, i) => `n${i}`); // n0 = newest
+  it('page one is the newest photos, top-left the very latest', () => {
+    expect(gridPageCells(ids, 9, 0)).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+    expect(gridPageCells(ids, 9, 2)).toEqual(['n18', 'n19', 'n20', 'n21', null, null, null, null, null]);
+    expect(gridPageCells(ids, 9, 3)).toEqual(gridPageCells(ids, 9, 0));
+    expect(gridPageCells([], 9, 1)).toEqual(Array(9).fill(null));
+  });
+  it('a new photo sends the grid back to the front; other changes keep the page', () => {
+    const seen = new Set(ids);
+    expect(datedGridPage(2, ['new', ...ids], 9, seen)).toEqual({ page: 0, arrival: true });
+    expect(datedGridPage(2, ids.slice(0, 20), 9, seen)).toEqual({ page: 2, arrival: false });
+    expect(datedGridPage(2, ids.slice(0, 9), 9, seen)).toEqual({ page: 0, arrival: false });
+    expect(datedGridPage(1, [], 9, seen)).toEqual({ page: 0, arrival: false });
+  });
+  it('bigger grids hold a page a little longer', () => {
+    expect(gridPageMs(3)).toBeLessThan(gridPageMs(4));
+    expect(gridPageMs(4)).toBeLessThan(gridPageMs(5));
   });
 });

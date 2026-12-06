@@ -180,10 +180,11 @@ export default function CarouselView({
 
   // Turning the ring by hand; the idle spin holds while someone browses.
   const [nudge, setNudge] = useState<{ seq: number; dir: 1 | -1 }>({ seq: 0, dir: 1 });
-  const navEnabled = navigable && items.length > 1 && beamingIndex === undefined && !paused;
+  const navEnabled = navigable && items.length > 1;
   const nav = useWallNav({
     axis: 'x',
     enabled: navEnabled,
+    busy: paused || beamingIndex !== undefined,
     onStep: (dir) => setNudge((n) => ({ seq: n.seq + 1, dir })),
   });
 

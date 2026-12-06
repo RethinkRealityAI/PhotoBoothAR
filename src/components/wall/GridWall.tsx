@@ -5,25 +5,26 @@
  * GridWall — the platform wall's N×N layout: an edge-to-edge wall of live
  * tiles (3×3, 4×4 or 5×5) that fills the mode area exactly, with no scroll.
  *
- * With more posts than cells, ONE tile turns over at a time on a calm cadence
- * (lib/wallGrid: never the same tile twice in a row, never a duplicate on
- * screen, the longest-unseen photo comes in next) using the host's chosen
- * transition — a 3D flip, a crossfade or a soft zoom. Under
- * prefers-reduced-motion every transition becomes a short crossfade.
+ * Newest first: page one holds the latest photos, top-left the very latest.
+ * With more posts than cells the whole grid turns to the next page of older
+ * photos on a calm cadence (lib/wallGrid gridPageMs), in a ripple from the
+ * top-left, using the host's chosen transition — a 3D flip, a crossfade or a
+ * soft zoom — then back to the front. Under prefers-reduced-motion every
+ * transition becomes a short crossfade.
  *
- * Arrivals: a genuinely new post takes a tile immediately (lib/wallGrid
- * syncGrid) and is protected from rotation while fresh. Its tile honours the
- * SAME arrival contract as MosaicGrid — a tile in `beamingIds` is held
- * invisible and reports its rect through `onTileRect`, so ArrivalBeam lands
+ * Arrivals: a genuinely new post sends the grid back to page one, where it
+ * lands top-left (lib/wallGrid datedGridPage) and holds the page still while
+ * fresh. Its tile honours the SAME arrival contract as MosaicGrid — a tile in
+ * `beamingIds` is held invisible and reports its rect through `onTileRect`, so ArrivalBeam lands
  * the guest's real photo in it and hands over.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, type TargetAndTransition, type Transition } from 'motion/react';
 import type { Post } from '../../types';
 import PostImage from '../ui/PostImage';
 import { MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
-import { createGrid, gridRotationMs, pageGrid, rotateGrid, syncGrid } from '../../lib/wallGrid';
+import { datedGridPage, gridPageCells, gridPageMs } from '../../lib/wallGrid';
 import { pageCount, wrapIndex } from '../../lib/wallNav';
 import { WallNavArrows, useWallNav } from './WallNav';
 import { gridCellCount, type WallGridSize, type WallTransition } from '../../lib/sceneThemes';
@@ -254,7 +255,7 @@ export default function GridWall({
   const reduced = usePrefersReducedMotion();
   const motionSpec = useMemo(() => motionFor(transition, reduced), [transition, reduced]);
 
-  /** Fresh arrivals and tiles mid-ceremony never rotate out. */
+  /** Fresh arrivals and tiles mid-ceremony hold the page still. */
   const protect = useMemo(() => {
     const s = new Set<string>();
     freshIds?.forEach((id) => s.add(id));
@@ -266,56 +267,70 @@ export default function GridWall({
   const idsRef = useRef(ids);
   idsRef.current = ids;
 
-  const [grid, setGrid] = useState(() => createGrid(ids, cellCount));
-
-  // Reconcile BEFORE paint: an arrival must be sitting in its tile by the time
-  // the ceremony starts and asks for the tile's rect.
-  useLayoutEffect(() => {
-    setGrid((g) => {
-      const { state, changes } = syncGrid(g, ids, cellCount, protectRef.current);
-      return changes.length === 0 && state.cells.length === g.cells.length ? g : state;
-    });
-  }, [ids, cellCount]);
-
-  // Paging by hand: the whole grid turns to the next screenful of photos, in
-  // a ripple from the top-left corner.
+  // Newest first: page one holds the latest photos (top-left = the very
+  // latest) and the grid turns back through the evening a page at a time
+  // (lib/wallGrid gridPageCells / datedGridPage).
   const pages = pageCount(ids.length, cellCount);
   const pageRef = useRef(0);
-  const [page, setPage] = useState<number | null>(null);
+  const [page, setPageState] = useState(0);
   const [wave, setWave] = useState(false);
   const waveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (waveTimer.current !== null) clearTimeout(waveTimer.current); }, []);
-  const navEnabled = navigable && pages > 1 && !paused && (beamingIds?.size ?? 0) === 0;
+  const turnTo = useCallback((to: number, ripple: boolean) => {
+    pageRef.current = to;
+    setPageState(to);
+    if (!ripple) return;
+    setWave(true);
+    if (waveTimer.current !== null) clearTimeout(waveTimer.current);
+    waveTimer.current = setTimeout(() => setWave(false), 2000);
+  }, []);
+  /** Manual moves show "Page n of m" in the hold pill. */
+  const [manualPage, setManualPage] = useState<number | null>(null);
+
+  // Reconcile BEFORE paint: an arrival must be sitting in its tile (top-left
+  // of page one) by the time the ceremony starts and asks for the tile's rect.
+  const seen = useRef<Set<string>>(new Set(ids));
+  useLayoutEffect(() => {
+    const r = datedGridPage(pageRef.current, ids, cellCount, seen.current);
+    for (const id of ids) seen.current.add(id);
+    if (r.arrival) {
+      setManualPage(null);
+      turnTo(0, pageRef.current !== 0 || ids.length > 1);
+    } else if (r.page !== pageRef.current) {
+      turnTo(r.page, false);
+    }
+  }, [ids, cellCount, turnTo]);
+
   const nav = useWallNav({
     axis: 'x',
-    enabled: navEnabled,
+    enabled: navigable && pages > 1,
+    busy: paused || (beamingIds?.size ?? 0) > 0,
     onStep: (dir) => {
       const to = wrapIndex(pageRef.current + dir, pages);
-      pageRef.current = to;
-      setPage(to);
-      setWave(true);
-      if (waveTimer.current !== null) clearTimeout(waveTimer.current);
-      waveTimer.current = setTimeout(() => setWave(false), 2000);
-      setGrid((g) => pageGrid(g, idsRef.current, cellCount, to));
+      setManualPage(to);
+      turnTo(to, true);
     },
   });
 
-  // The calm rotation: one tile per tick, nothing while paused.
-  const every = intervalMs ?? gridRotationMs(gridSize);
+  // The calm turn: the next page of older photos, then back to the front.
+  // Not while a just-arrived photo is still glowing on screen.
+  const every = intervalMs ?? gridPageMs(gridSize);
   useEffect(() => {
-    if (paused || nav.held) return;
+    if (paused || nav.held || pages <= 1) return;
     const t = setInterval(() => {
-      setGrid((g) => {
-        const r = rotateGrid(g, idsRef.current, { protect: protectRef.current });
-        return r.change === null ? g : r.state;
-      });
+      const onScreen = gridPageCells(idsRef.current, cellCount, pageRef.current);
+      if (onScreen.some((id) => id !== null && protectRef.current.has(id))) return;
+      turnTo(wrapIndex(pageRef.current + 1, pageCount(idsRef.current.length, cellCount)), true);
     }, every);
     return () => clearInterval(t);
-  }, [paused, every, nav.held]);
+  }, [paused, every, nav.held, pages, cellCount, turnTo]);
+  useEffect(() => { if (!nav.held) setManualPage(null); }, [nav.held]);
+
+  const cells = useMemo(() => gridPageCells(ids, cellCount, page), [ids, cellCount, page]);
 
   const shownPosts = useMemo(
-    () => grid.cells.map((id) => (id === null ? undefined : byId.get(id))),
-    [grid.cells, byId],
+    () => cells.map((id) => (id === null ? undefined : byId.get(id))),
+    [cells, byId],
   );
   const playable = useMemo(
     () => autoplayVideoIds(shownPosts.filter((p): p is Post => p !== undefined), MOSAIC_VIDEO_CAP),
@@ -368,11 +383,11 @@ export default function GridWall({
       {tiles}
       <WallNavArrows
         axis="x"
-        enabled={navEnabled}
+        enabled={navigable && pages > 1}
         held={nav.held}
         holdSeq={nav.holdSeq}
         onStep={nav.step}
-        status={page === null ? undefined : `Page ${page + 1} of ${pages}`}
+        status={manualPage === null ? undefined : `Page ${manualPage + 1} of ${pages}`}
       />
     </div>
   );
