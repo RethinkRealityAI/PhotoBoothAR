@@ -93,7 +93,7 @@ function SceneGuestWelcome() {
   const { videoEnabled } = useEntitlements();
   // The page scrolls inside its own scroller; pin the DOCUMENT so iOS's
   // 100vh-vs-visible gap can't double-scroll it, and the booth opens from the
-  // top. Scroll lock only — pinch-zoom stays available here (WCAG 1.4.4).
+  // top. Scroll lock here; zoom is locked for every guest page (App.tsx GuestZoomLock).
   useViewportLock(isPlatformBooth(source), false);
   useFaceEngineWarmup(source === 'db');
   const {

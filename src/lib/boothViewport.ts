@@ -192,6 +192,26 @@ function addScrollListeners(doc: LockDocument, win: LockWindow): () => void {
   };
 }
 
+/**
+ * Pinch and double-tap zoom off for the whole document in every engine that
+ * honours touch-action (Chromium/Samsung Internet, Firefox, iOS 13+). It sits
+ * on <html> so portalled drawers and dialogs are covered too: Chromium keeps
+ * a pinch-zoom restriction through nested scrollers, so scrolling panels
+ * still scroll. Elements that run their own pinch (camera zoom, Decorate,
+ * the upload crop) already use `touch-action: none` and keep working.
+ */
+export const ZOOM_LOCK_TOUCH_ACTION = 'pan-x pan-y';
+
+function lockTouchAction(el: LockElement): () => void {
+  const value = el.style.getPropertyValue('touch-action');
+  const priority = el.style.getPropertyPriority('touch-action');
+  el.style.setProperty('touch-action', ZOOM_LOCK_TOUCH_ACTION);
+  return () => {
+    if (value === '') el.style.removeProperty('touch-action');
+    else el.style.setProperty('touch-action', value, priority);
+  };
+}
+
 function addZoomListeners(doc: LockDocument): () => void {
   const block = (e: TouchLike) => { if (e.cancelable !== false) e.preventDefault(); };
   const onTouchMove = (e: TouchLike) => {
@@ -217,12 +237,41 @@ function addZoomListeners(doc: LockDocument): () => void {
   doc.addEventListener('touchmove', onTouchMove as Listener, opts);
   doc.addEventListener('touchend', onTouchEnd as Listener, opts);
   const restoreMeta = lockViewportMeta(doc);
+  const restoreTouchAction = lockTouchAction(doc.documentElement);
   return () => {
+    restoreTouchAction();
     restoreMeta();
     for (const g of gestures) doc.removeEventListener(g, block as Listener, opts);
     doc.removeEventListener('touchmove', onTouchMove as Listener, opts);
     doc.removeEventListener('touchend', onTouchEnd as Listener, opts);
   };
+}
+
+/**
+ * Zoom lock only: no pinch or double-tap zoom, page scrolling untouched.
+ * Every platform guest page holds one (App.tsx `GuestZoomLock`) so a guest
+ * cannot zoom the wall, upload, welcome or keepsake pages by accident; the
+ * booth takes it through `lockViewport({ zoom: true })`. Ref-counted with
+ * those, so nesting is safe. Returns its release; calling it twice is harmless.
+ */
+export function lockZoom(doc: LockDocument): () => void {
+  if (zoomDepth === 0) releaseZoomListeners = addZoomListeners(doc);
+  zoomDepth += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    zoomDepth -= 1;
+    if (zoomDepth === 0) { releaseZoomListeners?.(); releaseZoomListeners = null; }
+  };
+}
+
+/** Hold a zoom-only lock while mounted and `enabled`. */
+export function useZoomLock(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled || typeof document === 'undefined') return;
+    return lockZoom(document as unknown as LockDocument);
+  }, [enabled]);
 }
 
 /**
@@ -240,19 +289,13 @@ export function lockViewport(doc: LockDocument, win: LockWindow, opts: ViewportL
     win.scrollTo(0, 0);
   }
   depth += 1;
-  if (opts.zoom) {
-    if (zoomDepth === 0) releaseZoomListeners = addZoomListeners(doc);
-    zoomDepth += 1;
-  }
+  const releaseZoom = opts.zoom ? lockZoom(doc) : null;
 
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    if (opts.zoom) {
-      zoomDepth -= 1;
-      if (zoomDepth === 0) { releaseZoomListeners?.(); releaseZoomListeners = null; }
-    }
+    releaseZoom?.();
     depth -= 1;
     if (depth > 0) return;
     releaseListeners?.();

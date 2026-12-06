@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <!-- No `maximum-scale`: it disabled pinch-zoom app-wide (WCAG 1.4.4), on the
          same surface that carries the pre-camera privacy line. viewport-fit and
-         interactive-widget are kept — the booth relies on both. -->
+         interactive-widget are kept — the booth relies on both. Platform guest
+         pages (/e/**) lock zoom at runtime instead (src/lib/boothViewport.ts
+         lockZoom), so host, admin and marketing pages stay zoomable. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#262566" />
     <meta name="description" content="An immersive virtual photo booth on every guest phone. Think Snapchat and Instagram, in the browser with no sign-in. Every shot beams to your live wall. Free to start." />

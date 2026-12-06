@@ -6,6 +6,8 @@ import {
   isDoubleTapZoom,
   isPlatformBooth,
   lockViewport,
+  lockZoom,
+  ZOOM_LOCK_TOUCH_ACTION,
   lockedViewportContent,
   shouldBlockTouchMove,
   type LockDocument,
@@ -230,5 +232,57 @@ describe('viewport meta while zoom is locked (Android pinch, Dec 4 2026)', () =>
     const release = lockViewport(d, win, { zoom: false });
     expect(content).toBe(SITE);
     release();
+  });
+});
+
+describe('zoom-only lock on every guest page (Dec 5 2026)', () => {
+  const SITE = 'width=device-width, initial-scale=1.0';
+  function withMeta() {
+    const d = fakeDoc();
+    let content = SITE;
+    const meta = { getAttribute: () => content, setAttribute: (_: string, v: string) => { content = v; } };
+    const doc: LockDocument = { ...d.doc, querySelector: () => meta };
+    return { ...d, doc, content: () => content };
+  }
+
+  it('blocks pinch, sets html touch-action and the meta, leaves scrolling alone', () => {
+    const d = withMeta();
+    const release = lockZoom(d.doc);
+    expect(d.html.props.get('touch-action')).toBe(ZOOM_LOCK_TOUCH_ACTION);
+    expect(d.content()).toContain('user-scalable=no');
+    expect(d.html.props.get('overflow')).toBe('auto');
+    expect(d.body.props.has('position')).toBe(false);
+    expect(d.html.attrs.has(LOCK_ATTR)).toBe(false);
+    const pinch = touchEvent({ touches: 2 });
+    d.fire('touchmove', pinch);
+    expect(pinch.prevented).toBe(true);
+    release();
+    expect(d.html.props.has('touch-action')).toBe(false);
+    expect(d.content()).toBe(SITE);
+    expect(d.count('touchmove')).toBe(0);
+  });
+
+  it('restores a touch-action the page already had', () => {
+    const d = withMeta();
+    d.html.props.set('touch-action', 'manipulation');
+    const release = lockZoom(d.doc);
+    expect(d.html.props.get('touch-action')).toBe(ZOOM_LOCK_TOUCH_ACTION);
+    release();
+    expect(d.html.props.get('touch-action')).toBe('manipulation');
+  });
+
+  it('nests with the booth lock: zoom stays blocked until both let go', () => {
+    const d = withMeta();
+    const win: LockWindow = { scrollTo() {}, setTimeout: () => 0, clearTimeout() {} };
+    const guest = lockZoom(d.doc);
+    const booth = lockViewport(d.doc, win, { zoom: true });
+    expect(d.count('touchmove')).toBe(1);
+    booth();
+    expect(d.html.props.get('touch-action')).toBe(ZOOM_LOCK_TOUCH_ACTION);
+    expect(d.content()).toContain('user-scalable=no');
+    guest();
+    guest();
+    expect(d.html.props.has('touch-action')).toBe(false);
+    expect(d.content()).toBe(SITE);
   });
 });
