@@ -16,7 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Hash, Search, Sparkles, UserRound, X, Play } from 'lucide-react';
+import { Download, Hash, Search, Sparkles, UserRound, X, Play } from 'lucide-react';
 import type { Post } from '../../types';
 import { useDialog } from '../../lib/useDialog';
 import { haptic } from '../../lib/haptics';
@@ -34,9 +34,11 @@ interface Props {
   viewerNames: readonly string[];
   onOpenPost: (post: Post) => void;
   onClose: () => void;
+  /** Opens "Save photos" with these results picked. Absent = no button. */
+  onSaveResults?: (ids: string[]) => void;
 }
 
-export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPost, onClose }: Props) {
+export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPost, onClose, onSaveResults }: Props) {
   const { config } = useEvent();
   const reduced = useReducedMotion() ?? false;
   const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Search the wall');
@@ -186,9 +188,22 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
                 {/* Results */}
                 {q.kind !== 'none' && (
                   <section aria-live="polite" aria-label="Photos found">
-                    <h3 className="mb-2 font-label uppercase tracking-wide text-champagne/65" style={px(11)}>
-                      {results.length === 0 ? 'No photos yet' : `${results.length} ${results.length === 1 ? 'photo' : 'photos'}`}
-                    </h3>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="font-label uppercase tracking-wide text-champagne/65" style={px(11)}>
+                        {results.length === 0 ? 'No photos yet' : `${results.length} ${results.length === 1 ? 'photo' : 'photos'}`}
+                      </h3>
+                      {onSaveResults !== undefined && results.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { haptic('tap'); onSaveResults(results.map((p) => p.id)); }}
+                          className="wall-glass pressable inline-flex items-center gap-1.5 rounded-full px-3.5 min-h-11 font-sans font-medium text-champagne hover:text-ivory"
+                          style={px(13)}
+                        >
+                          <Download className="h-4 w-4" aria-hidden />
+                          {results.length === 1 ? 'Save it' : `Save all ${results.length}`}
+                        </button>
+                      )}
+                    </div>
                     {results.length === 0 ? (
                       <p className="font-sans text-champagne/70" style={px(14)}>
                         Nothing matches “{q.label}” yet. Try another name or hashtag above.

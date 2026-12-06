@@ -69,6 +69,9 @@ interface Props<Id extends string> {
   };
   /** Opens the hashtag/name search (platform walls). Absent = no button. */
   onSearch?: () => void;
+  /** Opens "Save photos" (bulk save; platform walls, never projecting).
+   *  Absent = no button. */
+  onSave?: () => void;
 }
 
 const px = (n: number): CSSProperties => ({ fontSize: `calc(${n}px * var(--wall-scale, 1))` });
@@ -236,7 +239,7 @@ function SwitchRow({ on, onToggle, title, hint, Icon }: {
 }
 
 export default function WallHeader<Id extends string>({
-  barRef, tabs, active, onSelect, count, socket, showQR, onToggleQR, onProject, driftStyle, extra, music, onSearch,
+  barRef, tabs, active, onSelect, count, socket, showQR, onToggleQR, onProject, driftStyle, extra, music, onSearch, onSave,
 }: Props<Id>) {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   /** Install this wall as its own full-screen app (venue laptop, kiosk
@@ -383,6 +386,21 @@ export default function WallHeader<Id extends string>({
             >
               <Search className="h-4 w-4 shrink-0" aria-hidden />
               <span className="hidden xl:inline">Search</span>
+            </button>
+          )}
+          {onSave !== undefined && (
+            <button
+              type="button"
+              onClick={() => { haptic('tap'); onSave(); }}
+              aria-label="Save photos from the wall"
+              title="Save photos: pick as many as you like"
+              // Phones get a labelled chip in the row under the bar instead
+              // (Wall's `extra`): three icons here crowd the event's name.
+              className={`${PILL} max-sm:hidden`}
+              style={LABEL}
+            >
+              <Download className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="hidden xl:inline">Save</span>
             </button>
           )}
           {display}
