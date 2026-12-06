@@ -24,8 +24,11 @@
  *    the depth-only FaceOccluder at −2 and let the occluder swallow it). It
  *    writes depth at the skin, so props in front cover it and the occluder still
  *    hides props behind the head.
- *  - No mesh (MediaPipe mode, a fallback, no face, or a stale sample) ⇒ the
- *    group is hidden. Never a frozen or misplaced face.
+ *  - No 8th Wall mesh (MediaPipe mode, or a fallback when 8th Wall could not
+ *    start on this phone): the mesh is rebuilt from MediaPipe's 478 landmarks
+ *    (lib/facePaint/mpMesh.ts) on the standard topology, so the paint still
+ *    shows. No face, or a stale sample ⇒ the group is hidden. Never a frozen
+ *    or misplaced face.
  *
  * Lazily loaded (React.lazy) by every mount, so neither this file nor the
  * painter can enter a bundle that never shows face paint — including the
@@ -35,7 +38,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { updateHeadPose } from '../../lib/faceRig';
-import { getTrackedFaceMesh, getTrackedFaceMeshTopology, getTrackedFrameSource } from '../../lib/faceEngine';
+import { getMediapipeFaceLandmarks, getTrackedFaceMesh, getTrackedFaceMeshTopology, getTrackedFrameSource } from '../../lib/faceEngine';
+import objText from '../../assets/ar/canonical_face_model.obj?raw';
+import { parseObj } from '../../lib/studio/occluder';
+import { FACE_POINTS, STANDARD_FACE_INDICES, STANDARD_FACE_UVS } from '../../lib/facePaint/faceTopology';
+import { MP_MESH_POINTS, headMeshFromLandmarks } from '../../lib/facePaint/mpMesh';
 import { FACE_LANDMARKS, faceFrameFromUvs, frameUvFromNdc, mirrorPairs, outerRingDistance } from '../../lib/facePaint/features';
 import { FACE_PAINT_DESIGN_MAP } from '../../lib/facePaint/designs';
 import { paintFacePaint, type LogoImage } from '../../lib/facePaint/painter';
@@ -141,6 +148,15 @@ interface Topology {
   points: number;
   indices: ArrayLike<number>;
   uvs: ArrayLike<number>;
+  /** 'xr8' = 8th Wall's live topology; 'standard' = the captured copy, for the MediaPipe mesh. */
+  source: 'xr8' | 'standard';
+}
+
+/** Canonical face model positions (cm), parsed once, for the MediaPipe mesh. */
+let _canonical: ArrayLike<number> | null = null;
+function canonicalPositions(): ArrayLike<number> {
+  if (_canonical === null) _canonical = parseObj(objText).positions;
+  return _canonical;
 }
 
 /** Decoded logos, shared across mounts (studio preview + live + booth). */
@@ -308,6 +324,8 @@ export default function FacePaintLayer({
   }, []);
   const meshRef = useRef<THREE.Mesh>(null);
   const _v = useMemo(() => new THREE.Vector3(), []);
+  /** The mesh rebuilt from MediaPipe's landmarks (backup tracker), per sample. */
+  const mpMesh = useRef({ buf: new Float32Array(MP_MESH_POINTS * 3), t: -1, ok: false });
   const _lums = useMemo(() => [] as number[], []);
 
   /** Copy the frame the compositor draws (tracked frame, else live video) and refresh the tone reference. */
@@ -364,16 +382,36 @@ export default function FacePaintLayer({
     const g = group.current;
     if (!g) return;
     if (shimmer) material.uniforms.uTime.value = reducedMotion.current ? 0 : st.clock.elapsedTime;
-    if (!topology) {
+    if (topology?.source !== 'xr8') {
       const t = getTrackedFaceMeshTopology();
-      if (t) setTopology({ points: t.pointsPerDetection, indices: t.indices, uvs: t.uvs });
+      if (t) setTopology({ points: t.pointsPerDetection, indices: t.indices, uvs: t.uvs, source: 'xr8' });
+      else if (!topology && getMediapipeFaceLandmarks() !== null) {
+        setTopology({ points: FACE_POINTS, indices: STANDARD_FACE_INDICES, uvs: STANDARD_FACE_UVS, source: 'standard' });
+      }
     }
     const video = document.getElementById(videoId) as HTMLVideoElement | null;
     const posed = video ? updateHeadPose(g, video, mirror) : false;
-    const mesh = posed && built ? getTrackedFaceMesh() : null;
-    const fresh = mesh !== null && performance.now() - mesh.t <= STALE_MESH_MS;
-    if (fresh && built) {
-      const v = mesh.vertices;
+    const now = performance.now();
+    // 8th Wall's live mesh when it runs; otherwise the one MediaPipe's landmarks give.
+    let v: ArrayLike<number> | null = null;
+    if (posed && built) {
+      const mesh = getTrackedFaceMesh();
+      if (mesh !== null) {
+        if (now - mesh.t <= STALE_MESH_MS) v = mesh.vertices;
+      } else {
+        const lm = getMediapipeFaceLandmarks();
+        if (lm !== null && now - lm.t <= STALE_MESH_MS) {
+          const mm = mpMesh.current;
+          if (mm.t !== lm.t) {
+            mm.t = lm.t;
+            mm.ok = headMeshFromLandmarks(mm.buf, lm.landmarks, lm.matrix, canonicalPositions(), lm.aspect);
+          }
+          if (mm.ok) v = mm.buf;
+        }
+      }
+    }
+    const fresh = v !== null;
+    if (v !== null && built) {
       const out = built.position.array as Float32Array;
       const n = Math.min(out.length, v.length) / 3;
       if (mirror) {

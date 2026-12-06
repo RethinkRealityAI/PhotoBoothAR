@@ -22,7 +22,7 @@
  * At most ONE 8th Wall engine is ever alive or initializing.
  */
 import type { FaceEngine, FaceSample, FaceTrackingMode } from './types';
-import { createMediapipeEngine, type MediapipeFaceEngine } from './mediapipeEngine';
+import { createMediapipeEngine, type MediapipeFaceEngine, type MediapipeLandmarks } from './mediapipeEngine';
 import {
   needsMediapipeExpressions,
   modeNeedsMediapipe,
@@ -613,6 +613,22 @@ export function getTrackedFaceMeshTopology(): {
   if (!faceMeshAvailable()) return null;
   try {
     return (xr8 as MeshSource).getFaceMeshTopology?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * MediaPipe's latest landmarks, ONLY while MediaPipe is the active pose engine
+ * on a platform surface (a 'mediapipe' Look, a fallback from 8th Wall, or
+ * hybrid before 8th Wall is up) — Face Paint's backup mesh source
+ * (lib/facePaint/mpMesh.ts). null on legacy surfaces (their output must stay
+ * byte-identical) and whenever 8th Wall's own mesh is the one to use.
+ */
+export function getMediapipeFaceLandmarks(): MediapipeLandmarks | null {
+  if (isLegacyFaceSession() || info.active !== 'mediapipe' || mp === null) return null;
+  try {
+    return mp.getLatestLandmarks();
   } catch {
     return null;
   }
