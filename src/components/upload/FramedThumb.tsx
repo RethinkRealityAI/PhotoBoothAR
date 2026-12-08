@@ -13,7 +13,7 @@
  */
 import { Experience } from '../../types';
 import { UploadItem } from './types';
-import { cropImageStyle } from './framePreview';
+import { cropImageStyle, cropNeedsBackdrop, SOFT_BACKDROP_STYLE } from './framePreview';
 
 export function frameAssetUrl(item: UploadItem, frames: Experience[]): string | null {
   if (!item.frameId) return null;
@@ -47,6 +47,9 @@ export default function FramedThumb({ item, frames, className = '', rounded = 'r
       ) : framed ? (
         <>
           {/* Same transform the compositor bakes — WYSIWYG. */}
+          {cropNeedsBackdrop(item.crop) && (
+            <img src={item.srcUrl} alt="" aria-hidden draggable={false} style={SOFT_BACKDROP_STYLE} />
+          )}
           <img
             src={item.srcUrl}
             alt=""

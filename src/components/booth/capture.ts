@@ -207,7 +207,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 
 /** Pan/zoom crop of an uploaded image inside a fixed frame. */
 export interface UploadCrop {
-  zoom: number;     // 1 = cover-fit, >1 zooms in
+  zoom: number;     // 1 = cover-fit, >1 zooms in, <1 shows the whole photo (soft blur fills the bands)
   offsetX: number;  // pan, fraction of frame width  (-1..1)
   offsetY: number;  // pan, fraction of frame height (-1..1)
   rotation: number; // degrees
@@ -270,6 +270,36 @@ function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/jpeg', quality = 
   });
 }
 
+/**
+ * A blurred, dimmed cover-fit copy of `src` across the whole canvas. The blur
+ * is a downscale to a tiny canvas then a smooth upscale: it works in every
+ * browser (Safari has no canvas `filter`) and costs next to nothing. The CSS
+ * twin is SOFT_BACKDROP_STYLE in upload/framePreview.ts.
+ */
+export function drawSoftBackdrop(
+  ctx: CanvasRenderingContext2D,
+  src: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  w: number,
+  h: number,
+) {
+  const tiny = document.createElement('canvas');
+  tiny.width = 27;
+  tiny.height = 48;
+  const t = tiny.getContext('2d');
+  if (!t) return;
+  t.imageSmoothingEnabled = true;
+  coverFit(t, src, srcW, srcH, tiny.width, tiny.height);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(tiny, 0, 0, w, h);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 export interface CompositeUploadInput {
   srcUrl: string;
   /** Frame overlay (SVG/PNG data or public URL). Null/omitted → no frame. */
@@ -312,6 +342,10 @@ export async function compositeUpload(input: CompositeUploadInput): Promise<Comp
     canvas.height = FRAME_H;
     const ctx = canvas.getContext('2d')!;
     const crop = input.crop ?? DEFAULT_CROP;
+
+    // Zoomed out to show the whole photo: fill the bands with a soft, dimmed
+    // blur of the same photo (never black bars, never a stretch).
+    if (crop.zoom < 1 - 1e-6) drawSoftBackdrop(ctx, img, iw, ih, FRAME_W, FRAME_H);
 
     const r = computeCropRect(iw, ih, FRAME_W, FRAME_H, crop.zoom, crop.offsetX, crop.offsetY, crop.rotation);
     ctx.save();

@@ -271,6 +271,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'guest-send',
       },
       {
+        id: 'upload',
+        title: 'Upload from the camera roll',
+        line: 'Guests post photos they already took, in any of the event’s Frames, magazine covers included, cropped to fit with a pinch.',
+        detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Hosts open uploads to all or set a passcode.',
+        icon: 'album',
+        tag: 'New',
+      },
+      {
         id: 'keep-shot',
         title: 'Download or share, your pick',
         line: 'Separate Download and Share buttons hand guests the real photo or clip: straight to their phone, or on to Instagram and WhatsApp.',
