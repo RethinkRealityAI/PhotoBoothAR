@@ -71,7 +71,10 @@ const QUOTA_MAX_POSTS = 30;
 /** Per-IP hourly cap. Deliberately well above the per-session cap: an event
  *  venue's guests usually share ONE NAT'd public IP, so this must hold a whole
  *  party, while still bounding a single abusive IP rotating session ids. */
-const IP_QUOTA_MAX = 150;
+// 600, not 150 (Dec 2026 audit): a 200-guest wedding on one venue Wi-Fi
+// (or one carrier's CGNAT) could reach 150 in a busy hour and start getting
+// 429s mid-party. 600 still stops one IP rotating session ids at scale.
+const IP_QUOTA_MAX = 600;
 /** Absolute per-event daily ceiling — applies to EVERY tier, including
  *  unlimited ones (an abuse backstop, not a plan limit). */
 const EVENT_DAILY_MAX = 2000;
@@ -86,6 +89,11 @@ const DELETE_IP_QUOTA_MAX = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60MB
+/** Floors (Dec 2026 audit): production accepted two 0-byte MP4s from
+ *  53 ms / 94 ms taps and showed them on the wall as blank tiles. A real
+ *  booth photo is tens of KB and a real clip far more than 2 KB. */
+const MIN_IMAGE_BYTES = 1024;
+const MIN_VIDEO_BYTES = 2048;
 
 /* The per-tier post cap and the legacy-slug list used to live here — the last
  * of five hand-kept mirrors of ENTITLEMENTS across the Deno functions.
@@ -472,6 +480,15 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
     // Don't leave oversized uploads lying around (best-effort).
     await sb.storage.from(POSTS_BUCKET).remove([path]);
     return json(400, { error: 'object_too_large' });
+  }
+  const minBytes = mediaType === 'image' ? MIN_IMAGE_BYTES : MIN_VIDEO_BYTES;
+  // Only when storage reported a size: a missing size must never block a guest
+  // (every live posts object carries one; the smallest real post is ~16 KB).
+  const reportedSize = (object.metadata as { size?: unknown } | null)?.size;
+  if (typeof reportedSize === 'number' && reportedSize < minBytes) {
+    // An empty or truncated upload would render as a blank tile on every wall.
+    await sb.storage.from(POSTS_BUCKET).remove([path]);
+    return json(400, { error: 'media_too_small' });
   }
 
   const { data: pub } = sb.storage.from(POSTS_BUCKET).getPublicUrl(path);

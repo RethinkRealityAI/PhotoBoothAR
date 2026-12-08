@@ -163,6 +163,50 @@ function epochToIso(seconds: unknown): string | null {
     : null;
 }
 
+/* ── Payload readers ────────────────────────────────────────────────
+ * MIRRORS src/lib/stripeShapes.ts (tested in stripeShapes.test.ts) — Deno
+ * cannot import src/, so that test file is the contract both halves follow.
+ * A NEW live endpoint takes the account's latest API version, where an
+ * invoice's subscription moved to parent.subscription_details (2025-03-31). */
+function invoiceSubscriptionId(invoice: Record<string, unknown>): string | null {
+  const legacy = invoice.subscription;
+  if (typeof legacy === 'string' && legacy) return legacy;
+  if (legacy && typeof legacy === 'object' && typeof (legacy as { id?: unknown }).id === 'string') {
+    return (legacy as { id: string }).id;
+  }
+  const parent = invoice.parent as { subscription_details?: { subscription?: unknown } } | null | undefined;
+  const nested = parent?.subscription_details?.subscription;
+  if (typeof nested === 'string' && nested) return nested;
+  if (nested && typeof nested === 'object' && typeof (nested as { id?: unknown }).id === 'string') {
+    return (nested as { id: string }).id;
+  }
+  return null;
+}
+
+function checkoutShouldGrant(session: Record<string, unknown>): boolean {
+  return session.payment_status !== 'unpaid';
+}
+
+function disputeClosedOrderStatus(dispute: Record<string, unknown>): 'paid' | 'refunded' | null {
+  if (dispute.status === 'won') return 'paid';
+  if (dispute.status === 'lost') return 'refunded';
+  return null;
+}
+
+function eventMatchesKeyMode(event: Record<string, unknown>, secretKey: string | undefined | null): boolean {
+  if (typeof event.livemode !== 'boolean' || !secretKey) return true;
+  const keyLive = secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_');
+  const keyTest = secretKey.startsWith('sk_test_') || secretKey.startsWith('rk_test_');
+  if (!keyLive && !keyTest) return true;
+  return event.livemode === keyLive;
+}
+
+/** Our own REST reads pin an API version so their response shapes cannot
+ *  shift under us when the account's default version changes, and time out
+ *  instead of holding the webhook until the platform kills it. */
+const STRIPE_API_VERSION = '2024-06-20';
+const STRIPE_FETCH_TIMEOUT_MS = 10_000;
+
 /** current_period_end for a subscription id via the Stripe REST API.
  *  Newer API versions moved it onto the subscription items — check both.
  *  Best-effort: null when the key is missing or the call fails, but every
@@ -177,7 +221,8 @@ async function fetchPeriodEnd(subscriptionId: string): Promise<string | null> {
   }
   try {
     const res = await fetch(`https://api.stripe.com/v1/subscriptions/${subscriptionId}`, {
-      headers: { Authorization: `Bearer ${key}` },
+      headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_API_VERSION },
+      signal: AbortSignal.timeout(STRIPE_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.error(`[stripe-webhook] fetchPeriodEnd: Stripe API ${res.status} for ${subscriptionId}`);
@@ -332,6 +377,13 @@ async function handleCheckoutCompleted(
     console.warn('[stripe-webhook] checkout.session.completed without metadata, ignoring', session.id);
     return;
   }
+  if (!checkoutShouldGrant(session)) {
+    // Delayed payment method: the money has not arrived. Nothing is granted
+    // now; checkout.session.async_payment_succeeded re-runs this handler with
+    // payment_status 'paid' (a different Stripe event id, so idempotency holds).
+    console.warn(`[stripe-webhook] checkout ${session.id} completed UNPAID — waiting for async_payment_succeeded`);
+    return;
+  }
   const ref = { stripe_event: eventId, checkout_session: session.id };
   const amountTotal = typeof session.amount_total === 'number' ? session.amount_total : 0;
   const currency = (session.currency as string) ?? 'usd';
@@ -432,7 +484,7 @@ async function handleInvoicePaymentSucceeded(
   invoice: Record<string, unknown>,
 ): Promise<void> {
   if (invoice.billing_reason !== 'subscription_cycle') return;
-  const subscriptionId = typeof invoice.subscription === 'string' ? invoice.subscription : null;
+  const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
 
   const { data: sub, error: subErr } = await sb
@@ -578,14 +630,15 @@ async function fetchInvoiceSubscription(invoiceId: string): Promise<string | nul
   }
   try {
     const res = await fetch(`https://api.stripe.com/v1/invoices/${invoiceId}`, {
-      headers: { Authorization: `Bearer ${key}` },
+      headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_API_VERSION },
+      signal: AbortSignal.timeout(STRIPE_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.error(`[stripe-webhook] fetchInvoiceSubscription: Stripe API ${res.status} for ${invoiceId}`);
       return null;
     }
     const invoice = (await res.json()) as Record<string, unknown>;
-    return typeof invoice.subscription === 'string' ? invoice.subscription : null;
+    return invoiceSubscriptionId(invoice);
   } catch (err) {
     console.error(`[stripe-webhook] fetchInvoiceSubscription: request failed for ${invoiceId}`, err);
     return null;
@@ -593,8 +646,9 @@ async function fetchInvoiceSubscription(invoiceId: string): Promise<string | nul
 }
 
 /** Disputes: mark the orders row 'disputed' and alert the operator. No
- *  automatic credit or tier changes — the dispute may still be won; outcomes
- *  are handled manually (a lost dispute later arrives as charge.refunded). */
+ *  automatic credit or tier changes — the dispute may still be won. The
+ *  outcome arrives as charge.dispute.closed (NOT as charge.refunded — a lost
+ *  dispute never produces a refund event), handled below. */
 async function handleDisputeCreated(
   sb: SupabaseClient,
   eventId: string,
@@ -612,6 +666,32 @@ async function handleDisputeCreated(
   if (error) throw error;
   console.error(
     `[stripe-webhook] DISPUTE opened: order ${order.id} (org ${order.org_id}, kind ${order.kind}, tier ${order.tier}) marked disputed — dispute ${disputeId}, charge ${dispute.charge}, reason ${dispute.reason} — respond in the Stripe dashboard`,
+  );
+}
+
+/** charge.dispute.closed: won → order back to 'paid'; lost → 'refunded'.
+ *  Credits/tier are NOT clawed back automatically (same policy as refunds of
+ *  event packages): the log line tells the operator what to review. */
+async function handleDisputeClosed(
+  sb: SupabaseClient,
+  eventId: string,
+  dispute: Record<string, unknown>,
+): Promise<void> {
+  const disputeId = typeof dispute.id === 'string' ? dispute.id : '(no id)';
+  const next = disputeClosedOrderStatus(dispute);
+  const order = await findOrderByRefs(sb, [dispute.payment_intent, dispute.charge]);
+  if (!order) {
+    console.error(
+      `[stripe-webhook] DISPUTE CLOSED unmatched: ${disputeId} (${dispute.status}, stripe event ${eventId}) has no orders row — review manually`,
+    );
+    return;
+  }
+  if (next) {
+    const { error } = await sb.from('orders').update({ status: next }).eq('id', order.id);
+    if (error) throw error;
+  }
+  console.error(
+    `[stripe-webhook] DISPUTE CLOSED (${dispute.status}): order ${order.id} (org ${order.org_id}, kind ${order.kind}, tier ${order.tier}) → ${next ?? 'unchanged'}${dispute.status === 'lost' ? ' — funds returned to the customer; review credits/tier manually' : ''}`,
   );
 }
 
@@ -693,6 +773,12 @@ Deno.serve(async (req: Request) => {
   const type = event.type as string;
   if (!eventId || !type) return json(400, { error: 'invalid_event' });
 
+  if (!eventMatchesKeyMode(event, Deno.env.get('STRIPE_SECRET_KEY'))) {
+    // A test-mode event on a live deployment (or the reverse): never act on it.
+    console.warn(`[stripe-webhook] ignoring ${type} ${eventId}: livemode=${String(event.livemode)} does not match the configured key`);
+    return json(200, { received: true, ignored: true, reason: 'mode_mismatch' });
+  }
+
   const sb = serviceClient();
 
   // Idempotency FIRST — claim the event id before any side effect.
@@ -707,14 +793,22 @@ Deno.serve(async (req: Request) => {
 
   try {
     const object = ((event.data ?? {}) as { object?: Record<string, unknown> }).object ?? {};
-    if (type === 'checkout.session.completed') {
+    if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
       await handleCheckoutCompleted(sb, eventId, object);
+    } else if (type === 'checkout.session.async_payment_failed') {
+      console.error(`[stripe-webhook] checkout ${String(object.id)} delayed payment FAILED — nothing was granted`);
+    } else if (type === 'invoice.payment_failed') {
+      // Access is governed by customer.subscription.updated (status past_due →
+      // unpaid/canceled), which Stripe sends alongside; this line is the alert.
+      console.error(`[stripe-webhook] invoice ${String(object.id)} payment FAILED for subscription ${invoiceSubscriptionId(object) ?? '(none)'} — Stripe will retry per the dunning settings`);
     } else if (type === 'invoice.payment_succeeded') {
       await handleInvoicePaymentSucceeded(sb, eventId, object);
     } else if (type === 'charge.refunded') {
       await handleChargeRefunded(sb, eventId, object);
     } else if (type === 'charge.dispute.created') {
       await handleDisputeCreated(sb, eventId, object);
+    } else if (type === 'charge.dispute.closed') {
+      await handleDisputeClosed(sb, eventId, object);
     } else if (type === 'customer.subscription.updated' || type === 'customer.subscription.deleted') {
       await handleSubscriptionChange(sb, type, object);
     } else {
