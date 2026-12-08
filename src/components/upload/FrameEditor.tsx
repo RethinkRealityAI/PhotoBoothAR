@@ -15,12 +15,13 @@ import { useState } from 'react';
 import { Experience } from '../../types';
 import { UploadItem } from './types';
 import { DEFAULT_CROP } from '../booth/capture';
-import CropStage, { MIN_ZOOM, MAX_ZOOM, clampCrop } from './CropStage';
+import CropStage from './CropStage';
+import { MAX_ZOOM, clampCrop, fitZoom } from './framePreview';
 import FramedThumb from './FramedThumb';
 import UploadDropzone from './UploadDropzone';
 import {
   Ban, RotateCcw, RotateCw, Maximize, Trash2, CheckSquare, Square,
-  Layers, CheckCheck, Film, ChevronLeft, ChevronRight,
+  Layers, CheckCheck, Film, ChevronLeft, ChevronRight, Expand, Shrink,
 } from 'lucide-react';
 
 interface Props {
@@ -51,6 +52,10 @@ export default function FrameEditor({
   const active = items.find((i) => i.id === activeId) ?? null;
   const activeIsVideo = active?.kind === 'video';
   const activeFramed = !!active && !activeIsVideo && !!active.frameId;
+  /** "Whole photo" zoom for the active image (1 for a 9:16 photo). */
+  const minZoom = active ? fitZoom(active.naturalW ?? 1080, active.naturalH ?? 1920, active.crop.rotation) : 1;
+  const canFitWhole = minZoom < 0.995;
+  const showingWhole = !!active && active.crop.zoom <= minZoom + 0.005;
 
   const setFrameForActive = (frameId: string | null) => {
     if (!active || activeIsVideo) return;
@@ -137,11 +142,12 @@ export default function FrameEditor({
             <div className="shrink-0 glass rounded-2xl border border-gold-400/15 px-3 py-2.5">
               {activeFramed ? (
                 <div className="flex items-center gap-3 flex-wrap">
-                  <div className="flex items-center gap-2 flex-1 min-w-[150px]">
+                  {/* Touch screens pinch; the slider is for mouse users. */}
+                  <div className="hidden sm:flex items-center gap-2 flex-1 min-w-[150px]">
                     <Maximize className="w-3.5 h-3.5 text-gold-400/70 shrink-0" />
                     <input
                       type="range"
-                      min={MIN_ZOOM}
+                      min={minZoom}
                       max={MAX_ZOOM}
                       step={0.01}
                       value={active.crop.zoom}
@@ -151,6 +157,15 @@ export default function FrameEditor({
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
+                    {canFitWhole && (
+                      <ToolBtn
+                        title={showingWhole ? 'Fill the frame' : 'Show the whole photo'}
+                        onClick={() => patchCrop(showingWhole ? { zoom: 1, offsetX: 0, offsetY: 0 } : { zoom: minZoom, offsetX: 0, offsetY: 0 })}
+                      >
+                        {showingWhole ? <Expand className="w-4 h-4" /> : <Shrink className="w-4 h-4" />}
+                        <span className="font-label text-[10px] uppercase tracking-wide pl-1">{showingWhole ? 'Fill' : 'Whole'}</span>
+                      </ToolBtn>
+                    )}
                     <ToolBtn title="Rotate left" onClick={() => patchCrop({ rotation: (active.crop.rotation - 90) % 360 })}>
                       <RotateCcw className="w-4 h-4" />
                     </ToolBtn>
@@ -158,10 +173,10 @@ export default function FrameEditor({
                       <RotateCw className="w-4 h-4" />
                     </ToolBtn>
                     <ToolBtn title="Reset crop" onClick={() => onUpdate(active.id, { crop: { ...DEFAULT_CROP } })}>
-                      <span className="font-label text-[9px] uppercase tracking-wide px-1">Reset</span>
+                      <span className="font-label text-[10px] uppercase tracking-wide px-1">Reset</span>
                     </ToolBtn>
                   </div>
-                  <div className="w-full sm:w-auto flex items-center gap-1.5 sm:ml-auto">
+                  {items.length > 1 && <div className="flex items-center gap-1.5 ml-auto">
                     <button
                       onClick={() => onApplyFrameToAll(active.frameId)}
                       className="flex items-center gap-1.5 px-2.5 py-1.5 glass rounded-lg text-[9px] font-label uppercase tracking-luxe text-champagne/70 hover:text-gold-300 border border-gold-400/15 hover:border-gold-400/35 transition-colors"
@@ -177,12 +192,12 @@ export default function FrameEditor({
                     >
                       <CheckSquare className="w-3.5 h-3.5" /> Selected ({selectedIds.size})
                     </button>
-                  </div>
+                  </div>}
                 </div>
               ) : (
                 <p className="text-[11px] text-champagne/50 font-sans text-center leading-relaxed">
-                  Pick a frame from the rail to position &amp; crop — then <span className="text-gold-300">drag</span> to move
-                  and <span className="text-gold-300">pinch / scroll</span> to zoom. No frame? It posts at its original size.
+                  Pick a frame to fit your photo in it: <span className="text-gold-300">drag</span> to move,
+                  {' '}<span className="text-gold-300">pinch</span> to zoom, <span className="text-gold-300">double-tap</span> to zoom in. No frame? It posts exactly as you took it.
                 </p>
               )}
             </div>
@@ -198,7 +213,7 @@ export default function FrameEditor({
               <span className="ml-auto font-label uppercase tracking-wide text-[8px] text-champagne/35">Photos only</span>
             )}
           </div>
-          <div className="flex flex-row sm:flex-col gap-2 sm:gap-2.5 p-2.5 overflow-x-auto sm:overflow-y-auto hide-scrollbar [&>button]:w-16 sm:[&>button]:w-full [&>button]:shrink-0">
+          <div className="flex flex-row sm:flex-col gap-2 sm:gap-2.5 p-2.5 overflow-x-auto sm:overflow-y-auto hide-scrollbar [&>button]:w-14 sm:[&>button]:w-full [&>button]:shrink-0">
             {frameCells}
           </div>
         </div>
@@ -221,7 +236,7 @@ export default function FrameEditor({
                   setDragIndex(null);
                 }}
                 onClick={() => onSetActive(item.id)}
-                className={`group relative shrink-0 w-[62px] h-[110px] rounded-xl overflow-hidden cursor-pointer transition-all ${
+                className={`group relative shrink-0 w-[48px] h-[85px] sm:w-[62px] sm:h-[110px] rounded-xl overflow-hidden cursor-pointer transition-all ${
                   isActive
                     ? 'ring-2 ring-gold-400 ring-offset-2 ring-offset-noir-900'
                     : 'opacity-70 hover:opacity-100'
