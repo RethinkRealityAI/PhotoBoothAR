@@ -188,7 +188,7 @@ export default function HostImport() {
 
   useEffect(() => { load(); }, [load]);
 
-  const useDraftUrl = () => {
+  const submitDraftUrl = () => {
     const next = validImageUrl(draftUrl);
     if (!next) {
       setUrlError('That link isn’t a public https image address — paste the direct image URL.');
@@ -315,7 +315,7 @@ export default function HostImport() {
                   type="url"
                   value={draftUrl}
                   onChange={(e) => setDraftUrl(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); useDraftUrl(); } }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitDraftUrl(); } }}
                   placeholder="https://…/frame.png"
                   autoComplete="off"
                   spellCheck={false}
@@ -323,7 +323,7 @@ export default function HostImport() {
                 />
                 {urlError && <p className="font-sans text-[11px] text-red-300" role="alert">{urlError}</p>}
                 <button
-                  onClick={useDraftUrl}
+                  onClick={submitDraftUrl}
                   disabled={!draftUrl.trim()}
                   className="self-start flex items-center gap-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] px-4 min-h-11 font-label uppercase tracking-luxe text-[10px] text-brand-fg/90 transition-colors disabled:opacity-40"
                 >

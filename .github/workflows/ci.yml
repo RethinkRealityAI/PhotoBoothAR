@@ -30,8 +30,46 @@ jobs:
       - name: Typecheck
         run: npm run lint
 
+      - name: Hooks lint
+        # One rule (react-hooks/rules-of-hooks) as an error: tsc cannot see a
+        # hooks-order bug, and one once crashed every guest booth. eslint.config.js.
+        run: npx eslint src
+
       - name: Test
         run: npm run test -- --run
 
       - name: Build
         run: npm run build
+
+      - name: Legacy build
+        # The frozen single-event sites build from the same tree with
+        # VITE_EVENT set; a platform change must never break them.
+        run: VITE_EVENT=hope-gala npx vite build --outDir dist-legacy
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check every edge function
+        # tsconfig excludes supabase/, so before this job nothing type-checked
+        # the Deno side (an undeclared identifier once shipped in admin-api).
+        # KNOWN_RED had type errors when this job was added (Dec 2026, untyped
+        # supabase-js results; all deployed and working). Fix one, then delete
+        # it from the list; every other function, and every new one, must pass.
+        run: |
+          KNOWN_RED=" admin-api ai-event-designer support-api "
+          fail=0
+          for d in supabase/functions/*/; do
+            n=$(basename "$d")
+            [ -f "$d/index.ts" ] || continue
+            case "$KNOWN_RED" in *" $n "*) echo "skip (known red): $n"; continue;; esac
+            echo "::group::$n"
+            if ! (cd "$d" && deno check --no-lock --quiet index.ts); then fail=1; echo "::error::$n failed deno check"; fi
+            echo "::endgroup::"
+          done
+          exit $fail

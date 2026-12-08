@@ -185,7 +185,7 @@ export default function FrameStudio({
     setPhase({ kind: 'preview', experience: keyed.experience });
   };
 
-  const useAsFrame = async (experience: Experience) => {
+  const applyAsFrame = async (experience: Experience) => {
     setPhase({ kind: 'applying', experience });
     // Publish the (server-created, unpublished) experience with the host's
     // placement baked into config.transform, then pin it as the booth
@@ -249,7 +249,7 @@ export default function FrameStudio({
             eventUuid={eventUuid}
             eventSlug={null}
             freeTrial={!aiStudio}
-            onUse={useAsFrame}
+            onUse={applyAsFrame}
             useLabel="Use as booth frame"
             onDescribeYourself={() => setMode('describe')}
             // The header's "N free left" is THIS component's count; a guided
@@ -340,7 +340,7 @@ export default function FrameStudio({
                 </label>
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => useAsFrame(phase.experience)}
+                    onClick={() => applyAsFrame(phase.experience)}
                     disabled={phase.kind === 'applying'}
                     className="flex items-center gap-1.5 rounded-full bg-foil px-4 py-2 font-label uppercase tracking-luxe text-[11px] font-bold text-[color:var(--on-accent)] glow-accent transition active:scale-[0.97] disabled:opacity-50"
                   >

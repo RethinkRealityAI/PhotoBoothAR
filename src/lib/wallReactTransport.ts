@@ -26,7 +26,7 @@ export interface ReactTransport {
   close(): void;
 }
 
-function useLocalWire(): boolean {
+function localWireEnabled(): boolean {
   if (!import.meta.env.DEV || typeof window === 'undefined') return false;
   try {
     return new URLSearchParams(window.location.search).get('reactlocal') === '1';
@@ -36,7 +36,7 @@ function useLocalWire(): boolean {
 }
 
 export function createReactTransport(eventSlug: string, onReact: (r: ReactionPayload) => void): ReactTransport {
-  if (useLocalWire() && typeof BroadcastChannel !== 'undefined') {
+  if (localWireEnabled() && typeof BroadcastChannel !== 'undefined') {
     const bc = new BroadcastChannel(`beamwall-wall-react:${eventSlug}`);
     bc.onmessage = (e: MessageEvent) => {
       const r = parseReactionPayload(e.data);
