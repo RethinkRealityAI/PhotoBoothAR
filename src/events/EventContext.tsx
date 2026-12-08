@@ -12,13 +12,14 @@
  */
 import { isWallPreviewFrame } from '../lib/wallPreview';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { CalendarCheck, Clock3, SearchX, WifiOff } from 'lucide-react';
 import type { EventConfig } from './types';
 import { getRegisteredEvent } from './registry';
 import { codeRuntimeEvent, loadEventConfig, peekBootEvent, type EventLoad, type RuntimeEvent } from './runtime';
 import { discardBootRow, endEventBoot, rememberBootLook } from '../lib/eventBoot';
 import { subscribeToBranding } from '../lib/db';
+import { brandingSyncMode, shouldRefreshBranding } from '../lib/brandingSync';
 import { isEventMember } from '../lib/host';
 import { MANAGED_CSS_VARS } from '../lib/branding';
 import { useStore } from '../store';
@@ -395,14 +396,31 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
   }, [slug]);
 
   // Load admin-editable branding overrides once per event, then keep them
-  // live-synced (moved here from App so it's keyed by the resolved event).
+  // current. The wall, host previews and legacy builds stay live-synced; a
+  // guest phone re-reads when the tab comes back into view instead of holding
+  // a realtime socket all night (lib/brandingSync explains the cap).
   const readyEventId = state.phase === 'ready' ? state.event.eventId : null;
+  const readySource = state.phase === 'ready' ? state.event.source : null;
+  const { pathname } = useLocation();
+  const syncMode = readySource === null
+    ? null
+    : brandingSyncMode({ source: readySource, hostPreview: slugProp !== undefined, pathname });
   useEffect(() => {
-    if (!readyEventId) return;
+    if (!readyEventId || syncMode === null) return;
     const { fetchBranding, applyBranding } = useStore.getState();
-    fetchBranding();
-    return subscribeToBranding(readyEventId, applyBranding);
-  }, [readyEventId]);
+    void fetchBranding();
+    if (syncMode === 'live') return subscribeToBranding(readyEventId, applyBranding);
+    let lastReadAt: number | null = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (!shouldRefreshBranding(lastReadAt, now)) return;
+      lastReadAt = now;
+      void useStore.getState().fetchBranding();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [readyEventId, syncMode]);
 
   // Once anything but the boot screen renders (the event, or an honest error
   // screen), the page's own CSS takes the background back. Layout effect: the
