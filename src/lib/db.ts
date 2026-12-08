@@ -11,7 +11,7 @@
  * Runtime tenancy: every helper that stamps or filters `event_id` takes the
  * eventId (slug) as its FIRST parameter — components obtain it via useEvent().
  */
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { FunctionsHttpError, type RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, POSTS_BUCKET, ASSETS_BUCKET, publicUrl } from './supabase';
 import type { EventCopy } from '../events/types';
 import {
@@ -487,6 +487,36 @@ export async function deletePost(eventId: string, id: string): Promise<boolean> 
 }
 
 /**
+ * `.subscribe()` builds the realtime WebSocket SYNCHRONOUSLY, and a browser
+ * that cannot build one (blocked or overridden WebSocket: "the provided URL is
+ * invalid") makes it THROW. Inside a React effect that throw reached the app
+ * ErrorBoundary and took down the whole guest page (client_errors, Dec 7 2026,
+ * /e/demo/welcome). Live updates are an extra, never the page: on a throw the
+ * caller hears CHANNEL_ERROR (as for a socket that dies later) and the page
+ * keeps working on its fetch / poll paths.
+ */
+function subscribeOrDegrade(
+  channel: RealtimeChannel,
+  onStatus?: (status: string) => void,
+): void {
+  try {
+    channel.subscribe(onStatus ? (status) => onStatus(status) : undefined);
+  } catch (err) {
+    console.warn('[db] realtime unavailable', err);
+    if (onStatus) queueMicrotask(() => onStatus('CHANNEL_ERROR'));
+  }
+}
+
+/** Effect cleanup must never throw either (same socket-less browser). */
+function removeChannelQuietly(channel: RealtimeChannel): void {
+  try {
+    void Promise.resolve(supabase.removeChannel(channel)).catch(() => {});
+  } catch {
+    /* the socket was never built — nothing to remove */
+  }
+}
+
+/**
  * Realtime subscription to new posts on the wall.
  * Returns an unsubscribe function. `onInsert` fires for each newly created post.
  *
@@ -550,13 +580,9 @@ export function subscribeToPosts(eventId: string, handlers: {
     })
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'posts' }, (payload) => {
       handlers.onDelete?.((payload.old as { id: string }).id);
-    })
-    .subscribe((status) => {
-      handlers.onStatus?.(status as PostsStreamStatus);
     });
-  return () => {
-    supabase.removeChannel(channel);
-  };
+  subscribeOrDegrade(channel, (status) => handlers.onStatus?.(status as PostsStreamStatus));
+  return () => removeChannelQuietly(channel);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1019,11 +1045,9 @@ export function subscribeToSettings(eventId: string, onChange: (s: WallSettings)
         if (row.key !== 'wall') return;
         if (row.value) onChange({ ...DEFAULT_WALL_SETTINGS, ...row.value });
       },
-    )
-    .subscribe();
-  return () => {
-    supabase.removeChannel(channel);
-  };
+    );
+  subscribeOrDegrade(channel);
+  return () => removeChannelQuietly(channel);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1107,9 +1131,9 @@ export function subscribeToLanding(eventId: string, copy: EventCopy, onChange: (
         if (row.key !== 'landing') return;
         if (row.value) onChange({ ...defaults, ...row.value });
       },
-    )
-    .subscribe();
-  return () => { supabase.removeChannel(channel); };
+    );
+  subscribeOrDegrade(channel);
+  return () => removeChannelQuietly(channel);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1139,9 +1163,9 @@ export function subscribeToBranding(eventId: string, onChange: (b: BrandingOverr
         if (row.key !== 'branding') return;
         if (row.value) onChange(row.value);
       },
-    )
-    .subscribe();
-  return () => { supabase.removeChannel(channel); };
+    );
+  subscribeOrDegrade(channel);
+  return () => removeChannelQuietly(channel);
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { subscribeToPosts } from './db';
+import { subscribeToPosts, subscribeToBranding, subscribeToSettings } from './db';
 import type { Post } from '../types';
 
 // db.ts creates the supabase client at module load (needs VITE_ env vars the
@@ -12,6 +12,9 @@ const { rt } = vi.hoisted(() => ({
     removed: [] as unknown[],
     // The callback supabase-js would invoke with each channel status.
     statusCb: null as ((s: string) => void) | null,
+    // Set to make `.subscribe()` throw, as supabase-js does when the browser
+    // cannot construct the realtime WebSocket at all.
+    subscribeThrows: null as Error | null,
   },
 }));
 vi.mock('./supabase', () => {
@@ -21,6 +24,7 @@ vi.mock('./supabase', () => {
       return channel;
     },
     subscribe(cb?: (s: string) => void) {
+      if (rt.subscribeThrows) throw rt.subscribeThrows;
       rt.statusCb = cb ?? null;
       return channel;
     },
@@ -70,6 +74,39 @@ beforeEach(() => {
   rt.handlers.clear();
   rt.removed.length = 0;
   rt.statusCb = null;
+  rt.subscribeThrows = null;
+});
+
+describe('realtime subscriptions when the browser cannot build a WebSocket', () => {
+  const socketError = () =>
+    new Error("WebSocket not available: Failed to construct 'WebSocket': Failed to create a WebSocket: the provided URL is invalid.");
+
+  it('subscribeToPosts does not throw, reports CHANNEL_ERROR, and cleans up quietly', async () => {
+    rt.subscribeThrows = socketError();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onStatus = vi.fn();
+    let off: (() => void) | undefined;
+    expect(() => { off = subscribeToPosts('evt', { onStatus }); }).not.toThrow();
+    await Promise.resolve();
+    expect(onStatus).toHaveBeenCalledWith('CHANNEL_ERROR');
+    expect(() => off!()).not.toThrow();
+    warn.mockRestore();
+  });
+
+  it('branding and wall-settings streams (mounted on every guest page) do not throw either', () => {
+    rt.subscribeThrows = socketError();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => subscribeToBranding('evt', () => {})()).not.toThrow();
+    expect(() => subscribeToSettings('evt', () => {})()).not.toThrow();
+    warn.mockRestore();
+  });
+
+  it('a working socket still hands the real status straight through', () => {
+    const onStatus = vi.fn();
+    subscribeToPosts('evt', { onStatus });
+    rt.statusCb!('SUBSCRIBED');
+    expect(onStatus).toHaveBeenCalledWith('SUBSCRIBED');
+  });
 });
 
 describe('subscribeToPosts (default — raw pass-through for moderation surfaces)', () => {
