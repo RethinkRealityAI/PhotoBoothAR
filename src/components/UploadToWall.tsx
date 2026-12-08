@@ -28,7 +28,11 @@ import { UploadItem } from './upload/types';
 import { compositeUpload, DEFAULT_CROP } from './booth/capture';
 import { buildCatalog } from '../lib/catalog';
 import { submitPostDetailed } from '../lib/db';
-import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames } from '../lib/session';
+import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames, getCoverNames } from '../lib/session';
+import { COVER_MAX_GUESTS, coverExperiences, normalizeCovers, normalizeNames } from '../lib/cover/spec';
+import { frameIsPlainImage, uploadFrameChoices } from '../lib/uploadFrames';
+import { useCoverArt } from './booth/useCoverArt';
+import { renderFrameStill, useUploadFrameArt } from './upload/useUploadFrameArt';
 import { EMPTY_TAGGING, normalizePeople, type PostTagging } from '../lib/postTags';
 import { useTagSuggestions } from './tags/useTagSuggestions';
 import { useStore } from '../store';
@@ -104,10 +108,27 @@ function UploadInner() {
     };
   }, []);
 
-  const frames = useMemo(() => {
-    const catalog = buildCatalog(config.arContent, experiencesLoaded ? experiences : [], presetOverrides, experiencesLoaded ? linkedGlobals : []);
-    return catalog.filter((e) => e.kind === 'border' || e.kind === '2d_filter');
-  }, [config, experiences, linkedGlobals, experiencesLoaded, presetOverrides]);
+  // The same Frames the booth offers. Magazine covers are drawn on this device
+  // (with the cover names the guest gave in the booth, if any) and lead the
+  // list, as in the booth; platform events only, like the booth.
+  const platform = source === 'db';
+  const coverSettings = useMemo(
+    () => (platform ? normalizeCovers(config.arContent.covers) : []),
+    [platform, config],
+  );
+  const coverNames = useMemo(() => normalizeNames(getCoverNames(eventId), COVER_MAX_GUESTS), [eventId]);
+  const coverArt = useCoverArt(coverSettings, config.copy.eventName, coverNames);
+  const frameChoices = useMemo(() => {
+    const catalog = buildCatalog(config.arContent, experiencesLoaded ? experiences : [], presetOverrides, experiencesLoaded ? linkedGlobals : [], platform);
+    return uploadFrameChoices(catalog, coverExperiences(coverSettings, coverArt));
+  }, [config, experiences, linkedGlobals, experiencesLoaded, presetOverrides, platform, coverSettings, coverArt]);
+  // Layered and name Frames are flattened into one still (the booth's picture
+  // at rest), so the stage, thumbnails and the post all show the whole Frame.
+  const letteringCtx = useMemo(
+    () => ({ guestName, frameText: config.arContent.frameText, eventName: config.copy.eventName }),
+    [guestName, config],
+  );
+  const frames = useUploadFrameArt(frameChoices, platform, letteringCtx);
 
   const addFiles = useCallback((files: File[]) => {
     // Video uploads are entitlement-gated (free tier: images only).
@@ -225,6 +246,22 @@ function UploadInner() {
 
     if (guestName.trim()) persistGuestName(eventId, guestName.trim());
 
+    // A name Frame is redrawn with the name as typed at this moment (the
+    // on-screen still redraws on a short pause), once per Frame per batch.
+    const stills = new Map<string, string | null>();
+    const made: string[] = [];
+    const stillFor = async (frameId: string): Promise<string | null> => {
+      const shown = frames.find((f) => f.id === frameId);
+      const original = frameChoices.find((f) => f.id === frameId);
+      if (!original || frameIsPlainImage(original, platform) || !original.config?.lettering) return shown?.asset_url ?? null;
+      if (!stills.has(frameId)) {
+        const url = await renderFrameStill(original, platform, letteringCtx);
+        if (url) made.push(url);
+        stills.set(frameId, url ?? shown?.asset_url ?? null);
+      }
+      return stills.get(frameId) ?? null;
+    };
+
     // Post in reverse so the guest's first-arranged item is newest → lands at the
     // top of the newest-first wall.
     for (const item of [...items].reverse()) {
@@ -234,9 +271,7 @@ function UploadInner() {
         let height: number | undefined;
 
         if (item.kind === 'image') {
-          const frameUrl = item.frameId
-            ? frames.find((f) => f.id === item.frameId)?.asset_url ?? null
-            : null;
+          const frameUrl = item.frameId ? await stillFor(item.frameId) : null;
           const out = await compositeUpload({
             srcUrl: item.srcUrl,
             frameUrl,
@@ -296,13 +331,14 @@ function UploadInner() {
       setProgress({ done, total, failed });
     }
 
+    made.forEach((u) => URL.revokeObjectURL(u));
     setPosting(false);
     if (taggingOn && done > 0) {
       rememberTaggedNames(eventId, normalizePeople([...batchTagging.people, ...items.flatMap((i) => i.people ?? [])]));
     }
     setResult({ posted: done, failed, postedIds });
     setStep('done');
-  }, [posting, items, frames, guestName, eventId, watermark, taggingOn, batchTagging]);
+  }, [posting, items, frames, frameChoices, platform, letteringCtx, guestName, eventId, watermark, taggingOn, batchTagging]);
 
   const reset = useCallback(() => {
     items.forEach((i) => URL.revokeObjectURL(i.srcUrl));
