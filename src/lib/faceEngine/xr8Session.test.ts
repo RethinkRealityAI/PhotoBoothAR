@@ -59,6 +59,27 @@ describe('loadXr8 — rejects instead of hanging', () => {
     }
   });
 
+  it('never injects a second xr.js beside the world engine, nor drives an XR8 it did not load (Cannot redefine property: XR)', async () => {
+    const appended: unknown[] = [];
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    // The world engine's script is on the page.
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal('document', {
+      querySelector: (q: string) => (q.includes('data-beamwall-world') ? {} : null),
+      createElement: () => ({}), head: { appendChild: (x: unknown) => appended.push(x) },
+    });
+    await expect(loadXr8('/xr8/', 200)).rejects.toThrow('8th Wall face engine not loaded: 8th Wall world engine already on this page');
+    // Someone else's xr.js already defined window.XR (still loading) or XR8.
+    vi.stubGlobal('document', { querySelector: () => null, createElement: () => ({}), head: { appendChild: (x: unknown) => appended.push(x) } });
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, XR: {} });
+    await expect(loadXr8('/xr8/', 200)).rejects.toThrow(/another 8th Wall engine is already on this page/);
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, XR8: { run() {}, loadChunk() {} } });
+    await expect(loadXr8('/xr8/', 200)).rejects.toThrow(/another 8th Wall engine is already on this page/);
+    expect(appended).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled(); // fails before any network
+  });
+
   it('times out when xrloaded never fires', async () => {
     vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
     vi.stubGlobal('document', {
@@ -130,5 +151,16 @@ describe('createXr8SessionManager — frame lock plumbing', () => {
     expect(sm.uploads).toBe(2);
     expect(draw.filled.size).toBe(before);
     expect(sm.frameForTexture(texA)?.videoTime).toBe(first.videoTime);
+  });
+
+  it('a null compute context (the engine could not make one) is a clear error, not a TEXTURE_2D TypeError', async () => {
+    vi.stubGlobal('HTMLCanvasElement', FakeCanvas);
+    vi.stubGlobal('HTMLVideoElement', FakeVideo);
+    const { createXr8SessionManager } = await import('./xr8Session');
+    const sm = createXr8SessionManager(new FakeCanvas() as unknown as HTMLCanvasElement, 1);
+    const m = sm.manager as any;
+    expect(() => m.frameStartResult({ repeatFrame: false, drawCtx: fakeGl('draw'), computeCtx: null, drawTexture: {}, computeTexture: {} }))
+      .toThrow('8th Wall has no compute WebGL context');
+    expect(sm.uploads).toBe(0);
   });
 });

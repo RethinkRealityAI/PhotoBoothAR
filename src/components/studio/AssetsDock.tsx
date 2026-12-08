@@ -367,7 +367,7 @@ export default function AssetsDock({ state, dispatch, onOpenExperience, beginDra
   // be a whole composite/shader scene). Strips the id (LOAD clears history +
   // `dirty`) and the " (template)" name suffix. Dirty-draft guard renders as an
   // inline liquid-glass confirm on the tile (the app's idiom — no window.confirm).
-  const useTemplate = useCallback((exp: Experience, confirmed = false) => {
+  const startFromTemplate = useCallback((exp: Experience, confirmed = false) => {
     if (state.dirty && !confirmed) { setConfirmTemplateId(exp.id); return; }
     setConfirmTemplateId(null);
     const loaded = experienceToDraft(exp);
@@ -1301,7 +1301,7 @@ export default function AssetsDock({ state, dispatch, onOpenExperience, beginDra
               {templates.map((exp) => (
                 <div key={exp.id}>
                   <button
-                    onClick={() => useTemplate(exp)}
+                    onClick={() => startFromTemplate(exp)}
                     title="Start a new experience from this template"
                     className="group flex items-center gap-2 w-full rounded-lg px-2 py-1.5 bg-accent/[0.06] hover:bg-accent/[0.12] border border-accent/15 hover:border-accent/30 transition-colors text-left"
                   >
@@ -1319,7 +1319,7 @@ export default function AssetsDock({ state, dispatch, onOpenExperience, beginDra
                     <div className="mt-1 rounded-lg liquid-glass px-2.5 py-2 flex items-center gap-2">
                       <span className="font-sans text-[10px] text-brand-muted/70 flex-1 leading-snug">Discard unsaved changes?</span>
                       <button
-                        onClick={() => useTemplate(exp, true)}
+                        onClick={() => startFromTemplate(exp, true)}
                         className="font-label text-[8px] pointer-coarse:text-[10px] uppercase tracking-widest text-accent-2 hover:text-accent transition-colors"
                       >
                         Use template

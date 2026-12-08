@@ -25,6 +25,8 @@ import { AI_IN_PLANS, PLUS, formatUsd, plusStorageState } from '../../lib/plans'
 import { useAiAccess } from '../../lib/aiAccess';
 import { useToast } from '../../components/ui/Toast';
 import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { track } from '../../lib/telemetry';
+import { checkoutReturned } from '../../lib/funnelEvents';
 import { LedgerEmptyNote, PaymentCelebration } from '../../components/magic/moments/hostHome';
 
 const CREDIT_PACKS: { pack: '50' | '120' | '300'; credits: number; price: string }[] = [
@@ -158,6 +160,7 @@ export default function Billing() {
   useEffect(() => {
     const ret = readCheckoutReturn(searchParams);
     if (ret === null) return;
+    track(...checkoutReturned(ret.outcome, 'billing'));
     setPaid((p) => ({ outcome: ret.outcome, n: (p?.n ?? 0) + 1 }));
     setSearchParams(ret.rest, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps

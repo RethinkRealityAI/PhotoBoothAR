@@ -82,7 +82,12 @@ function routeChunkUrls(bundle: Rollup.OutputBundle | undefined, source: string)
     for (const dep of byName.get(name)?.imports ?? []) walk(dep, into, stop);
   };
   for (const c of chunks) if (c.isEntry) walk(c.fileName, eager);
-  const route = chunks.find((c) => c.facadeModuleId?.replace(/\\/g, '/').endsWith(source));
+  // A route that itself lazy-loads chunks sharing its modules (Booth → its AR
+  // stages) is emitted WITHOUT a facade, so fall back to the dynamic-entry
+  // chunk that holds the module.
+  const holds = (c: Rollup.OutputChunk) => c.moduleIds.some((m) => m.replace(/\\/g, '/').endsWith(source));
+  const route = chunks.find((c) => c.facadeModuleId?.replace(/\\/g, '/').endsWith(source))
+    ?? chunks.find((c) => c.isDynamicEntry && holds(c));
   if (!route) throw new Error(`event-boot: no chunk for ${source} — was the route renamed?`);
   const out = new Set<string>();
   walk(route.fileName, out, eager);

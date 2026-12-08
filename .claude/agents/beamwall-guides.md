@@ -301,3 +301,12 @@ placeholder, never a 404 video.
   only fire on real scrolling; lazy images need a scroll pass too. Judge
   layout from viewport shots taken after wheel-scrolling, never from a
   forced full-page stitch alone.
+- 2026-12-08 — Album box everywhere (guest funnel lane): the album email box now shows on the Sent
+  screen, the welcome page and My photos (`booth/AlbumOptIn.tsx`, one
+  component), and stops once the phone has left an address. A phone that has
+  sent 6+ photos (`postHandoff.SHARED_DEVICE_POSTS`) is treated as a passed-
+  around booth phone: the Sent screen leads with "Scan to get this photo"
+  (opens `/me?post=<id>` on the guest's own phone) and hides the email box,
+  because `guest_contacts` keeps ONE address per device session. Copy in
+  "Send everyone the album" says "a handful of photos", not the number, so
+  tuning the threshold never drifts the guide.

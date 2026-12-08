@@ -41,7 +41,12 @@ import { claimFrameInference } from './inferenceToken';
 import { estimateEars, type EarEstimate } from './earPoints';
 import { readMaxFacesOverride, resolveMaxFaces } from './multiFace';
 import { createFrameLockGuard, frameLockShouldUseLive, resetFrameLockGuard } from './frameLockGuard';
-import { BACKUP_PREFETCH_AFTER_MS, browserBackupDeps, runBackupPrefetch, shouldPrefetchBackup } from './backupPrefetch';
+import {
+  backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
+} from './backupPrefetch';
+import { browserGlEnv, decideXr8Gl, decideXr8Page, probeXr8Gl, readXr8Page, type Xr8Verdict } from './xr8Preflight';
+import { arFrameIdFrom } from '../world/arSession';
+import { deviceFacts } from '../telemetryCore';
 export { claimFrameInference, FRAME_INFERENCE_TOKEN } from './inferenceToken';
 
 /** Long enough for a cold 8th Wall download + wasm compile on a mid phone over
@@ -53,6 +58,8 @@ export const XR8_INIT_TIMEOUT_MS = 12_000;
  * initFaceEngine() could retry it.
  */
 export const MP_INIT_TIMEOUT_MS = 15_000;
+/** The least a MediaPipe boot gets when its loading began earlier (a backup download): it reads cached bytes. */
+export const MP_MIN_INIT_BUDGET_MS = 3_000;
 /**
  * The guest-facing promise: if NO engine produces poses this long after a
  * surface asked, every surface shows its failed state (info.failed) instead of
@@ -82,6 +89,21 @@ function urlFrameLock(): boolean | null {
   if (typeof window === 'undefined') return null;
   return readFrameLockOverride(window.location.search, sessionStore());
 }
+/** The booth's world (`?ar=`) page, where the world engine owns 8th Wall. Never on legacy (resolver order). */
+function isWorldArPage(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return arFrameIdFrom(window.location.search) !== null;
+  } catch {
+    return false;
+  }
+}
+function now(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+function uaClass(): UaClass {
+  return uaClassOf(deviceFacts(typeof navigator !== 'undefined' ? navigator.userAgent ?? '' : ''));
+}
 
 /**
  * Resolve the mode for a surface. `legacy` adds a coded (`source !== 'db'`)
@@ -97,6 +119,7 @@ export function resolveSurfaceFaceMode(opts: {
 } = {}): ResolvedMode {
   return resolveFaceTrackingMode({
     legacy: isLegacyFaceSurface(opts.legacy === true),
+    worldPage: isWorldArPage(),
     url: urlOverride(),
     config: opts.config,
     env: ENV_FACE_ENGINE,
@@ -159,6 +182,12 @@ let warnedUnwanted = false;
 let backupPrefetch: Promise<void> | null = null;
 let backupAbort: AbortController | null = null;
 let backupTimer: ReturnType<typeof setTimeout> | undefined;
+/** The backup this session armed for 8th Wall (backupPrefetch.ts BACKUP_START_BY_UA), for reports. */
+let backupKind: BackupStart['kind'] | 'none' = 'none';
+/** When MediaPipe's loading began (backup bytes, standby or boot): its init deadline counts from here. */
+let mpLoadStartedAt: number | null = null;
+/** 8th Wall's GL preflight, once per page (xr8Preflight.ts). */
+let glVerdict: Xr8Verdict | null = null;
 
 const listeners = new Set<() => void>();
 let info: FaceEngineInfo = computeInfo();
@@ -215,6 +244,8 @@ function computeInfo(): FaceEngineInfo {
   const active = activeMode();
   const fellBack = modeNeedsXr8(requested) && xr8Status === 'failed';
   const lock = resolveFrameLock({ legacy: isLegacyFaceSession(), mode: active ?? eff, url: urlFrameLock() });
+  // A warm standby's trouble is not the guest's while 8th Wall is the engine.
+  const mpErr = modeNeedsMediapipe(eff) ? mpError : null;
   return {
     requested,
     active,
@@ -222,7 +253,7 @@ function computeInfo(): FaceEngineInfo {
     reason: fellBack ? xr8Reason : null,
     ready: active !== null,
     failed: active === null && ((eff === 'mediapipe' && mpStatus === 'failed') || deadlineHit),
-    error: active === null && deadlineHit && mpError === null ? 'face tracker did not start in time' : mpError,
+    error: active === null && deadlineHit && mpErr === null ? 'face tracker did not start in time' : mpErr,
     frameLock: lock.on && frameLockHolders > 0,
     frameLockSource: lock.source,
   };
@@ -268,21 +299,28 @@ function reportOnce(kind: string, message: string): void {
   reported.add(kind);
   // Dynamic: errorReport pulls the supabase client, which node tests of
   // faceRig must not construct. Fire-and-forget; telemetry never throws here.
+  const faceEngine = { requested, kind, ua: uaClass(), backup: backupKind, mp: mpStatus }; // as of now, not after the import
   void import('../errorReport')
-    .then((m) => m.reportError(new Error(message), { faceEngine: { requested, kind } }))
+    .then((m) => m.reportError(new Error(message), { faceEngine }))
     .catch(() => {});
 }
 
 function startMp(): void {
   if (mpStatus !== 'idle') return;
   mpStatus = 'loading';
+  // Started while 8th Wall is still the wanted engine = the warm standby (never polled).
+  const standby = !modeNeedsMediapipe(effectiveMode());
+  // #176: the deadline counts from when MediaPipe's loading began (a backup download
+  // that started at 6 s), not afresh once 8th Wall has given up at 12 s.
+  const budget = mpInitBudgetMs(MP_INIT_TIMEOUT_MS, now(), mpLoadStartedAt, MP_MIN_INIT_BUDGET_MS);
+  mpLoadStartedAt ??= now();
   let timedOut = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
-      reject(new Error(`MediaPipe init timed out after ${MP_INIT_TIMEOUT_MS / 1000}s`));
-    }, MP_INIT_TIMEOUT_MS);
+      reject(new Error(`MediaPipe init timed out after ${Math.round(budget / 1000)}s`));
+    }, budget);
   });
   // A backup download still running: let it finish first, so MediaPipe reads
   // the bytes from the device instead of fetching the same file a second time.
@@ -308,10 +346,13 @@ function startMp(): void {
       console.warn('[faceEngine] MediaPipe face tracker init failed', e);
       mpStatus = 'failed';
       mpError = describe(e);
-      reportOnce('mp-init', `face tracker init failed: ${mpError}`);
+      // Still the standby (8th Wall has not failed): its own kind, so a later real failure is reported too.
+      if (standby && !modeNeedsMediapipe(effectiveMode())) reportOnce('mp-standby', `face tracker standby init failed: ${mpError}`);
+      else reportOnce('mp-init', `face tracker init failed: ${mpError}`);
     })
     .finally(() => {
       clearTimeout(timer);
+      mpLoadStartedAt = null; // a later retry (initFaceEngine) gets a full budget
       emit();
     });
 }
@@ -338,18 +379,29 @@ function armBackupPrefetch(): void {
   const conn = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
     : undefined;
-  const arm = shouldPrefetchBackup({
+  const plan = backupPlanFor({
     browser: typeof window !== 'undefined' && typeof fetch === 'function' && typeof AbortController !== 'undefined',
     legacy: isLegacyFaceSession(),
     mode: requested,
     saveData: conn?.saveData === true,
     effectiveType: conn?.effectiveType ?? null,
+    uaClass: uaClass(),
   });
-  if (!arm) return;
+  backupKind = plan?.kind ?? 'none';
+  if (plan === null) return;
+  if (plan.kind === 'standby') {
+    // Where 8th Wall usually fails (Chrome Android): build MediaPipe now, beside it,
+    // so a fallback is instant. Never polled while 8th Wall is the engine.
+    backupTimer = setTimeout(() => {
+      if (xr8Status === 'loading' && wanted) startMp();
+    }, plan.afterMs);
+    return;
+  }
   backupTimer = setTimeout(() => {
     if (xr8Status !== 'loading' || mpStatus !== 'idle' || backupPrefetch !== null) return;
     const ctl = new AbortController();
     backupAbort = ctl;
+    mpLoadStartedAt = now();
     backupPrefetch = runBackupPrefetch(browserBackupDeps(), ctl.signal)
       .then((r) => {
         if (backupAbort === ctl) backupAbort = null;
@@ -360,7 +412,7 @@ function armBackupPrefetch(): void {
         void import('../telemetry').then((m) => m.track('engine_backup_prefetch', props)).catch(() => {});
       })
       .catch(() => {});
-  }, BACKUP_PREFETCH_AFTER_MS);
+  }, plan.afterMs);
 }
 
 /** 8th Wall came up: the backup is not needed, stop downloading it. */
@@ -370,8 +422,36 @@ function cancelBackupPrefetch(): void {
   backupAbort = null;
 }
 
+/**
+ * Can 8th Wall run here at all (xr8Preflight.ts)? Checked before its download:
+ * another 8th Wall on the page (the world engine) or no usable WebGL compute
+ * context means MediaPipe now, not after a download and a crash. null = go.
+ */
+function xr8PreflightReason(): string | null {
+  try {
+    const clash = decideXr8Page(readXr8Page(isWorldArPage()));
+    if (clash !== null) return `8th Wall not started: ${clash}`;
+    if (glVerdict === null) {
+      const env = browserGlEnv();
+      if (env === null) return null; // not a browser (node tests): the engine's own init decides
+      glVerdict = decideXr8Gl(probeXr8Gl(env));
+    }
+    return glVerdict.reason ?? null;
+  } catch {
+    return null; // a check must never stop the engines: 8th Wall's own init still decides
+  }
+}
+
 function startXr8(): void {
   if (xr8Status !== 'idle') return; // loading/ready = never a second engine; failed = sticky
+  const refused = xr8PreflightReason();
+  if (refused !== null) {
+    // Same sticky fallback as a failed init, without the download or the wait.
+    xr8Status = 'failed';
+    xr8Reason = refused;
+    reportFallbackOnce(refused);
+    return;
+  }
   xr8Status = 'loading';
   armBackupPrefetch();
   let engine: FaceEngine | null = null;
@@ -418,6 +498,10 @@ function startXr8(): void {
       xr8Status = 'failed';
       xr8Reason = describe(e);
       clearTimeout(backupTimer); // a download already running carries on: MediaPipe boots from it next
+      // A failed standby gets one fresh try now that it is the engine. After a reject that
+      // is a new boot; after a timeout it rejoins the boot still in flight (faceTracking's
+      // initializeFaceLandmarker shares one promise), so nothing downloads twice.
+      if (mpStatus === 'failed' && mpRecoveries <= MAX_MP_RECOVERIES) mpStatus = 'idle';
       reportFallbackOnce(xr8Reason);
     })
     .finally(() => {
@@ -442,7 +526,8 @@ function ensureEngines(): void {
     xr8Status = 'idle';
   }
   if (modeNeedsXr8(eff)) startXr8();
-  if (modeNeedsMediapipe(eff)) startMp();
+  // Recomputed: a preflight refusal inside startXr8 has just made it MediaPipe.
+  if (modeNeedsMediapipe(effectiveMode())) startMp();
 }
 
 /**

@@ -17,10 +17,38 @@ function run(signals: Array<[CameraSignal, number]>, from: CameraWatchState = in
 }
 
 describe('cameraWatch', () => {
-  it('a normal start is live and emits camera_started only', () => {
+  it('a normal start is live and emits camera_opened only', () => {
     const { s, names } = run([[{ type: 'stream_start' }, 0]]);
     expect(s.status).toBe('live');
-    expect(names).toEqual(['camera_started']);
+    expect(names).toEqual(['camera_opened']);
+  });
+
+  it('camera_started fires on the FIRST picture, once per booth visit', () => {
+    const { names, all } = run([
+      [{ type: 'stream_start', expected: true }, 1000],
+      [{ type: 'first_frame', info: { width: 720 } }, 1450],
+      // a flip and a re-open later: new streams, new pictures, no second start
+      [{ type: 'stream_start', expected: true }, 9000],
+      [{ type: 'first_frame' }, 9300],
+      [{ type: 'stream_start' }, 20_000],
+      [{ type: 'first_frame' }, 20_100],
+    ]);
+    expect(names.filter((n) => n === 'camera_started')).toHaveLength(1);
+    expect(names.filter((n) => n === 'camera_opened')).toHaveLength(3);
+    const started = all.find((e) => e.name === 'camera_started')!;
+    expect(started.props.ms_to_first_frame).toBe(450);
+    expect(started.props.opens).toBe(1);
+    expect(started.props.width).toBe(720);
+    expect(started.incident).toBe(false);
+  });
+
+  it('no picture, no camera_started (a stream that opens but never shows anything)', () => {
+    const { names } = run([
+      [{ type: 'stream_start' }, 0],
+      [{ type: 'no_picture' }, 2000],
+      [{ type: 'tick' }, 9000],
+    ]);
+    expect(names).not.toContain('camera_started');
   });
 
   it('dark after a tab switch: ended while hidden, never back → camera_stuck once visible for 5s', () => {
@@ -33,7 +61,7 @@ describe('cameraWatch', () => {
       [{ type: 'tick' }, 10_000 + 1500 + STUCK_AFTER_MS],
       [{ type: 'tick' }, 30_000],
     ]);
-    expect(names).toEqual(['camera_started', 'camera_lost', 'camera_page_visible', 'camera_stuck']);
+    expect(names).toEqual(['camera_opened', 'camera_lost', 'camera_page_visible', 'camera_stuck']);
     const stuck = all.find((e) => e.name === 'camera_stuck')!;
     expect(stuck.incident).toBe(true);
     expect(stuck.props.while_hidden).toBe(true);

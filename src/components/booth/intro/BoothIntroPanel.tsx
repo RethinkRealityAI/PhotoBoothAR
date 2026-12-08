@@ -11,7 +11,7 @@
  * arrow keys, the progress segments, Back/Next and Skip all work; Skip, the
  * last step's button, Escape and the scrim (the sheet's) all finish it.
  */
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { IntroStep } from '../../../lib/boothIntro';
@@ -46,6 +46,13 @@ export default function BoothIntroPanel({ steps, eventName, emblem, accent, inde
     else setOwn(next);
   };
   const advance = () => (isLast ? onDone() : go(at + 1));
+  /** A swipe's release also lands as a click on the card: ignore that one. */
+  const dragged = useRef(false);
+  /** Tapping the card turns the page (the last step waits for its button). */
+  const onCardClick = () => {
+    if (dragged.current) { dragged.current = false; return; }
+    if (!isLast) go(at + 1);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); advance(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
@@ -78,22 +85,29 @@ export default function BoothIntroPanel({ steps, eventName, emblem, accent, inde
       </div>
 
       <div className="relative mt-3 overflow-hidden" aria-live="polite">
-        <AnimatePresence mode="wait" initial={false} custom={dir}>
+        {/* popLayout, not wait: the next step paints on the tap while the old
+            one slides out over it. `wait` held every tap for the whole exit,
+            so Next felt dead and guests pressed it again and again. */}
+        <AnimatePresence mode="popLayout" initial={false} custom={dir}>
           <motion.div
             key={current.id}
             custom={dir}
             initial={{ x: dir * slide, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: -dir * slide, opacity: 0 }}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
             drag={reduced ? false : 'x'}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.2}
+            onDragStart={() => { dragged.current = true; }}
             onDragEnd={(_, info) => {
               if (info.offset.x < -60) advance();
               else if (info.offset.x > 60) go(at - 1);
+              // Clear after the click that follows the release has been ignored.
+              window.setTimeout(() => { dragged.current = false; }, 0);
             }}
-            className="flex touch-pan-y flex-col"
+            onClick={onCardClick}
+            className={`flex touch-pan-y flex-col ${isLast ? '' : 'cursor-pointer'}`}
           >
             {/* The stage: a glass window with a glimmering rim, the step's picture inside. */}
             <div

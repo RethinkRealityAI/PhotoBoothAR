@@ -40,7 +40,8 @@ import { demoKit, type DemoKit } from '../../lib/demoKits';
 import { StreamRecorder, buildRecordStream, recordingSupported } from '../../lib/recorder';
 
 /* ── The seven-hue brand spectrum, shared by the whole showcase. ──────── */
-export const SPECTRUM = ['#5B8CFF', '#22D3EE', '#34D399', '#FB923C', '#E879F9', '#7C6CF7', '#38BDF8'];
+export { SPECTRUM } from '../../lib/spectrum';
+import { SPECTRUM } from '../../lib/spectrum';
 
 /* ── Demo frames — beam-branded, text-free, 1080×1920 like borders.ts ── */
 

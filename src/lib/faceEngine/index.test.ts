@@ -39,6 +39,13 @@ const h = vi.hoisted(() => {
     xr8LastInf: -Infinity,
     xr8Topology: { pointsPerDetection: 478, indices: new Uint32Array(852 * 3), uvs: new Float32Array(478 * 2) },
     reports: [] as string[],
+    /** Report contexts, same order as `reports`. */
+    reportCtx: [] as unknown[],
+    /** The GL preflight's verdict; null = not a browser (probe skipped). */
+    gl: null as null | { ok: true } | { ok: false; reason: string },
+    glProbes: 0,
+    /** The bytes-only backup download stalls forever (venue network) instead of failing at once. */
+    prefetchHang: false,
   };
   return { state };
 });
@@ -120,8 +127,31 @@ vi.mock('./mediapipeEngine', () => ({
 }));
 
 vi.mock('../errorReport', () => ({
-  reportError: (e: unknown) => { h.state.reports.push(String(e)); },
+  reportError: (e: unknown, ctx?: unknown) => { h.state.reports.push(String(e)); h.state.reportCtx.push(ctx); },
 }));
+
+vi.mock('./xr8Preflight', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./xr8Preflight')>();
+  return {
+    ...real,
+    browserGlEnv: () => (h.state.gl === null ? null : { canvas: () => ({ getContext: () => null }), offscreen: null }),
+    probeXr8Gl: () => { h.state.glProbes++; return { draw: 0, drawLost: false, offscreen: 'none', compute: false, texture: false, threw: null }; },
+    decideXr8Gl: () => h.state.gl,
+  };
+});
+
+/* The bytes-only backup download: fails at once (no network in node), or stalls (prefetchHang). */
+vi.mock('./backupPrefetch', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./backupPrefetch')>();
+  return {
+    ...real,
+    browserBackupDeps: () => ({
+      filePaths: async () => ['/mediapipe/x.wasm'],
+      fetchFile: () => (h.state.prefetchHang ? new Promise<void>(() => {}) : Promise.reject(new Error('offline'))),
+      now: () => 0,
+    }),
+  };
+});
 
 /* The module runner's dynamic import costs REAL I/O time, not a fixed number
  * of ticks, so waits are condition-based and bounded by wall time (performance
@@ -158,7 +188,7 @@ beforeEach(async () => {
     mpPlatform: null, mpSnapshot: false, mpOnLost: null,
     mpFrame: { width: 1080, height: 1920, tag: 'mp' }, xr8Frame: { width: 1280, height: 720, tag: 'xr8' },
     xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity,
-    reports: [],
+    reports: [], reportCtx: [], gl: null, glProbes: 0, prefetchHang: false,
   });
   setSearch('');
   vi.resetModules();
@@ -549,6 +579,170 @@ describe('face-engine manager', () => {
       await until(() => h.state.reports.some((r) => r.includes('stopped responding')));
       expect(h.state.reports.filter((r) => r.includes('stopped responding'))).toHaveLength(1);
     });
+  });
+});
+
+const UA_CHROME_ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36';
+const UA_IOS_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+function stubPhone(ua: string, connection: Record<string, unknown> = {}): void {
+  vi.stubGlobal('navigator', { userAgent: ua, connection });
+}
+
+describe('8th Wall preflight (fail fast, before any download)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('no usable WebGL compute context → MediaPipe at once: 8th Wall never imported, reason shown, reported once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    h.state.gl = { ok: false, reason: '8th Wall preflight: no WebGL2 compute context on OffscreenCanvas (offers webgl1)' };
+    await m.initFaceEngine(); // the fake clock never moves: nothing waited for a timeout
+    expect(h.state.xr8Created).toBe(0);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({
+      requested: 'xr8', active: 'mediapipe', fellBack: true, ready: true,
+      reason: '8th Wall preflight: no WebGL2 compute context on OffscreenCanvas (offers webgl1)',
+    });
+    await until(() => h.state.reports.length === 1);
+    expect(h.state.reports[0]).toContain('face engine fallback xr8 -> mediapipe: 8th Wall preflight: no WebGL2 compute context');
+    // Sticky and probed once: another 8th Wall filter neither re-probes nor re-reports.
+    m.setFaceTrackingMode('mediapipe');
+    m.setFaceTrackingMode('hybrid');
+    await m.initFaceEngine();
+    await flush();
+    expect(h.state.glProbes).toBe(1);
+    expect(h.state.xr8Created).toBe(0);
+    expect(h.state.reports).toHaveLength(1);
+  });
+
+  it('a passing probe changes nothing: 8th Wall loads as before, probed once', async () => {
+    h.state.gl = { ok: true };
+    await m.initFaceEngine();
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: 'xr8', fellBack: false });
+    expect(h.state.glProbes).toBe(1);
+  });
+
+  it('the world (?ar=) page defaults to MediaPipe, so the face engine never loads a second 8th Wall xr.js', async () => {
+    setSearch('?ar=builtin:cover:wedding');
+    vi.resetModules();
+    await import('./xr8Engine');
+    m = await import('./index');
+    expect(m.getActiveFaceEngineInfo().requested).toBe('mediapipe');
+    await m.initFaceEngine();
+    expect(h.state.xr8Created).toBe(0);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: 'mediapipe', fellBack: false });
+  });
+
+  it('a surface forcing xr8 on the world page is refused at once (Cannot redefine property: XR never happens)', async () => {
+    setSearch('?ar=sky');
+    m.setFaceTrackingMode('xr8');
+    await m.initFaceEngine();
+    expect(h.state.xr8Created).toBe(0);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({
+      active: 'mediapipe', fellBack: true, reason: '8th Wall not started: 8th Wall world engine owns this page (?ar=)',
+    });
+  });
+});
+
+describe('Chrome Android warm standby (MediaPipe built beside 8th Wall from t≈0)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('builds MediaPipe while 8th Wall loads, never polls it, and 8th Wall keeps the pose when it comes up', async () => {
+    stubPhone(UA_CHROME_ANDROID);
+    h.state.xr8Init = 'manual';
+    const ready = m.initFaceEngine();
+    await until(() => h.state.xr8Created === 1 && h.state.mpInits === 1);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: null, ready: false }); // standby is not the engine
+    m.pollFaceEngine(video, 1);
+    expect(h.state.mpPolls + h.state.mpBlendPolls).toBe(0);
+    h.state.xr8Ctl[0].resolve();
+    await ready;
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: 'xr8', fellBack: false, error: null });
+    m.pollFaceEngine(video, 2);
+    expect(h.state.mpPolls + h.state.mpBlendPolls).toBe(0);
+    expect(h.state.xr8MaxAlive).toBe(1);
+  });
+
+  it('8th Wall timing out falls back INSTANTLY to the ready standby (no second MediaPipe boot)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    stubPhone(UA_CHROME_ANDROID);
+    h.state.xr8Init = 'manual';
+    const ready = m.initFaceEngine();
+    await until(() => h.state.xr8Created === 1);
+    await vi.advanceTimersByTimeAsync(0); // the standby's start
+    await until(() => h.state.mpReady);
+    expect(m.getActiveFaceEngineInfo().ready).toBe(false);
+    await vi.advanceTimersByTimeAsync(m.XR8_INIT_TIMEOUT_MS);
+    await ready;
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: 'mediapipe', fellBack: true, ready: true });
+    expect(h.state.mpInits).toBe(1);
+    await until(() => h.state.reports.length === 1);
+    expect(h.state.reportCtx[0]).toMatchObject({ faceEngine: { kind: 'fallback', ua: 'chrome-android', backup: 'standby', mp: 'ready' } });
+  });
+
+  it('a standby that failed stays silent while 8th Wall runs, and gets one fresh try if 8th Wall then fails', async () => {
+    stubPhone(UA_CHROME_ANDROID);
+    h.state.xr8Init = 'manual';
+    h.state.mpInit = 'reject';
+    const ready = m.initFaceEngine();
+    await until(() => h.state.mpInits === 1 && h.state.reports.length === 1);
+    expect(h.state.reports[0]).toContain('face tracker standby init failed');
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ error: null, failed: false });
+    h.state.mpInit = 'resolve';
+    h.state.xr8Ctl[0].reject(new Error('8th Wall face models did not start within 10s'));
+    await ready;
+    expect(h.state.mpInits).toBe(2);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ active: 'mediapipe', fellBack: true, ready: true });
+  });
+
+  it('Save-Data / 2G on Chrome Android: no standby (the backup rules from warmup/backupPrefetch hold)', async () => {
+    for (const connection of [{ saveData: true }, { effectiveType: '2g' }]) {
+      stubPhone(UA_CHROME_ANDROID, connection);
+      h.state.xr8Init = 'hang';
+      void m.initFaceEngine();
+      await until(() => h.state.xr8Created === 1);
+      await flush();
+      expect(h.state.mpInits).toBe(0);
+      vi.unstubAllGlobals();
+      setSearch('');
+      h.state.xr8Created = 0;
+      vi.resetModules();
+      await import('./xr8Engine');
+      m = await import('./index');
+    }
+  });
+
+  it('iOS Safari keeps the bytes-only hedge: no MediaPipe boot beside 8th Wall', async () => {
+    stubPhone(UA_IOS_SAFARI);
+    h.state.xr8Init = 'hang';
+    void m.initFaceEngine();
+    await until(() => h.state.xr8Created === 1);
+    await flush();
+    expect(h.state.mpInits).toBe(0);
+  });
+});
+
+describe('#176: the MediaPipe deadline counts from when its loading began', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('backup bytes from 6 s, 8th Wall gives up at 12 s → MediaPipe fails at ~21 s, not 12 + 15 = 27 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // The fake clock moves setTimeout; performance.now() is moved by the same amount.
+    const real = performance.now.bind(performance);
+    let skew = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+    const advance = async (ms: number) => { skew += ms; await vi.advanceTimersByTimeAsync(ms); };
+    stubPhone(UA_IOS_SAFARI);
+    h.state.xr8Init = 'hang';
+    h.state.prefetchHang = true;
+    void m.initFaceEngine().catch(() => {});
+    await until(() => h.state.xr8Created === 1);
+    await advance(6_000); // bytes-only backup starts (and stalls)
+    await advance(6_000); // 8th Wall times out → MediaPipe boots from the stalled download
+    expect(m.getActiveFaceEngineInfo().fellBack).toBe(true);
+    await advance(8_900);
+    expect(m.getActiveFaceEngineInfo().error).not.toContain('MediaPipe init timed out');
+    await advance(200);
+    await until(() => (m.getActiveFaceEngineInfo().error ?? '').includes('MediaPipe init timed out after 9s'));
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ ready: false, failed: true });
+    vi.restoreAllMocks();
   });
 });
 

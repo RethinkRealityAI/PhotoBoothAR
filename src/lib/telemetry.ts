@@ -186,6 +186,9 @@ async function load(): Promise<void> {
       capture_exceptions: true,
       autocapture: true,
       disable_surveys: true,
+      // Core Web Vitals (LCP, CLS, FCP, INP) as $web_vitals events. Network
+      // timing is left to the project setting (only a boolean overrides it).
+      capture_performance: { web_vitals: true },
       disable_session_recording: REPLAY_OFF || pausedForSurface,
       mask_all_element_attributes: false,
       session_recording: {

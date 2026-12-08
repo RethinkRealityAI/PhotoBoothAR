@@ -1263,6 +1263,7 @@ export default function Wall() {
             ambient
             framed
             navigable={!preview}
+            onSelect={projectionMode || preview ? undefined : setLightboxPost}
           />
         );
     }

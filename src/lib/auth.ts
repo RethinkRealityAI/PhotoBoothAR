@@ -10,6 +10,8 @@ import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { invalidateProSubscriptionCache } from './host';
 import { authRedirectUrl } from './authRedirect';
+import { track } from './telemetry';
+import { hostSignedUp } from './funnelEvents';
 
 /**
  * Where confirmed / OAuth-redirected users land after auth completes.
@@ -23,9 +25,9 @@ const HOST_REDIRECT = () => authRedirectUrl('/host', window.location);
  * With Supabase's default email confirmation on, the returned session is null
  * until the user clicks the confirmation link.
  */
-export function signUpWithEmail(email: string, password: string, displayName: string, promoCode?: string) {
+export async function signUpWithEmail(email: string, password: string, displayName: string, promoCode?: string) {
   const code = promoCode?.trim();
-  return supabase.auth.signUp({
+  const res = await supabase.auth.signUp({
     email,
     password,
     options: {
@@ -35,6 +37,9 @@ export function signUpWithEmail(email: string, password: string, displayName: st
       emailRedirectTo: HOST_REDIRECT(),
     },
   });
+  // Funnel: the method only — never the address or name.
+  if (res.error === null) track(...hostSignedUp('email'));
+  return res;
 }
 
 /**

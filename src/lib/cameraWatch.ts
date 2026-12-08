@@ -14,12 +14,19 @@
  *     not counting starts the guest asked for, like a camera flip).
  * Every loss and recovery is also emitted (`camera_lost` / `camera_regained`)
  * so a session's timeline shows exactly how long each outage lasted.
+ *
+ * `camera_started` fires ONCE per booth visit, the first time the camera
+ * actually produces a picture (`first_frame`), so "booth sessions that got a
+ * camera" is one event count. Every stream the camera opens (the first, a
+ * flip, a re-open) is `camera_opened`, which is what flapping is counted from.
  */
 
 export type LostReason = 'track_ended' | 'track_muted' | 'frozen' | 'no_picture';
 
 export type CameraSignal =
   | { type: 'stream_start'; expected?: boolean; info?: Record<string, string | number | boolean | null> }
+  /** The <video> showed its first real picture (it has a size and is playing). */
+  | { type: 'first_frame'; info?: Record<string, string | number | boolean | null> }
   | { type: 'stream_stop' }
   | { type: 'track_ended' }
   | { type: 'track_muted' }
@@ -32,7 +39,7 @@ export type CameraSignal =
   | { type: 'tick' };
 
 export type CameraEmitName =
-  | 'camera_started' | 'camera_lost' | 'camera_regained'
+  | 'camera_started' | 'camera_opened' | 'camera_lost' | 'camera_regained'
   | 'camera_flapping' | 'camera_stuck' | 'camera_page_visible';
 
 export interface CameraEmit {
@@ -58,6 +65,10 @@ export interface CameraWatchState {
   totalLosses: number;
   stuckReported: boolean;
   lastFlapAt: number | null;
+  /** When the first stream opened (for time-to-first-picture). */
+  firstOpenAt: number | null;
+  /** camera_started has been sent for this booth visit. */
+  startedReported: boolean;
 }
 
 export const FLAP_WINDOW_MS = 20_000;
@@ -69,6 +80,7 @@ export function initialCameraWatch(): CameraWatchState {
   return {
     status: 'idle', hidden: false, lostAt: null, lostReason: null, lostWhileHidden: false,
     stuckClockFrom: null, starts: [], totalStarts: 0, totalLosses: 0, stuckReported: false, lastFlapAt: null,
+    firstOpenAt: null, startedReported: false,
   };
 }
 
@@ -109,9 +121,9 @@ export function stepCameraWatch(
       const starts = sig.expected
         ? st.starts.filter((t) => now - t < FLAP_WINDOW_MS)
         : [...st.starts.filter((t) => now - t < FLAP_WINDOW_MS), now];
-      st = { ...st, starts, totalStarts: st.totalStarts + 1 };
+      st = { ...st, starts, totalStarts: st.totalStarts + 1, firstOpenAt: st.firstOpenAt ?? now };
       emits.push({
-        name: 'camera_started',
+        name: 'camera_opened',
         props: { n: st.totalStarts, expected: sig.expected === true, ...(sig.info ?? {}) },
         incident: false,
       });
@@ -130,6 +142,19 @@ export function stepCameraWatch(
       }
       break;
     }
+    case 'first_frame':
+      if (st.startedReported) break;
+      st = { ...st, startedReported: true };
+      emits.push({
+        name: 'camera_started',
+        props: {
+          ms_to_first_frame: st.firstOpenAt !== null ? Math.max(0, now - st.firstOpenAt) : null,
+          opens: st.totalStarts,
+          ...(sig.info ?? {}),
+        },
+        incident: false,
+      });
+      break;
     case 'stream_stop':
       // A stop on its own is not a loss: a flip, a mode change and unmount all
       // stop the stream on purpose. Losses come from the track and the picture.

@@ -26,6 +26,8 @@ import { supabase } from '../../lib/supabase';
 import { canEnterStudio, fetchCreditBalance, invalidateProSubscriptionCache, EVENT_RENAMED } from '../../lib/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { track } from '../../lib/telemetry';
+import { checkoutReturned } from '../../lib/funnelEvents';
 import { themeMagic } from '../../components/magic/Magic';
 import { HostLoader, PaymentCelebration } from '../../components/magic/moments/hostHome';
 import { useAiJobSweep } from '../../lib/useAiJobSweep';
@@ -120,6 +122,7 @@ function CheckoutReturn({ onRefresh }: { onRefresh: () => void }) {
   useEffect(() => {
     const ret = readCheckoutReturn(searchParams);
     if (ret === null) return;
+    track(...checkoutReturned(ret.outcome, 'event'));
     if (ret.outcome === 'success') {
       invalidateProSubscriptionCache();
       onRefresh();

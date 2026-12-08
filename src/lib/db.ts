@@ -297,6 +297,31 @@ export async function fetchMyPosts(eventId: string): Promise<Post[]> {
   return (await fetchMyPostsResult(eventId)).rows;
 }
 
+/**
+ * ONE post as the wall shows it: approved and not hidden, or nothing. For the
+ * "scan to get this photo" hand-off (`/me?post=<id>`), which runs on a guest's
+ * phone with no account, so it may only ever see what the public wall shows.
+ * `post: null, failed: false` = not public (awaiting approval, hidden, gone).
+ */
+export async function fetchPublicPost(eventId: string, id: string): Promise<{ post: Post | null; failed: boolean }> {
+  if (isPrivateTry(eventId)) {
+    return { post: listPrivatePosts(eventId).find((p) => p.id === id) ?? null, failed: false };
+  }
+  const { data, error } = await supabase
+    .from('posts')
+    .select('*')
+    .eq('event_id', eventId)
+    .eq('id', id)
+    .eq('approved', true)
+    .eq('hidden', false)
+    .maybeSingle();
+  if (error) {
+    console.error('[db] fetchPublicPost', error);
+    return { post: null, failed: true };
+  }
+  return { post: (data as Post | null) ?? null, failed: false };
+}
+
 /** Why a guest self-delete didn't go through. Server codes pass through
  *  verbatim; 'network' is the undecodable case (offline, malformed body). */
 export type DeleteMyPostError =

@@ -53,6 +53,65 @@ export function shouldPrefetchBackup(f: BackupFacts): boolean {
   return true;
 }
 
+/* ── Per-browser backup plan ─────────────────────────────────────────────────
+ * Production booths, 30 days (PostHog, Dec 2026): 8th Wall fell back to
+ * MediaPipe in 16 of 23 Chrome Android sessions, against 8/58 iOS Safari,
+ * 3/48 Samsung Internet and 1/7 Chrome iOS. Where 8th Wall usually fails, a
+ * backup that starts only after it failed (or bytes-only at 6 s) still leaves
+ * the guest without AR for 12 s + MediaPipe's own boot. There the backup is a
+ * WARM STANDBY: MediaPipe's landmarker (CPU delegate) is built from t≈0 beside
+ * 8th Wall but never polled, so 8th Wall keeps the pose when it comes up and a
+ * fallback is instant. Elsewhere the bytes-only hedge at 6 s stays.
+ */
+
+/** Browser classes, from telemetryCore.deviceFacts (the same buckets PostHog reports). */
+export type UaClass = 'chrome-android' | 'samsung' | 'android-other' | 'ios-safari' | 'ios-other' | 'desktop';
+
+/** Coarse class of a booth's browser. Android webviews / in-app browsers report Chrome and stay in 'chrome-android'. */
+export function uaClassOf(d: { os: string; browser: string }): UaClass {
+  if (d.os === 'iOS') return d.browser === 'Safari' ? 'ios-safari' : 'ios-other';
+  if (d.os === 'Android') {
+    if (d.browser === 'Samsung') return 'samsung';
+    return d.browser === 'Chrome' ? 'chrome-android' : 'android-other';
+  }
+  return 'desktop';
+}
+
+export interface BackupStart {
+  /** 'standby' = build the MediaPipe landmarker (not polled); 'bytes' = download its files only. */
+  kind: 'standby' | 'bytes';
+  /** After 8th Wall starts loading. */
+  afterMs: number;
+}
+
+/** When each browser class starts the backup. Change ONE row to move a class. */
+export const BACKUP_START_BY_UA: Readonly<Record<UaClass, BackupStart>> = {
+  'chrome-android': { kind: 'standby', afterMs: 0 },
+  samsung: { kind: 'bytes', afterMs: BACKUP_PREFETCH_AFTER_MS },
+  'android-other': { kind: 'bytes', afterMs: BACKUP_PREFETCH_AFTER_MS },
+  'ios-safari': { kind: 'bytes', afterMs: BACKUP_PREFETCH_AFTER_MS },
+  'ios-other': { kind: 'bytes', afterMs: BACKUP_PREFETCH_AFTER_MS },
+  desktop: { kind: 'bytes', afterMs: BACKUP_PREFETCH_AFTER_MS },
+};
+
+/** The backup this booth arms, or null (same Save-Data / 2G / legacy / mode rules as shouldPrefetchBackup). */
+export function backupPlanFor(f: BackupFacts & { uaClass: UaClass }): BackupStart | null {
+  return shouldPrefetchBackup(f) ? BACKUP_START_BY_UA[f.uaClass] : null;
+}
+
+/**
+ * MediaPipe's init deadline counts from when its loading BEGAN (issue #176):
+ * a bytes-only backup that started at 6 s has already spent part of the
+ * budget by the time 8th Wall fails at 12 s, so the boot gets what is left,
+ * never a fresh full budget (that serial 12 s + 15 s is the ~27 s with no AR).
+ * `minMs` keeps a last chance for the boot itself, which reads cached bytes.
+ */
+export function mpInitBudgetMs(totalMs: number, now: number, loadStartedAt: number | null, minMs: number): number {
+  if (loadStartedAt === null || !Number.isFinite(loadStartedAt) || !Number.isFinite(now)) return totalMs;
+  const left = totalMs - Math.max(0, now - loadStartedAt);
+  return Math.min(totalMs, Math.max(minMs, left));
+}
+
 export type BackupPrefetchResult =
   | { ok: true; ms: number; files: number }
   | { ok: false; ms: number; stage: 'paths' | 'file' | 'aborted'; file?: string; error: string };

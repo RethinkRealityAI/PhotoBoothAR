@@ -27,6 +27,7 @@
  *  - FaceController.onBeforeSessionInitialize requires fillsCameraTexture.
  */
 import { createDetectGate, markDetected, shouldDetect } from '../faceDetectClock';
+import { decideXr8Page, readXr8Page } from './xr8Preflight';
 
 /** Where copy-xr8 puts the engine (served from public/). */
 export const XR8_BASE_URL = '/xr8/';
@@ -133,6 +134,10 @@ export function loadXr8(base: string = XR8_BASE_URL, timeoutMs: number = XR8_LOA
   const attempt = (async () => {
     if (typeof window === 'undefined' || typeof document === 'undefined') throw new Error('8th Wall needs a browser');
     const w = window as Xr8Window;
+    // One 8th Wall xr.js per page: a second one throws "Cannot redefine property: XR"
+    // and never sets XR8, and driving the world engine's XR8 would hijack its session.
+    const clash = decideXr8Page(readXr8Page(false));
+    if (clash !== null) throw new Error(`8th Wall face engine not loaded: ${clash}`);
     if (!w.XR8) {
       if (!verifiedBases.has(base)) {
         await withTimeout(Promise.all(XR8_REQUIRED_FILES.map((f) => checkFile(base, f))), timeoutMs, 'file check');
@@ -284,6 +289,9 @@ export function createXr8SessionManager(initial: Xr8FrameSource, minIntervalMs =
         drawTexture: WebGLTexture; computeTexture: WebGLTexture;
       }) => {
         if (!repeatFrame) {
+          // The engine could not make its compute context (xr8Preflight.ts): say so,
+          // instead of "Cannot read properties of null (reading 'TEXTURE_2D')".
+          if (!computeCtx) throw new Error('8th Wall has no compute WebGL context');
           const t0 = performance.now();
           computeCtx.bindTexture(computeCtx.TEXTURE_2D, computeTexture);
           computeCtx.texImage2D(computeCtx.TEXTURE_2D, 0, computeCtx.RGBA, computeCtx.RGBA, computeCtx.UNSIGNED_BYTE, source);

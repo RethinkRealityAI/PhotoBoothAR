@@ -9,6 +9,10 @@
  *   1. LEGACY (a VITE_EVENT build, or a coded `source !== 'db'` event) →
  *      'mediapipe', ALWAYS. Those frozen sites must render byte-identically and
  *      never download 8th Wall, so nothing below can override them.
+ *   1b. The booth's WORLD page (`?ar=…`, lib/world/arSession.ts) →
+ *      'mediapipe'. The world engine loads its own 8th Wall xr.js there, and a
+ *      second xr.js on one page throws "Cannot redefine property: XR"
+ *      (xr8Preflight.ts), so no setting may put the face engine on 8th Wall.
  *   2. URL `?faceEngine=mediapipe|xr8|hybrid` (remembered for the tab in
  *      sessionStorage). This is a phone-testing switch, NOT an entitlement —
  *      every mode is free and available to every event, so a guest typing it
@@ -74,11 +78,13 @@ export function needsMediapipeExpressions(triggers: readonly { source: string }[
   );
 }
 
-export type ModeSource = 'legacy' | 'url' | 'config' | 'env' | 'default' | 'default-hybrid' | 'face-paint';
+export type ModeSource = 'legacy' | 'world-page' | 'url' | 'config' | 'env' | 'default' | 'default-hybrid' | 'face-paint';
 
 export interface ModeInputs {
   /** Frozen single-event build or a coded (non-db) event. */
   legacy: boolean;
+  /** The booth's world (`?ar=`) page: its world engine owns 8th Wall. */
+  worldPage?: boolean;
   /** The URL/session override, raw (validated here). */
   url?: unknown;
   /** The selected experience's `config.tracking`, raw (validated here). */
@@ -103,6 +109,7 @@ export function builtinDefaultMode(legacy: boolean): FaceTrackingMode {
 
 export function resolveFaceTrackingMode(inp: ModeInputs): ResolvedMode {
   if (inp.legacy) return { mode: 'mediapipe', source: 'legacy' };
+  if (inp.worldPage === true) return { mode: 'mediapipe', source: 'world-page' };
   const url = parseFaceTrackingMode(inp.url);
   if (url !== null) return { mode: url, source: 'url' };
   const r = resolveBelowUrl(inp);

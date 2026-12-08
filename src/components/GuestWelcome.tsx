@@ -37,6 +37,7 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { fetchWholeFile, shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
 import { readFaceEngineOverride } from '../lib/faceEngine/engineSelect';
 import { track } from '../lib/telemetry';
+import AlbumOptIn from './booth/AlbumOptIn';
 import type { Post } from '../types';
 
 /** Platform events get the immersive page; coded legacy events keep the
@@ -293,6 +294,9 @@ function SceneGuestWelcome() {
                 </Link>
               ))}
             </nav>
+            {/* The album by email, offered before the first photo too (it
+                used to appear only after a send, under three buttons). */}
+            <AlbumOptIn surface="welcome" look="scene" className="mt-4 w-full max-w-[440px]" />
           </section>
           </div>
 

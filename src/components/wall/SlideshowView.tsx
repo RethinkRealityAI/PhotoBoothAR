@@ -40,6 +40,9 @@ interface Props {
   /** Platform wall: swipe, the shared arrows and arrow keys; the show holds
    *  a while after each manual move. Legacy keeps its hover arrows. */
   navigable?: boolean;
+  /** Tap the slide to open it (the guest's phone). Left unset on a projector
+   *  and in the host's preview, so a venue screen behaves exactly as before. */
+  onSelect?: (post: Post) => void;
 }
 
 // Ken-Burns drift — cycled per slide (images only). See lib/kenBurns.ts:
@@ -77,6 +80,7 @@ export default function SlideshowView({
   ambient = false,
   framed = false,
   navigable = false,
+  onSelect,
 }: Props) {
   const advanceMs = (slideshowInterval ?? 6) * 1000 || DEFAULT_ADVANCE_INTERVAL;
   const [showControls, setShowControls] = useState(false);
@@ -177,7 +181,10 @@ export default function SlideshowView({
       <AnimatePresence mode="sync">
         <motion.div
           key={post.id}
-          className="absolute inset-0"
+          className={onSelect ? 'absolute inset-0 cursor-pointer' : 'absolute inset-0'}
+          // A swipe's trailing click is swallowed by the nav's onClickCapture,
+          // so only a real tap opens the photo.
+          onClick={onSelect ? () => onSelect(post) : undefined}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
