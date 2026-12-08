@@ -215,3 +215,15 @@ describe('needsMediapipeExpressions', () => {
     expect(needsMediapipeExpressions(null)).toBe(false);
   });
 });
+
+describe('world (?ar=) page', () => {
+  it('is MediaPipe whatever the URL, config, env, triggers or face paint say (one 8th Wall per page)', () => {
+    for (const extra of [{}, { url: 'xr8' }, { url: 'hybrid' }, { config: 'xr8' }, { env: 'hybrid' }, { requiresFaceMesh: true }, { hasFaceTriggers: true }]) {
+      expect(resolveFaceTrackingMode({ legacy: false, worldPage: true, ...extra })).toEqual({ mode: 'mediapipe', source: 'world-page' });
+    }
+  });
+  it('legacy still reports legacy; an ordinary page is unchanged', () => {
+    expect(resolveFaceTrackingMode({ legacy: true, worldPage: true })).toEqual({ mode: 'mediapipe', source: 'legacy' });
+    expect(resolveFaceTrackingMode({ legacy: false, worldPage: false })).toEqual({ mode: 'xr8', source: 'default' });
+  });
+});
