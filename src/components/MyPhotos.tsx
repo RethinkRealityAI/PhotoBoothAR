@@ -103,6 +103,9 @@ import {
 import { Check, Film, Trash2 } from 'lucide-react';
 import { themeMagic, type KitMagic } from './magic/Magic';
 import { KeepsakesEmptyNote } from './magic/moments/guestBooth';
+import { readPostParam } from '../lib/wallFindYours';
+import PostHandoff from './booth/PostHandoff';
+import AlbumOptIn from './booth/AlbumOptIn';
 
 /** Matches the MediaIcons call shape so the recap button sits with the rest. */
 function FilmIcon({ size = 16 }: { size?: number }) {
@@ -1357,6 +1360,9 @@ export default function MyPhotos() {
   );
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmBulk, setConfirmBulk] = useState(false);
+  /** `?post=<id>`: the "scan to get this photo" QR from a booth phone
+   *  (lib/postHandoff). Platform events only. */
+  const handoffId = source === 'db' ? readPostParam(location.search) : null;
 
   const fetchAndMerge = useCallback(async () => {
     const [saved, server] = await Promise.all([
@@ -1607,6 +1613,12 @@ export default function MyPhotos() {
 
       {/* Content */}
       <div className="relative z-10 px-3 sm:px-6 pb-32 sm:pb-16 max-w-6xl mx-auto pb-safe-bottom [--safe-bottom:7rem]">
+        {/* The hand-off carries its own album offer; otherwise it sits above
+            the photos (AlbumOptIn renders nothing once this phone is in, and
+            nothing on the frozen coded events). */}
+        {handoffId !== null
+          ? <PostHandoff postId={handoffId} />
+          : <AlbumOptIn surface="me" look="page" className="mx-auto mb-5 max-w-md" />}
         {/* Locally-saved captures are still shown when the server read fails,
             but the guest is told the list is incomplete rather than being left
             to assume some of their photos vanished. */}

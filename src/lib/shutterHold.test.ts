@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdStep, type HoldEvent, type HoldContext, type HoldEffect } from './shutterHold';
+import { holdStep, clipTooShort, MIN_CLIP_MS, type HoldEvent, type HoldContext, type HoldEffect } from './shutterHold';
 
 const video: HoldContext = { videoAllowed: true, recording: false };
 
@@ -39,5 +39,23 @@ describe('shutter: tap for a photo, hold for a video', () => {
   });
   it('a stray timer after release starts nothing', () => {
     expect(run(['down', 'up', 'timer'])).toEqual(['photo']);
+  });
+});
+
+describe('clipTooShort', () => {
+  it('drops empty and sub-half-second clips (the 53 ms and 94 ms ones that reached the wall)', () => {
+    expect(clipTooShort(0, 4000)).toBe(true);
+    expect(clipTooShort(120_000, 53)).toBe(true);
+    expect(clipTooShort(120_000, 94)).toBe(true);
+    expect(clipTooShort(120_000, MIN_CLIP_MS - 1)).toBe(true);
+  });
+  it('keeps a real clip', () => {
+    expect(clipTooShort(120_000, MIN_CLIP_MS)).toBe(false);
+    expect(clipTooShort(2_000_000, 8000)).toBe(false);
+  });
+  it('treats an unknown length or size as too short', () => {
+    expect(clipTooShort(120_000, undefined)).toBe(true);
+    expect(clipTooShort(120_000, Number.NaN)).toBe(true);
+    expect(clipTooShort(Number.NaN, 4000)).toBe(true);
   });
 });

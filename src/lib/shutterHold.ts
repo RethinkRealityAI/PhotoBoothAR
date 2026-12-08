@@ -61,3 +61,22 @@ export function holdStep(state: HoldState, event: HoldEvent, ctx: HoldContext): 
       return { state: 'idle', effect: 'none' };
   }
 }
+
+/** The shortest clip the booth will post. A release a moment after the hold
+ *  became a recording made clips of 53 and 94 ms (and 0 bytes) that reached
+ *  the wall as blank tiles; anything under this is "too quick", not a video. */
+export const MIN_CLIP_MS = 500;
+
+/**
+ * Whether a finished recording is too short (or too empty) to post. A
+ * duration that is not a real number counts as too short: a clip whose length
+ * we cannot vouch for is not worth a blank tile on the wall.
+ */
+export function clipTooShort(bytes: number, durationMs: number | null | undefined): boolean {
+  if (!Number.isFinite(bytes) || bytes <= 0) return true;
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs)) return true;
+  return durationMs < MIN_CLIP_MS;
+}
+
+/** What the booth says when it drops one. */
+export const CLIP_TOO_SHORT_HINT = 'That was too quick. Hold the button to record';

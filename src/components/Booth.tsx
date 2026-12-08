@@ -166,7 +166,9 @@ import {
 } from '../lib/photoStrip';
 import StripPicker from './booth/StripPicker';
 import { ShutterFace } from './ui/BrandShutter';
-import { holdStep, HOLD_TO_RECORD_MS, type HoldEvent, type HoldState } from '../lib/shutterHold';
+import { holdStep, HOLD_TO_RECORD_MS, clipTooShort, CLIP_TOO_SHORT_HINT, type HoldEvent, type HoldState } from '../lib/shutterHold';
+import { track } from '../lib/telemetry';
+import { photoCaptured, postSendStarted, postSent, postSendFailed, type FunnelMedia } from '../lib/funnelEvents';
 import type { Transform2D, Experience, ExperienceLayer, AnchorConfig, Challenge } from '../types';
 import type { PostTagging } from '../lib/postTags';
 import { layerToPiece } from '../lib/studio/draftMapping';
@@ -364,7 +366,10 @@ export default function Booth() {
   useEffect(() => {
     if (source !== 'db') return;
     let alive = true;
-    getStudioSettings(eventId).then((s) => { if (alive) setStudioCfg(s); }).catch(() => {});
+    getStudioSettings(eventId).then((s) => { if (alive) setStudioCfg(s); }).catch((e: unknown) => {
+      // The booth carries on with the defaults; the breadcrumb rides any later error row.
+      track('studio_settings_failed', { error: e instanceof Error ? e.name : 'unknown' });
+    });
     return () => { alive = false; };
   }, [eventId, source]);
 
@@ -778,6 +783,8 @@ export default function Booth() {
   const [capturedBlobRef, setCapturedBlobRef] = useState<Blob | null>(null);
   const [capturedDurationMs, setCapturedDurationMs] = useState<number | undefined>();
   const capturedMediaTypeRef = useRef<'image' | 'video'>('image');
+  /** Photo, strip or video, for the funnel events only (lib/funnelEvents). */
+  const capturedFunnelMediaRef = useRef<FunnelMedia>('photo');
   // AI challenge photo-check: the reason shown on a failed check, and the
   // name/message the guest already entered (so "post anyway" can go straight through).
   const [checkReason, setCheckReason] = useState('');
@@ -2216,6 +2223,8 @@ export default function Booth() {
       if (mediaModeRef.current === 'photo' && stripModeRef.current) { await advanceStrip(dataUrl); return; }
       setCapturedDataUrl(dataUrl);
       capturedMediaTypeRef.current = 'image';
+      capturedFunnelMediaRef.current = 'photo';
+      if (source === 'db') track(...photoCaptured('photo'));
       setCapturedDurationMs(undefined);
       setTimeout(() => setPhase('review'), 180);
     } catch (e) {
@@ -2274,6 +2283,8 @@ export default function Booth() {
       setCapturedDataUrl(shots[shots.length - 1]);
     }
     capturedMediaTypeRef.current = 'image';
+    capturedFunnelMediaRef.current = 'strip';
+    if (source === 'db') track(...photoCaptured('strip'));
     setCapturedBlobRef(null);
     setCapturedDurationMs(undefined);
     resetStrip();
@@ -2395,13 +2406,27 @@ export default function Booth() {
     const blob = await rec.stop();
     rec.dispose();
     recorderRef.current = null;
+    const clipMs = Math.max(0, Math.round(stoppedAt - recordStartRef.current));
+
+    // A release a moment after the hold became a recording made 53 ms and
+    // 0-byte clips that reached the wall as blank tiles: drop it and say why.
+    if (source === 'db' && clipTooShort(blob.size, clipMs)) {
+      track('clip_too_short', { duration_ms: clipMs, bytes: blob.size });
+      setRecording(false);
+      publishRecordingMs(0);
+      setPhase('camera');
+      showBoothHint(CLIP_TOO_SHORT_HINT);
+      return;
+    }
 
     const url = URL.createObjectURL(blob);
     recordVideoUrlRef.current = url;
     setCapturedDataUrl(url);
     setCapturedBlobRef(blob);
-    setCapturedDurationMs(Math.max(0, Math.round(stoppedAt - recordStartRef.current)));
+    setCapturedDurationMs(clipMs);
     capturedMediaTypeRef.current = 'video';
+    capturedFunnelMediaRef.current = 'video';
+    if (source === 'db') track(...photoCaptured('video', clipMs));
     setRecording(false);
     publishRecordingMs(0);
     setPhase('review');
@@ -2423,6 +2448,9 @@ export default function Booth() {
       if (!capturedDataUrl) return;
       lastSubmitRef.current = { guestName, message, withChallenge, tagging };
       setPhase('sending');
+      const funnelMedia = capturedFunnelMediaRef.current;
+      const sendStartedAt = performance.now();
+      if (source === 'db') track(...postSendStarted(funnelMedia));
 
       const isVideo = capturedMediaTypeRef.current === 'video';
       const blob = isVideo
@@ -2458,10 +2486,12 @@ export default function Booth() {
       if (!post) {
         // Honest failure: the capture stays in state — the guest can retry the
         // upload or save the file locally. Never a fake "Sent!".
+        if (source === 'db') track(...postSendFailed(error ?? 'unknown', funnelMedia));
         setSendError(error);
         setPhase('sendFailed');
         return;
       }
+      if (source === 'db') track(...postSent(funnelMedia, performance.now() - sendStartedAt, post.approved === false));
 
       // Pre-moderation events return the post with approved=false — the
       // success screen must say "sent for review", not promise the wall.
@@ -2492,7 +2522,7 @@ export default function Booth() {
 
       setPhase('success');
     },
-    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId],
+    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId, source],
   );
 
   const handleSend = useCallback(

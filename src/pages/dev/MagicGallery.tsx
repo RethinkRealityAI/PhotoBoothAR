@@ -22,6 +22,7 @@ import { SAMPLES as hostHome } from '../../components/magic/moments/hostHome';
 import { SAMPLES as hostEvent } from '../../components/magic/moments/hostEvent';
 import { SAMPLES as guestBooth } from '../../components/magic/moments/guestBooth';
 import { SAMPLES as guestWall } from '../../components/magic/moments/guestWall';
+import { SAMPLES as guestKeep } from '../../components/magic/moments/guestKeep';
 import { SAMPLES as platform } from '../../components/magic/moments/platform';
 
 const NotFound = lazy(() => import('../NotFound'));
@@ -31,6 +32,7 @@ const GROUPS: { title: string; samples: MagicSample[] }[] = [
   { title: 'Host: home, plans and support', samples: hostHome },
   { title: 'Host: inside an event', samples: hostEvent },
   { title: 'Guest: booth and photos', samples: guestBooth },
+  { title: 'Guest: keeping the night (album email, photo hand-off)', samples: guestKeep },
   { title: 'Guest: live wall and leaderboard', samples: guestWall },
   { title: 'Everywhere: loading, errors, cards and reveals', samples: platform },
 ];

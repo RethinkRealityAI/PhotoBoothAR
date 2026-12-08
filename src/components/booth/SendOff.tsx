@@ -15,20 +15,18 @@
  * Uses ShaderRunner/defaultParams from ../../lib/shaders, confetti from
  * canvas-confetti, motion/react, and <ScagoMark> for the success emblem.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
-import { LayoutGrid, Film, Mail, MailCheck, Target, ChevronRight } from 'lucide-react';
+import { LayoutGrid, Film, Target, ChevronRight } from 'lucide-react';
 import { ShaderRunner, defaultParams } from '../../lib/shaders';
 import { Emblem } from '../ui/EventLogo';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
-import {
-  saveKeepsakeOptIn,
-  keepsakeOptInMessage,
-  hasKeepsakeOptIn,
-} from '../../lib/keepsakeContacts';
+import { hasKeepsakeOptIn } from '../../lib/keepsakeContacts';
+import { getSavedPhotos } from '../../lib/session';
+import { handoffUrl, isSharedBoothDevice, sentScreenBlocks } from '../../lib/postHandoff';
 import { sendOffFooterLines, pointsLabel, sentMessage } from '../../lib/guestFlow';
 import { wallCtaColors } from '../../lib/wallCta';
 import { isPlatformBooth } from '../../lib/boothViewport';
@@ -37,6 +35,8 @@ import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
 import { themeMagic } from '../magic/Magic';
 import { SentBackdrop, SentCelebration } from '../magic/moments/guestBooth';
+import { HandoffQrCard } from '../magic/moments/guestKeep';
+import AlbumOptIn from './AlbumOptIn';
 
 interface Props {
   dataUrl: string;
@@ -290,34 +290,27 @@ export default function SendOff({
   /** 0→1 progress driving the JS-side photo float/scale + bloom (mirrors uFade). */
   const [progress, setProgress] = useState(0);
 
-  /* ── Keepsake email opt-in ──────────────────────────────────────────
-     Every hook here runs UNCONDITIONALLY, whatever `source` is. The card is
-     hidden by the render gate below, never by skipping a hook — a conditional
-     hook is what crashed the whole booth in PR #26's ChallengeSelector. */
-  const [optEmail, setOptEmail] = useState('');
-  const [optPhase, setOptPhase] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
-  const [optNote, setOptNote] = useState('');
+  /* ── Keeping it (platform) ──────────────────────────────────────────
+     Every hook here runs UNCONDITIONALLY, whatever `source` is; the blocks
+     are chosen by the render below, never by skipping a hook (a conditional
+     hook is what crashed the whole booth in PR #26's ChallengeSelector).
+     The album email card (AlbumOptIn) gates itself the same way: platform
+     events only, never the private demo, never twice on one phone. */
   /** Read once, on mount: this device already left an address for this event. */
   const [optedInAlready] = useState(() => hasKeepsakeOptIn(eventId));
-
-  // Legacy coded events are frozen: the whole card is gated on a DB-backed
-  // event, so their booths render exactly what they rendered before.
-  // The private demo keeps nothing, so there is no album to email.
   const canOptIn = source === 'db' && !optedInAlready && !isPrivateTry(eventId);
-
-  async function handleOptIn(e: React.FormEvent) {
-    e.preventDefault();
-    if (optPhase === 'saving') return;
-    setOptPhase('saving');
-    setOptNote('');
-    const res = await saveKeepsakeOptIn(eventId, optEmail);
-    if (res.ok) {
-      setOptPhase('done');
-      return;
-    }
-    setOptPhase('error');
-    setOptNote(keepsakeOptInMessage(res.error));
-  }
+  /** Many sends from this phone = a shared booth phone (staffed, or passed
+   *  round): the hand-off QR leads (lib/postHandoff). Read when it lands,
+   *  after the booth saved this send to the phone's list. */
+  const sharedDevice = useMemo(
+    () => success && isSharedBoothDevice(getSavedPhotos(eventId).length),
+    [success, eventId],
+  );
+  /** The private demo keeps nothing on the server: no other phone could open it. */
+  const handoffTo = postId !== null && !isPrivateTry(eventId) && typeof window !== 'undefined'
+    ? handoffUrl(window.location.origin, basePath, postId)
+    : null;
+  const blocks = sentScreenBlocks({ shared: sharedDevice, canOptIn, hasPost: handoffTo !== null });
 
   const isVideo = mediaType === 'video';
 
@@ -645,13 +638,29 @@ export default function SendOff({
             >
               {platform ? (
                 <>
-                  {/* The shot is the reason they came: keep it first.
-                      Download and Share are separate buttons; Download never
-                      opens the share sheet (iPhone: see KeepShotActions). */}
-                  <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />
-                  {/* The wall is the payoff: one big button spanning Download
-                      and Share, in the theme's complementary colour. */}
+                  {/* Order: lib/postHandoff.sentScreenBlocks. On the guest's
+                      own phone the shot comes first (Download and Share are
+                      separate buttons; Download never opens the share sheet,
+                      see KeepShotActions), then the album email ABOVE the
+                      wall and take-another buttons (below them nobody saw it),
+                      then the hand-off QR for a friend. On a shared booth
+                      phone the QR leads: the guest standing there needs it. */}
+                  {blocks.map((block) => {
+                    switch (block) {
+                      case 'keep':
+                        return <KeepShotActions key="keep" dataUrl={dataUrl} blob={blob} mediaType={isVideo ? 'video' : 'image'} />;
+                      case 'optin':
+                        return <AlbumOptIn key="optin" surface="sent" look="booth" />;
+                      case 'handoff':
+                        return handoffTo !== null
+                          ? <HandoffQrCard key="handoff" url={handoffTo} prominent={sharedDevice} pending={pendingApproval} />
+                          : null;
+                      case 'wall':
+                        return (
+                  /* The wall is the payoff: one big button spanning Download
+                      and Share, in the theme's complementary colour. */
                   <Link
+                    key="wall"
                     to={postId && !pendingApproval
                       ? `${basePath}/wall?post=${encodeURIComponent(postId)}`
                       : `${basePath}/wall`}
@@ -675,6 +684,10 @@ export default function SendOff({
                     <LayoutGrid className="relative h-5 w-5 shrink-0" aria-hidden />
                     <span className="relative">{pendingApproval ? 'See the live wall' : 'See it on the wall'}</span>
                   </Link>
+                        );
+                      case 'more':
+                        return (
+                  <Fragment key="more">
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       onClick={onTakeAnother}
@@ -707,6 +720,12 @@ export default function SendOff({
                       <ChevronRight className="h-4 w-4 shrink-0 text-champagne/50" aria-hidden />
                     </button>
                   )}
+                  </Fragment>
+                        );
+                      default:
+                        return null;
+                    }
+                  })}
                 </>
               ) : (
               <>
@@ -736,55 +755,6 @@ export default function SendOff({
               </>
               )}
 
-              {/* Optional keepsake email. Sits BELOW the three CTAs on purpose:
-                  the guest came here to take another photo, and a form above
-                  that would tax every capture. Adds no animation of its own, so
-                  there is nothing for prefers-reduced-motion to suppress. */}
-              {canOptIn && (
-                <div className="glass rounded-xl px-4 py-4 text-left">
-                  {optPhase === 'done' ? (
-                    <p className="flex items-center gap-2 font-label text-[11px] uppercase tracking-wide text-champagne/80">
-                      <MailCheck className="h-4 w-4 shrink-0 text-gold-300" aria-hidden />
-                      We&rsquo;ll email you after the event ✓
-                    </p>
-                  ) : (
-                    <form onSubmit={handleOptIn} className="flex flex-col gap-2.5">
-                      <p className="flex items-center gap-2 font-label text-[11px] uppercase tracking-wide text-champagne/80">
-                        <Mail className="h-4 w-4 shrink-0 text-gold-300" aria-hidden />
-                        Get your photos after the event
-                      </p>
-                      <input
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        enterKeyHint="send"
-                        placeholder="you@example.com"
-                        aria-label="Email address for your photos"
-                        value={optEmail}
-                        onChange={(e) => setOptEmail(e.target.value.slice(0, 320))}
-                        maxLength={320}
-                        className="min-h-[44px] w-full rounded-xl border border-gold-400/20 bg-noir-800/60 px-4 py-3 font-sans text-sm text-ivory placeholder-champagne/30 outline-none transition-colors focus:border-gold-400/50"
-                      />
-                      <button
-                        type="submit"
-                        disabled={optPhase === 'saving'}
-                        className="min-h-[44px] rounded-xl bg-foil px-5 font-label text-[11px] uppercase tracking-luxe text-[color:var(--on-accent)] transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
-                      >
-                        {optPhase === 'saving' ? 'Saving…' : 'Send me the album'}
-                      </button>
-                      <p className="font-sans text-[10px] leading-relaxed text-champagne/45">
-                        One email after the event with your photos and the album link.
-                        Unsubscribe anytime.
-                      </p>
-                      {optPhase === 'error' && optNote && (
-                        <p role="status" className="font-sans text-[10px] leading-relaxed text-gold-300/90">
-                          {optNote}
-                        </p>
-                      )}
-                    </form>
-                  )}
-                </div>
-              )}
             </motion.div>
 
             {/* Footer lockup — SCAGO above the event name, never below */}
