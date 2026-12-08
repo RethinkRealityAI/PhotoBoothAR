@@ -383,10 +383,17 @@ and surface/event/user/device in `context`.
    with the camera area blacked out.
 
 What is recorded (src/lib/telemetry.ts, components/booth/useBoothTelemetry.ts):
-`camera_started/lost/regained` (with outage ms), `camera_flapping` and
+`camera_started` (once per booth visit, at the camera's first picture, with
+`ms_to_first_frame`), `camera_opened` (every stream: first, flip, re-open),
+`camera_lost/regained` (with outage ms), `camera_flapping` and
 `camera_stuck` (also written to `client_errors` as `BoothIncident`),
 `camera_error`, `tracker_state`/`tracker_failed`, `look_switched`,
-`booth_hidden/visible`, pageviews, exceptions. Guests are anonymous; signed-in
+`booth_hidden/visible`, pageviews, exceptions, web vitals (LCP/CLS/FCP/INP),
+and the funnel (src/lib/funnelEvents.ts; no names, emails or messages):
+`photo_captured`, `post_send_started`, `post_sent`, `post_send_failed`,
+`capture_downloaded`, `capture_shared`, `album_optin_shown`,
+`album_optin_submitted`, `post_handoff_opened`, `host_signed_up`,
+`event_created`, `event_went_live`, `checkout_started`, `checkout_returned`. Guests are anonymous; signed-in
 hosts/admins are identified by account id + email. The live wall never
 records a replay. Find a session in Supabase with
 `select created_at, message, context from client_errors where session_id = '<telemetry_session>'`.

@@ -13,6 +13,8 @@ import { sha256Hex } from './hash';
 import { openingLookStores, type OpeningLookResult, type OpeningLookTarget } from './openingLook';
 import { mapBytesToChars, TOKEN_ALPHABET, TOKEN_LENGTH } from './token';
 import { isFreeEventUsedError, type GoLiveResult } from './plans';
+import { track } from './telemetry';
+import { checkoutStarted, eventCreated, eventWentLive } from './funnelEvents';
 
 /* ------------------------------------------------------------------ */
 /* Orgs & credits                                                      */
@@ -276,8 +278,11 @@ async function invokeBillingFn(name: string, body: Record<string, unknown>): Pro
 }
 
 /** Create a Stripe Checkout session; redirect the browser to `url`. */
-export function startCheckout(body: CheckoutBody): Promise<BillingSessionResult> {
-  return invokeBillingFn('stripe-checkout', body as unknown as Record<string, unknown>);
+export async function startCheckout(body: CheckoutBody): Promise<BillingSessionResult> {
+  const res = await invokeBillingFn('stripe-checkout', body as unknown as Record<string, unknown>);
+  // Funnel: only a session the host is actually sent to counts as started.
+  if (res.url !== null) track(...checkoutStarted(body.kind));
+  return res;
 }
 
 /** Create a Stripe billing-portal session for the org's customer. */
@@ -473,6 +478,7 @@ export async function createEvent(input: CreateEventInput): Promise<CreateEventR
     }
     const res = (data ?? {}) as { event?: HostEventRow; orgId?: string };
     if (!res.event) return { event: null, orgId: null, error: 'internal' };
+    track(...eventCreated(input.eventType));
     return { event: res.event, orgId: res.orgId ?? null, error: null };
   } catch (e) {
     console.error('[host] createEvent', e);
@@ -585,6 +591,7 @@ export async function goLiveResult(eventUuid: string): Promise<GoLiveResult> {
   void import('./eventCopy')
     .then(({ generateEventCopy }) => generateEventCopy(eventUuid))
     .catch((e) => console.warn('[host] goLive copy', e));
+  track(...eventWentLive());
   return 'ok';
 }
 

@@ -16,7 +16,8 @@ import {
   getGuestName, setGuestName,
   getCompletedChallenges, addCompletedChallenges,
 } from '../../lib/session';
-import { fetchMyPosts } from '../../lib/db';
+import { fetchMyPostsResult } from '../../lib/db';
+import { track } from '../../lib/telemetry';
 import { useDialog } from '../../lib/useDialog';
 import { useEvent } from '../../events/EventContext';
 
@@ -40,13 +41,18 @@ export default function ChallengeSelector({ selectedChallenge, onSelect }: Props
   // Hydrate completed-challenge set from this session's tagged posts + listen for changes.
   useEffect(() => {
     let alive = true;
-    fetchMyPosts(eventId)
-      .then((posts) => {
-        const ids = posts.map((p) => p.challenge_id).filter(Boolean) as string[];
+    fetchMyPostsResult(eventId)
+      .then(({ rows, failed }) => {
+        // A failed read leaves the device's own record (still shown); the
+        // breadcrumb says why "done" ticks can be missing on this phone.
+        if (failed) track('challenge_fetch_failed', { reason: 'read' });
+        const ids = rows.map((p) => p.challenge_id).filter(Boolean) as string[];
         if (ids.length) addCompletedChallenges(eventId, ids);
         if (alive) setCompleted(getCompletedChallenges(eventId));
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        track('challenge_fetch_failed', { reason: e instanceof Error ? e.name : 'unknown' });
+      });
     const onChange = () => setCompleted(getCompletedChallenges(eventId));
     window.addEventListener('challenges:changed', onChange);
     return () => { alive = false; window.removeEventListener('challenges:changed', onChange); };

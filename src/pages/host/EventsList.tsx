@@ -33,6 +33,8 @@ import { subscribeToPosts } from '../../lib/db';
 import type { Post } from '../../types';
 import { DASHBOARD_TOUR, TOUR_CACHE_KEY, TOUR_METADATA_KEY, TOUR_START_DELAY_MS, parseTourOutcome, shouldShowTour, tourOutcomeFromMetadata, type TourOutcome } from '../../lib/onboardingTour';
 import { readCheckoutReturn, type CheckoutOutcome } from '../../lib/checkoutReturn';
+import { track } from '../../lib/telemetry';
+import { checkoutReturned } from '../../lib/funnelEvents';
 import { normalizeEventTheme } from '../../lib/themePacks';
 import { themeMagic } from '../../components/magic/Magic';
 import { CoverMagic, PaymentCelebration, ThemedEventCover, WentLiveCelebration } from '../../components/magic/moments/hostHome';
@@ -497,6 +499,7 @@ export default function EventsList() {
   useEffect(() => {
     const ret = readCheckoutReturn(searchParams);
     if (ret === null) return;
+    track(...checkoutReturned(ret.outcome, 'events'));
     if (ret.outcome === 'success') {
       invalidateProSubscriptionCache();
       void load();

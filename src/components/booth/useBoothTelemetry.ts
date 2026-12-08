@@ -96,6 +96,19 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, stream]);
 
+  // The camera's first real picture: `camera_started`, once per booth visit
+  // (cameraWatch dedupes). `ready` is the <video>'s loadedmetadata for THIS
+  // stream, i.e. it has a size and is about to paint.
+  useEffect(() => {
+    if (!enabled || !ready || !stream) return;
+    const v = videoRef.current;
+    feedRef.current({
+      type: 'first_frame',
+      info: { facing: facingMode, width: v?.videoWidth ?? null, height: v?.videoHeight ?? null, media: mediaMode },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, ready, stream]);
+
   // Page visibility (the "left the tab and came back" case).
   useEffect(() => {
     if (!enabled) return;

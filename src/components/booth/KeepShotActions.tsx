@@ -34,6 +34,8 @@ import {
 import { isIos } from '../../lib/pwa/install';
 import { haptic } from '../../lib/haptics';
 import { useEvent } from '../../events/EventContext';
+import { track } from '../../lib/telemetry';
+import { captureDownloaded, captureShared } from '../../lib/funnelEvents';
 
 interface Props {
   /** Data URL (photo) or object URL (video) of the capture. */
@@ -74,6 +76,8 @@ export default function KeepShotActions({ dataUrl, blob, mediaType, tone = 'prim
   // Before the File exists, guess from the probe so Share doesn't pop in.
   const [shareable, setShareable] = useState(() => canShareFiles());
   const noun = mediaType === 'video' ? 'video' : 'photo';
+  /** Photo or video, for the funnel events (lib/funnelEvents). */
+  const funnelMedia = mediaType === 'video' ? 'video' : 'photo';
 
   useEffect(() => {
     let alive = true;
@@ -120,9 +124,11 @@ export default function KeepShotActions({ dataUrl, blob, mediaType, tone = 'prim
     setNote(null);
     if (notReady() || !file) return;
     if (downloadPlan(mediaType, ios) === 'hold') {
+      track(...captureDownloaded(funnelMedia, 'hold'));
       setHoldUrl(URL.createObjectURL(file));
       return;
     }
+    track(...captureDownloaded(funnelMedia, 'file'));
     saveFile(file);
   }
 
@@ -138,6 +144,7 @@ export default function KeepShotActions({ dataUrl, blob, mediaType, tone = 'prim
       if (config.copy.shareTitle) payload.title = config.copy.shareTitle;
       if (text) payload.text = text;
       await navigator.share(payload);
+      track(...captureShared(funnelMedia, 'share_sheet'));
     } catch (err) {
       const name = err instanceof Error ? err.name : '';
       // Closing the sheet is a choice, not an error.
