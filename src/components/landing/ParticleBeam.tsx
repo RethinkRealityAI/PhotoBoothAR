@@ -31,7 +31,7 @@ import {
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { type Rect } from '../../lib/beamGeometry';
-import { SPECTRUM } from './ShowcasePhone';
+import { SPECTRUM } from '../../lib/spectrum';
 
 /* ── Tunables ──────────────────────────────────────────────────────────── */
 

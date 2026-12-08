@@ -12,7 +12,7 @@
  *   • Golden-disintegration send-off animation
  */
 import {
-  useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type CSSProperties,
+  lazy, Suspense, useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type CSSProperties,
 } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -37,9 +37,13 @@ import BoothControlDeck from './booth/BoothControlDeck';
 import BoothTopBar from './booth/BoothTopBar';
 import BoothLookDeck from './booth/BoothLookDeck';
 import LooksSheet from './booth/LooksSheet';
-import WorldStage, { preloadWorldBoard } from './booth/WorldStage';
-import SkyStage from './booth/SkyStage';
-import DecorStage from './booth/DecorStage';
+// AR world stages render only once a guest opens a standing Frame, Decor or a
+// sky effect: their code loads then, not with every booth (audit Dec 2026).
+const WorldStage = lazy(() => import('./booth/WorldStage'));
+const SkyStage = lazy(() => import('./booth/SkyStage'));
+const DecorStage = lazy(() => import('./booth/DecorStage'));
+const preloadWorldBoard = (url: string): Promise<unknown> =>
+  import('./booth/WorldStage').then((m) => m.preloadWorldBoard(url)).catch(() => undefined);
 import {
   decorExperiences, decorPalette, decorPieceOfLook, decorStamps, isDecorArId, isDecorLook, withDecorFrames,
   DECOR_FRAME_PREFIX, DECOR_PREFIX,
@@ -3211,6 +3215,7 @@ export default function Booth() {
                   />
                 )}
               </div>
+              <Suspense fallback={null}>
               {worldFrameUrl !== null && phase === 'camera' && (
                 <WorldStage
                   frameUrl={worldFrameUrl}
@@ -3269,6 +3274,7 @@ export default function Booth() {
                   }}
                 />
               )}
+              </Suspense>
               {/* 8th Wall's run canvas and its 1 px video live here, unseen. */}
               {arFrameId !== null && (
                 <div ref={arHostRef} className="absolute left-0 top-0 h-px w-px overflow-hidden opacity-0 pointer-events-none" aria-hidden />
