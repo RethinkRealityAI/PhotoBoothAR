@@ -295,6 +295,45 @@ export const THEME_PACKS: readonly ThemePack[] = [
     swatches: ['#0B1230', '#2A3A78', '#B9C3D9', '#E9C877', '#F8F6F0'],
     textFields: ['#021933', '#07213D', '#122033'],
   },
+  {
+    id: 'pink-noir',
+    name: 'Pink Noir',
+    blurb: 'A magazine-cover soirée: black velvet, hot-pink roses, candlelight and gold.',
+    tone: 'dark',
+    colors: {
+      accent: '#FF2E9A', // hot pink
+      accent2: '#F2C46D', // candle gold
+      accent3: '#FF8FC8', // blush
+      brandBg: '#0A0507', // black velvet
+      brandSurface: '#1C0C14', // aubergine shadow
+      brandFg: '#FFF4F8', // pearl
+      brandMuted: '#F0C9DA', // rose quartz
+    },
+    chrome: {
+      glass: 'rgba(22, 8, 16, 0.56)',
+      glassStrong: 'rgba(14, 5, 10, 0.84)',
+      hair: 'rgba(255, 46, 154, 0.28)',
+      rim: 'rgba(255, 214, 234, 0.42)',
+      shadow: 'rgba(4, 0, 2, 0.6)',
+      scrim: 'rgba(8, 2, 6, 0.62)',
+      ctaBg: 'linear-gradient(135deg, #FF7CC0 0%, #FF2E9A 40%, #D81B7E 70%, #FF5DB1 100%)',
+      ctaSolid: '#D81B7E',
+      ctaInk: '#FFFFFF',
+      ctaGlow: 'rgba(255, 46, 154, 0.6)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFE0F0 0%, #FF5DB1 36%, #D81B7E 66%, #3A0A22 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(255, 46, 154, 0.34), transparent 62%), linear-gradient(180deg, #24101A 0%, #070305 100%)',
+    },
+    fonts: {
+      display: '"Playfair Display", "Instrument Serif", Georgia, serif',
+      displayWeight: 700,
+      displayTracking: '0.01em',
+      accent: '"Playfair Display", "Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'pink-noir',
+    swatches: ['#0A0507', '#3A0A22', '#D81B7E', '#FF2E9A', '#F2C46D'],
+    textFields: ['#120509', '#1E0A12', '#2A0C18'],
+  },
 ];
 
 export function themePackById(id: unknown): ThemePack | undefined {
