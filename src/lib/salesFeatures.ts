@@ -399,6 +399,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'ai-frame-maker',
       },
       {
+        id: 'design-match',
+        title: 'Frames from the client’s own designs',
+        line: 'Send us the client’s invite or cover art and we turn it into booth Frames that match it, plus a full event theme in their colours.',
+        detail: 'Example: a 40th styled as a magazine cover, one Frame per quote, her book cover redrawn crisp, a Pink Noir theme and a custom 3D tiara.',
+        icon: 'wand',
+        tag: 'Done for you',
+        image: 'ai-frame-maker',
+      },
+      {
         id: 'library',
         title: 'Shared library',
         line: 'A growing library of ready Looks for weddings, galas, birthdays and festive nights; try any on before adding it.',

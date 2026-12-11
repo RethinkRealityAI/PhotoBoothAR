@@ -275,6 +275,10 @@ export interface ExperienceConfig {
   scene?: string;
   /** Per-experience head-occlusion opt-IN — only exactly `true` occludes. */
   occlusion?: boolean;
+  /** A Frame with type and art right to its edges (a magazine-style cover):
+   *  on a phone the booth shows the WHOLE 9:16 Frame instead of filling the
+   *  screen and cutting its sides off. Opt-in: only exactly `true` counts. */
+  fitWhole?: boolean;
   /** True for a reusable scene template (studio "Save as template") — always
    *  paired with is_published:false so it never reaches the guest booth. */
   template?: boolean;
