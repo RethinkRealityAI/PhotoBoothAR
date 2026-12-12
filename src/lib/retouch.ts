@@ -243,11 +243,11 @@ function percentile(hist: Uint32Array, total: number, p: number): number {
  */
 export function measure(sample: Uint8ClampedArray, w: number, h: number, recipe: RetouchRecipe, mask?: Uint8ClampedArray | null): RetouchStats {
   const n = w * h;
-  const use = (i: number) => !mask || mask[i] < 128;
+  const counts = (i: number) => !mask || mask[i] < 128;
   // 1. Gray-world white balance.
   let sr = 0, sg = 0, sb = 0, count = 0;
   for (let i = 0, j = 0; i < n; i++, j += 4) {
-    if (!use(i)) continue;
+    if (!counts(i)) continue;
     sr += sample[j]; sg += sample[j + 1]; sb += sample[j + 2]; count++;
   }
   if (count === 0) return { gain: [1, 1, 1], lo: [0, 0, 0], hi: [1, 1, 1], gamma: 1 };
@@ -263,7 +263,7 @@ export function measure(sample: Uint8ClampedArray, w: number, h: number, recipe:
   const hl = new Uint32Array(BINS), hr = new Uint32Array(BINS), hg = new Uint32Array(BINS), hb = new Uint32Array(BINS);
   const bin = (x: number) => Math.min(BINS - 1, Math.max(0, Math.floor(x * BINS)));
   for (let i = 0, j = 0; i < n; i++, j += 4) {
-    if (!use(i)) continue;
+    if (!counts(i)) continue;
     const r = clamp01((sample[j] / 255) * gain[0]);
     const g = clamp01((sample[j + 1] / 255) * gain[1]);
     const b = clamp01((sample[j + 2] / 255) * gain[2]);
@@ -289,7 +289,7 @@ export function measure(sample: Uint8ClampedArray, w: number, h: number, recipe:
   // 3. Median luminance after levels → gamma.
   const hm = new Uint32Array(BINS);
   for (let i = 0, j = 0; i < n; i++, j += 4) {
-    if (!use(i)) continue;
+    if (!counts(i)) continue;
     const r = clamp01((clamp01((sample[j] / 255) * gain[0]) - lo[0]) / (hi[0] - lo[0]));
     const g = clamp01((clamp01((sample[j + 1] / 255) * gain[1]) - lo[1]) / (hi[1] - lo[1]));
     const b = clamp01((clamp01((sample[j + 2] / 255) * gain[2]) - lo[2]) / (hi[2] - lo[2]));
