@@ -288,10 +288,10 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       },
       {
         id: 'touch-up',
-        title: 'One-tap Touch up',
-        line: 'Before saving or sending, guests tap Touch up for a soft, flattering colour lift: brighter faces, livelier colour, no AI redraw.',
-        detail: 'It runs on the guest’s phone in a blink, and the touched-up photo is what gets saved, shared and shown on the wall. Holding the photo shows the before.',
-        icon: 'wand',
+        title: 'Touch up looks',
+        line: 'Guests pick a colour look before sending: Natural Fix, Event Glow or Crisp Pop. A real photo grade, never an AI redraw.',
+        detail: 'Live previews of their own photo, Natural Fix by default, the Frame left exactly as designed. The chosen look is what gets saved, shared and put on the wall.',
+        icon: 'camera',
         tag: 'New',
       },
       {

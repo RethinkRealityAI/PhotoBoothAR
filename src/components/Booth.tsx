@@ -182,7 +182,7 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
 import { themeMagic } from './magic/Magic';
 import { BoothWarmup } from './magic/moments/guestBooth';
-import { retouchDataUrl, setTouchUpPreferred, touchUpPreferred } from '../lib/retouch';
+import { useTouchUp } from './booth/useTouchUp';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -801,14 +801,15 @@ export default function Booth() {
   const [pendingApproval, setPendingApproval] = useState(false);
   const lastSubmitRef = useRef<{ guestName: string; message: string; withChallenge: boolean; tagging?: PostTagging } | null>(null);
   // ── Touch up (platform photos only) ───────────────────────────────────
-  // One tap grades the capture (lib/retouch.ts). The graded copy REPLACES
-  // capturedDataUrl, so Download/Share, Send, the send-off and a retry all
-  // use it; the raw capture is kept here so the guest can switch back.
-  // The generation guards a slow grade landing after a retake.
-  const touchUpRef = useRef<{ raw: string; graded: string | null } | null>(null);
-  const touchUpGenRef = useRef(0);
-  const [touchedUp, setTouchedUp] = useState(false);
-  const [touchUpBusy, setTouchUpBusy] = useState(false);
+  // The chosen look (lib/retouch.ts) REPLACES capturedDataUrl, so Download,
+  // Share, Send, the send-off and a retry all use it; useTouchUp keeps the
+  // original so the guest can switch back.
+  const touchUp = useTouchUp({
+    active: source === 'db' && phase === 'review' && capturedMediaTypeRef.current === 'image',
+    capturedDataUrl,
+    setCapturedDataUrl,
+  });
+  const resetTouchUp = touchUp.reset;
 
   // ── Transient booth hint (capture/recording failures) ─────────────────
   // The booth's own pill idiom (same as faceHint/triggerHint) instead of a
@@ -2224,7 +2225,9 @@ export default function Booth() {
       await lightUp(false);
       let dataUrl: string;
       try {
-        dataUrl = await stage.capturePhoto();
+        // Platform: also keep the camera layer apart from the Frame, so Touch
+        // up grades the people and leaves the Frame's colours exactly as made.
+        dataUrl = await stage.capturePhoto({ layers: source === 'db' });
       } finally {
         lightsOut();
       }
@@ -2233,7 +2236,9 @@ export default function Booth() {
       // a timer or a strip puts seconds between the two.
       haptic('success');
       playCue('shutter');
+      const layers = source === 'db' ? stage.takeCaptureLayers() : null;
       if (mediaModeRef.current === 'photo' && stripModeRef.current) { await advanceStrip(dataUrl); return; }
+      touchUp.setLayers(layers);
       setCapturedDataUrl(dataUrl);
       capturedMediaTypeRef.current = 'image';
       capturedFunnelMediaRef.current = 'photo';
@@ -2583,60 +2588,6 @@ export default function Booth() {
   const rearmReveals = useCallback(() => {
     setRevealedIds((prev) => (prev.size === 0 ? prev : new Set()));
   }, []);
-
-  const resetTouchUp = useCallback(() => {
-    touchUpGenRef.current += 1;
-    touchUpRef.current = null;
-    setTouchedUp(false);
-    setTouchUpBusy(false);
-  }, []);
-
-  const applyTouchUp = useCallback(async (on: boolean) => {
-    if (!capturedDataUrl || capturedMediaTypeRef.current !== 'image') return;
-    const cur = touchUpRef.current ?? { raw: capturedDataUrl, graded: null };
-    touchUpRef.current = cur;
-    if (!on) {
-      setCapturedDataUrl(cur.raw);
-      setTouchedUp(false);
-      return;
-    }
-    if (cur.graded === null) {
-      const gen = touchUpGenRef.current;
-      setTouchUpBusy(true);
-      try {
-        const graded = await retouchDataUrl(cur.raw);
-        if (gen !== touchUpGenRef.current) return; // retaken meanwhile
-        cur.graded = graded;
-      } catch (e) {
-        // The untouched photo stays on screen and still sends; say nothing
-        // louder than a buzz, the shot itself is fine.
-        if (gen === touchUpGenRef.current) {
-          setTouchUpBusy(false);
-          haptic('error');
-        }
-        console.warn('[Booth] touch up failed', e);
-        return;
-      }
-      setTouchUpBusy(false);
-    }
-    setCapturedDataUrl(cur.graded);
-    setTouchedUp(true);
-  }, [capturedDataUrl]);
-
-  const toggleTouchUp = useCallback(() => {
-    const on = !touchedUp;
-    setTouchUpPreferred(on);
-    track('touch_up_toggled', { on });
-    void applyTouchUp(on);
-  }, [touchedUp, applyTouchUp]);
-
-  // A guest who turned it on gets it on every photo after, until they turn
-  // it off again (remembered on this phone).
-  useEffect(() => {
-    if (phase !== 'review' || source !== 'db') return;
-    if (capturedMediaTypeRef.current !== 'image' || touchUpRef.current !== null) return;
-    if (touchUpPreferred()) void applyTouchUp(true);
-  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleRetake = useCallback(() => {
     resetTouchUp();
@@ -3724,9 +3675,7 @@ export default function Booth() {
           onSend={handleSend}
           selectedChallenge={selectedChallenge}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
-          touchUp={source === 'db' && capturedMediaTypeRef.current === 'image'
-            ? { on: touchedUp, busy: touchUpBusy, onToggle: toggleTouchUp, originalUrl: touchUpRef.current?.raw ?? null }
-            : undefined}
+          touchUp={touchUp.ui ?? undefined}
         />
       )}
 
