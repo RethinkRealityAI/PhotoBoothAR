@@ -16,6 +16,17 @@
 
 /** A muted track that has not come back within this long is re-opened. */
 export const MUTE_GRACE_MS = 2_500;
+/**
+ * The grace for a mute that follows a re-open made BECAUSE of a mute. On an
+ * iPhone (Dec 11 2026 triage, 3 sessions, 37 mutes in 34 opens) every re-open
+ * was muted again ~0.35 s later, so re-opening every 5 s kept the booth dark
+ * for 13-16 s and walked it toward the give-up screen; each time the watchdog
+ * held off, iOS unmuted the camera by itself within 1.4-4.2 s. A re-open that
+ * did not cure the mute is not tried again until this long.
+ */
+export const MUTE_REPEAT_GRACE_MS = 8_000;
+/** A mute this soon after a mute re-open counts as that re-open failing. */
+export const MUTE_REPEAT_WINDOW_MS = 20_000;
 /** No new camera frame for this long: nudge the element with play(). */
 export const STALL_PLAY_MS = 1_500;
 /** Still no frame this long: re-open the camera. */
@@ -58,6 +69,8 @@ export interface CameraHealthSample {
   streamAgeMs?: number;
   /** This stream has shown at least one frame (absent = unknown). */
   sawFrame?: boolean;
+  /** Why the last re-open in this run happened (absent = none, or unknown). */
+  lastReacquireReason?: CameraReacquireReason;
 }
 
 export type CameraHealthAction = 'ok' | 'wait' | 'play' | 'reacquire' | 'give-up';
@@ -81,6 +94,15 @@ function stallLimitMs(s: CameraHealthSample): number {
   return fresh ? FRESH_STALL_REACQUIRE_MS : STALL_REACQUIRE_MS;
 }
 
+/** How long a mute may last before a re-open (longer once a mute re-open failed). */
+function muteGraceMs(s: CameraHealthSample): number {
+  // Timed from the re-open, not counted by reacquiresInARow: the re-opened
+  // camera can show frames for a few hundred ms before iOS mutes it again,
+  // which already resets that count.
+  return s.lastReacquireReason === 'muted' && s.sinceReacquireMs < MUTE_REPEAT_WINDOW_MS
+    ? MUTE_REPEAT_GRACE_MS : MUTE_GRACE_MS;
+}
+
 export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict {
   // A hidden page never re-opens (it can hang or be refused there) and a
   // hidden page's camera is expected to be muted/stalled.
@@ -88,7 +110,7 @@ export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict 
 
   let reason: CameraReacquireReason | undefined;
   if (s.track === null || s.track === 'ended') reason = 'ended';
-  else if (s.mutedForMs >= MUTE_GRACE_MS) reason = 'muted';
+  else if (s.mutedForMs >= muteGraceMs(s)) reason = 'muted';
   else if (s.pictureStarted && s.mutedForMs === 0 && s.frameStalledMs >= stallLimitMs(s)) reason = 'stalled';
 
   if (reason === undefined) {

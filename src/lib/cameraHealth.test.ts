@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
+  MUTE_REPEAT_GRACE_MS, MUTE_REPEAT_WINDOW_MS,
   REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STREAM_MS,
   type CameraHealthSample,
 } from './cameraHealth';
@@ -103,5 +104,32 @@ describe('muteClockAfterTick (iOS return, Dec 5 2026 triage)', () => {
     expect(v({ mutedForMs: Math.max(1, 70_000 - since) }).action).toBe('wait');
     // Still muted 2.5 s after the return: re-opened as before.
     expect(v({ mutedForMs: 72_500 - since })).toEqual({ action: 'reacquire', reason: 'muted' });
+  });
+});
+
+describe('a mute that follows a mute re-open (iPhone, Dec 11 2026 triage)', () => {
+  // Every re-open was muted again ~0.35 s later; left alone, iOS unmuted the
+  // camera by itself within 1.4-4.2 s.
+  const afterMuteReopen = { lastReacquireReason: 'muted' as const, sinceReacquireMs: 400, reacquiresInARow: 1 };
+  it('waits the longer grace instead of re-opening again at 2.5 s', () => {
+    expect(v({ ...afterMuteReopen, mutedForMs: 4_600, sinceReacquireMs: 5_000 }).action).toBe('wait');
+    expect(v({ ...afterMuteReopen, mutedForMs: MUTE_REPEAT_GRACE_MS - 1, sinceReacquireMs: 8_000 }).action).toBe('wait');
+  });
+  it('still re-opens a camera that stays muted past the longer grace', () => {
+    expect(v({ ...afterMuteReopen, mutedForMs: MUTE_REPEAT_GRACE_MS, sinceReacquireMs: 8_400 }))
+      .toEqual({ action: 'reacquire', reason: 'muted' });
+  });
+  it('holds even when a brief healthy moment already reset the re-open count', () => {
+    expect(v({ ...afterMuteReopen, reacquiresInARow: 0, mutedForMs: 5_000, sinceReacquireMs: 5_400 }).action).toBe('wait');
+  });
+  it('still gives up after the usual number of failed re-opens', () => {
+    expect(v({ ...afterMuteReopen, reacquiresInARow: MAX_REACQUIRES_IN_A_ROW, mutedForMs: MUTE_REPEAT_GRACE_MS, sinceReacquireMs: 9_000 }))
+      .toEqual({ action: 'give-up', reason: 'muted' });
+  });
+  it('keeps the normal grace after other re-opens and once the window has passed', () => {
+    expect(v({ lastReacquireReason: 'stalled', sinceReacquireMs: 6_000, reacquiresInARow: 1, mutedForMs: MUTE_GRACE_MS }))
+      .toEqual({ action: 'reacquire', reason: 'muted' });
+    expect(v({ lastReacquireReason: 'muted', sinceReacquireMs: MUTE_REPEAT_WINDOW_MS, mutedForMs: MUTE_GRACE_MS }))
+      .toEqual({ action: 'reacquire', reason: 'muted' });
   });
 });
