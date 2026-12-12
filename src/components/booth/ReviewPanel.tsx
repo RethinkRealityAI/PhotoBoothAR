@@ -22,7 +22,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Download, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX } from 'lucide-react';
+import { Download, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Sparkles, Check } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import { getGuestName } from '../../lib/session';
 import { haptic } from '../../lib/haptics';
@@ -46,11 +46,20 @@ interface Props {
   selectedChallenge?: Challenge | null;
   /** The in-memory capture bytes (videos), so saving skips a re-read. */
   blob?: Blob | null;
+  /** One-tap colour touch-up (platform photos only; absent = no button).
+   *  Booth owns the grade: when `on`, `dataUrl` IS the touched-up photo. */
+  touchUp?: {
+    on: boolean;
+    busy: boolean;
+    onToggle: () => void;
+    /** The untouched capture, shown while the guest holds the photo. */
+    originalUrl: string | null;
+  };
 }
 
 export default function ReviewPanel({
   dataUrl, mediaType = 'image', durationMs,
-  onRetake, onSend, selectedChallenge, blob,
+  onRetake, onSend, selectedChallenge, blob, touchUp,
 }: Props) {
   const { eventId, config, basePath, source } = useEvent();
   /** Platform booths get separate labelled Download and Share buttons (real
@@ -76,6 +85,10 @@ export default function ReviewPanel({
   // react-router, event-scoped by basePath; the old raw hrefs full-reloaded
   // onto the default event and lost the shot).
   const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
+  /** Holding the photo shows the untouched capture (before/after). */
+  const [peekOriginal, setPeekOriginal] = useState(false);
+  const comparable = !!touchUp?.on && !!touchUp.originalUrl;
+  const shownPhoto = comparable && peekOriginal ? touchUp!.originalUrl! : dataUrl;
   const nameInputRef = useRef<HTMLInputElement>(null);
   /** Photo tags: platform booths, never the private homepage demo (its wall
    *  is this phone alone, so there is nobody to find the photo). */
@@ -174,13 +187,56 @@ export default function ReviewPanel({
             />
           ) : (
             <img
-              src={dataUrl}
-              alt="Your captured photo"
-              className="max-h-full max-w-full object-contain rounded-2xl shadow-2xl glow-soft"
+              src={shownPhoto}
+              alt={touchUp?.on ? (peekOriginal ? 'Your photo, before the touch up' : 'Your photo, touched up') : 'Your captured photo'}
+              draggable={false}
+              onPointerDown={comparable ? () => setPeekOriginal(true) : undefined}
+              onPointerUp={comparable ? () => setPeekOriginal(false) : undefined}
+              onPointerLeave={comparable ? () => setPeekOriginal(false) : undefined}
+              onPointerCancel={comparable ? () => setPeekOriginal(false) : undefined}
+              onContextMenu={comparable ? (e) => e.preventDefault() : undefined}
+              className={`max-h-full max-w-full object-contain rounded-2xl shadow-2xl glow-soft${comparable ? ' select-none [-webkit-touch-callout:none]' : ''}`}
               style={{ border: '1px solid rgba(var(--accent-rgb),0.2)' }}
             />
           )}
+          {/* A shine sweeps the photo as the touch up lands. */}
+          <AnimatePresence>
+            {touchUp?.on && !reduced && (
+              <motion.span
+                key="shine"
+                aria-hidden
+                initial={{ x: '-130%', opacity: 0 }}
+                animate={{ x: ['-130%', '130%'], opacity: [0, 1, 0] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: [0.4, 0, 0.2, 1] }}
+                className="pointer-events-none absolute inset-y-0 left-1/2 w-1/2 -translate-x-1/2 -skew-x-12"
+                style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.32), transparent)' }}
+              />
+            )}
+          </AnimatePresence>
         </motion.div>
+        {touchUp && (
+          <div className="absolute top-4 right-4 flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => { haptic('toggle'); touchUp.onToggle(); }}
+              disabled={touchUp.busy || submitted}
+              aria-pressed={touchUp.on}
+              aria-label={touchUp.on ? 'Touch up on. Tap to undo' : 'Touch up your photo'}
+              className={`pressable flex min-h-11 items-center gap-1.5 rounded-full px-4 font-label text-[11px] uppercase tracking-wide transition-all disabled:opacity-80 ${
+                touchUp.on ? 'bg-foil text-[color:var(--on-accent)] glow-accent' : 'liquid-glass-raised text-ivory'
+              }`}
+            >
+              {touchUp.on ? <Check className="h-4 w-4" aria-hidden /> : <Sparkles className={`h-4 w-4${touchUp.busy && !reduced ? ' animate-pulse' : ''}`} aria-hidden />}
+              {touchUp.busy ? 'Touching up…' : touchUp.on ? 'Touched up' : 'Touch up'}
+            </button>
+            {comparable && (
+              <span className="rounded-full bg-black/40 px-2.5 py-1 font-sans text-[10px] text-ivory/85 backdrop-blur-sm" aria-hidden>
+                {peekOriginal ? 'Before' : 'Hold photo to compare'}
+              </span>
+            )}
+          </div>
+        )}
         {mediaType === 'video' && (
           <button
             type="button"
@@ -206,8 +262,9 @@ export default function ReviewPanel({
           zero the padding on every non-notch device. Without it the Send button
           sat under the iPhone home indicator. */}
       <div className="w-full glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3">
-        {/* Challenge chip */}
-        {selectedChallenge && (
+        {/* Challenge chip (legacy only: platform keeps this screen to the
+            photo and its few actions). */}
+        {selectedChallenge && !platform && (
           <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gold-400/10 border border-gold-400/20">
             <span className="text-lg">{selectedChallenge.emoji}</span>
             <div>
@@ -340,8 +397,10 @@ export default function ReviewPanel({
                   </span>
                 </div>
 
-                {/* Explore — reachable whether or not you send to the wall */}
-                <div className="flex gap-2">
+                {/* Explore — reachable whether or not you send to the wall.
+                    Legacy only: platform guests get the live wall's menu bar
+                    on the Sent! screen instead of a third row of links here. */}
+                {!platform && <div className="flex gap-2">
                   {([
                     { to: `${basePath}/wall`, icon: <GalleryIcon size={15} />, label: 'Wall' },
                     { to: `${basePath}/me`, icon: <MediaStackIcon size={15} />, label: 'My Media' },
@@ -361,7 +420,7 @@ export default function ReviewPanel({
                       <span className={`font-label uppercase tracking-wide ${micro('text-[9px]')}`}>{l.label}</span>
                     </Link>
                   ))}
-                </div>
+                </div>}
               </div>
             </motion.div>
           )}

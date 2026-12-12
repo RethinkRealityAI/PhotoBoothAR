@@ -82,7 +82,7 @@ import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
   boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
-  challengeFromRouterState, nextChallenge,
+  challengeFromRouterState,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
 import { DEFAULT_BOOTH_INTRO, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
@@ -182,6 +182,7 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
 import { themeMagic } from './magic/Magic';
 import { BoothWarmup } from './magic/moments/guestBooth';
+import { retouchDataUrl, setTouchUpPreferred, touchUpPreferred } from '../lib/retouch';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -766,10 +767,9 @@ export default function Booth() {
     if (pick) setSelectedChallenge(pick);
   }, [routerChallengeId, challengesLoaded, challenges, eventId, source, location.state, wallSettings.showChallenges]);
 
-  // What the "Sent!" screen celebrates and links to (platform). Set by
-  // doSubmit, read only by SendOff.
+  // What the "Sent!" screen links to (platform). Set by doSubmit, read only
+  // by SendOff.
   const [sentPostId, setSentPostId] = useState<string | null>(null);
-  const [sentChallenge, setSentChallenge] = useState<Challenge | null>(null);
 
   // ── Phase & capture ───────────────────────────────────────────────────
   const [phase, setPhase] = useState<BoothPhase>('camera');
@@ -800,6 +800,15 @@ export default function Booth() {
   // events) — drives the honest "sent for review" success copy.
   const [pendingApproval, setPendingApproval] = useState(false);
   const lastSubmitRef = useRef<{ guestName: string; message: string; withChallenge: boolean; tagging?: PostTagging } | null>(null);
+  // ── Touch up (platform photos only) ───────────────────────────────────
+  // One tap grades the capture (lib/retouch.ts). The graded copy REPLACES
+  // capturedDataUrl, so Download/Share, Send, the send-off and a retry all
+  // use it; the raw capture is kept here so the guest can switch back.
+  // The generation guards a slow grade landing after a retake.
+  const touchUpRef = useRef<{ raw: string; graded: string | null } | null>(null);
+  const touchUpGenRef = useRef(0);
+  const [touchedUp, setTouchedUp] = useState(false);
+  const [touchUpBusy, setTouchUpBusy] = useState(false);
 
   // ── Transient booth hint (capture/recording failures) ─────────────────
   // The booth's own pill idiom (same as faceHint/triggerHint) instead of a
@@ -2501,7 +2510,6 @@ export default function Booth() {
       // success screen must say "sent for review", not promise the wall.
       setPendingApproval(post.approved === false);
       setSentPostId(post.id);
-      setSentChallenge(taggedChallenge ?? null);
 
       savePhoto(eventId, {
         id: post.id,
@@ -2576,7 +2584,62 @@ export default function Booth() {
     setRevealedIds((prev) => (prev.size === 0 ? prev : new Set()));
   }, []);
 
+  const resetTouchUp = useCallback(() => {
+    touchUpGenRef.current += 1;
+    touchUpRef.current = null;
+    setTouchedUp(false);
+    setTouchUpBusy(false);
+  }, []);
+
+  const applyTouchUp = useCallback(async (on: boolean) => {
+    if (!capturedDataUrl || capturedMediaTypeRef.current !== 'image') return;
+    const cur = touchUpRef.current ?? { raw: capturedDataUrl, graded: null };
+    touchUpRef.current = cur;
+    if (!on) {
+      setCapturedDataUrl(cur.raw);
+      setTouchedUp(false);
+      return;
+    }
+    if (cur.graded === null) {
+      const gen = touchUpGenRef.current;
+      setTouchUpBusy(true);
+      try {
+        const graded = await retouchDataUrl(cur.raw);
+        if (gen !== touchUpGenRef.current) return; // retaken meanwhile
+        cur.graded = graded;
+      } catch (e) {
+        // The untouched photo stays on screen and still sends; say nothing
+        // louder than a buzz, the shot itself is fine.
+        if (gen === touchUpGenRef.current) {
+          setTouchUpBusy(false);
+          haptic('error');
+        }
+        console.warn('[Booth] touch up failed', e);
+        return;
+      }
+      setTouchUpBusy(false);
+    }
+    setCapturedDataUrl(cur.graded);
+    setTouchedUp(true);
+  }, [capturedDataUrl]);
+
+  const toggleTouchUp = useCallback(() => {
+    const on = !touchedUp;
+    setTouchUpPreferred(on);
+    track('touch_up_toggled', { on });
+    void applyTouchUp(on);
+  }, [touchedUp, applyTouchUp]);
+
+  // A guest who turned it on gets it on every photo after, until they turn
+  // it off again (remembered on this phone).
+  useEffect(() => {
+    if (phase !== 'review' || source !== 'db') return;
+    if (capturedMediaTypeRef.current !== 'image' || touchUpRef.current !== null) return;
+    if (touchUpPreferred()) void applyTouchUp(true);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleRetake = useCallback(() => {
+    resetTouchUp();
     // Revoke video object URL if present
     if (recordVideoUrlRef.current) {
       URL.revokeObjectURL(recordVideoUrlRef.current);
@@ -2587,9 +2650,10 @@ export default function Booth() {
     setCapturedBlobRef(null);
     setPhase('camera');
     rearmReveals();
-  }, [rearmReveals]);
+  }, [rearmReveals, resetTouchUp]);
 
   const handleTakeAnother = useCallback(() => {
+    resetTouchUp();
     setMoreOpen(false);
     if (recordVideoUrlRef.current) {
       URL.revokeObjectURL(recordVideoUrlRef.current);
@@ -2599,7 +2663,7 @@ export default function Booth() {
     setCapturedBlobRef(null);
     setPhase('camera');
     rearmReveals();
-  }, [rearmReveals]);
+  }, [rearmReveals, resetTouchUp]);
 
   // ── Outcome feedback ──────────────────────────────────────────────────
   // `haptic('success')`/`haptic('error')` existed in the library but nothing in
@@ -3660,6 +3724,9 @@ export default function Booth() {
           onSend={handleSend}
           selectedChallenge={selectedChallenge}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
+          touchUp={source === 'db' && capturedMediaTypeRef.current === 'image'
+            ? { on: touchedUp, busy: touchUpBusy, onToggle: toggleTouchUp, originalUrl: touchUpRef.current?.raw ?? null }
+            : undefined}
         />
       )}
 
@@ -3772,14 +3839,6 @@ export default function Booth() {
           onTakeAnother={handleTakeAnother}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
           postId={sentPostId}
-          completedChallenge={sentChallenge}
-          nextChallenge={source === 'db' && wallSettings.showChallenges !== false
-            ? nextChallenge(challenges, getCompletedChallenges(eventId), sentChallenge?.id ?? null)
-            : null}
-          onNextChallenge={(c) => {
-            handleTakeAnother();
-            setSelectedChallenge(c);
-          }}
         />
       )}
 
