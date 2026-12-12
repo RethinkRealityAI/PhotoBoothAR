@@ -116,7 +116,9 @@ export function useCameraStream(
   /** The facing of the camera last opened (null = none yet): a change is a flip. */
   const openedFacingRef = useRef<Facing | null>(null);
   /** Self-healing bookkeeping (lib/cameraHealth.ts): survives the camera effect's re-runs. */
-  const healRef = useRef({ lastReacquireAt: Number.NEGATIVE_INFINITY, inARow: 0 });
+  const healRef = useRef<{ lastReacquireAt: number; inARow: number; lastReason?: CameraReacquireReason }>({
+    lastReacquireAt: Number.NEGATIVE_INFINITY, inARow: 0,
+  });
 
   const bump = useCallback(() => {
     retryCounter.current += 1;
@@ -131,6 +133,7 @@ export function useCameraStream(
   const reacquire = useCallback((reason: CameraReacquireReason) => {
     const h = healRef.current;
     h.lastReacquireAt = performance.now();
+    h.lastReason = reason;
     h.inARow += 1;
     onIncidentRef.current?.({ kind: 'reacquire', reason, attempt: h.inARow });
     bump();
@@ -357,6 +360,7 @@ export function useCameraStream(
         reacquiresInARow: h.inARow,
         streamAgeMs: now - openedAt,
         sawFrame,
+        lastReacquireReason: h.lastReason,
       });
       if (verdict.action === 'play') playVideo();
       else if (verdict.action === 'reacquire' && verdict.reason) reacquire(verdict.reason);
