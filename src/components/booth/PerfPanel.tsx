@@ -307,6 +307,7 @@ export default function PerfPanel() {
         stretch: record.stretch, stretch_limit: record.stretchLimit,
         sharpness: record.sharpness, brightness: record.brightness, exposure_ms: record.exposureMs,
         engine_asked: worldCameraInfo.engineAsked, camera_asked: worldCameraInfo.sentAsked,
+        camera_tier: worldCameraInfo.tier, camera_fell_back: worldCameraInfo.fellBack,
         verdict: readPerfRun(record),
       });
     }, 1000);
@@ -437,8 +438,8 @@ export default function PerfPanel() {
                   {worldCameraInfo.engineAsked === null
                     ? 'tap Start placing to open the camera'
                     : worldCameraInfo.sentAsked !== worldCameraInfo.engineAsked
-                      ? `${worldCameraInfo.sentAsked} (the engine wanted ${worldCameraInfo.engineAsked})`
-                      : `${worldCameraInfo.engineAsked} (the engine's own request)`}
+                      ? `${worldCameraInfo.sentAsked} (the engine wanted ${worldCameraInfo.engineAsked})${worldCameraInfo.tier === 'low' ? ' · smaller size: this phone is weak or was slow at 1280×960' : ''}`
+                      : `${worldCameraInfo.engineAsked} (the engine's own request${worldCameraInfo.fellBack ? ': the camera refused ours' : ''})`}
                 </dd>
               </>
             )}

@@ -44,9 +44,10 @@ import {
 } from './skyFx';
 import { SkyPass, skyTextCanvas } from './skyShader';
 import {
-  describeVideoAsk, tuneWorldConstraints, worldCameraFrom, worldCameraInfo, worldCameraWatched, worldPixelRatio,
-  type WorldCameraAsk,
+  describeVideoAsk, parseWorldCamMemo, tuneWorldConstraints, worldCameraInfo, worldCameraLearn, worldCameraPlan,
+  worldPixelRatio, WORLD_CAM_MEMO_KEY, type WorldCamMemo, type WorldCameraPlan,
 } from './worldCamera';
+import { boothFrameCounters } from '../frameBudget';
 
 export const XR8_BINARY_VERSION = '1.0.0';
 export const XR8_BINARY_URL = `https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@${XR8_BINARY_VERSION}/dist/xr.js`;
@@ -54,6 +55,23 @@ export const XR8_LICENCE_URL = 'https://github.com/8thwall/engine/blob/main/LICE
 const LOAD_TIMEOUT_MS = 25_000;
 /** iOS sometimes never reports 'failed' (the guide's 15 s camera timeout). */
 const CAMERA_TIMEOUT_MS = 15_000;
+/** Camera size learning (worldCamera.ts): let the run settle, then count pictures for this long. */
+const CAM_LEARN_WARMUP_MS = 4_000;
+const CAM_LEARN_WINDOW_MS = 8_000;
+
+/** The remembered camera verdict for this phone; null when there is none or storage is closed. */
+function readCamMemo(): WorldCamMemo | null {
+  try {
+    return parseWorldCamMemo(localStorage.getItem(WORLD_CAM_MEMO_KEY), Date.now());
+  } catch {
+    return null;
+  }
+}
+
+/** PostHog, loaded on demand: telemetry reaches the Supabase client, which this module's tests must not build. */
+function trackWorld(name: string, props: Record<string, unknown>): void {
+  void import('../telemetry').then((m) => m.track(name, props)).catch(() => { /* telemetry is never load-bearing */ });
+}
 
 /** The subset of the binary's window.XR8 used here (read from dist/xr.js 1.0.0). */
 interface Xr8Binary {
@@ -198,10 +216,15 @@ export class WorldSession {
   private lightMs = 0;
   private lightRow = 0;
   private lightPx: Uint8Array | null = null;
-  /** Tester switches (lib/world/worldCamera.ts); none in a guest's URL. */
+  /** The page's URL flags (tester switches, lib/world/worldCamera.ts). */
   private readonly search: string = typeof location !== 'undefined' ? location.search : '';
-  private readonly camAsk: WorldCameraAsk | null = worldCameraFrom(this.search);
+  /** The camera size this visit asks for (the big one unless this phone is weak). */
+  private readonly camPlan: WorldCameraPlan = worldCameraPlan(this.search, {
+    memoryGb: typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined,
+    memo: readCamMemo(),
+  });
   private untuneCamera: (() => void) | null = null;
+  private stopCamLearning: (() => void) | null = null;
   tracking: WorldTracking = 'UNKNOWN';
   /** Bumped on any change the DOM shows (status, settled). */
   onChange: (() => void) | null = null;
@@ -267,6 +290,7 @@ export class WorldSession {
         settled = true;
         window.clearTimeout(t);
         this.releaseCameraRequests();
+        this.noteCamera(s);
         resolve(s);
       };
       const fail = (e: Error) => {
@@ -292,7 +316,12 @@ export class WorldSession {
           if (status === 'hasVideo') {
             // The booth may add the microphone to this stream: never play it aloud.
             if (video) { video.muted = true; video.setAttribute('muted', ''); }
-            if (!this.hasVideo) { this.hasVideo = true; this.gate = settleRestart(this.gate, performance.now()); this.onChange?.(); }
+            if (!this.hasVideo) {
+              this.hasVideo = true;
+              this.gate = settleRestart(this.gate, performance.now());
+              this.learnCameraSize();
+              this.onChange?.();
+            }
           }
           if (status === 'failed') fail(new Error(`the camera could not start (${reason ?? 'UNSPECIFIED'})`));
         },
@@ -395,34 +424,47 @@ export class WorldSession {
     return this.streamPromise;
   }
 
-  /* --------------------------- tester: camera --------------------------- */
+  /* ------------------------------ camera size ------------------------------ */
 
   /**
-   * TESTERS ONLY (`?wcam=` / `?wcamfps=` / the `?perf` panel): the engine opens
-   * the camera itself with a size from its own list (640x480 on Samsung
-   * Internet). While it does, its getUserMedia request passes through here: it
-   * is noted for the panel and, with a switch, our size is written in as
-   * `ideal`. The engine file itself is untouched. Undone as soon as the camera
-   * stream is in (or the start fails); a guest's page never gets here.
+   * The engine opens the camera itself with a size from its own list (640x480
+   * on Samsung Internet), which the booth then stretches over the stage. While
+   * it does, its getUserMedia request passes through here and this visit's size
+   * (worldCameraPlan: 1280x960 unless the phone is weak or a tester chose) is
+   * written in as `ideal`. The engine file itself is untouched. If the camera
+   * refuses our request for any reason but permission, the engine's own request
+   * goes through instead. Undone as soon as the camera stream is in (or the
+   * start fails).
    */
   private watchCameraRequests(): void {
-    if (this.untuneCamera !== null || !worldCameraWatched(this.search)) return;
+    if (this.untuneCamera !== null) return;
     const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
     if (!md || typeof md.getUserMedia !== 'function') return;
-    const ask = this.camAsk;
+    const plan = this.camPlan;
+    worldCameraInfo.tier = plan.tier;
+    worldCameraInfo.fellBack = false;
     const original = md.getUserMedia;
     const wrapped = (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
       let sent = constraints;
       try {
         if (constraints?.video !== undefined && constraints.video !== false) {
           worldCameraInfo.engineAsked = describeVideoAsk(constraints.video);
-          if (ask !== null) sent = tuneWorldConstraints(constraints, ask);
+          if (plan.ask !== null) sent = tuneWorldConstraints(constraints, plan.ask, plan.raiseOnly);
           worldCameraInfo.sentAsked = describeVideoAsk(sent?.video);
         }
       } catch {
         sent = constraints; // never stand between the engine and the camera
       }
-      return original.call(md, sent);
+      const opening = original.call(md, sent);
+      if (sent === constraints) return opening;
+      return opening.catch((e: unknown) => {
+        const name = (e as { name?: string } | null)?.name;
+        // A refusal by the person stays a refusal (asking again could prompt twice).
+        if (name === 'NotAllowedError' || name === 'SecurityError') throw e;
+        worldCameraInfo.fellBack = true;
+        worldCameraInfo.sentAsked = worldCameraInfo.engineAsked;
+        return original.call(md, constraints);
+      });
     };
     md.getUserMedia = wrapped;
     this.untuneCamera = () => {
@@ -434,6 +476,59 @@ export class WorldSession {
     const undo = this.untuneCamera;
     this.untuneCamera = null;
     try { undo?.(); } catch { /* another script replaced it: leave theirs */ }
+  }
+
+  /** One PostHog event per AR camera start: what was asked and what the phone gave. */
+  private noteCamera(stream: MediaStream): void {
+    try {
+      const s = stream.getVideoTracks()[0]?.getSettings();
+      trackWorld('world_camera', {
+        tier: this.camPlan.tier,
+        engine_asked: worldCameraInfo.engineAsked,
+        camera_asked: worldCameraInfo.sentAsked,
+        fell_back: worldCameraInfo.fellBack,
+        camera_w: s?.width ?? null,
+        camera_h: s?.height ?? null,
+        camera_fps: s?.frameRate ?? null,
+      });
+    } catch { /* a camera that will not describe itself */ }
+  }
+
+  /**
+   * Count the new pictures on the stage for a few seconds and remember a phone
+   * that cannot hold the big camera (worldCameraLearn). No verdict when the
+   * page left view, the run ended, or the stage drew nothing.
+   */
+  private learnCameraSize(): void {
+    const plan = this.camPlan;
+    if (!plan.learn || (plan.tier !== 'high' && plan.tier !== 'low') || this.stopCamLearning !== null) return;
+    if (typeof document === 'undefined') return;
+    const tier = plan.tier;
+    let away = false;
+    const onVisibility = () => { if (document.visibilityState !== 'visible') away = true; };
+    document.addEventListener('visibilitychange', onVisibility);
+    let timer = window.setTimeout(() => {
+      onVisibility();
+      const from = boothFrameCounters.picture;
+      const t0 = performance.now();
+      timer = window.setTimeout(() => {
+        this.stopCamLearning?.();
+        const seconds = (performance.now() - t0) / 1000;
+        const drawn = boothFrameCounters.picture - from;
+        // A camera that refused our size ran the engine's own: that says nothing about ours.
+        if (away || !this.hasVideo || worldCameraInfo.fellBack || drawn <= 0 || !(seconds > 0)) return;
+        const fps = drawn / seconds;
+        const memo = worldCameraLearn(tier, fps, readCamMemo(), Date.now());
+        if (memo === null) return;
+        try { localStorage.setItem(WORLD_CAM_MEMO_KEY, JSON.stringify(memo)); } catch { return; /* storage closed: nothing learned */ }
+        trackWorld('world_camera_learned', { from: tier, to: memo.tier, picture_fps: Math.round(fps * 10) / 10 });
+      }, CAM_LEARN_WINDOW_MS);
+    }, CAM_LEARN_WARMUP_MS);
+    this.stopCamLearning = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      this.stopCamLearning = null;
+    };
   }
 
   /* ---------------------------- sky effects ---------------------------- */
@@ -554,6 +649,7 @@ export class WorldSession {
       try { this.XR8?.clearCameraPipelineModules(); } catch { /* engine gone */ }
     }
     this.releaseCameraRequests();
+    this.stopCamLearning?.();
     this.streamPromise = null;
     this.hasVideo = false;
     this.seq = 0;

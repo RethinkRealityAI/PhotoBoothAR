@@ -87,21 +87,22 @@ export const PERF_SWITCHES: readonly PerfSwitch[] = [
   {
     id: 'wcam',
     label: 'AR camera',
-    hint: 'The AR engine opens the camera itself: 640×480 on Samsung Internet, 960×720 on Chrome. Bigger is sharper behind the Frame and more work per frame.',
+    hint: 'The booth asks for 1280×960 (960×720 on a weak phone). Left to itself the AR engine opens 640×480 on Samsung Internet and 960×720 on Chrome. Bigger is sharper behind the Frame and more work per frame.',
     modes: ['world'],
     choices: [
-      { label: "Engine's choice", set: { wcam: null } },
+      { label: '1280×960', set: { wcam: null } },
       { label: '960×720', set: { wcam: '960x720' } },
-      { label: '1280×960', set: { wcam: '1280x960' } },
+      { label: "Engine's own", set: { wcam: 'engine' } },
     ],
   },
   {
     id: 'wcamfps',
     label: 'AR camera rate',
-    hint: 'Asking for 60 can stop Android slowing the camera down in a dark room, where the phone offers it.',
+    hint: 'The booth draws 30 a second. Asking for 30 lets the camera gather more light per picture; asking for 60 can stop Android slowing the camera down in a dark room, where the phone offers it.',
     modes: ['world'],
     choices: [
-      { label: "Engine's choice", set: { wcamfps: null } },
+      { label: "Camera's choice", set: { wcamfps: null } },
+      { label: 'Ask 30', set: { wcamfps: '30' } },
       { label: 'Ask 60', set: { wcamfps: '60' } },
     ],
   },

@@ -9,7 +9,7 @@ import { resolveBoothFpsCap } from './frameBudget';
 import { parseFrameLock } from './faceEngine/engineSelect';
 import { readMaxFacesOverride } from './faceEngine/multiFace';
 import { worldLightFrom } from './world/lightEstimate';
-import { WORLD_CAMERA_WATCH_PARAM, worldCameraFrom, worldPixelRatio } from './world/worldCamera';
+import { WORLD_CAM_HIGH, worldCameraFrom, worldCameraPlan, worldPixelRatio } from './world/worldCamera';
 
 const sw = (id: string): PerfSwitch => {
   const s = PERF_SWITCHES.find((x) => x.id === id);
@@ -34,8 +34,8 @@ describe('perf panel flag', () => {
     expect(perfPanelEnabled('?performance=1')).toBe(false);
   });
 
-  it('is the flag the AR page watches the camera request for', () => {
-    expect(WORLD_CAMERA_WATCH_PARAM).toBe(PERF_URL_PARAM);
+  it('does not change what the AR page asks the camera for', () => {
+    expect(worldCameraPlan(`?ar=x&${PERF_URL_PARAM}`)).toEqual(worldCameraPlan('?ar=x'));
   });
 
   it('tells the AR page from the face booth', () => {
@@ -78,9 +78,12 @@ describe('switches', () => {
 
   it('write flags the booth really reads', () => {
     // AR camera + size (lib/world/worldCamera.ts)
+    expect(worldCameraPlan(applyPerfChoice('', sw('wcam').choices[0])).ask).toEqual({ size: [1280, 960], fps: null });
+    expect(sw('wcam').choices[0].label).toBe(`${WORLD_CAM_HIGH[0]}×${WORLD_CAM_HIGH[1]}`);
     expect(worldCameraFrom(applyPerfChoice('', sw('wcam').choices[1]))).toEqual({ size: [960, 720], fps: null });
-    expect(worldCameraFrom(applyPerfChoice('', sw('wcam').choices[2]))).toEqual({ size: [1280, 960], fps: null });
-    expect(worldCameraFrom(applyPerfChoice('', sw('wcamfps').choices[1]))).toEqual({ size: null, fps: 60 });
+    expect(worldCameraPlan(applyPerfChoice('', sw('wcam').choices[2]))).toMatchObject({ ask: null, tier: 'engine' });
+    expect(worldCameraFrom(applyPerfChoice('', sw('wcamfps').choices[1]))).toEqual({ size: null, fps: 30 });
+    expect(worldCameraFrom(applyPerfChoice('', sw('wcamfps').choices[2]))).toEqual({ size: null, fps: 60 });
     expect(worldPixelRatio(applyPerfChoice('', sw('wdpr').choices[2]), 3)).toBe(1);
     expect(worldPixelRatio(applyPerfChoice('', sw('wdpr').choices[1]), 3)).toBe(1.5);
     expect(worldLightFrom(applyPerfChoice('', sw('wlight').choices[1]))).toBe(false);
@@ -103,7 +106,8 @@ describe('switches', () => {
 
   it('show the choice in force from the URL', () => {
     expect(activePerfChoice(sw('wcam'), '?ar=x&perf')).toBe(0);
-    expect(activePerfChoice(sw('wcam'), '?ar=x&wcam=1280x960')).toBe(2);
+    expect(activePerfChoice(sw('wcam'), '?ar=x&wcam=960x720')).toBe(1);
+    expect(activePerfChoice(sw('wcam'), '?ar=x&wcam=engine')).toBe(2);
     expect(activePerfChoice(sw('cam'), '?cam=1280x720&camfps=60')).toBe(2);
     expect(activePerfChoice(sw('cam'), '?cam=1280x720&camfps=30')).toBe(1);
     expect(activePerfChoice(sw('cam'), '?camtune=off')).toBe(0);

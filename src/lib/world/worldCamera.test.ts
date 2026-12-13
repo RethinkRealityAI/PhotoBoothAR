@@ -1,10 +1,104 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeVideoAsk, tuneWorldConstraints, worldCameraFrom, worldPixelRatio, WORLD_DPR_DEFAULT,
+  describeVideoAsk, parseWorldCamMemo, tuneWorldConstraints, worldCameraFrom, worldCameraLearn, worldCameraPlan,
+  worldPixelRatio, WORLD_CAM_GAIN, WORLD_CAM_HIGH, WORLD_CAM_LOW, WORLD_CAM_MEMO_DAYS, WORLD_CAM_SLOW_FPS,
+  WORLD_DPR_DEFAULT, type WorldCamMemo,
 } from './worldCamera';
 
+const DAY = 86_400_000;
+const NOW = 1_800_000_000_000;
+
+describe('worldCameraPlan', () => {
+  it('asks for the big camera by default, raising only, and learns from the visit', () => {
+    expect(worldCameraPlan('?ar=abc')).toEqual({
+      ask: { size: [1280, 960], fps: null }, tier: 'high', raiseOnly: true, learn: true,
+    });
+    expect(WORLD_CAM_HIGH).toEqual([1280, 960]);
+    // The same with the test panel on, on a phone with plenty of memory, and on iPhone (no memory figure).
+    expect(worldCameraPlan('?ar=abc&perf', { memoryGb: 8 }).tier).toBe('high');
+    expect(worldCameraPlan('', { memoryGb: null }).tier).toBe('high');
+    expect(worldCameraPlan('', { memoryGb: 4 }).tier).toBe('high');
+  });
+
+  it('starts a low-memory phone on the smaller camera and does not second-guess it', () => {
+    expect(worldCameraPlan('', { memoryGb: 2 })).toEqual({
+      ask: { size: [WORLD_CAM_LOW[0], WORLD_CAM_LOW[1]], fps: null }, tier: 'low', raiseOnly: true, learn: false,
+    });
+    expect(worldCameraPlan('', { memoryGb: 1 }).tier).toBe('low');
+    // A nonsense figure is not a low-memory phone.
+    expect(worldCameraPlan('', { memoryGb: 0 }).tier).toBe('high');
+    expect(worldCameraPlan('', { memoryGb: Number.NaN }).tier).toBe('high');
+  });
+
+  it('uses the smaller camera on a phone remembered as slow, and still measures it', () => {
+    const memo: WorldCamMemo = { tier: 'low', fps: 12, at: NOW };
+    expect(worldCameraPlan('', { memoryGb: 8, memo })).toEqual({
+      ask: { size: [960, 720], fps: null }, tier: 'low', raiseOnly: true, learn: true,
+    });
+    // "The smaller one did not help" keeps the big camera.
+    expect(worldCameraPlan('', { memo: { tier: 'high', fps: 12, at: NOW } }).tier).toBe('high');
+  });
+
+  it('lets a tester pick a size, the engine\'s own request, or a rate on top of the default', () => {
+    expect(worldCameraPlan('?wcam=960x720', { memoryGb: 1 })).toEqual({
+      ask: { size: [960, 720], fps: null }, tier: 'tester', raiseOnly: false, learn: false,
+    });
+    expect(worldCameraPlan('?wcam=engine')).toEqual({ ask: null, tier: 'engine', raiseOnly: false, learn: false });
+    expect(worldCameraPlan('?wcam=ENGINE&wcamfps=60')).toEqual({
+      ask: { size: null, fps: 60 }, tier: 'engine', raiseOnly: false, learn: false,
+    });
+    expect(worldCameraPlan('?wcamfps=30')).toEqual({
+      ask: { size: [1280, 960], fps: 30 }, tier: 'high', raiseOnly: true, learn: false,
+    });
+  });
+});
+
+describe('worldCameraLearn', () => {
+  it('steps a slow phone down once, and leaves a fast one alone', () => {
+    expect(worldCameraLearn('high', 29.7, null, NOW)).toBeNull();
+    expect(worldCameraLearn('high', WORLD_CAM_SLOW_FPS, null, NOW)).toBeNull();
+    expect(worldCameraLearn('high', 12, null, NOW)).toEqual({ tier: 'low', fps: 12, at: NOW });
+  });
+
+  it('brings the big camera back for good when the smaller one was not clearly faster', () => {
+    const memo: WorldCamMemo = { tier: 'low', fps: 12, at: NOW - DAY };
+    expect(worldCameraLearn('low', 12 * WORLD_CAM_GAIN - 0.1, memo, NOW)).toEqual({ tier: 'high', fps: 12, at: NOW });
+    expect(worldCameraLearn('low', 24, memo, NOW)).toBeNull();
+    // ...and that verdict is not undone by another slow visit.
+    expect(worldCameraLearn('high', 12, { tier: 'high', fps: 12, at: NOW }, NOW)).toBeNull();
+  });
+
+  it('learns nothing from a low-memory phone or from no reading', () => {
+    expect(worldCameraLearn('low', 10, null, NOW)).toBeNull();
+    expect(worldCameraLearn('high', 0, null, NOW)).toBeNull();
+    expect(worldCameraLearn('high', Number.NaN, null, NOW)).toBeNull();
+  });
+});
+
+describe('parseWorldCamMemo', () => {
+  it('reads back what was stored', () => {
+    const memo: WorldCamMemo = { tier: 'low', fps: 12.5, at: NOW - DAY };
+    expect(parseWorldCamMemo(JSON.stringify(memo), NOW)).toEqual(memo);
+  });
+
+  it('forgets after a week, so a phone that was only hot that day gets the big camera again', () => {
+    const old = JSON.stringify({ tier: 'low', fps: 12, at: NOW - (WORLD_CAM_MEMO_DAYS * DAY + 1) });
+    expect(parseWorldCamMemo(old, NOW)).toBeNull();
+  });
+
+  it('drops anything malformed', () => {
+    expect(parseWorldCamMemo(null, NOW)).toBeNull();
+    expect(parseWorldCamMemo('', NOW)).toBeNull();
+    expect(parseWorldCamMemo('{', NOW)).toBeNull();
+    expect(parseWorldCamMemo('"low"', NOW)).toBeNull();
+    expect(parseWorldCamMemo(JSON.stringify({ tier: 'mid', fps: 12, at: NOW }), NOW)).toBeNull();
+    expect(parseWorldCamMemo(JSON.stringify({ tier: 'low', fps: 0, at: NOW }), NOW)).toBeNull();
+    expect(parseWorldCamMemo(JSON.stringify({ tier: 'low', fps: 12, at: NOW + DAY }), NOW)).toBeNull();
+  });
+});
+
 describe('worldCameraFrom', () => {
-  it('is null without a switch, so the engine request is left alone', () => {
+  it('is null without a switch', () => {
     expect(worldCameraFrom('')).toBeNull();
     expect(worldCameraFrom('?ar=abc&perf')).toBeNull();
   });
@@ -55,6 +149,28 @@ describe('tuneWorldConstraints', () => {
   it('only sets the rate when only a rate is asked', () => {
     const out = tuneWorldConstraints({ video: { width: { min: 640 }, height: { min: 480 } } }, { size: null, fps: 60 });
     expect(out).toEqual({ video: { width: { min: 640 }, height: { min: 480 }, frameRate: { ideal: 60 } } });
+  });
+
+  it('with raiseOnly, leaves a request alone that already asks at least that wide', () => {
+    const big = { size: [1280, 960] as [number, number], fps: null };
+    const pixel = { video: { width: { exact: 1280 }, height: { exact: 720 }, frameRate: 60 } };
+    expect(tuneWorldConstraints(pixel, big, true)).toBe(pixel);
+    const ladder = { video: { width: { min: 1920 }, height: { min: 1440 } } };
+    expect(tuneWorldConstraints(ladder, big, true)).toBe(ladder);
+    // Smaller requests are raised: Samsung Internet's, Chrome's exact one, iPhone's.
+    expect(tuneWorldConstraints({ video: { width: { min: 640 }, height: { min: 480 } } }, big, true)).toEqual({
+      video: { width: { min: 640, ideal: 1280 }, height: { min: 480, ideal: 960 } },
+    });
+    expect(tuneWorldConstraints({ video: { width: { exact: 960 }, height: { exact: 720 } } }, big, true)).toEqual({
+      video: { width: { ideal: 1280 }, height: { ideal: 960 } },
+    });
+    expect(tuneWorldConstraints({ video: { width: { min: 960 }, height: { min: 720 } } }, big, true)).toEqual({
+      video: { width: { min: 960, ideal: 1280 }, height: { min: 720, ideal: 960 } },
+    });
+    // A rate still goes onto a request whose size is kept.
+    expect(tuneWorldConstraints(ladder, { ...big, fps: 30 }, true)).toEqual({
+      video: { width: { min: 1920 }, height: { min: 1440 }, frameRate: { ideal: 30 } },
+    });
   });
 
   it('handles video: true and leaves audio alone', () => {
