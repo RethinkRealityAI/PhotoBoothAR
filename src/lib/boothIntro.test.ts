@@ -42,6 +42,34 @@ describe('booth intro: dynamic steps', () => {
     expect(c2.body).toMatch(/tap the big button to snap, or hold it to record a video/);
     expect(c2.art).toMatchObject({ kind: 'controls', video: true, tabs: ['frames', 'props', 'effects'] });
   });
+  it('the gesture button shows up wherever gestures are explained', () => {
+    const c = buildIntroSteps(full, DEFAULT_BOOTH_INTRO)[1];
+    expect(c.art).toMatchObject({ kind: 'controls', gestures: true });
+    expect(buildIntroSteps(bare, DEFAULT_BOOTH_INTRO)[1].art).toMatchObject({ kind: 'controls', gestures: false });
+    const g = buildIntroSteps(full, DEFAULT_BOOTH_INTRO).find((s) => s.id === 'gestures')!;
+    expect(g.art).toEqual({ kind: 'gestures', moves: full.gestures });
+    expect(g.body).toMatch(/hand button/);
+  });
+  it('a Look that reacts brings the gestures step even with no event power-ups', () => {
+    const reacting: IntroContext = { ...bare, looks: [{ id: 'e1', name: 'Smile sparkle', tab: 'effects', thumb: null, reacts: true }] };
+    expect(availableIntroSteps(reacting)).toContain('gestures');
+    const g = buildIntroSteps(reacting, DEFAULT_BOOTH_INTRO).find((s) => s.id === 'gestures')!;
+    expect(g.art).toEqual({ kind: 'gestures', moves: [] });
+    expect(g.body).toMatch(/^Some Looks come alive/);
+    expect(g.body).not.toMatch(/Smile:/);
+  });
+  it('the live wall is drawn in the event’s name, wearing its Frames', () => {
+    const w = buildIntroSteps(full, DEFAULT_BOOTH_INTRO).find((s) => s.id === 'wall')!;
+    expect(w.art).toEqual({ kind: 'wall', eventName: "Sam's 30th", frames: [full.looks[0]] });
+    expect(buildIntroSteps(bare, DEFAULT_BOOTH_INTRO).find((s) => s.id === 'wall')!.art).toEqual({ kind: 'wall', eventName: "Sam's 30th", frames: [] });
+  });
+  it('introLooksFrom marks a Look that reacts to a gesture', () => {
+    const smile = exp('smile', '3d_attachment', { config: { triggers: [{ id: 't1', source: 'smile', action: { type: 'burst', style: 'sparkles' } }] } as Experience['config'] });
+    const plain = exp('plain', '3d_attachment');
+    const { looks } = introLooksFrom([smile, plain]);
+    expect(looks.find((l) => l.id === 'plain')?.reacts).toBe(false);
+    expect(looks.find((l) => l.id === 'smile')?.reacts).toBe(true);
+  });
   it('a phone that cannot flip is not told to flip', () => {
     const c = buildIntroSteps({ ...bare, canFlip: false }, DEFAULT_BOOTH_INTRO)[1];
     expect(c.body).not.toMatch(/Flip/);
@@ -113,7 +141,7 @@ describe('booth intro: host edits', () => {
     const steps = buildIntroSteps(full, c);
     expect(steps[0].art).toEqual({ kind: 'image', url: '/p2.webp' });
     expect(steps.find((s) => s.id === 'looks')?.art).toEqual({ kind: 'looks', looks: [full.looks[2]] });
-    expect(steps.find((s) => s.id === 'gestures')?.art).toEqual({ kind: 'beamy', pose: 'blast' });
+    expect(steps.find((s) => s.id === 'gestures')?.art).toEqual({ kind: 'gestures', moves: full.gestures });
   });
   it('an uploaded picture must be a public storage URL', () => {
     const ok = 'https://x.supabase.co/storage/v1/object/public/assets/sam/uploads/a.webp';
