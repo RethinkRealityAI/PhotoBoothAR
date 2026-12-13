@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Move, Hand, LocateFixed } from 'lucide-react';
+import { Move, Hand, LocateFixed, X } from 'lucide-react';
 import * as THREE from 'three';
 import SceneLighting from '../ar/SceneLighting';
 import { CompositeDriver } from './Overlay3D';
@@ -744,6 +744,12 @@ export interface WorldStageProps {
    * fallback. Without it they would see the intro card a second time.
    */
   resumePlacing?: boolean;
+  /**
+   * Placement mode on/off: true while the guest is aiming the Frame (after
+   * the intro), false once it stands or the stage goes away. The booth hides
+   * every other control meanwhile, so placing is one clear step.
+   */
+  onPlacingChange?: (placing: boolean) => void;
 }
 
 /** Ask for motion access (iPhone). MUST be the first, synchronous thing in a tap. */
@@ -777,7 +783,7 @@ export function useEngineState(engine: WorldSession | null) {
 
 export default function WorldStage({
   frameUrl, cover = null, frameName, accent, videoRef, maxFps, recording, onExit, layerId = 'booth-world-layer',
-  engine = null, onStartTap, resumePlacing = false,
+  engine = null, onStartTap, resumePlacing = false, onPlacingChange,
 }: WorldStageProps) {
   const resumed = resumePlacing && engine === null;
   const store = useMemo<WorldStore>(() => ({
@@ -806,6 +812,8 @@ export default function WorldStage({
   /** Place / Move sit in the clear band just above the Look tabs (the deck's height varies by phone). */
   const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
   const calm = useReducedMotion() ?? false;
+  /** Set once the Frame has stood somewhere: placing again is a Move, and can be cancelled. */
+  const [everPlaced, setEverPlaced] = useState(false);
 
   useEffect(() => { store.onAimChange = setHasAim; return () => { store.onAimChange = null; }; }, [store]);
   useMotionSensors(store, sensorsOn, setSensorState);
@@ -814,6 +822,12 @@ export default function WorldStage({
   useEffect(() => { setBoardReady(false); }, [frameUrl, cover]);
 
   const go = (p: Phase) => { store.phase = p; setPhase(p); };
+
+  // Placement mode: tell the booth so it can hide its other controls.
+  const placingRef = useRef(onPlacingChange);
+  placingRef.current = onPlacingChange;
+  useEffect(() => { placingRef.current?.(phase === 'placing'); }, [phase]);
+  useEffect(() => () => { placingRef.current?.(false); }, []);
 
   // 8th Wall could not run after Start placing (the booth drops the engine):
   // carry on with the motion sensors. Motion access was already asked in the tap.
@@ -845,11 +859,17 @@ export default function WorldStage({
     store.spot.copy(store.aim);
     store.spotYaw = yawToFace(store.camPos, store.aim);
     haptic('success');
+    setEverPlaced(true);
     go('placed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
   const move = () => { haptic('select'); store.aim = null; go('placing'); };
+  /** Placement mode's way out: a Move goes back to where the Frame stood; a first place leaves AR. */
+  const cancelPlacing = () => {
+    haptic('select');
+    if (everPlaced) { store.aim = null; go('placed'); } else onExit();
+  };
 
   // Gestures: pinch = size, twist or one-finger drag = turn, tap = place.
   const onDown = (e: React.PointerEvent) => {
@@ -950,24 +970,21 @@ export default function WorldStage({
         </AnimatePresence>
       </div>
 
-      {/* Place / Move: one centred slot in the clear band just above the Look
-          tabs, so it never covers the tiles, the tabs, the shutter row or the
-          right-hand rail. The button changes in place: Place here while
-          aiming, Move once the Frame stands. */}
-      <div
-        className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
-        style={{ bottom: aboveDeck }}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          {phase === 'placing' && !recording && (
-            <motion.div
-              key="place"
-              initial={{ opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.96 }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="relative pointer-events-auto"
-            >
+      {/* Placement mode: the booth hides its other controls, so the guest
+          sees the room, the Frame, the hint above and one big Place here
+          where the shutter usually sits. A small cancel top-left is the way out. */}
+      <AnimatePresence initial={false}>
+        {phase === 'placing' && !recording && (
+          <motion.div
+            key="place"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="absolute inset-x-0 z-30 flex flex-col items-center gap-2 pointer-events-none"
+            style={{ bottom: 'calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-bottom, 0px) + 2.75rem)' }}
+          >
+            <div className="relative pointer-events-auto">
               {hasAim && boardReady && !calm && (
                 <motion.span
                   aria-hidden
@@ -981,35 +998,55 @@ export default function WorldStage({
                 type="button"
                 onClick={place}
                 disabled={!hasAim || !boardReady}
-                className={`pressable relative flex min-h-12 items-center gap-2 rounded-full pl-4 pr-5 font-label text-[13px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-300 active:scale-95 ${
+                className={`pressable relative flex min-h-14 items-center gap-2.5 rounded-full pl-6 pr-7 font-label text-sm uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-300 active:scale-95 ${
                   hasAim && boardReady
                     ? 'bg-foil glow-accent text-[color:var(--on-accent)]'
                     : 'glass-strong border border-gold-400/25 text-ivory/60'
                 }`}
               >
-                <LocateFixed className="h-[18px] w-[18px]" aria-hidden />
+                <LocateFixed className="h-5 w-5" aria-hidden />
                 Place here
               </button>
-            </motion.div>
-          )}
-          {phase === 'placed' && !recording && (
-            <motion.button
-              key="move"
-              type="button"
-              onClick={move}
-              aria-label={`Move ${frameName}`}
-              initial={{ opacity: 0, y: 8, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.96 }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="pressable pointer-events-auto flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
-            >
-              <Move className="h-4 w-4 text-gold-300" aria-hidden />
-              Move
-            </motion.button>
-          )}
-        </AnimatePresence>
-      </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {phase === 'placing' && !recording && (
+        <button
+          type="button"
+          onClick={cancelPlacing}
+          aria-label={everPlaced ? 'Cancel moving' : 'Back to the selfie camera'}
+          className="pressable absolute z-30 flex h-11 w-11 items-center justify-center rounded-full glass-strong border border-gold-400/25 text-ivory active:scale-95"
+          style={{
+            top: 'calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 0.75rem)',
+            left: 'calc(var(--stage-bleed-x, 0px) + 0.75rem)',
+          }}
+        >
+          <X className="h-5 w-5" aria-hidden />
+        </button>
+      )}
+
+      {/* Placed: Move sits at the right, just above the Look tab switcher and
+          its name/hint pills, off-centre so the shot stays balanced. */}
+      <AnimatePresence initial={false}>
+        {phase === 'placed' && !recording && (
+          <motion.button
+            key="move"
+            type="button"
+            onClick={move}
+            aria-label={`Move ${frameName}`}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 8 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="pressable absolute z-30 flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
+            style={{ bottom: aboveDeck, right: 'calc(var(--stage-bleed-x, 0px) + 0.75rem)' }}
+          >
+            <Move className="h-4 w-4 text-gold-300" aria-hidden />
+            Move
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       {/* Brief intro: what is about to happen (and the tap iOS needs for motion access). */}
       <AnimatePresence>
