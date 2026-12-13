@@ -156,7 +156,7 @@ import {
   type GestureToast as GestureToastCopy,
 } from '../lib/gestureToggle';
 import GestureToast from './booth/GestureToast';
-import GestureCoach, { GestureCoachChip } from './booth/GestureCoach';
+import GestureCoach, { GestureButton } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
 import { isModelCached, preloadModel } from '../lib/glbCache';
@@ -783,6 +783,9 @@ export default function Booth() {
 
   // ── UI chrome ─────────────────────────────────────────────────────────
   const [uiHidden, setUiHidden] = useState(false);   // collapse panel to see the full frame
+  // World mode's placement mode: while the guest aims a standing Frame, every
+  // other control steps aside (WorldStage shows Place here + a cancel).
+  const [worldPlacing, setWorldPlacing] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);   // full "More filters & settings" sheet
 
   // ── Challenge ─────────────────────────────────────────────────────────
@@ -1634,6 +1637,8 @@ export default function Booth() {
   // other look goes back to the normal booth. Legacy events never get tiles.
   const worldSelected = arFrameId !== null && isWorldLook(attachExp);
   const worldFrameUrl: string | null = worldSelected ? worldLookFrameUrl(attachExp) : null;
+  /** Placement mode is on: the booth's own controls step aside (see worldPlacing). */
+  const placingFrame = worldPlacing && worldFrameUrl !== null;
   const worldMode = worldFrameUrl !== null;
   /** A sky effect is on, on the AR page (with or without a standing Frame). */
   const skyOn = arFrameId !== null && worldSession !== null && isSkyShaderId(effectId);
@@ -2037,6 +2042,10 @@ export default function Booth() {
   // gestures — not once per camera session.
   const coach = useMemo(() => (source === 'db' ? gestureCoachFor(triggers, { hands: GUEST_HAND_TRACKING }) : null), [source, triggers]);
   const coachKey = coach?.key ?? '';
+  /** The Look's gestures even while the guest has them off (the card shows what they would do). */
+  const coachAll = useMemo(() => (source === 'db' ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null), [source, allTriggers]);
+  /** The side-rail gesture button (opens the card with its on/off switch). Platform only. */
+  const gestureButton = showGestureToggle(source === 'db', allTriggers.length > 0, gesturesOn);
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
   const coachShownRef = useRef('');
@@ -3092,7 +3101,7 @@ export default function Booth() {
               labelled pills above the viewfinder, which on a phone took two
               rows and hid the top of the very frame the guest was choosing.
               It now floats OVER the stage, camera-app style. */}
-          {phase === 'camera' && ready && (
+          {phase === 'camera' && ready && !placingFrame && (
             <RecordingClock subs={recordingMsSubsRef}>
               {(ms) => (
                 <BoothTopBar
@@ -3107,9 +3116,6 @@ export default function Booth() {
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
                   flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
-                  gestures={showGestureToggle(lookDeckUi, allTriggers.length > 0, gesturesOn)
-                    ? { on: gesturesOn, onToggle: toggleGestures }
-                    : undefined}
                   compact={lookDeckUi ? {
                     backTo: `${basePath}/welcome`,
                     // The timer moves up here on platform booths, camera-app
@@ -3307,6 +3313,7 @@ export default function Booth() {
                   onExit={leaveWorld}
                   engine={worldSession}
                   resumePlacing={arTapped}
+                  onPlacingChange={setWorldPlacing}
                   onStartTap={() => {
                     // Synchronous, inside the tap: 8th Wall opens the camera
                     // and asks for motion access now (iOS needs the gesture).
@@ -3512,11 +3519,17 @@ export default function Booth() {
                   as you start a clip and the clip opens on it) and a chip that
                   brings the card back. DOM only, never in a capture. */}
               {phase === 'camera' && ready && (
-                <GestureCoach coach={coach} open={coachOpen} onClose={closeCoach} />
+                <GestureCoach
+                  coach={gesturesOn ? coach : coachAll}
+                  open={coachOpen && !placingFrame}
+                  onClose={closeCoach}
+                  gestures={gestureButton ? { on: gesturesOn, onToggle: toggleGestures } : undefined}
+                />
               )}
-              {phase === 'camera' && ready && !uiHidden && (frameHasIntro || (coach && !coachOpen)) && (
+              {phase === 'camera' && ready && !uiHidden && !placingFrame && (frameHasIntro || (gestureButton && !coachOpen)) && (
                 <div
                   className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
@@ -3531,7 +3544,7 @@ export default function Booth() {
                       <RotateCcw className="h-[18px] w-[18px] text-brand-fg/85" aria-hidden />
                     </button>
                   )}
-                  {coach && !coachOpen && <GestureCoachChip coach={coach} onOpen={() => setCoachOpen(true)} />}
+                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
                 </div>
               )}
               {/* Reveal moment — transient DOM sibling only, never sampled by
@@ -3548,7 +3561,7 @@ export default function Booth() {
           {/* Control deck — the demo's shape: centered category tabs, one orb
               row, then the shutter row with the capture-mode pill and timer
               flanking the shutter. */}
-          {phase === 'camera' && ready && !uiHidden && lookDeckUi && (
+          {phase === 'camera' && ready && !uiHidden && !placingFrame && lookDeckUi && (
             <div className="absolute inset-x-0 bottom-0 z-20">
               <BoothLookDeck
                 sections={deckSections}
@@ -3577,7 +3590,7 @@ export default function Booth() {
               />
             </div>
           )}
-          {phase === 'camera' && ready && !uiHidden && !lookDeckUi && (
+          {phase === 'camera' && ready && !uiHidden && !placingFrame && !lookDeckUi && (
             <div className="absolute inset-x-0 bottom-0 z-20">
               <BoothControlDeck
                 sections={deckSections}
@@ -3617,7 +3630,7 @@ export default function Booth() {
           )}
 
           {/* Chrome hidden — just the shutter and a way back. */}
-          {phase === 'camera' && ready && uiHidden && (
+          {phase === 'camera' && ready && uiHidden && !placingFrame && (
             <div className="absolute bottom-0 left-0 right-0 z-20 pb-safe-bottom [--safe-bottom:1.75rem] flex flex-col items-center gap-3">
               {shutterNode}
               <button

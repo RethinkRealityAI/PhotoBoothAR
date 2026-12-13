@@ -56,7 +56,8 @@ export function effectiveTriggers(all: TriggerConfig[], on: boolean): TriggerCon
 }
 
 /**
- * Should the top bar show the switch? When the Look (or the event's
+ * Should the booth show the gesture button (side rail; its card holds the
+ * on/off switch)? When the Look (or the event's
  * power-ups) react to a gesture, and also whenever the guest has turned
  * gestures off, so they can always see the state and turn them back on.
  */
@@ -74,7 +75,7 @@ export interface GestureToast {
  * gesture the current Look listens for, so the guest knows what to try.
  */
 export function gestureToastCopy(on: boolean, coach: GestureCoach | null): GestureToast {
-  if (!on) return { title: 'Gestures off', line: 'Pose freely, no surprises. Tap the sparkle to bring them back.' };
+  if (!on) return { title: 'Gestures off', line: 'Pose freely, no surprises. Tap the hand button to bring them back.' };
   const step = coach?.steps[0];
   if (!step) return { title: 'Gestures on', line: 'Make a face for a surprise.' };
   const result = step.result.charAt(0).toLowerCase() + step.result.slice(1);
