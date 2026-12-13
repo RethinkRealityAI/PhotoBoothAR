@@ -42,6 +42,8 @@ import LooksSheet from './booth/LooksSheet';
 const WorldStage = lazy(() => import('./booth/WorldStage'));
 const SkyStage = lazy(() => import('./booth/SkyStage'));
 const DecorStage = lazy(() => import('./booth/DecorStage'));
+// Tester-only (?perf): loads only when the flag is in the URL.
+const PerfPanel = lazy(() => import('./booth/PerfPanel'));
 const preloadWorldBoard = (url: string): Promise<unknown> =>
   import('./booth/WorldStage').then((m) => m.preloadWorldBoard(url)).catch(() => undefined);
 import {
@@ -141,6 +143,7 @@ import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, re
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
 import { acquireMicTrack } from '../lib/camera';
+import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { videoBitsPerSecondFor } from '../lib/plans';
 import { dataUrlToBlob } from './booth/capture';
@@ -180,6 +183,7 @@ import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
 import { effectiveOpeningLookId, leadWithOpeningLook } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
+import { perfPanelEnabled } from '../lib/boothPerf';
 import { themeMagic } from './magic/Magic';
 import { BoothWarmup } from './magic/moments/guestBooth';
 import { useTouchUp } from './booth/useTouchUp';
@@ -593,6 +597,14 @@ export default function Booth() {
   const micReopenForTest = useMemo(
     () => typeof window !== 'undefined' && /[?&]mic=reopen(&|$)/.test(window.location.search), [],
   );
+  // Tester camera override (`?cam=1280x720&camfps=60&camev=-1…`, from
+  // /camera-perf): platform booths only, remembered for the tab.
+  const cameraTuning = useMemo(() => {
+    if (source !== 'db' || typeof window === 'undefined') return null;
+    let store: Storage | null = null;
+    try { store = window.sessionStorage; } catch { store = null; }
+    return resolveCameraTuning(window.location.search, store);
+  }, [source]);
   const {
     videoRef, stream, micTrack, ready, error, retry,
     facingMode, flipCamera, canFlip,
@@ -608,6 +620,7 @@ export default function Booth() {
       // Platform: one microphone for the visit (`?mic=reopen` = the old
       // new-microphone-per-camera-open behaviour, for a phone A/B).
       keepMic: source === 'db' && !micReopenForTest,
+      tuning: cameraTuning,
     },
   );
   /**
@@ -2997,6 +3010,10 @@ export default function Booth() {
       <EventBackground density={44} sparkle={0.7} />
       {/* Tester-only (?faceEngine= / ?trackdebug); renders nothing otherwise. */}
       <TrackingReadout />
+      {/* Tester-only (?perf, platform booths): the performance test inside the real booth. */}
+      {platformBooth && typeof window !== 'undefined' && perfPanelEnabled(window.location.search) && (
+        <Suspense fallback={null}><PerfPanel /></Suspense>
+      )}
       {/* Tester-only (?lightdebug): live sliders for the 3D props' light. */}
       <LightingTuner presetId={boothLighting} />
 

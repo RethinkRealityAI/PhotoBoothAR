@@ -202,6 +202,12 @@ const MagicGallery = import.meta.env.VITE_EVENT
 const CameraLab = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/dev/CameraLab'));
+/** Camera performance test (/camera-perf): resolution / frame-rate / exposure
+ *  presets with live fps, frame pacing, stutter, lag and sharpness, for a phone
+ *  test on deploy previews and localhost only. Same fold. */
+const CameraPerf = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/CameraPerf'));
 /** Brand v2 living style guide (/brand, noindex). Same fold. */
 const BrandPage = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
@@ -531,6 +537,7 @@ export default function App() {
 
               <Route path="/magic-preview" element={<MagicGallery />} />
               <Route path="/camera-lab" element={<CameraLab />} />
+              <Route path="/camera-perf" element={<CameraPerf />} />
               <Route path="*" element={<NotFound />} />
             </>
           )}

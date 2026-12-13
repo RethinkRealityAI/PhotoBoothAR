@@ -39,7 +39,9 @@ import {
   createLockedPictureCheck, lockedPictureDue, lockedPictureNoteStream, lockedPictureSample, meanLuma,
 } from '../../lib/faceEngine/lockedPictureCheck';
 import { reportIncident } from '../../lib/telemetry';
-import { boothFrameCounters, createFrameGate, frameGateShouldDraw, runPreCompositeRender } from '../../lib/frameBudget';
+import {
+  boothFrameCounters, boothPicture, createFrameGate, frameGateShouldDraw, runPreCompositeRender, type BoothPictureKind,
+} from '../../lib/frameBudget';
 import { boothPictureClock, liveAgeMs, lockedAgeMs, notePictureAge, stopWatchingCameraFrames, watchCameraFrames } from '../../lib/pictureClock';
 
 /** The camera picture under the Frame (`base`) and the Frame layer alone on
@@ -439,6 +441,11 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   }, [pictureClock]);
   /** What the last drawFrame drew: the tracker's frame time, or NaN for the live camera. */
   const drawnFrameMsRef = useRef(Number.NaN);
+  /** What the last drawFrame used as the camera picture (tester counters, lib/frameBudget). */
+  const drawnPictureRef = useRef<{ kind: BoothPictureKind; width: number; height: number; id: number }>(
+    { kind: 'live', width: 0, height: 0, id: Number.NaN },
+  );
+  const lastPictureIdRef = useRef(Number.NaN);
   const frameLockRef = useRef(frameLock);
   const frameSourceRef = useRef(frameSource);
   frameSourceRef.current = frameSource;
@@ -565,6 +572,15 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const camera: CanvasImageSource = tracked !== null ? tracked.source : video;
     const vw = tracked !== null ? tracked.width : (video.videoWidth || w);
     const vh = tracked !== null ? tracked.height : (video.videoHeight || h);
+    // Which picture this is (counted by the preview loop): the tracker's or the
+    // AR engine's frame number, else the camera's own frame count (or clock).
+    const dp = drawnPictureRef.current;
+    dp.kind = world !== null ? 'world' : tracked !== null ? 'tracked' : 'live';
+    dp.width = vw;
+    dp.height = vh;
+    dp.id = tracked !== null
+      ? tracked.key
+      : boothPictureClock.cameraSamples > 0 ? boothPictureClock.cameraSamples : video.currentTime;
     const eid = effectIdRef.current;
     const isMirror = mirrorRef.current;
 
@@ -764,6 +780,15 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
         burnSignatureRef.current,
         shadeGateRef.current,
       );
+      // Was that a new camera picture? (Tester counters: plain number writes.)
+      const dp = drawnPictureRef.current;
+      if (dp.id !== lastPictureIdRef.current) {
+        lastPictureIdRef.current = dp.id;
+        boothFrameCounters.picture++;
+      }
+      boothPicture.kind = dp.kind;
+      boothPicture.width = dp.width;
+      boothPicture.height = dp.height;
       // How old is the picture just drawn? (This canvas is also the recording.)
       if (pictureClockRef.current) {
         watchCameraFrames(videoRef.current);

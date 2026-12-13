@@ -33,6 +33,8 @@ import { boothFrameCounters, resolveBoothFpsCap } from '../../lib/frameBudget';
 import { boothPictureClock, cameraDelayMs, smoothedPictureAgeMs } from '../../lib/pictureClock';
 import { getAudioSyncStatus } from '../../lib/audioSync';
 import { describeEncoder } from '../../lib/recorder';
+import { FrameWindow, describeTuning, type FrameStats } from '../../lib/cameraTuning';
+import { boothCameraTuning } from '../booth/useCameraStream';
 
 /** The booth/studio camera element, read straight from the DOM (no prop threading). */
 function cameraVideo(): HTMLVideoElement | null {
@@ -140,6 +142,8 @@ export default function TrackingReadout() {
   const [mic, setMic] = useState<string | null>(null);
   /** How old the drawn picture is, the sound delay matching it, and the clip encoder. */
   const [sync, setSync] = useState<{ age: number | null; locked: boolean; cam: number; camMeasured: boolean; sound: string; enc: string } | null>(null);
+  /** Camera frame pacing (last 3 s) and the page's worst main-thread hold-up (last ~3 s). */
+  const [pace, setPace] = useState<{ cam: FrameStats | null; lagMs: number; tune: string | null; exp: string | null } | null>(null);
 
   // Fresh numbers per engine: an engine switch restarts the window, so a
   // reading never mixes two engines' samples.
@@ -157,8 +161,11 @@ export default function TrackingReadout() {
     let camVideo: HTMLVideoElement | null = null;
     let camHandle = 0;
     type RVFC = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number; cancelVideoFrameCallback?: (h: number) => void };
+    const camWindow = new FrameWindow(3000);
+    const lags: number[] = [];
     const onCamFrame = () => {
       camFrames++;
+      camWindow.push(performance.now());
       const v = camVideo as RVFC | null;
       if (v?.requestVideoFrameCallback) camHandle = v.requestVideoFrameCallback(onCamFrame);
     };
@@ -185,8 +192,26 @@ export default function TrackingReadout() {
         sound: snd === null ? 'off' : snd.state === 'on' ? `${snd.delayMs.toFixed(0)} ms (hop ${snd.hopMs.toFixed(0)})` : 'waiting for a tap',
         enc: describeEncoder(),
       });
+      // A 500 ms timer that fires late = the main thread was busy that long (jank).
+      lags.push(Math.max(0, now - last.t - 500));
+      if (lags.length > 6) lags.shift();
+      const ct = boothCameraTuning;
+      let exp: string | null = null;
+      try {
+        const st = (camVideo?.srcObject as MediaStream | null)?.getVideoTracks()[0]?.getSettings() as
+          (MediaTrackSettings & { exposureTime?: number; iso?: number }) | undefined;
+        if (st && Number(st.exposureTime) > 0) exp = `${(Number(st.exposureTime) / 10).toFixed(1)} ms`;
+        if (st && Number(st.iso) > 0) exp = `${exp ?? ''}${exp ? ' · ' : ''}ISO ${Math.round(Number(st.iso))}`;
+      } catch { exp = null; }
+      setPace({
+        cam: camWindow.stats(),
+        lagMs: Math.max(...lags),
+        tune: ct.tuning ? `${describeTuning(ct.tuning)}${ct.exposure ? ` (exposure ${ct.exposure})` : ''}` : null,
+        exp,
+      });
       const v = cameraVideo() as RVFC | null;
       if (v !== camVideo) {
+        camWindow.clear();
         if (camVideo && (camVideo as RVFC).cancelVideoFrameCallback) (camVideo as RVFC).cancelVideoFrameCallback!(camHandle);
         camVideo = v;
         if (v?.requestVideoFrameCallback) camHandle = v.requestVideoFrameCallback(onCamFrame);
@@ -236,6 +261,15 @@ export default function TrackingReadout() {
       </div>
       {info.error !== null && <div className="text-brand-muted">error: {info.error}</div>}
       {camera !== null && <div className="tabular-nums">cam: <b>{camera}</b></div>}
+      {pace?.tune != null && <div className="tabular-nums">tune: <b>{pace.tune}</b></div>}
+      {pace !== null && (
+        <div className="tabular-nums">
+          cam pace p50 <b>{pace.cam ? pace.cam.p50.toFixed(0) : '—'}</b> · p95 <b>{pace.cam ? pace.cam.p95.toFixed(0) : '—'}</b> ms
+          {' '}· stutters <b>{pace.cam ? pace.cam.janks : '—'}</b>
+          {' '}· page lag <b>{pace.lagMs.toFixed(0)}</b> ms
+          {pace.exp !== null && <> · exp <b>{pace.exp}</b></>}
+        </div>
+      )}
       {mic !== null && <div className="tabular-nums">mic: <b>{mic}</b></div>}
       {sync !== null && sync.age !== null && (
         <div className="tabular-nums">

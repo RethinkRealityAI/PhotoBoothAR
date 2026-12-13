@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOTH_MIC_CONSTRAINTS, getCameraStream } from './camera';
+import { BOOTH_MIC_CONSTRAINTS, applyExposureTuning, getCameraStream } from './camera';
 
 /** A stand-in MediaStream: just the track bookkeeping getCameraStream touches. */
 function fakeStream(audio: boolean) {
@@ -91,5 +91,51 @@ describe('getCameraStream primeMic', () => {
     await getCameraStream({});
     expect(calls).toHaveLength(1);
     expect(calls[0].audio).toBe(false);
+  });
+});
+
+describe('getCameraStream tuning (tester override)', () => {
+  it('asks the tuned size and frame rate first', async () => {
+    const calls = stubGum(() => fakeStream(false));
+    await getCameraStream({ tuning: { size: { w: 1280, h: 720 }, fps: 60, ev: null, shutter: null, iso: null } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].video).toMatchObject({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } });
+  });
+
+  it('falls back to the usual 1080p tier when the tuned one is refused', async () => {
+    let n = 0;
+    const calls = stubGum(() => { n++; if (n === 1) throw named('OverconstrainedError'); return fakeStream(false); });
+    await getCameraStream({ tuning: { size: { w: 3840, h: 2160 }, fps: null, ev: null, shutter: null, iso: null } });
+    expect(calls[1].video).toMatchObject({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } });
+  });
+
+  it('asks exactly as before without a tuning', async () => {
+    const calls = stubGum(() => fakeStream(false));
+    await getCameraStream({ tuning: null });
+    expect(calls[0].video).toMatchObject({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } });
+  });
+});
+
+describe('applyExposureTuning', () => {
+  const tuning = { size: null, fps: null, ev: null, shutter: 60, iso: null };
+  it('applies a manual shutter where the camera offers one', async () => {
+    const applied: unknown[] = [];
+    const track = {
+      getCapabilities: () => ({ exposureMode: ['manual', 'continuous'], exposureTime: { min: 1, max: 1250 }, iso: { min: 50, max: 3200 } }),
+      applyConstraints: async (c: unknown) => { applied.push(c); },
+    } as unknown as MediaStreamTrack;
+    expect(await applyExposureTuning(track, tuning)).toBe('applied');
+    expect(applied).toEqual([{ advanced: [{ exposureMode: 'manual', exposureTime: 166.7, iso: 800 }] }]);
+  });
+  it('never throws: no controls, or a refusal', async () => {
+    const bare = { getCapabilities: () => ({}), applyConstraints: async () => {} } as unknown as MediaStreamTrack;
+    expect(await applyExposureTuning(bare, tuning)).toMatch(/manual shutter/);
+    const refuses = {
+      getCapabilities: () => ({ exposureMode: ['manual'], exposureTime: { min: 1, max: 1250 } }),
+      applyConstraints: async () => { throw named('OverconstrainedError'); },
+    } as unknown as MediaStreamTrack;
+    expect(await applyExposureTuning(refuses, tuning)).toBe('refused (OverconstrainedError)');
+    expect(await applyExposureTuning(null, tuning)).toBeNull();
+    expect(await applyExposureTuning(bare, null)).toBeNull();
   });
 });
