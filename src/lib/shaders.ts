@@ -785,6 +785,83 @@ void main(){
       { key: 'uWarmth', label: 'Warmth', min: 0, max: 1, step: 0.05, default: 0.8 },
     ],
   },
+
+  {
+    // Christmas, OPT-IN (the Riviera Christmas theme pack's own Effect): a
+    // painted 70s beach-house afternoon. Highlights bloom peach, the frame's
+    // edge shimmers like pool light, and gold flecks drift through. One pass.
+    id: 'riviera-glow',
+    name: 'Riviera Glow',
+    description: 'Golden-hour peach bloom, a pool-light shimmer round the edges and drifting gold flecks.',
+    animated: true,
+    seasonal: 'christmas',
+    fragment: compose(`
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+float fleck(vec2 uv, vec2 c, float size, float phase){
+  vec2 d = uv - c;
+  float core = smoothstep(size, 0.0, length(d));
+  float rays = smoothstep(size * 3.5, 0.0, abs(d.x) + abs(d.y) * 5.0) + smoothstep(size * 3.5, 0.0, abs(d.y) + abs(d.x) * 5.0);
+  return (core + rays * 0.3) * pow(0.5 + 0.5 * sin(phase), 2.0);
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 peach = vec3(1.0, 0.70, 0.55);
+  vec3 butter = vec3(1.0, 0.88, 0.58);
+  vec3 pool = vec3(0.55, 0.82, 0.90);
+  vec3 gold = vec3(0.96, 0.78, 0.40);
+  // Golden-hour bloom: only the highlights glow, tinted peach-to-butter.
+  vec3 glow = blur9(vUv, 9.0) * 0.55 + blur9(vUv, 24.0) * 0.45;
+  // High threshold: a bright sky must not haze the whole picture.
+  glow = max(glow - vec3(0.72), vec3(0.0)) * 3.0;
+  glow = vec3(luma(glow)) * mix(peach, butter, 0.4);
+  vec3 col = screenBlend(base.rgb, glow * uBloom * 0.8);
+  // A warm golden-hour grade: peach in the shadows, softer blue, a touch more colour.
+  col = mix(col, col * vec3(1.08, 1.0, 0.86) + peach * 0.04, uWarmth);
+  col = mix(vec3(luma(col)), col, 1.0 + 0.18 * uWarmth);
+  // Pool-light shimmer hugging the edges: moving caustic ripples.
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.0, 0.13, min(e.x, e.y * (uResolution.y / uResolution.x)));
+  vec2 q = vUv * vec2(9.0, 16.0);
+  float caustic = sin(q.x * 1.7 + uTime * 1.1 + sin(q.y * 1.3 + uTime * 0.7)) * sin(q.y * 1.9 - uTime * 0.9 + sin(q.x * 1.1));
+  caustic = smoothstep(0.35, 1.0, caustic);
+  col = screenBlend(col, pool * edge * (0.35 + 0.65 * caustic) * uIntensity * 0.7);
+  // Gold flecks drifting upward like sunlit champagne.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  vec3 spark = vec3(0.0);
+  for (int i = 0; i < 20; i++) {
+    float fi = float(i);
+    vec2 cell = vec2(mod(fi, 5.0), floor(fi / 5.0)) / vec2(5.0, 4.0);
+    vec2 c = (cell + vec2(hash21(cell + 0.4), hash21(cell + 0.8)) * 0.9);
+    c.y = fract(c.y - uTime * (0.015 + hash21(cell + 1.9) * 0.02));
+    c.x += sin(uTime * 0.3 + fi) * 0.012;
+    c *= aspect;
+    float sz = 0.003 + hash21(cell + 1.7) * 0.005;
+    float ph = uTime * (0.8 + hash21(cell + 2.3) * 1.6) + hash21(cell + 3.1) * 6.28318;
+    spark += fleck(uv, c, sz, ph) * mix(gold, vec3(1.0, 0.96, 0.86), step(0.6, hash21(cell + 4.4)));
+  }
+  col += spark * uSparkle * 1.2;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uBloom', label: 'Golden glow', min: 0, max: 1.2, step: 0.05, default: 0.65 },
+      { key: 'uIntensity', label: 'Pool shimmer', min: 0, max: 1, step: 0.05, default: 0.55 },
+      { key: 'uSparkle', label: 'Gold flecks', min: 0, max: 1.2, step: 0.05, default: 0.7 },
+      { key: 'uWarmth', label: 'Warmth', min: 0, max: 1, step: 0.05, default: 0.6 },
+    ],
+  },
 ];
 
 export const SHADER_MAP: Record<string, ShaderDef> = Object.fromEntries(SHADERS.map((s) => [s.id, s]));

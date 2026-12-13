@@ -178,6 +178,49 @@ export const THEME_PACKS: readonly ThemePack[] = [
     swatches: ['#0C211F', '#1F5A44', '#C8413F', '#E8BE62', '#FBF6EA'],
     textFields: ['#0E2C2B', '#143532', '#1A3D38'],
   },
+  /* A painted 70s beach-house Christmas (first worn by the Eden Christmas
+     Beach Party): palette-knife impasto in peach, pool blue, cream and
+     butter yellow with a Christmas red. textFields are sampled from the
+     painting's dusk sky, where the welcome title sits. */
+  {
+    id: 'riviera-christmas',
+    name: 'Riviera Christmas',
+    blurb: 'A painted 70s beach-house Christmas: fringed parasols, palms in baubles, a cheetah and a glowing pool.',
+    tone: 'dark',
+    colors: {
+      accent: '#F6A889', // peach
+      accent2: '#F6D98B', // butter yellow
+      accent3: '#D2414A', // Christmas red
+      brandBg: '#14282C', // lagoon at dusk
+      brandSurface: '#1F3A3F', // deep pool
+      brandFg: '#FFF6EC', // cream linen
+      brandMuted: '#F2DCCF', // blush
+    },
+    chrome: {
+      glass: 'rgba(16, 38, 42, 0.55)',
+      glassStrong: 'rgba(12, 30, 34, 0.82)',
+      hair: 'rgba(246, 168, 137, 0.28)',
+      rim: 'rgba(255, 236, 220, 0.45)',
+      shadow: 'rgba(4, 14, 16, 0.55)',
+      scrim: 'rgba(10, 24, 27, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FFDDBF 0%, #F8B394 36%, #EC8A70 68%, #F9C9A4 100%)',
+      ctaSolid: '#EC8A70',
+      ctaInk: '#2A1208',
+      ctaGlow: 'rgba(246, 168, 137, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF1DE 0%, #F6A889 40%, #C9654E 72%, #5A2418 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(246, 168, 137, 0.3), transparent 62%), linear-gradient(180deg, #24444A 0%, #0B1A1D 100%)',
+    },
+    fonts: {
+      display: '"Bodoni Moda", "Cormorant Garamond", Georgia, serif',
+      displayWeight: 500,
+      displayTracking: '0.02em',
+      accent: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'riviera-christmas',
+    swatches: ['#14282C', '#7FB7C9', '#F6A889', '#F6D98B', '#D2414A'],
+    textFields: ['#304D53', '#39555F', '#2C4D57'],
+  },
   {
     id: 'garden-romance',
     name: 'Garden Romance',

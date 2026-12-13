@@ -2068,7 +2068,8 @@ export default function Booth() {
   // A magazine cover is type to its edges (masthead, side columns, the guest's
   // name), so it never runs off-screen: with one on, the stage is the fitted
   // box (Dapo, Dec 5 2026: the cover was cut off on a tall Samsung).
-  const frameMustFit = coverTemplateOfId(frameExp?.id) !== null;
+  // A host's own edge-to-edge Frame can ask for the same (config.fitWhole).
+  const frameMustFit = coverTemplateOfId(frameExp?.id) !== null || frameExp?.config?.fitWhole === true;
   useEffect(() => {
     if (!platformBooth) return;
     const el = stageAreaRef.current;
