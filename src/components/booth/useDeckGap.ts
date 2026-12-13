@@ -17,8 +17,15 @@ export function useDeckGap(stageRef: React.RefObject<HTMLElement | null>): numbe
       if (!stage || !row) { setGap(null); return; }
       const rr = row.getBoundingClientRect();
       if (rr.height === 0) { setGap(null); return; }
-      const tabs = row.parentElement?.querySelector('[role="tablist"]')?.getBoundingClientRect();
-      const top = tabs && tabs.height > 0 ? Math.min(tabs.top, rr.top) : rr.top;
+      const deck = row.parentElement;
+      const tabs = deck?.querySelector('[role="tablist"]')?.getBoundingClientRect();
+      // The deck floats its look-name pill and first-run hints ("Swipe for
+      // more looks", "Tap for a photo · hold for video") in a band above the
+      // tabs. Keep that band clear whether or not a pill is showing, so the
+      // buttons never sit under one and never jump when one appears.
+      const pills = deck?.querySelector(':scope > [aria-live="polite"]')?.getBoundingClientRect();
+      let top = tabs && tabs.height > 0 ? Math.min(tabs.top, rr.top) : rr.top;
+      if (pills) top = Math.min(top, pills.top);
       const next = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - top + 10));
       setGap((g) => (g === next ? g : next));
     };
