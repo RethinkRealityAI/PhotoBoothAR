@@ -333,3 +333,61 @@ export function readLimit(r: LowLightInput): string {
   }
   return `Smooth: the camera delivers ${Math.round(r.delivered)} fps and the page keeps up.`;
 }
+
+/* ------------------------- capture tests (lab) ------------------------- */
+
+export interface ClipTestResult {
+  /** Container/codec the browser recorded, e.g. "video/mp4;codecs=avc1". */
+  mime: string;
+  /** Frames per second the page drew into the recorded canvas. */
+  drawnFps: number;
+  /** Frames per second actually in the file (null when it could not be read). */
+  recordedFps: number | null;
+  /** Camera frames per second just before, and while, recording. */
+  cameraBefore: number | null;
+  cameraDuring: number | null;
+  /** Worst main-thread hold-up while recording, ms. */
+  lagMs: number;
+  /** File bitrate, bits per second. */
+  bitrate: number;
+}
+
+/** What a recording test says, in one plain sentence. */
+export function readClipTest(r: ClipTestResult): string {
+  if (r.recordedFps !== null && r.drawnFps > 0 && r.recordedFps < r.drawnFps * 0.85) {
+    return `The clip holds ${Math.round(r.recordedFps)} fps of the ${Math.round(r.drawnFps)} drawn: the encoder is dropping frames at this size.`;
+  }
+  if (r.cameraBefore !== null && r.cameraDuring !== null && r.cameraDuring < r.cameraBefore * 0.85) {
+    return `Recording slows the camera from ${Math.round(r.cameraBefore)} to ${Math.round(r.cameraDuring)} fps: the phone is short of power while it encodes.`;
+  }
+  if (r.lagMs > 100) return `Recording keeps its frame rate but the page stalled for ${Math.round(r.lagMs)} ms at one point (a visible hitch).`;
+  return `Recording is clean: ${r.recordedFps !== null ? Math.round(r.recordedFps) : Math.round(r.drawnFps)} fps in the file, no slowdown.`;
+}
+
+export interface StillTestResult {
+  /** The still photo's pixel size. */
+  width: number;
+  height: number;
+  /** The live video frame's pixel size. */
+  videoWidth: number;
+  videoHeight: number;
+  /** How long the camera took to hand the still over, ms. */
+  tookMs: number;
+  /** Longest gap between live camera frames while it did, ms. */
+  previewGapMs: number;
+  /** Sharpness of the still and of the video frame, both at the same sample size. */
+  stillSharpness: number;
+  videoSharpness: number;
+}
+
+/** What a still-photo test says, in one plain sentence. */
+export function readStillTest(r: StillTestResult): string {
+  const more = (r.width * r.height) / Math.max(1, r.videoWidth * r.videoHeight);
+  const size = more >= 1.5 ? `${more.toFixed(1)}x the pixels of a video frame` : 'no more pixels than a video frame';
+  const sharp = r.videoSharpness > 0 ? r.stillSharpness / r.videoSharpness : 1;
+  const sharpness = sharp >= 1.25 ? `${sharp.toFixed(1)}x sharper` : sharp <= 0.8 ? 'softer' : 'about as sharp';
+  const cost = r.previewGapMs >= 300
+    ? `but the live picture froze ${Math.round(r.previewGapMs)} ms`
+    : 'and the live picture kept moving';
+  return `A real still is ${size} and ${sharpness}; it took ${Math.round(r.tookMs)} ms ${cost}.`;
+}

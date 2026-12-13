@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAMERA_TUNING_STORAGE_KEY, EMPTY_TUNING, FrameWindow, TUNING_PRESETS, describeTuning, exposureConstraint,
-  frameStats, isTuned, parseCameraTuning, pictureQuality, readLimit, resolveCameraTuning, tuningQuery,
+  frameStats, isTuned, parseCameraTuning, pictureQuality, readClipTest, readLimit, readStillTest, resolveCameraTuning, tuningQuery,
   tuningVideoTier, type TuningStorage,
 } from './cameraTuning';
 
@@ -178,5 +178,25 @@ describe('readLimit', () => {
   });
   it('is smooth otherwise', () => {
     expect(readLimit({ asked: 30, delivered: 29.5, brightness: 150, drawn: 29 })).toMatch(/^Smooth/);
+  });
+});
+
+describe('readClipTest', () => {
+  const base = { mime: 'video/mp4', drawnFps: 30, recordedFps: 30, cameraBefore: 30, cameraDuring: 30, lagMs: 10, bitrate: 5e6 };
+  it('names dropped frames, a slowed camera, a hitch, or a clean clip', () => {
+    expect(readClipTest({ ...base, recordedFps: 18 })).toMatch(/18 fps of the 30 drawn/);
+    expect(readClipTest({ ...base, cameraDuring: 20 })).toMatch(/from 30 to 20/);
+    expect(readClipTest({ ...base, lagMs: 240 })).toMatch(/240 ms/);
+    expect(readClipTest(base)).toMatch(/^Recording is clean: 30 fps/);
+    expect(readClipTest({ ...base, recordedFps: null })).toMatch(/clean/);
+  });
+});
+
+describe('readStillTest', () => {
+  const base = { width: 4000, height: 3000, videoWidth: 1920, videoHeight: 1080, tookMs: 420, previewGapMs: 600, stillSharpness: 300, videoSharpness: 100 };
+  it('compares size, sharpness and the cost to the live picture', () => {
+    expect(readStillTest(base)).toBe('A real still is 5.8x the pixels of a video frame and 3.0x sharper; it took 420 ms but the live picture froze 600 ms.');
+    expect(readStillTest({ ...base, width: 1920, height: 1080, stillSharpness: 100, previewGapMs: 40 }))
+      .toBe('A real still is no more pixels than a video frame and about as sharp; it took 420 ms and the live picture kept moving.');
   });
 });

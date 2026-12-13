@@ -336,12 +336,16 @@ export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'b
     ? firstOptIn
     : (occlude && headPieces ? headPieces.findIndex((p) => p.facePaint === undefined) : -1);
   const capped = composited && maxFps > 0;
+  // Tester A/B (`?aa=0`, platform composited booths only): 3D without
+  // multisample anti-aliasing, the usual first cut for a phone GPU that cannot
+  // hold its frame rate. Read at mount (a WebGL context cannot change it later).
+  const antialias = !(composited && typeof window !== 'undefined' && /[?&]aa=0(&|$)/.test(window.location.search));
   return (
     <div id={layerId} className="absolute inset-0 pointer-events-none z-20" style={composited ? { opacity: 0 } : undefined}>
       <Canvas
         camera={{ position: RIG_CAMERA.position, fov: RIG_CAMERA.fov, near: RIG_CAMERA.near, far: RIG_CAMERA.far }}
         dpr={dpr}
-        gl={{ alpha: true, preserveDrawingBuffer: true, antialias: true }}
+        gl={{ alpha: true, preserveDrawingBuffer: true, antialias }}
         style={{ width: '100%', height: '100%', background: 'transparent' }}
         frameloop={capped ? 'never' : 'always'}
       >

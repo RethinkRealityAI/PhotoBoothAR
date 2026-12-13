@@ -9,7 +9,10 @@
  * the exposure time the camera reports. "Run every preset" walks the list by
  * itself and leaves a table (and sends `camera_perf_preset` events). Each
  * setting can be opened in the real booth (selfie or AR mode) with the same
- * override and the tester readout on.
+ * override and the tester readout on. Two capture tests at the chosen
+ * setting: a real still photo (ImageCapture.takePhoto) against the video frame
+ * the booth uses today, and a 5 s clip recorded the booth's way (720x1280,
+ * 30 fps, 5 Mbps, lib/recorder.ts) with the frames really in the file.
  *
  * Settings and reading: lib/cameraTuning.ts (pure, tested). For a deploy
  * preview or localhost ONLY (previewAllowed); on beamwall.app this renders the
@@ -21,9 +24,12 @@ import { previewAllowed } from '../../lib/wizard/createMagic';
 import { track } from '../../lib/telemetry';
 import { applyExposureTuning, type Facing } from '../../lib/camera';
 import {
-  FrameWindow, TUNING_PRESETS, BOOTH_DEFAULT_FPS, describeTuning, parseCameraTuning, pictureQuality, readLimit,
-  tuningQuery, tuningVideoTier, type CameraTuning, type FrameStats, type TuningPreset,
+  FrameWindow, TUNING_PRESETS, BOOTH_DEFAULT_FPS, describeTuning, parseCameraTuning, pictureQuality, readClipTest,
+  readLimit, readStillTest, tuningQuery, tuningVideoTier,
+  type CameraTuning, type ClipTestResult, type FrameStats, type StillTestResult, type TuningPreset,
 } from '../../lib/cameraTuning';
+import { StreamRecorder, buildRecordStream, describeEncoder, primeEncoderInfo, recordingSupported } from '../../lib/recorder';
+import { createFrameGate, frameGateShouldDraw } from '../../lib/frameBudget';
 
 const NotFound = lazy(() => import('../NotFound'));
 
@@ -36,6 +42,12 @@ const SETTLE_MS = 2_000;
 const MEASURE_MS = 6_000;
 /** Size of the picture sampled for brightness / sharpness. */
 const SAMPLE_W = 160;
+/** The recording test: the booth's own clip size, frame cap and bitrate, for this long. */
+const CLIP_W = 720;
+const CLIP_H = 1280;
+const CLIP_FPS = 30;
+const CLIP_BITS = 5_000_000;
+const CLIP_MS = 5_000;
 
 type Load = 'none' | 'booth';
 
@@ -100,7 +112,20 @@ type RvfcVideo = HTMLVideoElement & {
   requestVideoFrameCallback?: (cb: (now: number, meta: RvfcMeta) => void) => number;
   cancelVideoFrameCallback?: (h: number) => void;
 };
-type ImageCaptureLike = { getPhotoSettings?: () => Promise<unknown> };
+type ImageCaptureLike = { getPhotoSettings?: () => Promise<unknown>; takePhoto?: () => Promise<Blob> };
+type ImageCaptureCtor = new (t: MediaStreamTrack) => ImageCaptureLike;
+const imageCapture = () => (window as unknown as { ImageCapture?: ImageCaptureCtor }).ImageCapture;
+
+/** Sharpness + brightness of any picture, drawn down to the same sample size. */
+function qualityOf(src: CanvasImageSource, w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = SAMPLE_W;
+  c.height = Math.max(1, Math.round((SAMPLE_W * h) / w));
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  try { return pictureQuality(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height); } catch { return null; }
+}
 
 export default function CameraPerf() {
   const [params] = useSearchParams();
@@ -134,6 +159,14 @@ export default function CameraPerf() {
   const [runAt, setRunAt] = useState<string | null>(null);
   const [rows, setRows] = useState<RunRow[]>([]);
   const [copied, setCopied] = useState(false);
+
+  const [still, setStill] = useState<{ busy: boolean; result?: StillTestResult; error?: string } | null>(null);
+  const [clip, setClip] = useState<{ busy: boolean; result?: ClipTestResult; error?: string } | null>(null);
+  /** While a capture test runs: the longest gap between camera frames, and the worst page hold-up. */
+  const watch = useRef<{ on: boolean; last: number; gap: number }>({ on: false, last: 0, gap: 0 });
+  const clipCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  /** Frames drawn into the recorded canvas while the recording test runs (-1 = not recording). */
+  const clipDraws = useRef(-1);
 
   // Window of camera frames + latency samples, fed by the video's frame callbacks.
   const camWindow = useRef(new FrameWindow(3000));
@@ -183,6 +216,9 @@ export default function CameraPerf() {
     let handle = 0;
     const onFrame = (now: number, meta: RvfcMeta) => {
       camWindow.current.push(now);
+      const wt = watch.current;
+      if (wt.on && wt.last > 0) wt.gap = Math.max(wt.gap, now - wt.last);
+      wt.last = now;
       if (meta.captureTime !== undefined && meta.presentationTime !== undefined && meta.captureTime > 0) {
         const age = meta.presentationTime - meta.captureTime;
         if (age >= 0 && age < 2000) {
@@ -203,11 +239,24 @@ export default function CameraPerf() {
     if (!allowed) return;
     let raf = 0;
     let small: HTMLCanvasElement | null = null;
+    const clipGate = createFrameGate(CLIP_FPS);
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const v = videoRef.current;
       draws.current.push(now);
       if (draws.current.length > 400) draws.current.splice(0, 200);
+      // The recording test: the camera, cover-fitted into the booth's clip
+      // canvas at the booth's frame cap, exactly what a booth clip records.
+      if (clipDraws.current >= 0 && v && v.readyState >= 2 && v.videoWidth && frameGateShouldDraw(clipGate, now)) {
+        const cc = clipCanvasRef.current;
+        const cctx = cc?.getContext('2d');
+        if (cc && cctx) {
+          const k = Math.max(CLIP_W / v.videoWidth, CLIP_H / v.videoHeight);
+          const dw = v.videoWidth * k, dh = v.videoHeight * k;
+          cctx.drawImage(v, (CLIP_W - dw) / 2, (CLIP_H - dh) / 2, dw, dh);
+          clipDraws.current += 1;
+        }
+      }
       if (loadRef.current !== 'booth' || !v || v.readyState < 2 || !v.videoWidth) return;
       const c = loadCanvasRef.current;
       const ctx = c?.getContext('2d');
@@ -328,6 +377,94 @@ export default function CameraPerf() {
 
   const stopRun = () => { runSeq.current += 1; setRunning(false); setRunAt(null); };
 
+  /** A real still from the camera (ImageCapture.takePhoto) against the live video frame the booth uses today. */
+  const takeStill = useCallback(async () => {
+    const v = videoRef.current;
+    const trk = streamRef.current?.getVideoTracks()[0];
+    const IC = imageCapture();
+    if (!v || !trk || !v.videoWidth) { setStill({ busy: false, error: 'The camera is not open yet.' }); return; }
+    if (!IC) { setStill({ busy: false, error: 'This browser has no still-photo capture (ImageCapture), so the booth can only use video frames here.' }); return; }
+    setStill({ busy: true });
+    try {
+      const videoQ = qualityOf(v, v.videoWidth, v.videoHeight);
+      const videoSize = { w: v.videoWidth, h: v.videoHeight };
+      watch.current = { on: true, last: 0, gap: 0 };
+      const t0 = performance.now();
+      const blob = await new IC(trk).takePhoto!();
+      const tookMs = performance.now() - t0;
+      await sleep(1_000); // a freeze often lands just after the still comes back
+      watch.current.on = false;
+      const bmp = await createImageBitmap(blob);
+      const stillQ = qualityOf(bmp, bmp.width, bmp.height);
+      const result: StillTestResult = {
+        width: bmp.width, height: bmp.height, videoWidth: videoSize.w, videoHeight: videoSize.h,
+        tookMs, previewGapMs: watch.current.gap,
+        stillSharpness: stillQ?.sharpness ?? 0, videoSharpness: videoQ?.sharpness ?? 0,
+      };
+      bmp.close();
+      setStill({ busy: false, result });
+      track('camera_perf_still', { ...result, preset: preset.id, facing, bytes: blob.size, brightness: videoQ?.brightness ?? null });
+    } catch (e) {
+      watch.current.on = false;
+      setStill({ busy: false, error: `The camera refused a still: ${errName(e)}.` });
+      track('camera_perf_still', { preset: preset.id, facing, error: errName(e) });
+    }
+  }, [preset, facing]);
+
+  /** Five seconds of the booth's own kind of clip (720x1280, 30 fps, 5 Mbps), and what it cost. */
+  const recordClip = useCallback(async () => {
+    const cc = clipCanvasRef.current;
+    if (!cc || !recordingSupported()) { setClip({ busy: false, error: 'This browser cannot record a canvas.' }); return; }
+    setClip({ busy: true });
+    let lagTimer = 0;
+    try {
+      await primeEncoderInfo(CLIP_W, CLIP_H);
+      const cameraBefore = camWindow.current.stats()?.fps ?? null;
+      clipDraws.current = 0;
+      await sleep(100); // one drawn frame before the recorder starts
+      const rec = new StreamRecorder({ maxMs: CLIP_MS + 5_000, videoBitsPerSecond: CLIP_BITS });
+      const stream = buildRecordStream(cc, null, null);
+      let lagMs = 0, lastTick = performance.now();
+      lagTimer = window.setInterval(() => {
+        const now = performance.now();
+        lagMs = Math.max(lagMs, now - lastTick - 100);
+        lastTick = now;
+      }, 100);
+      const drawsAtStart = clipDraws.current;
+      const t0 = performance.now();
+      rec.start(stream);
+      await sleep(CLIP_MS);
+      const seconds = (performance.now() - t0) / 1000;
+      const drawn = clipDraws.current - drawsAtStart;
+      const cameraDuring = camWindow.current.stats()?.fps ?? null;
+      window.clearInterval(lagTimer);
+      const blob = await rec.stop();
+      clipDraws.current = -1;
+      stream.getTracks().forEach((t) => t.stop());
+      // Frames really in the file, read from its own packets.
+      let recordedFps: number | null = null;
+      try {
+        const mb = await import('mediabunny');
+        const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(blob) });
+        const vt = await input.getPrimaryVideoTrack();
+        const stats = vt ? await vt.computePacketStats() : null;
+        if (stats && stats.packetCount > 1) recordedFps = stats.packetCount / seconds;
+        input.dispose();
+      } catch { recordedFps = null; }
+      const result: ClipTestResult = {
+        mime: `${rec.mimeType || 'default'} (${describeEncoder()})`, drawnFps: drawn / seconds, recordedFps,
+        cameraBefore, cameraDuring, lagMs, bitrate: (blob.size * 8) / seconds,
+      };
+      setClip({ busy: false, result });
+      track('camera_perf_clip', { ...result, preset: preset.id, facing, bytes: blob.size, tidy: rec.lastTidy });
+    } catch (e) {
+      window.clearInterval(lagTimer);
+      clipDraws.current = -1;
+      setClip({ busy: false, error: `Recording failed: ${errName(e)}.` });
+      track('camera_perf_clip', { preset: preset.id, facing, error: errName(e) });
+    }
+  }, [preset, facing]);
+
   if (!allowed) return <Suspense fallback={null}><NotFound /></Suspense>;
 
   const asked = preset.tuning.fps ?? BOOTH_DEFAULT_FPS;
@@ -370,6 +507,7 @@ export default function CameraPerf() {
             </div>
           )}
           <canvas ref={loadCanvasRef} className="hidden" />
+          <canvas ref={clipCanvasRef} width={CLIP_W} height={CLIP_H} className="hidden" />
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -431,6 +569,34 @@ export default function CameraPerf() {
             </button>
           )}
         </div>
+
+        <section aria-live="polite" className="space-y-2 rounded-xl bg-white/10 p-3 text-sm tabular-nums">
+          <h2 className="font-semibold">Photos and clips at this setting</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => { void takeStill(); }} disabled={running || still?.busy === true || clip?.busy === true} className="min-h-11 rounded-xl bg-white/15 px-3 text-sm font-semibold">
+              {still?.busy ? 'Taking a still…' : 'Test a still photo'}
+            </button>
+            <button type="button" onClick={() => { void recordClip(); }} disabled={running || clip?.busy === true || still?.busy === true} className="min-h-11 rounded-xl bg-white/15 px-3 text-sm font-semibold">
+              {clip?.busy ? 'Recording 5 s…' : 'Test a 5 s clip'}
+            </button>
+          </div>
+          {still?.error && <p className="text-amber-200">{still.error}</p>}
+          {still?.result && (
+            <p>
+              <span className="text-white/60">Still:</span> {still.result.width}×{still.result.height} (video frame {still.result.videoWidth}×{still.result.videoHeight})
+              · sharpness {r0(still.result.stillSharpness)} vs {r0(still.result.videoSharpness)}. {readStillTest(still.result)}
+            </p>
+          )}
+          {clip?.error && <p className="text-amber-200">{clip.error}</p>}
+          {clip?.result && (
+            <p>
+              <span className="text-white/60">Clip:</span> {clip.result.mime} · {r1(clip.result.recordedFps)} fps in the file, {r1(clip.result.drawnFps)} drawn
+              · {(clip.result.bitrate / 1e6).toFixed(1)} Mbps · camera {r0(clip.result.cameraBefore)} → {r0(clip.result.cameraDuring)} fps
+              · worst hold-up {r0(clip.result.lagMs)} ms. {readClipTest(clip.result)}
+            </p>
+          )}
+          <p className="text-xs text-white/60">Nothing is saved: the still and the clip are measured and thrown away.</p>
+        </section>
 
         <div className="grid grid-cols-2 gap-2">
           <a href={boothLink(SELFIE_BOOTH)} className="flex min-h-11 items-center justify-center rounded-xl bg-white/15 px-3 text-center text-sm font-semibold">
