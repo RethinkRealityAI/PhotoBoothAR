@@ -3523,6 +3523,7 @@ export default function Booth() {
               {phase === 'camera' && ready && !uiHidden && !placingFrame && (frameHasIntro || (coach && !coachOpen)) && (
                 <div
                   className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}

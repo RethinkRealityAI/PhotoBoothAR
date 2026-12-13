@@ -8,7 +8,11 @@ import { useEffect, useState } from 'react';
  * its own schedule. Shared by the AR stages (World mode, Decorate) so their
  * floating buttons always sit in the clear space above the tabs.
  */
-export function useDeckGap(stageRef: React.RefObject<HTMLElement | null>): number | null {
+export function useDeckGap(
+  stageRef: React.RefObject<HTMLElement | null>,
+  /** Right-aligned buttons: also sit above the booth's right-hand rail ([data-booth-rail]) when it reaches down this far. */
+  clearRail = false,
+): number | null {
   const [gap, setGap] = useState<number | null>(null);
   useEffect(() => {
     const measure = () => {
@@ -26,13 +30,23 @@ export function useDeckGap(stageRef: React.RefObject<HTMLElement | null>): numbe
       const pills = deck?.querySelector(':scope > [aria-live="polite"]')?.getBoundingClientRect();
       let top = tabs && tabs.height > 0 ? Math.min(tabs.top, rr.top) : rr.top;
       if (pills) top = Math.min(top, pills.top);
-      const next = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - top + 10));
+      const stageBottom = stage.getBoundingClientRect().bottom;
+      let next = Math.max(0, Math.round(stageBottom - top + 10));
+      if (clearRail) {
+        // A right-aligned button 44px tall at this gap would span
+        // [stageBottom - next - 44, stageBottom - next]; on a short phone the
+        // rail (centred on the stage) can reach into that, so sit above it.
+        const rail = document.querySelector('[data-booth-rail]')?.getBoundingClientRect();
+        if (rail && rail.height > 0 && rail.bottom > stageBottom - next - 44) {
+          next = Math.max(next, Math.round(stageBottom - rail.top + 8));
+        }
+      }
       setGap((g) => (g === next ? g : next));
     };
     measure();
     const t = window.setInterval(measure, 1000);
     window.addEventListener('resize', measure);
     return () => { window.clearInterval(t); window.removeEventListener('resize', measure); };
-  }, [stageRef]);
+  }, [stageRef, clearRail]);
   return gap;
 }

@@ -808,8 +808,8 @@ export default function WorldStage({
   const [boardFailed, setBoardFailed] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
-  const deckGap = useDeckGap(layerRef);
-  /** Place / Move sit in the clear band just above the Look tabs (the deck's height varies by phone). */
+  const deckGap = useDeckGap(layerRef, true);
+  /** Move sits just above the Look tabs and their pills (and above the right rail on a short phone). */
   const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
   const calm = useReducedMotion() ?? false;
   /** Set once the Frame has stood somewhere: placing again is a Move, and can be cancelled. */
