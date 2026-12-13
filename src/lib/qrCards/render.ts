@@ -69,33 +69,60 @@ export const canvasMeasure: Measure = (text, font, size) => {
 };
 
 function drawText(ctx: CanvasRenderingContext2D, op: Extract<CardOp, { kind: 'text' }>, scale: number) {
-  ctx.fillStyle = op.color;
   ctx.font = fontCss(op.font, op.size);
   ctx.textBaseline = 'alphabetic';
-  // Printed straight on the painting: a soft halo keeps every word readable.
-  ctx.shadowColor = op.shadow;
-  ctx.shadowBlur = Math.max(3, op.size * 0.45) * scale;
   const tracking = op.font.caps !== undefined ? op.font.caps * op.size : 0;
-  op.lines.forEach((raw, i) => {
+  const lines = op.lines.map((raw) => {
     const line = caseFor(raw, op.font);
+    const widths = [...line].map((ch) => ctx.measureText(ch).width);
+    const total = tracking === 0 ? ctx.measureText(line).width : widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, widths.length - 1);
+    return { line, widths, total };
+  });
+  // Too bright or too busy under these words for either ink? A soft, edgeless
+  // shadow behind just the letters (never a card): drawn as the blurred shadow
+  // of a rectangle kept off the canvas, so only the feathered shade lands.
+  if (op.scrim > 0.01) {
+    const widest = Math.max(0, ...lines.map((l) => l.total));
+    // Wide feather, small core: a shade that fades into the art, with no edge to read as a box.
+    const blur = op.size * 0.9;
+    const padX = op.size * 0.5;
+    const padY = op.size * 0.28;
+    const x0 = (op.align === 'center' ? op.x + (op.w - widest) / 2 : op.x) - padX;
+    const y0 = op.y - padY;
+    const w = widest + 2 * padX;
+    const h = op.lines.length * op.size * op.lineHeight + 2 * padY;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, op.scrim);
+    ctx.fillStyle = op.scrimColor;
+    ctx.shadowColor = op.scrimColor;
+    ctx.shadowBlur = blur * scale;
+    // Just far enough left that the shape itself stays off the card (huge offsets are dropped by some canvases).
+    const off = x0 + w + h + blur * 3;
+    // shadowOffset is in device pixels and ignores the transform.
+    ctx.shadowOffsetX = off * scale;
+    ctx.beginPath();
+    ctx.roundRect(x0 - off, y0, w, h, Math.min(h / 2, op.size));
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = op.color;
+  // One pass, a tight shadow: crisp letters with just enough lift off the art.
+  ctx.shadowColor = op.shadow;
+  ctx.shadowBlur = Math.max(1, op.size * 0.08) * scale;
+  lines.forEach(({ line, widths, total }, i) => {
     const base = op.y + i * op.size * op.lineHeight + op.size * ((op.lineHeight - 1) / 2 + 0.82);
-    // Two passes: the halo builds up enough to lift small words off a busy floor.
-    for (let pass = 0; pass < 2; pass++) {
-      if (tracking === 0) {
-        ctx.textAlign = op.align;
-        ctx.fillText(line, op.align === 'center' ? op.x + op.w / 2 : op.x, base);
-        continue;
-      }
-      // Spaced capitals: set letter by letter (canvas letterSpacing is not everywhere yet).
-      ctx.textAlign = 'left';
-      const widths = [...line].map((ch) => ctx.measureText(ch).width);
-      const total = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, widths.length - 1);
-      let x = op.align === 'center' ? op.x + (op.w - total) / 2 : op.x;
-      [...line].forEach((ch, j) => {
-        ctx.fillText(ch, x, base);
-        x += widths[j] + tracking;
-      });
+    if (tracking === 0) {
+      ctx.textAlign = op.align;
+      ctx.fillText(line, op.align === 'center' ? op.x + op.w / 2 : op.x, base);
+      return;
     }
+    // Spaced capitals: set letter by letter (canvas letterSpacing is not everywhere yet).
+    ctx.textAlign = 'left';
+    let x = op.align === 'center' ? op.x + (op.w - total) / 2 : op.x;
+    [...line].forEach((ch, j) => {
+      ctx.fillText(ch, x, base);
+      x += widths[j] + tracking;
+    });
   });
 }
 

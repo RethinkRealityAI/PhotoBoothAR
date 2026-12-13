@@ -34,15 +34,29 @@ import type { EventConfig } from '../../events/types';
 import { useOptionalEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 import { layerMotion2D } from '../../lib/studio/animation';
-import { getTrackedFrame, retainFrameLock } from '../../lib/faceEngine';
+import { getActiveFaceEngineInfo, getTrackedFrame, retainFrameLock } from '../../lib/faceEngine';
+import {
+  createLockedPictureCheck, lockedPictureDue, lockedPictureNoteStream, lockedPictureSample, meanLuma,
+} from '../../lib/faceEngine/lockedPictureCheck';
+import { reportIncident } from '../../lib/telemetry';
 import { boothFrameCounters, createFrameGate, frameGateShouldDraw, runPreCompositeRender } from '../../lib/frameBudget';
 import { boothPictureClock, liveAgeMs, lockedAgeMs, notePictureAge, stopWatchingCameraFrames, watchCameraFrames } from '../../lib/pictureClock';
+
+/** The camera picture under the Frame (`base`) and the Frame layer alone on
+ *  transparent (`top`; its alpha = coverage), both 1080x1920. */
+export interface CaptureLayers {
+  base: HTMLCanvasElement;
+  top: HTMLCanvasElement;
+}
 
 export interface StageCanvasHandle {
   canvas: HTMLCanvasElement | null;
   runner: ShaderRunner | null;
   /** Snap a full-res 1080×1920 JPEG data-URL from the current frame. */
-  capturePhoto: () => Promise<string>;
+  capturePhoto: (opts?: { layers?: boolean }) => Promise<string>;
+  /** Touch up: the camera picture and the Frame layer of the last
+   *  capturePhoto({ layers: true }), once; null when not kept. */
+  takeCaptureLayers: () => CaptureLayers | null;
 }
 
 /** One layer of a multi-object 2D scene (studio `config.layers`). */
@@ -361,6 +375,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const runnerRef = useRef<ShaderRunner | null>(null);
   /** Full-res runner for stills — built on the first capture, kept until unmount. */
   const captureRunnerRef = useRef<ShaderRunner | null>(null);
+  const lastLayersRef = useRef<CaptureLayers | null>(null);
   const rafRef = useRef<number>(0);
   const overlayImgRef = useRef<HTMLImageElement | null>(null);
   const eventConfigRef = useRef(eventConfig);
@@ -427,6 +442,10 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const frameLockRef = useRef(frameLock);
   const frameSourceRef = useRef(frameSource);
   frameSourceRef.current = frameSource;
+  /** Is the frame-locked picture a real picture? (lib/faceEngine/lockedPictureCheck.ts) */
+  const lockCheckRef = useRef(createLockedPictureCheck());
+  /** 8x8 sampler for that check (undefined = not built yet, null = no 2D context). */
+  const lumaCtxRef = useRef<CanvasRenderingContext2D | null | undefined>(undefined);
   useEffect(() => {
     frameLockRef.current = frameLock;
     // Tell the engine somebody draws the tracked frame (MediaPipe only pays
@@ -460,6 +479,53 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     }
   }, [overlays]);
 
+  /** Mean luma (0-255) of an 8x8 copy of `src`, or null when it cannot be read. */
+  const sampleLuma = (src: CanvasImageSource): number | null => {
+    try {
+      let x = lumaCtxRef.current;
+      if (x === undefined) {
+        const c = document.createElement('canvas');
+        c.width = 8;
+        c.height = 8;
+        x = c.getContext('2d', { willReadFrequently: true });
+        lumaCtxRef.current = x;
+      }
+      if (!x) return null;
+      x.clearRect(0, 0, 8, 8);
+      x.drawImage(src, 0, 0, 8, 8);
+      return meanLuma(x.getImageData(0, 0, 8, 8).data);
+    } catch {
+      return null; // tainted / not drawable yet: no verdict
+    }
+  };
+
+  /**
+   * false = the frame-locked picture is black while the live camera is not:
+   * draw the live camera. Samples at most every 400 ms (2 s while bypassed).
+   */
+  const lockedPictureUsable = (video: HTMLVideoElement, tracked: { source: CanvasImageSource; width: number; height: number } | null): boolean => {
+    const c = lockCheckRef.current;
+    lockedPictureNoteStream(c, video.srcObject);
+    const now = performance.now();
+    if (!lockedPictureDue(c, now)) return !c.bypassed;
+    // Bypassed and the stall guard shows live anyway: nothing to re-test yet.
+    if (tracked === null) return !c.bypassed;
+    const verdict = lockedPictureSample(c, now, sampleLuma(tracked.source), sampleLuma(video), burnSignatureRef.current);
+    if (verdict === 'bypass' && c.bypasses <= 3) {
+      const info = getActiveFaceEngineInfo();
+      reportIncident('frame_lock_black', {
+        engine: info.active,
+        bypasses: c.bypasses,
+        tracked_w: tracked.width,
+        tracked_h: tracked.height,
+        video_w: video.videoWidth,
+        video_h: video.videoHeight,
+        video_time: Math.round(video.currentTime * 10) / 10,
+      });
+    }
+    return !c.bypassed;
+  };
+
   // Draw one frame onto `ctx` at given dimensions
   // `_canvas` is retained in signature for symmetry with capturePhoto
   const drawFrame = useCallback((
@@ -474,6 +540,12 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
      * which is what a one-shot capture needs.
      */
     shadeGate: ShadeGate | null = null,
+    /** Capture layers (Touch up): called once the camera picture (steps 1-3)
+     *  is drawn, before the Frame goes on top. */
+    afterBase?: () => void,
+    /** Draw ONLY steps 4-6 (Frame, sparkles, lettering, signature) onto a
+     *  transparent canvas: its alpha is where the Frame covers the camera. */
+    topOnly = false,
   ) => {
     const video = videoRef.current;
     if (!video || video.readyState < 2) return;
@@ -481,9 +553,12 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     // Frame-lock: the analysed frame (full video frame, unmirrored, video pixel
     // size — drawn exactly like the element) when the engine has one.
     const world = frameSourceRef.current ? frameSourceRef.current() : null;
-    const tracked = world !== null
+    let tracked = world !== null
       ? world
       : frameLockRef.current ? getTrackedFrame() : null;
+    // A locked frame that came out black while the camera shows a picture
+    // (Samsung, Dec 13 2026): draw the live camera instead.
+    if (world === null && frameLockRef.current && !lockedPictureUsable(video, tracked)) tracked = null;
     // For the picture clock: which frame this draw shows (NaN = the live camera).
     // A locked frame without a reported time is aged from its sample's time.
     drawnFrameMsRef.current = tracked === null ? Number.NaN : (Number.isFinite(tracked.frameMs) ? tracked.frameMs : tracked.key);
@@ -493,6 +568,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const eid = effectIdRef.current;
     const isMirror = mirrorRef.current;
 
+    if (!topOnly) {
     // Step 1: Mirrored (or not) video
     ctx.save();
     if (isMirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
@@ -547,6 +623,8 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       if (threeEl && threeEl.width > 0) {
         try { ctx.drawImage(threeEl, 0, 0, w, h); } catch { /* tainted */ }
       }
+    }
+    afterBase?.();
     }
 
     // Step 4: 2D overlay(s)
@@ -714,8 +792,11 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // capturePhoto: renders at 1080×1920 to a fresh offscreen canvas
-  const capturePhoto = useCallback(async (): Promise<string> => {
+  // capturePhoto: renders at 1080×1920 to a fresh offscreen canvas.
+  // `layers` (platform booths, for Touch up) also keeps the camera picture
+  // under the Frame and the Frame's coverage; the returned photo is
+  // byte-for-byte what it is without them.
+  const capturePhoto = useCallback(async (opts?: { layers?: boolean }): Promise<string> => {
     const video = videoRef.current;
     if (!video) throw new Error('No video');
     // Ensure the chosen overlay/frame is loaded before compositing, so a quick
@@ -757,16 +838,45 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       captureRunnerRef.current = captureRunner;
     }
     captureRunner.resetClock();
+    lastLayersRef.current = null;
+    let base: HTMLCanvasElement | null = null;
+    const keepBase = opts?.layers === true
+      ? () => {
+          try {
+            base = document.createElement('canvas');
+            base.width = CAPTURE_W;
+            base.height = CAPTURE_H;
+            base.getContext('2d')!.drawImage(offscreen, 0, 0);
+          } catch { base = null; }
+        }
+      : undefined;
     // No shade gate: a capture must always shade the frame in front of it.
-    drawFrame(ctx, offscreen, captureRunner, CAPTURE_W, CAPTURE_H, true, null);
+    drawFrame(ctx, offscreen, captureRunner, CAPTURE_W, CAPTURE_H, true, null, keepBase);
+    if (base) {
+      try {
+        const top = document.createElement('canvas');
+        top.width = CAPTURE_W;
+        top.height = CAPTURE_H;
+        drawFrame(top.getContext('2d')!, top, captureRunner, CAPTURE_W, CAPTURE_H, true, null, undefined, true);
+        lastLayersRef.current = { base, top };
+      } catch { lastLayersRef.current = null; }
+    }
     return offscreen.toDataURL('image/jpeg', 0.9);
   }, [drawFrame, videoRef]);
+
+  /** The layers of the last capturePhoto({layers: true}), handed over once. */
+  const takeCaptureLayers = useCallback((): CaptureLayers | null => {
+    const l = lastLayersRef.current;
+    lastLayersRef.current = null;
+    return l;
+  }, []);
 
   useImperativeHandle(ref, () => ({
     get canvas() { return canvasRef.current; },
     get runner() { return runnerRef.current; },
     capturePhoto,
-  }), [capturePhoto]);
+    takeCaptureLayers,
+  }), [capturePhoto, takeCaptureLayers]);
 
   return (
     <canvas

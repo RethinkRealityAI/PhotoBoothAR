@@ -176,6 +176,7 @@ export const NAV_LINKS: { label: string; stop: StopId }[] = [
   { label: 'How it works', stop: 'story' },
   { label: 'Demo', stop: 'try' },
   { label: 'Pricing', stop: 'pricing' },
+  { label: 'FAQ', stop: 'faq' },
 ];
 
 export const WALL_LABEL = 'Live wall';

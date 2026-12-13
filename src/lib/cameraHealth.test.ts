@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
   MUTE_REPEAT_GRACE_MS, MUTE_REPEAT_WINDOW_MS,
-  REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STREAM_MS,
+  REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STALL_REATTACH_MS, FRESH_STREAM_MS,
   type CameraHealthSample,
 } from './cameraHealth';
 
@@ -82,6 +82,26 @@ describe('fresh-stream freeze (Samsung flip, Dec 4 2026)', () => {
   });
   it('an unknown age behaves exactly as before', () => {
     expect(v({ frameStalledMs: FRESH_STALL_REACQUIRE_MS, sawFrame: true }).action).toBe('play');
+  });
+});
+
+describe('re-attach before the re-open (Samsung flip, Dec 13 2026)', () => {
+  const fresh = { streamAgeMs: 3_000, sawFrame: true };
+  it('a fresh stream frozen for 0.8 s is put on the <video> again, once', () => {
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS - 1 }).action).toBe('ok');
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS })).toEqual({ action: 'reattach' });
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS, reattachTried: true }).action).toBe('ok');
+  });
+  it('the re-open still follows at 1.5 s when that did not help', () => {
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REACQUIRE_MS, reattachTried: true }))
+      .toEqual({ action: 'reacquire', reason: 'stalled' });
+  });
+  it('never on an old stream, before the first frame, while muted, or with a re-open pending', () => {
+    expect(v({ frameStalledMs: FRESH_STALL_REATTACH_MS, streamAgeMs: FRESH_STREAM_MS, sawFrame: true }).action).toBe('ok');
+    expect(v({ frameStalledMs: FRESH_STALL_REATTACH_MS, streamAgeMs: 3_000, sawFrame: false }).action).toBe('ok');
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS, mutedForMs: 900 }).action).toBe('wait');
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS, reacquiresInARow: 1 }).action).toBe('ok');
+    expect(v({ ...fresh, frameStalledMs: FRESH_STALL_REATTACH_MS, pictureStarted: false }).action).toBe('wait');
   });
 });
 
