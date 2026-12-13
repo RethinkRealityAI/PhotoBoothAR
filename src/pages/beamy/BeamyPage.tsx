@@ -40,7 +40,7 @@ import {
   type CSSProperties, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, Check, Lock } from 'lucide-react';
+import { Camera, Check, Lock, MessageCircleQuestion, Plus } from 'lucide-react';
 import { Briefcase, Cake, ClipboardList, Gift, Users, type LucideIcon } from 'lucide-react';
 import { DealCountdown, FestiveDecor, HolidayDealBanner, PLAN_ICONS } from '../../components/pricing/PricingCards';
 import CameraExperience, { lookFrameUrl } from '../../components/landing/CameraExperience';
@@ -80,7 +80,12 @@ import {
 } from '../../lib/beamyAssets';
 import { useBeamyAssets } from './useBeamyAssets';
 import { motionAttrs } from '../../lib/beamyMotion';
+import { FAQ_COPY, FAQ_TOPICS, faqItems, faqJsonLd, type FaqItem, type FaqTopicId } from '../../lib/homeFaq';
 import type { ArFxKind } from '../../lib/arFx';
+
+/** The homepage FAQ (lib/homeFaq): pure data, read once. */
+const FAQ = faqItems();
+const FAQ_LD = faqJsonLd();
 
 /** What a tap on Beamy never steals: anything with its own tap under him. */
 const POKE_SKIP = 'a, button, input, select, textarea, label, summary, [role="button"], [role="tab"], [contenteditable="true"]';
@@ -414,6 +419,8 @@ export default function BeamyPage() {
   const pickGridRef = useRef<HTMLDivElement | null>(null);
   const [picked, setPicked] = useState<Audience | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The FAQ's topic chip: null = every question. */
+  const [faqTopic, setFaqTopic] = useState<FaqTopicId | null>(null);
   const [look, setLook] = useState<string | null>(null);
   const [line, setLine] = useState(HELLO);
   /** What assistive tech hears: every line except the hero's auto-cycling try-on lines. */
@@ -624,6 +631,7 @@ export default function BeamyPage() {
       case 'pick': return GREETING;
       case 'try': return a.lines.snap;
       case 'pricing': return pricingSection().line;
+      case 'faq': return FAQ_COPY.beamy;
       case 'start': return a.lines.go;
     }
   }, []);
@@ -1037,6 +1045,8 @@ export default function BeamyPage() {
     };
     const go = () => {
       const el = target();
+      // A shared /#faq-<id> opens that answer as it scrolls to it.
+      if (el instanceof HTMLDetailsElement) el.open = true;
       if (el) window.setTimeout(() => el.scrollIntoView({ block: 'start' }), 60);
     };
     go();
@@ -1976,6 +1986,106 @@ export default function BeamyPage() {
     </section>
   );
 
+  /* ── FAQ ───────────────────────────────────────────────────────────── */
+  /* Native <details> (find-in-page and keyboard for free, nothing to break);
+     opening one has Beamy say its answer in a breath, with a little sparkle
+     when he is in view on a large screen. */
+  const onFaqToggle = (f: FaqItem, open: boolean) => {
+    if (!open) return;
+    logStep(`faq:${f.id}`);
+    say(f.beamy, true);
+    const b = api.current;
+    if (b !== null && readyRef.current && !reducedRef.current && !phone && activeRef.current === 'faq') b.sparkle('sparkle');
+  };
+  const faqShown = faqTopic === null ? FAQ_TOPICS : FAQ_TOPICS.filter((t) => t.id === faqTopic);
+  const faqHead = (
+    <div className="bw-in">
+      <p className="bw-eyebrow">{FAQ_COPY.eyebrow}</p>
+      <h2 id="h-faq" className="bw-h2 mt-2">{FAQ_COPY.heading}</h2>
+      <p className="bw-body mt-3 max-w-[40ch]">{phone ? FAQ_COPY.introShort : FAQ_COPY.intro}</p>
+    </div>
+  );
+  const faqChips = (
+    <div
+      role="group"
+      aria-label="Question topics"
+      className={`bw-in flex gap-2 ${phone ? 'bw-faq-chips -mx-5 mt-6 overflow-x-auto px-5 pb-1' : 'flex-wrap'}`}
+      style={i(1)}
+    >
+      {[{ id: null, label: FAQ_COPY.all }, ...FAQ_TOPICS].map((t) => (
+        <button
+          key={t.label}
+          type="button"
+          aria-pressed={faqTopic === t.id}
+          onClick={() => setFaqTopic(t.id)}
+          className="bw-glass-chip shrink-0 whitespace-nowrap"
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+  const faqList = (
+    <div className="bw-in bw-faq">
+      {faqShown.map((t, g) => (
+        <div key={t.id} className={g > 0 ? 'mt-9' : ''}>
+          {faqTopic === null && <h3 className="bw-faq-topic">{t.label}</h3>}
+          <div className="flex flex-col gap-3">
+            {FAQ.filter((f) => f.topic === t.id).map((f, k) => (
+              <details
+                key={f.id}
+                id={`faq-${f.id}`}
+                className="bw-faq-item bw-glass-card"
+                style={i(k)}
+                onToggle={(e) => onFaqToggle(f, e.currentTarget.open)}
+              >
+                <summary className="bw-faq-q">
+                  <span className="bw-faq-orb" aria-hidden><Plus strokeWidth={2.25} /></span>
+                  <span className="min-w-0 flex-1">{f.q}</span>
+                </summary>
+                <div className="bw-faq-a">
+                  {f.a.map((para) => <p key={para}>{para}</p>)}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="bw-in bw-faq-more mt-9" style={i(2)}>
+        <span className="bw-faq-orb bw-faq-orb-static" aria-hidden><MessageCircleQuestion strokeWidth={2} /></span>
+        <span className="min-w-0 flex-1 text-[16px] font-medium" style={{ color: 'var(--bw-ink)' }}>{FAQ_COPY.more}</span>
+        <ReportIssueButton label={FAQ_COPY.ask} showIcon={false} prefill={{ source: 'landing' }} className="bw-btn bw-btn-glass shrink-0" />
+      </div>
+    </div>
+  );
+  const faqSec = (
+    <section id="faq" data-stop="faq" aria-labelledby="h-faq" className={sectionClass}>
+      {/* The same questions for search engines (schema.org FAQPage). */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: FAQ_LD }} />
+      {phone ? (
+        <div className="flex flex-col">
+          {stand('faq', 0, '')}
+          {faqHead}
+          {faqChips}
+          <div className="mt-7">{faqList}</div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,0.5fr)_minmax(0,1fr)] gap-[clamp(28px,4vw,72px)]">
+          {/* The heading and Beamy ride along while the questions scroll past;
+              the topics sit right above the questions they filter. */}
+          <div className="sticky self-start" style={{ top: headerH + 24 }}>
+            {faqHead}
+            <div className="mt-8 flex justify-center">{stand('faq', 0.42, 'h-[min(300px,36vh)] w-full max-w-[230px]')}</div>
+          </div>
+          <div className="min-w-0">
+            {faqChips}
+            <div className="mt-8">{faqList}</div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
   /* ── Start + footer ────────────────────────────────────────────────── */
   const startCta = (
     <div className={`bw-in relative mx-auto flex max-w-[640px] flex-col items-center ${phone ? 'px-5 py-9' : 'px-10 py-12'}`}>
@@ -2002,9 +2112,10 @@ export default function BeamyPage() {
         </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,600px)_minmax(0,1fr)] items-center gap-[clamp(24px,3vw,48px)]">
-          <div className="flex justify-start">{stand('start', 0.38, 'h-[min(380px,46vh)] w-full max-w-[260px]')}</div>
-          <div>{startCta}</div>
+          {/* Beamy on the right: the FAQ above has him on the left (2026-12-13). */}
           <div aria-hidden />
+          <div>{startCta}</div>
+          <div className="flex justify-end">{stand('start', -0.38, 'h-[min(380px,46vh)] w-full max-w-[260px]')}</div>
         </div>
       )}
       <nav aria-label="Footer" className="mt-16 flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
@@ -2114,6 +2225,7 @@ export default function BeamyPage() {
         {pick}
         {tryIt}
         {pricingSec}
+        {faqSec}
         {startSec}
       </main>
 
