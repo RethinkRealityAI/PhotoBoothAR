@@ -25,7 +25,8 @@ export const SAMPLE_SHOTS = [
 export interface WelcomeCopy {
   name: string;
   dateLabel: string | null;
-  intro: string | null;
+  /** The line under the event name. */
+  tagline: string | null;
 }
 
 function useTone(scene: EventScene | undefined) {
@@ -52,7 +53,7 @@ export function PhoneWelcome({ scene, copy, className = '' }: { scene: EventScen
           <p className="text-[3.6cqw] font-semibold uppercase tracking-[0.14em]" style={{ color: t.muted }}>Welcome to</p>
           <p className="wz-display mt-[2cqw] text-[10.5cqw] leading-[1.02] break-words max-w-full">{copy.name || 'Your event'}</p>
           {copy.dateLabel && <p className="mt-[2.4cqw] text-[3.9cqw]" style={{ color: t.muted }}>{copy.dateLabel}</p>}
-          {copy.intro && <p className="mt-[4cqw] text-[3.9cqw] leading-snug line-clamp-4" style={{ color: t.muted }}>{copy.intro}</p>}
+          {copy.tagline && <p className="mt-[3cqw] text-[4.2cqw] leading-snug line-clamp-2" style={{ color: t.muted }}>{copy.tagline}</p>}
           <div className="mt-auto w-full flex flex-col gap-[2.6cqw]">
             <span className="flex items-center justify-center gap-[2cqw] rounded-full h-[12.5cqw] text-[4.2cqw] font-semibold" style={{ background: t.cta, color: t.onCta }}>
               <Camera className="w-[4.6cqw] h-[4.6cqw]" aria-hidden /> Open the photo booth
