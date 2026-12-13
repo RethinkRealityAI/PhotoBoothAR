@@ -11,21 +11,22 @@
  */
 import { Link, useLocation } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Album, Camera, Check, ChevronRight, Images, Link2, Trophy, UploadCloud } from 'lucide-react';
+import { Album, Camera, Check, ChevronRight, Images, Link2, Mail, Trophy, UploadCloud } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Emblem } from './ui/EventLogo';
 import EventBackground from './ui/EventBackground';
 import ReportIssueButton from './support/ReportIssueButton';
 import LiveWallField from './theme/LiveWallField';
 import { WALL_FIELD_SAMPLES } from './theme/samplePhotos';
-import BoothViewfinder, { VF_HEIGHT_PER_WIDTH } from './theme/BoothViewfinder';
+import BoothViewfinder, { VF_HEIGHT_PER_WIDTH, useFitPhoneWidth } from './theme/BoothViewfinder';
 import PageBorder from './theme/PageBorder';
 import ThemePackBackdrop, { hasThemeBackdrop, useBackdropReplay } from './theme/ThemePackBackdrop';
 import { useBoothScreen } from './theme/useBoothShot';
 import { useEvent } from '../events/EventContext';
 import { useStore } from '../store';
 import { useEntitlements } from '../lib/entitlements';
-import { BOOTH_KIND, BOOTH_PITCH } from '../lib/boothPitch';
+import { BOOTH_KIND } from '../lib/boothPitch';
 import { resolveScene } from '../lib/sceneThemes';
 import { themeTone } from '../lib/themePacks';
 import { wallFieldPhotos } from '../lib/scenePage';
@@ -37,7 +38,8 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { fetchWholeFile, shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
 import { readFaceEngineOverride } from '../lib/faceEngine/engineSelect';
 import { track } from '../lib/telemetry';
-import AlbumOptIn from './booth/AlbumOptIn';
+import AlbumOptIn, { useAlbumOptInEligible } from './booth/AlbumOptIn';
+import ResponsiveSheet from './ui/ResponsiveSheet';
 import type { Post } from '../types';
 
 /** Platform events get the immersive page; coded legacy events keep the
@@ -160,19 +162,24 @@ function SceneGuestWelcome() {
   // last row of cards), so its top and bottom line up with them.
   const leftRef = useRef<HTMLDivElement>(null);
   const phoneWidth = useColumnPhoneWidth(leftRef);
-  // The host's own words only: the page no longer explains itself by default.
-  const intro =
-    typeof config.copy.welcomeIntro === 'string' && config.copy.welcomeIntro.trim() !== ''
-      ? config.copy.welcomeIntro
-      : null;
+  // Phones and tablets: the phone fills the height left between the name
+  // and the cards, so the page fits one screen.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const fitWidth = useFitPhoneWidth(boxRef);
+  // The album by email is one row (a sheet holds the form), so the page
+  // fits a screen without scrolling (Dapo, 2026-12-12).
+  const album = useAlbumOptInEligible();
+  const [albumOpen, setAlbumOpen] = useState(false);
 
+  // `short` is the label on a phone, where the cards sit in one row.
   const actions = [
-    { to: `${basePath}/wall`, icon: Images, title: 'Live photo wall' },
-    { to: `${basePath}/me`, icon: Album, title: videoEnabled ? 'My photos and videos' : 'My photos' },
-    { to: `${basePath}/upload`, icon: UploadCloud, title: 'Share a photo' },
-    ...(hasChallenges ? [{ to: `${basePath}/challenges`, icon: Trophy, title: 'Photo challenges' }] : []),
+    { to: `${basePath}/wall`, icon: Images, title: 'Live photo wall', label: 'Live photo wall', short: 'Live wall' },
+    // Short titles so no card wraps (aria-label below says the full thing).
+    { to: `${basePath}/me`, icon: Album, title: 'My photos', label: videoEnabled ? 'My photos and videos' : 'My photos', short: 'My photos' },
+    { to: `${basePath}/upload`, icon: UploadCloud, title: 'Share a photo', label: 'Share a photo', short: 'Upload' },
+    ...(hasChallenges ? [{ to: `${basePath}/challenges`, icon: Trophy, title: 'Challenges', label: 'Photo challenges', short: 'Challenges' }] : []),
   ];
-
+  const iconStyle = { background: 'color-mix(in srgb, var(--sc-accent) 18%, transparent)', color: 'var(--sc-accent)' };
 
   // The QR's companion: copy the page link. navigator.clipboard is undefined
   // outside a secure context and writeText rejects when the page is not
@@ -189,31 +196,29 @@ function SceneGuestWelcome() {
     clip.writeText(eventUrl).then(() => setCopyState('copied'), () => setCopyState('failed'));
   };
 
+  // Tablets and up: the QR stands beside the cards. Never on a phone: the
+  // guest is already holding the device the QR would open.
   const scanToJoin = (
-    <div className="sc-glass flex w-full max-w-[440px] items-center gap-5 rounded-[26px] p-3 pr-5">
+    <div className="sc-glass relative hidden shrink-0 flex-col items-center gap-2 rounded-[22px] p-3 sm:flex">
       <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-3.4s' }}><span /></span>
-      <div className="shrink-0 rounded-[16px] bg-white p-2">
-        <QRCodeSVG value={eventUrl} size={128} bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
+      <p className="font-sans text-[13px] font-semibold sc-ink">Scan to join</p>
+      <div className="rounded-[14px] bg-white p-2">
+        <QRCodeSVG value={eventUrl} size={120} bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="font-sans text-[18px] font-semibold sc-ink">Scan to join</p>
-        <button
-          type="button"
-          onClick={copyLink}
-          className="sc-chip pressable mt-2 inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 font-sans text-[13px] font-medium"
-        >
-          {copyState === 'copied' ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
-          {copyState === 'copied' ? 'Link copied' : 'Copy link'}
-        </button>
-        <span className="sr-only" aria-live="polite">{copyState === 'copied' ? 'Link copied' : ''}</span>
-        {copyState === 'failed' && (
-          <p className="mt-2 select-all break-all font-sans text-[12px] leading-snug sc-muted">{eventUrl}</p>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={copyLink}
+        className="sc-chip pressable inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-3 font-sans text-[13px] font-medium"
+      >
+        {copyState === 'copied' ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
+        {copyState === 'copied' ? 'Link copied' : 'Copy link'}
+      </button>
+      <span className="sr-only" aria-live="polite">{copyState === 'copied' ? 'Link copied' : ''}</span>
     </div>
   );
 
   return (
+    <>
     <div
       data-scene-ui={tone}
       style={vars}
@@ -237,109 +242,154 @@ function SceneGuestWelcome() {
           {config.scene?.border && <PageBorder border={config.scene.border} />}
         </>
       )}
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 sm:px-8 pt-safe-top [--safe-top:1.25rem] pb-safe-bottom [--safe-bottom:1.5rem]">
+      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 sm:px-8 pt-safe-top [--safe-top:1rem] pb-safe-bottom [--safe-bottom:0.75rem] lg:[--safe-top:1.25rem] lg:[--safe-bottom:1rem]">
 
         {(fromLanding || isPrivateTry(eventId)) && (
-          <p role="status" className="sc-glass mt-3 rounded-2xl px-4 py-3 text-center font-sans text-[14px] leading-relaxed sc-ink lg:mt-5">
+          <p role="status" className="sc-glass mt-1 rounded-2xl px-4 py-2.5 text-center font-sans text-[13px] leading-snug sc-ink lg:mt-5 lg:text-[14px]">
             {fromLanding ? 'Oh, you scanned it for real. Thanks for trying it out! ' : ''}
             Step into the booth, then watch your shot land on the wall. It’s private: only you see your photos, and they stay on this phone.
           </p>
         )}
 
-        {/* Phones: one column, name, phone, cards. Desktop: the left column
-            (title, QR, cards) sits in one block centred in the viewport and
-            the phone matches its height exactly (useColumnPhoneWidth). */}
-        <main className="grid flex-1 grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-5 pb-6 pt-1 [grid-template-areas:'head'_'vf'_'qr'_'rest'] lg:flex lg:items-center lg:justify-between lg:py-8">
-          <div ref={leftRef} className="contents lg:flex lg:h-[min(calc(100dvh-176px),820px)] lg:min-h-[480px] lg:min-w-0 lg:max-w-[640px] lg:flex-1 lg:flex-col lg:justify-between">
+        {/* Phones: name, phone, one row of cards, all on one screen (the
+            phone takes whatever height is left). Desktop: the left column
+            (name, QR + cards, album) and the phone, matched in height
+            (useColumnPhoneWidth). */}
+        <main className="flex flex-1 flex-col gap-2.5 pb-1.5 pt-0.5 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-14 lg:py-8">
+          <div ref={leftRef} className="contents lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[620px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-6">
           {/* ── Hero: the name first ── */}
-          <section className="flex min-w-0 flex-col items-center text-center animate-rise-in [grid-area:head] lg:items-start lg:text-left">
+          <section className="order-1 flex min-w-0 flex-col items-center text-center animate-rise-in lg:items-start lg:text-left">
             {/* What this is, before anything else: a virtual booth on the
                 guest's own phone, not a physical one (Dapo, 2026-11-25). */}
-            <p className="mb-2 font-sans text-[15px] font-semibold tracking-[0.01em] sc-ink sm:text-[17px] lg:mb-3">{BOOTH_KIND}</p>
-            <h1 className="sc-display max-w-[14ch] text-[clamp(38px,11vw,92px)] font-semibold leading-[0.96] sc-ink break-words lg:text-[clamp(44px,min(6.2vw,10vh),96px)]">
+            <p className="mb-1 font-sans text-[13px] font-semibold tracking-[0.01em] sc-ink [@media(max-height:680px)]:hidden sm:text-[16px] lg:mb-3 lg:text-[17px]">{BOOTH_KIND}</p>
+            <h1 className="sc-display max-w-[16ch] text-balance text-[clamp(34px,10vw,92px)] font-semibold leading-[0.98] sc-ink break-words lg:text-[clamp(44px,min(6vw,9.5vh),92px)]">
               {config.copy.fullName}
             </h1>
             {config.copy.tagline && (
-              <p className="sc-tagline mt-2 max-w-xl font-sans text-[clamp(16px,2.2vw,22px)] leading-snug sc-muted lg:mt-4">{config.copy.tagline}</p>
+              <p className="sc-tagline mt-1.5 line-clamp-2 max-w-[44ch] text-balance font-sans text-[15px] leading-snug sc-muted sm:text-[17px] lg:mt-3 lg:text-[clamp(16px,1.45vw,20px)]">{config.copy.tagline}</p>
             )}
-            <p className="mt-2 max-w-[34ch] font-sans text-[14px] leading-snug sc-faint sm:text-[15px] lg:mt-3">{BOOTH_PITCH}</p>
           </section>
 
-          {/* Desktop: Scan to join between the name and the cards; the
-              column spreads the three evenly down the phone's height. */}
-          <div className="hidden w-full lg:block">{scanToJoin}</div>
-
-          {/* Tablets: Scan to join under the phone. Never on a phone: the
-              guest is already holding the device the QR would open. */}
-          <div className="hidden justify-center [grid-area:qr] sm:flex lg:hidden">{scanToJoin}</div>
-
-          <section className="flex min-w-0 flex-col items-start animate-rise-in [grid-area:rest]">
-            {intro && <p className="mb-5 max-w-lg font-sans text-[15px] leading-relaxed sc-muted">{intro}</p>}
-            <nav aria-label="More to do here" className="grid w-full grid-cols-2 gap-3 lg:gap-4">
-              {actions.map((a, i) => (
-                <Link
-                  key={a.to}
-                  to={a.to}
-                  className="sc-glass sc-card group flex min-h-[60px] items-center lg:min-h-[72px] gap-3 rounded-2xl px-3.5 py-3"
-                >
-                  <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: `-${(i * 1.7).toFixed(1)}s` }}><span /></span>
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: 'color-mix(in srgb, var(--sc-accent) 18%, transparent)', color: 'var(--sc-accent)' }}
+          <section className="order-3 flex w-full min-w-0 flex-col gap-2.5 animate-rise-in sm:mx-auto sm:max-w-[620px] lg:mx-0 lg:max-w-none lg:gap-3">
+            <div className="flex items-stretch gap-3 lg:gap-4">
+              {scanToJoin}
+              <nav aria-label="More to do here" className={`grid min-w-0 flex-1 gap-2 sm:auto-rows-fr sm:grid-cols-2 sm:gap-3 ${TILE_COLS[actions.length + (album.eligible ? 1 : 0)] ?? 'grid-cols-4'}`}>
+                {actions.map((a, i) => (
+                  <Link
+                    key={a.to}
+                    to={a.to}
+                    aria-label={a.label}
+                    className={TILE}
                   >
-                    <a.icon className="h-[18px] w-[18px]" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1 font-sans text-[14px] font-semibold leading-tight sc-ink">{a.title}</span>
-                  <ChevronRight className="hidden h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden />
-                </Link>
-              ))}
-            </nav>
-            {/* The album by email, offered before the first photo too (it
-                used to appear only after a send, under three buttons). */}
-            <AlbumOptIn surface="welcome" look="scene" className="mt-4 w-full max-w-[440px]" />
+                    <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: `-${(i * 1.7).toFixed(1)}s` }}><span /></span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-9 sm:w-9" style={iconStyle}>
+                      <a.icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" aria-hidden />
+                    </span>
+                    <span className="whitespace-nowrap font-sans text-[11px] font-semibold leading-tight sc-ink sm:hidden">{a.short}</span>
+                    <span className="hidden min-w-0 flex-1 whitespace-nowrap font-sans text-[14px] font-semibold leading-tight sc-ink sm:block">{a.title}</span>
+                    <ChevronRight className="hidden h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden />
+                  </Link>
+                ))}
+                {/* Phones: the album is one more tile in the row. */}
+                {album.eligible && (
+                  <button type="button" onClick={() => setAlbumOpen(true)} aria-label="Get every photo by email" className={`${TILE} sm:hidden`}>
+                    <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-5.1s' }}><span /></span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={iconStyle}>
+                      <Mail className="h-4 w-4" aria-hidden />
+                    </span>
+                    <span className="whitespace-nowrap font-sans text-[11px] font-semibold leading-tight sc-ink">Get album</span>
+                  </button>
+                )}
+              </nav>
+            </div>
+            {copyState === 'failed' && (
+              <p className="select-all break-all font-sans text-[12px] leading-snug sc-muted">{eventUrl}</p>
+            )}
+            {album.eligible && (
+              <button
+                type="button"
+                onClick={() => setAlbumOpen(true)}
+                className="sc-glass sc-card group hidden min-h-12 w-full sm:flex items-center gap-3 rounded-2xl px-3.5 py-2 text-left"
+              >
+                <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-5.1s' }}><span /></span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={iconStyle}>
+                  <Mail className="h-4 w-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1 font-sans text-[14px] font-semibold leading-tight sc-ink">Get every photo by email</span>
+                <ChevronRight className="h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </button>
+            )}
           </section>
           </div>
 
-          {/* ── The booth, previewed ── */}
+          {/* ── The booth, previewed. On phones and tablets the box takes the
+              height left over and the phone fits inside it (container
+              units); on desktop the column's height sets its width. ── */}
           <div
-            className="flex min-w-0 flex-col items-center animate-rise-in [grid-area:vf] lg:shrink-0"
+            ref={boxRef}
+            className="relative order-2 min-h-[372px] [@media(max-height:680px)]:min-h-[330px] min-w-0 flex-1 animate-rise-in lg:min-h-0 lg:flex-none lg:shrink-0"
             style={phoneWidth ? { width: phoneWidth } : undefined}
           >
+            {/* Out of flow below desktop, so the box's height is the space
+                left over, never the phone's own. */}
+            <div className="absolute inset-0 flex items-center justify-center lg:static">
             <BoothViewfinder
               to={`${basePath}/booth`}
               // The booth skips its own "Step inside" splash for this tap,
-              // so the camera line that splash carried is shown below.
+              // so the camera line that splash carried is in the footer.
               linkState={FROM_WELCOME_STATE}
               frameUrl={screen?.frame}
               previewUrl={screen?.photo}
-              widthClass="w-[min(80vw,330px)] lg:w-full"
+              widthClass="w-[min(80vw,340px)] lg:w-full"
+              style={fitWidth ? { width: fitWidth } : undefined}
             />
-            {/* Desktop carries this line in the footer, so the phone's bottom
-                stays level with the action cards. */}
-            <div className="mt-4 text-center lg:hidden">
-              <PrivacyLine />
             </div>
           </div>
 
         </main>
 
-        <footer className="flex flex-col items-center gap-x-8 lg:flex-row lg:items-center lg:justify-between">
-          <div className="hidden max-w-[760px] lg:block [&_p]:max-w-none">
+        <footer className="flex items-center gap-3 lg:justify-between lg:gap-8">
+          <div className="min-w-0 flex-1 lg:max-w-[760px] [&_p]:max-w-none [&_p]:text-[11px] [&_p]:leading-snug sm:[&_p]:text-[12px] sm:[&_p]:leading-relaxed">
             <PrivacyLine />
           </div>
           {slug !== null && (
             <ReportIssueButton
-              label="Something not working? Report a problem"
-              iconSize={14}
+              label="Report a problem"
+              iconSize={16}
               prefill={{ source: 'guest_booth', eventSlug: slug }}
-              className="pressable flex min-h-11 shrink-0 items-center gap-2 font-sans text-[13px] sc-faint hover:underline"
+              // Phones: the lifebuoy alone (its aria-label names it), so the
+              // privacy line keeps the width.
+              className="pressable flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 font-sans text-[13px] sc-faint hover:underline [&>span]:hidden sm:justify-start sm:[&>span]:inline"
             />
           )}
         </footer>
       </div>
     </div>
+
+      <div data-scene-ui={tone} style={vars} className="contents">
+      <AnimatePresence>
+        {albumOpen && (
+          <ResponsiveSheet
+            label="Get every photo by email"
+            tone={tone}
+            onClose={() => { setAlbumOpen(false); album.recheck(); }}
+          >
+            <div className="px-4 pb-4 sm:p-5">
+              <AlbumOptIn surface="welcome" look="scene" className="w-full" />
+            </div>
+          </ResponsiveSheet>
+        )}
+      </AnimatePresence>
+      </div>
+    </>
   );
 }
+
+/** The action cards: a row of tiles on a phone, a 2-column list from sm. */
+const TILE =
+  'sc-glass sc-card group flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-center sm:min-h-[64px] sm:flex-row sm:justify-start sm:gap-3 sm:px-3.5 sm:py-3 sm:text-left';
+/** Literal classes (Tailwind only sees whole strings), by tile count. */
+const TILE_COLS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
 
 /** Phone outer width (px) whose height equals the measured column's, on
  *  desktop only (undefined on narrower screens, where CSS sizes it). The
