@@ -1132,7 +1132,7 @@ const FIRST_EVENT: GuideDoc = {
         },
         {
           title: 'Design the welcome page',
-          body: 'This is the page guests land on when they scan. Pick a template, a gradient or a single colour, or a photo of your own with a fit tool that shows it on a phone and on the live wall at once. Then add a border and a line of welcome in your own words.',
+          body: 'This is the page guests land on when they scan. Pick a template, a gradient or a single colour, or a photo of your own with a fit tool that shows it on a phone and on the live wall at once. Then add a border and a short line under your event name, in your own words.',
           tip: 'Use a photo at least 1600 pixels on its long side for the welcome page. The setup warns you if yours will look soft on the live wall.',
           screen: 'setup-welcome',
         },

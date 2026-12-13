@@ -33,10 +33,24 @@ const SAVE_TIMEOUT_MS = 12_000;
 
 const TIMED_OUT: KeepsakeOptInResult = { ok: false, alreadySaved: false, error: 'failed' };
 
-export default function AlbumOptIn({ surface, look, className = '' }: {
+/** Whether this device would be offered the album here (the same gate the
+ *  card applies to itself). `recheck` re-reads it, e.g. after a sheet that
+ *  held the card closes, so a guest who signed up stops seeing the offer. */
+export function useAlbumOptInEligible(): { eligible: boolean; recheck: () => void } {
+  const { eventId, source } = useEvent();
+  const [alreadyIn, setAlreadyIn] = useState(() => hasKeepsakeOptIn(eventId));
+  return {
+    eligible: source === 'db' && !alreadyIn && !isPrivateTry(eventId),
+    recheck: () => setAlreadyIn(hasKeepsakeOptIn(eventId)),
+  };
+}
+
+export default function AlbumOptIn({ surface, look, className = '', inline = false }: {
   surface: OptInSurface;
   look: OptInLook;
   className?: string;
+  /** One row: the card's `inline` layout. */
+  inline?: boolean;
 }) {
   const { eventId, source } = useEvent();
   const eventName = useStore((s) => s.copy.eventName);
@@ -105,6 +119,7 @@ export default function AlbumOptIn({ surface, look, className = '' }: {
       }}
       onSubmit={(e) => { void submit(e); }}
       className={className}
+      inline={inline}
     />
   );
 }

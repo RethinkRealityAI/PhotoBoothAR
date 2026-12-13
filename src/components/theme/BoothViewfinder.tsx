@@ -11,6 +11,7 @@
  * Motion is CSS only (platform.css `.vf-*`) and stops under
  * prefers-reduced-motion.
  */
+import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera } from 'lucide-react';
 
@@ -18,6 +19,33 @@ import { Camera } from 'lucide-react';
  *  screen; platform.css `.vf-*` draws it in container units). Pages that size
  *  the phone from a height divide by this. */
 export const VF_HEIGHT_PER_WIDTH = 2.098;
+
+/** Below desktop (lg): the widest phone (up to 80vw / 340px) whose height
+ *  fits the measured box, so a page never needs to scroll for it. The box
+ *  must not take its height from the phone (hold the phone out of flow). */
+export function useFitPhoneWidth(ref: RefObject<HTMLDivElement | null>): number | undefined {
+  const [width, setWidth] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const measure = () => {
+      if (mq.matches) { setWidth(undefined); return; }
+      const box = el.getBoundingClientRect();
+      if (box.height <= 0 || box.width <= 0) return;
+      setWidth(Math.floor(Math.min(box.width, window.innerWidth * 0.8, 340, box.height / VF_HEIGHT_PER_WIDTH)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    mq.addEventListener('change', measure);
+    return () => {
+      ro.disconnect();
+      mq.removeEventListener('change', measure);
+    };
+  }, [ref]);
+  return width;
+}
 
 /** The screen's pictures fade in (keyframes in index.css). */
 const SCREEN_IN = 'bw-boot-in 0.4s ease-out both';
@@ -32,6 +60,7 @@ export default function BoothViewfinder({
   onShutter,
   shutterLabel = 'Step into the booth',
   widthClass,
+  style,
   linkState,
 }: {
   /** Where the shutter goes (a link), unless `onShutter` is given. */
@@ -51,6 +80,8 @@ export default function BoothViewfinder({
   shutterLabel?: string;
   /** Overrides the device's default width. */
   widthClass?: string;
+  /** Inline size, for a width measured at runtime (it beats widthClass). */
+  style?: CSSProperties;
   /** Router state the shutter link navigates with (the welcome page tells
    *  the booth the guest already saw the camera line — lib/guestFlow.ts). */
   linkState?: unknown;
@@ -76,6 +107,7 @@ export default function BoothViewfinder({
   return (
     <div
       data-compact={compact ? '' : undefined}
+      style={style}
       className={`vf-device relative mx-auto ${widthClass ?? (compact ? 'w-[104px]' : 'w-[min(76vw,320px)] lg:w-[min(24vw,320px)]')}`}
     >
       {/* Hardware: a brushed-metal band, side keys and a black glass bezel

@@ -55,6 +55,11 @@ describe('copyPatch', () => {
     expect(out.keepsakeIntro).toBe(GEN.keepsakeIntro);
     expect(out.tagline).toBe(GEN.tagline);
   });
+  it('keeps the line under the name only when the host wrote it (taglineByHost)', () => {
+    expect(copyPatch({ tagline: 'Thirty and thriving', taglineByHost: true }, GEN, 'NOW').copy.tagline).toBe('Thirty and thriving');
+    expect(copyPatch({ tagline: 'Template line' }, GEN, 'NOW').copy.tagline).toBe(GEN.tagline);
+    expect(copyPatch({ tagline: '  ', taglineByHost: true }, GEN, 'NOW').copy.tagline).toBe(GEN.tagline);
+  });
 });
 
 describe('generateEventCopy', () => {
