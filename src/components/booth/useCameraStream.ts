@@ -22,6 +22,7 @@ import {
 import {
   cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
+import { createMicKeeper, type MicKeeper } from '../../lib/micKeeper';
 
 /** How often the camera watchdog samples the stream. */
 const WATCHDOG_PERIOD_MS = 1_000;
@@ -29,19 +30,25 @@ const WATCHDOG_PERIOD_MS = 1_000;
  * A front/back flip waits this long between releasing one camera and opening
  * the other. Samsung phones hand the new camera over while the old one is
  * still closing, and its picture then froze a second or two later (Dec 4
- * 2026). The watchdog still catches any freeze that gets through.
+ * 2026). 350 ms was not always enough (Samsung S21/S22 can need up to 450 ms
+ * before the other camera can be taken), so 500. The booth holds the last
+ * picture meanwhile. The watchdog still catches any freeze that gets through.
  */
-const FLIP_SETTLE_MS = 350;
+const FLIP_SETTLE_MS = 500;
 /** Watchdog ticks while a fresh stream is being watched closely. */
 const FRESH_WATCH_PERIOD_MS = 400;
 
 /** Something the hook did on its own to bring the camera back (for telemetry). */
 export interface CameraIncident {
-  kind: 'reacquire' | 'give-up';
+  /** 'reattach' = a frozen picture came back after its stream was put on the <video> again. */
+  kind: 'reacquire' | 'reattach' | 'give-up';
   reason: CameraReacquireReason;
   /** Re-opens since the picture was last healthy, including this one. */
   attempt: number;
+  /** What a stalled camera looked like when the hook acted (telemetry only). */
+  detail?: CameraIncidentDetail;
 }
+export type CameraIncidentDetail = Record<string, string | number | boolean | null>;
 
 /** Kept as the exported name every consumer (CameraError screen, Booth)
  *  already imports; the vocabulary itself lives in lib/camera.ts. */
@@ -89,6 +96,13 @@ export function useCameraStream(
     source?: CameraSourceOverride | null;
     /** Told when the hook re-opens the camera by itself (Booth logs it on the platform). */
     onIncident?: (incident: CameraIncident) => void;
+    /**
+     * One microphone for the whole visit (lib/micKeeper.ts): the track the
+     * entry prompt opened is kept, and a flip or a re-open of the camera moves
+     * it to the new stream instead of opening another. Off = a new microphone
+     * after every camera open, as shipped (legacy builds).
+     */
+    keepMic?: boolean;
   } = {},
 ): UseCameraStream {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -106,6 +120,13 @@ export function useCameraStream(
   const streamRef = useRef<MediaStream | null>(null);
   const primeMicRef = useRef(primeMic);
   primeMicRef.current = primeMic;
+  const keepMic = opts.keepMic === true;
+  const keepMicRef = useRef(keepMic);
+  keepMicRef.current = keepMic;
+  const withAudioRef = useRef(withAudio);
+  withAudioRef.current = withAudio;
+  const micKeeperRef = useRef<MicKeeper<MediaStreamTrack> | null>(null);
+  if (micKeeperRef.current === null) micKeeperRef.current = createMicKeeper(acquireMicTrack);
   const sourceRef = useRef(opts.source ?? null);
   sourceRef.current = opts.source ?? null;
   const sourceKey = opts.source?.key ?? '';
@@ -130,12 +151,12 @@ export function useCameraStream(
     bump();
   }, [bump]);
   /** The hook re-opening the camera by itself. */
-  const reacquire = useCallback((reason: CameraReacquireReason) => {
+  const reacquire = useCallback((reason: CameraReacquireReason, detail?: CameraIncidentDetail) => {
     const h = healRef.current;
     h.lastReacquireAt = performance.now();
     h.lastReason = reason;
     h.inARow += 1;
-    onIncidentRef.current?.({ kind: 'reacquire', reason, attempt: h.inARow });
+    onIncidentRef.current?.({ kind: 'reacquire', reason, attempt: h.inARow, detail });
     bump();
   }, [bump]);
 
@@ -182,12 +203,18 @@ export function useCameraStream(
           if (cancelled) return;
         }
         openedFacingRef.current = src ? null : facingMode;
+        // The entry prompt's microphone is the one the visit keeps (keepMic).
+        const keepPrimed = !src && prime && keepMicRef.current && withAudioRef.current;
         localStream = src
           ? await src.acquire()
-          : await getCameraStream({ facingMode, primeMic: prime }); // the microphone itself joins below
+          : await getCameraStream({ facingMode, primeMic: prime, keepPrimedMic: keepPrimed }); // the microphone itself joins below
         if (cancelled) {
           if (src) src.release(localStream); else stopStream(localStream);
           return;
+        }
+        if (keepPrimed) {
+          const primed = localStream.getAudioTracks()[0];
+          if (primed) micKeeperRef.current?.adopt(primed);
         }
         streamRef.current = localStream;
         setStream(localStream);
@@ -226,7 +253,13 @@ export function useCameraStream(
     const ownedBy = sourceRef.current;
     return () => {
       cancelled = true;
-      if (localStream) { if (ownedBy) ownedBy.release(localStream); else stopStream(localStream); }
+      if (localStream) {
+        // The visit's one microphone outlives this camera: off the stream
+        // before its tracks are stopped.
+        const kept = micKeeperRef.current?.current() ?? null;
+        if (kept !== null && localStream.getAudioTracks().some((t) => t === kept)) localStream.removeTrack(kept);
+        if (ownedBy) ownedBy.release(localStream); else stopStream(localStream);
+      }
       if (videoRef.current) videoRef.current.srcObject = null;
       streamRef.current = null;
       setStream(null);
@@ -241,27 +274,43 @@ export function useCameraStream(
   // and the guest out of the flow. Now only the microphone opens (the browser
   // asks for it the first time), the picture never stops, and going back to
   // photo releases the microphone so its indicator goes off.
+  //
+  // keepMic: the microphone is opened ONCE per visit and only moved between
+  // streams. Opening a new one right after every camera open (entry, flip,
+  // self-healing re-open) is what no camera app does, and it lands exactly
+  // while the new camera is starting (lib/micKeeper.ts).
   useEffect(() => {
     if (!withAudio || !stream) return;
     let cancelled = false;
     let mine: MediaStreamTrack | null = null;
-    void acquireMicTrack().then((track) => {
+    const keeper = keepMic ? micKeeperRef.current : null;
+    void (keeper ? keeper.ensure() : acquireMicTrack()).then((track) => {
       if (!track) return; // refused or missing: recording says so and retries at the record tap
-      if (cancelled) { track.stop(); return; }
+      if (cancelled) { if (!keeper) track.stop(); return; } // a kept microphone waits for the next stream
       mine = track;
-      for (const old of stream.getAudioTracks()) { stream.removeTrack(old); old.stop(); }
-      stream.addTrack(track);
+      for (const old of stream.getAudioTracks()) {
+        if (old === track) continue;
+        stream.removeTrack(old);
+        old.stop();
+      }
+      if (!stream.getAudioTracks().some((t) => t === track)) stream.addTrack(track);
       setMicTrack(track);
     });
     return () => {
       cancelled = true;
       if (mine) {
         try { stream.removeTrack(mine); } catch { /* stream already torn down */ }
-        mine.stop();
+        if (!keeper) mine.stop();
       }
       setMicTrack(null);
     };
-  }, [withAudio, stream]);
+  }, [withAudio, stream, keepMic]);
+  // The kept microphone is released when sound is no longer wanted, when the
+  // camera is switched off, and when the booth closes (indicator off).
+  useEffect(() => {
+    if (!withAudio || !enabled) micKeeperRef.current?.release();
+  }, [withAudio, enabled]);
+  useEffect(() => () => { micKeeperRef.current?.release(); }, []);
 
   // Resume when the tab/app returns to the foreground. If the track died while
   // hidden, re-acquire; otherwise just resume the paused element (a track that
@@ -313,9 +362,36 @@ export function useCameraStream(
     let lastTime = video?.currentTime ?? 0;
     let rvfc = 0;
     const hasRvfc = !!video && typeof video.requestVideoFrameCallback === 'function';
+    /** When this stream was put on the <video> again after a stall (0 = never; once per stream). */
+    let reattachAt = 0;
+    let reattachDetail: CameraIncidentDetail | null = null;
+    /** The element's clock at the last tick: does it still run while the picture is frozen? */
+    let timeAtTick = video?.currentTime ?? 0;
+    const stallDetail = (stalledMs: number, now: number): CameraIncidentDetail => {
+      let width: number | null = null; let height: number | null = null; let fps: number | null = null;
+      try {
+        const st = track.getSettings();
+        width = st.width ?? null; height = st.height ?? null; fps = st.frameRate ?? null;
+      } catch { /* settings are best-effort */ }
+      return {
+        stalled_ms: Math.round(stalledMs), stream_age_ms: Math.round(now - openedAt),
+        track_state: track.readyState, track_muted: track.muted, track_enabled: track.enabled,
+        video_paused: video ? video.paused : null, video_ready_state: video ? video.readyState : null,
+        video_time_moved: video ? video.currentTime !== timeAtTick : null,
+        width, height, fps,
+      };
+    };
     const onFrame = () => {
       lastFrameAt = performance.now();
       sawFrame = true;
+      if (reattachDetail !== null && streamRef.current === stream) {
+        // The picture is back without a re-open: the camera itself was fine.
+        onIncidentRef.current?.({
+          kind: 'reattach', reason: 'stalled', attempt: healRef.current.inARow,
+          detail: { ...reattachDetail, back_after_ms: Math.round(lastFrameAt - reattachAt) },
+        });
+        reattachDetail = null;
+      }
       if (video) rvfc = video.requestVideoFrameCallback(onFrame);
     };
     if (hasRvfc) rvfc = video!.requestVideoFrameCallback(onFrame);
@@ -327,6 +403,11 @@ export function useCameraStream(
     let period = FRESH_WATCH_PERIOD_MS;
     let id = 0;
     const tick = () => {
+      // A flip or a re-open has already released this stream (the camera
+      // effect's cleanup runs before this effect's): its stopped track is not
+      // a camera that "ended". Acting on it restarted the flip in progress and
+      // spent the re-open budget (5 of 8 flips on a Galaxy, Dec 13 2026).
+      if (streamRef.current !== stream) return;
       const now = performance.now();
       if (period !== WATCHDOG_PERIOD_MS && now - openedAt >= FRESH_STREAM_MS) {
         period = WATCHDOG_PERIOD_MS;
@@ -361,9 +442,20 @@ export function useCameraStream(
         streamAgeMs: now - openedAt,
         sawFrame,
         lastReacquireReason: h.lastReason,
+        reattachTried: reattachAt !== 0,
       });
       if (verdict.action === 'play') playVideo();
-      else if (verdict.action === 'reacquire' && verdict.reason) reacquire(verdict.reason);
+      else if (verdict.action === 'reattach' && video) {
+        reattachAt = now;
+        reattachDetail = stallDetail(stalled, now);
+        video.srcObject = stream; // the same stream: the element loads it afresh
+        playVideo();
+      } else if (verdict.action === 'reacquire' && verdict.reason) {
+        reattachDetail = null; // the re-attach did not bring it back
+        reacquire(verdict.reason, verdict.reason === 'stalled'
+          ? { ...stallDetail(stalled, now), reattach: reattachAt !== 0 ? 'no_help' : 'not_tried' }
+          : undefined);
+      }
       else if (verdict.action === 'give-up' && verdict.reason && !gaveUp) {
         gaveUp = true;
         onIncidentRef.current?.({ kind: 'give-up', reason: verdict.reason, attempt: h.inARow });
@@ -372,6 +464,7 @@ export function useCameraStream(
         // dark booth.
         setError('NotReadableError');
       }
+      if (video) timeAtTick = video.currentTime;
     };
     id = window.setInterval(tick, period);
     return () => {

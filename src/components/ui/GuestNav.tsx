@@ -20,7 +20,7 @@
  * Pass `bottomOnMobile={false}` on task screens whose own controls live at the
  * bottom (e.g. the Upload wizard) so the tab bar never covers them.
  */
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { UploadCloud, Trophy } from 'lucide-react';
@@ -60,6 +60,13 @@ interface Props {
    *  own compact menu of the same destinations (see useGuestDests) and keeps
    *  only the mobile bottom tab bar from here. */
   inline?: boolean;
+  /** Tapping the destination already showing calls this instead of a
+   *  no-op link to the same page (the booth's Sent! screen: Booth = take
+   *  another). */
+  onActiveTap?: () => void;
+  /** z-index class of the portalled phone tab bar (default z-40); raise it
+   *  when the page puts a full-screen overlay above its content. */
+  barLayer?: string;
   className?: string;
 }
 
@@ -87,8 +94,15 @@ export function useGuestDests(current?: NavKey) {
   return { dests, active, basePath };
 }
 
-export default function GuestNav({ current, extras, bottomOnMobile = true, inline = true, className = '' }: Props) {
+export default function GuestNav({ current, extras, bottomOnMobile = true, inline = true, onActiveTap, barLayer = 'z-40', className = '' }: Props) {
   const { dests, active, basePath } = useGuestDests(current);
+  const onDestClick = (on: boolean) => (e: MouseEvent) => {
+    haptic('tap');
+    if (on && onActiveTap) {
+      e.preventDefault();
+      onActiveTap();
+    }
+  };
 
   const inlinePill = (
     <nav
@@ -103,7 +117,7 @@ export default function GuestNav({ current, extras, bottomOnMobile = true, inlin
             to={`${basePath}${d.to}`}
             aria-current={on ? 'page' : undefined}
             title={d.label}
-            onClick={() => haptic('tap')}
+            onClick={onDestClick(on)}
             className={`pressable flex items-center gap-1.5 rounded-full px-3 min-h-11 shrink-0 font-label uppercase tracking-luxe text-[10px] transition-all ${
               on ? 'is-selected bg-foil text-[color:var(--on-accent)] glow-accent' : 'text-champagne/70 hover:text-gold-300'
             }`}
@@ -130,7 +144,7 @@ export default function GuestNav({ current, extras, bottomOnMobile = true, inlin
       {bottomOnMobile && typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="sm:hidden fixed left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-1.25rem)] max-w-md flex justify-center pointer-events-none"
+            className={`sm:hidden fixed left-1/2 -translate-x-1/2 ${barLayer} w-[calc(100vw-1.25rem)] max-w-md flex justify-center pointer-events-none`}
             style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.6rem)' }}
           >
             <nav
@@ -144,7 +158,7 @@ export default function GuestNav({ current, extras, bottomOnMobile = true, inlin
                     key={d.key}
                     to={`${basePath}${d.to}`}
                     aria-current={on ? 'page' : undefined}
-                    onClick={() => haptic('tap')}
+                    onClick={onDestClick(on)}
                     className={`pressable flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-[0.9rem] py-2 px-0.5 min-h-11 transition-all ${
                       on ? 'is-selected bg-foil text-[color:var(--on-accent)] glow-accent' : 'text-champagne/65 hover:text-gold-300'
                     }`}
