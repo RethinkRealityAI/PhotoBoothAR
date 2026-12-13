@@ -589,6 +589,9 @@ export default function Booth() {
   // microphone stays open while the booth is open (it was granted at entry);
   // that is what lets a hold start recording at once, lip-synced.
   const audioWanted = mediaMode === 'video' || (source === 'db' && entitlements.videoEnabled);
+  const micReopenForTest = useMemo(
+    () => typeof window !== 'undefined' && /[?&]mic=reopen(&|$)/.test(window.location.search), [],
+  );
   const {
     videoRef, stream, micTrack, ready, error, retry,
     facingMode, flipCamera, canFlip,
@@ -599,7 +602,12 @@ export default function Booth() {
     started && (worldSession === null || arTapped),
     audioWanted,
     source === 'db' && entitlements.videoEnabled,
-    { initialFacing: arFrameId !== null ? 'environment' : 'user', source: worldCamera, onIncident: onCameraIncident },
+    {
+      initialFacing: arFrameId !== null ? 'environment' : 'user', source: worldCamera, onIncident: onCameraIncident,
+      // Platform: one microphone for the visit (`?mic=reopen` = the old
+      // new-microphone-per-camera-open behaviour, for a phone A/B).
+      keepMic: source === 'db' && !micReopenForTest,
+    },
   );
   /**
    * The live picture stays mounted while the camera re-opens (platform), so
@@ -618,7 +626,9 @@ export default function Booth() {
   // Wire stream → video element
   useLayoutEffect(() => {
     streamRef.current = stream;
-    if (stream && videoRef.current) {
+    // Only when the hook has not wired it already: assigning the same stream
+    // again makes the element load a second time, right as the camera starts.
+    if (stream && videoRef.current && videoRef.current.srcObject !== stream) {
       videoRef.current.srcObject = stream;
     }
   }, [stream, videoRef]);
@@ -2974,7 +2984,11 @@ export default function Booth() {
       {error && <CameraErrorScreen error={error} onRetry={retry} />}
 
       {/* ── Camera starting ───────────────────────────────────────────── */}
-      {cameraWanted && !error && !ready && (
+      {/* Platform: only before the FIRST picture. A flip or a re-open holds the
+          last picture (softened, below) the way a phone's camera does, instead
+          of covering the booth with "Warming up" every time; if the camera is
+          still not back after 8 s the honest wait screen returns. */}
+      {cameraWanted && !error && !ready && (!(platformBooth && hadPicture) || cameraSlow) && (
         <div className="absolute inset-0 z-10 flex items-center justify-center px-8">
           <div className="flex w-full max-w-xs flex-col items-center gap-4 animate-rise-in">
             {/* Platform events: Beamy warms up the booth in the event's
@@ -3154,6 +3168,13 @@ export default function Booth() {
                   className="absolute inset-0"
                   role="img"
                   aria-label="Live camera preview with your selected frame and effects"
+                  // Between cameras (a flip, a re-open) the held picture is
+                  // softened until the new camera's first frame: display only,
+                  // photos and clips never see it.
+                  style={platformBooth ? {
+                    filter: cameraWanted && !ready && hadPicture ? 'blur(14px) brightness(0.82)' : 'none',
+                    transition: 'filter 180ms ease-out',
+                  } : undefined}
                 >
                 <StageCanvas
                   ref={stageRef}
