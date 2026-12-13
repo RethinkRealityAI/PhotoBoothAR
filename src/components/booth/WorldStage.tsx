@@ -15,8 +15,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { AnimatePresence, motion } from 'motion/react';
-import { Move, Hand } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Move, Hand, LocateFixed } from 'lucide-react';
 import * as THREE from 'three';
 import SceneLighting from '../ar/SceneLighting';
 import { CompositeDriver } from './Overlay3D';
@@ -28,6 +28,7 @@ import {
 import { buildStandeeWalls, gridFromImageData } from '../../lib/world/standeeMesh';
 import { PromiseLru } from '../../lib/world/boardCache';
 import { haptic } from '../../lib/haptics';
+import { useDeckGap } from './useDeckGap';
 import { goodMatch, grabPatch, matchPatch, median, MIN_PATCH_STD, toGray, type Patch } from '../../lib/world/patchTrack';
 import type { WorldSession } from '../../lib/world/xr8World';
 import { easeLight, type Rgb } from '../../lib/world/lightEstimate';
@@ -800,6 +801,11 @@ export default function WorldStage({
   const [boardReady, setBoardReady] = useState(false);
   const [boardFailed, setBoardFailed] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const deckGap = useDeckGap(layerRef);
+  /** Place / Move sit in the clear band just above the Look tabs (the deck's height varies by phone). */
+  const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
+  const calm = useReducedMotion() ?? false;
 
   useEffect(() => { store.onAimChange = setHasAim; return () => { store.onAimChange = null; }; }, [store]);
   useMotionSensors(store, sensorsOn, setSensorState);
@@ -881,7 +887,7 @@ export default function WorldStage({
   return (
     <>
       {/* Composited by StageCanvas (never shown directly), like Overlay3D. */}
-      <div id={layerId} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
+      <div id={layerId} ref={layerRef} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
         <Canvas
           dpr={[1, 1.75]}
           gl={{ alpha: true, preserveDrawingBuffer: true, antialias: true }}
@@ -944,32 +950,66 @@ export default function WorldStage({
         </AnimatePresence>
       </div>
 
-      {/* Place / Move: small, above the booth's deck, never over the shutter. */}
-      {phase === 'placing' && !recording && (
-        <div className="absolute inset-x-0 bottom-[calc(var(--stage-bleed-y,0px)+17%)] z-30 flex justify-center pointer-events-none">
-          <button
-            type="button"
-            onClick={place}
-            disabled={!hasAim || !boardReady}
-            className="pointer-events-auto pressable flex min-h-14 items-center gap-2 rounded-full bg-foil glow-accent px-9 font-label text-sm uppercase tracking-luxe text-[color:var(--on-accent)] transition-all active:scale-95 disabled:opacity-40 disabled:shadow-none"
-          >
-            Place here
-          </button>
-        </div>
-      )}
-      {phase === 'placed' && !recording && (
-        <div className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] bottom-[calc(var(--stage-bleed-y,0px)+17%)] z-30">
-          <button
-            type="button"
-            onClick={move}
-            aria-label={`Move ${frameName}`}
-            className="pressable flex min-h-12 items-center gap-2 rounded-full glass-strong border border-gold-400/30 px-4 font-sans text-[13px] text-ivory active:scale-95"
-          >
-            <Move className="w-4 h-4 text-gold-300" aria-hidden />
-            Move
-          </button>
-        </div>
-      )}
+      {/* Place / Move: one centred slot in the clear band just above the Look
+          tabs, so it never covers the tiles, the tabs, the shutter row or the
+          right-hand rail. The button changes in place: Place here while
+          aiming, Move once the Frame stands. */}
+      <div
+        className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
+        style={{ bottom: aboveDeck }}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          {phase === 'placing' && !recording && (
+            <motion.div
+              key="place"
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="relative pointer-events-auto"
+            >
+              {hasAim && boardReady && !calm && (
+                <motion.span
+                  aria-hidden
+                  className="absolute inset-0 rounded-full border border-gold-300/70"
+                  initial={{ opacity: 0.55, scale: 1 }}
+                  animate={{ opacity: 0, scale: 1.18 }}
+                  transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={place}
+                disabled={!hasAim || !boardReady}
+                className={`pressable relative flex min-h-12 items-center gap-2 rounded-full pl-4 pr-5 font-label text-[13px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-300 active:scale-95 ${
+                  hasAim && boardReady
+                    ? 'bg-foil glow-accent text-[color:var(--on-accent)]'
+                    : 'glass-strong border border-gold-400/25 text-ivory/60'
+                }`}
+              >
+                <LocateFixed className="h-[18px] w-[18px]" aria-hidden />
+                Place here
+              </button>
+            </motion.div>
+          )}
+          {phase === 'placed' && !recording && (
+            <motion.button
+              key="move"
+              type="button"
+              onClick={move}
+              aria-label={`Move ${frameName}`}
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="pressable pointer-events-auto flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
+            >
+              <Move className="h-4 w-4 text-gold-300" aria-hidden />
+              Move
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Brief intro: what is about to happen (and the tap iOS needs for motion access). */}
       <AnimatePresence>
