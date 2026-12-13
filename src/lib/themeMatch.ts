@@ -35,6 +35,7 @@ export const FILTER_LOOKS: Record<string, { occasions: TemplateId[]; tone: strin
   'winter-frost': { occasions: ['party', 'corporate'], tone: '#BFDDF7' },
   'fireside-glow': { occasions: ['party', 'corporate'], tone: '#F28A3A' },
   'polar-lights': { occasions: ['party', 'corporate'], tone: '#2FDD8B' },
+  'riviera-glow': { occasions: ['party', 'birthday', 'wedding'], tone: '#F6A889' },
 };
 
 /** The season of an opt-in look (frame or filter id), or null for an

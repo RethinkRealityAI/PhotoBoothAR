@@ -50,7 +50,7 @@ export const SKY_EFFECTS: readonly SkyEffect[] = [
   { id: 'hearts', name: 'Floating Hearts', blurb: 'Hearts floating up through a blushing sky.', swatch: ['#f7a8c4', '#ffd9cf'], mark: '♥' },
   { id: 'names', name: 'Names in Stars', blurb: 'The event name written in starlight.', swatch: ['#050a22', '#27306e'], mark: 'Aa', text: 'name' },
   // The island wedding set (ForeverWeDO, Jamaica): golden hour, hibiscus, gold and teal.
-  { id: 'petals', name: 'Hibiscus Rain', blurb: 'Hibiscus and frangipani drifting down through an island sunset.', swatch: ['#2f7f73', '#ffb85c'], mark: '✿', packs: ['island-golden-hour'] },
+  { id: 'petals', name: 'Hibiscus Rain', blurb: 'Hibiscus and frangipani drifting down through an island sunset.', swatch: ['#2f7f73', '#ffb85c'], mark: '✿', packs: ['island-golden-hour', 'riviera-christmas'] },
   { id: 'heartbursts', name: 'Heart Bursts', blurb: 'Fireworks that open into hearts, in the event colours.', swatch: ['#071a2a', '#1f5a5c'], mark: '♡', packs: ['island-golden-hour'] },
   { id: 'vows', name: 'Forever Sky', blurb: 'The couple’s names in gold across an island sunset, with the hashtag beneath.', swatch: ['#c85a5a', '#ffd27a'], mark: '∞', text: 'vows', packs: ['island-golden-hour'] },
 ];
