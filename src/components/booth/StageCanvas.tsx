@@ -34,7 +34,11 @@ import type { EventConfig } from '../../events/types';
 import { useOptionalEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 import { layerMotion2D } from '../../lib/studio/animation';
-import { getTrackedFrame, retainFrameLock } from '../../lib/faceEngine';
+import { getActiveFaceEngineInfo, getTrackedFrame, retainFrameLock } from '../../lib/faceEngine';
+import {
+  createLockedPictureCheck, lockedPictureDue, lockedPictureNoteStream, lockedPictureSample, meanLuma,
+} from '../../lib/faceEngine/lockedPictureCheck';
+import { reportIncident } from '../../lib/telemetry';
 import { boothFrameCounters, createFrameGate, frameGateShouldDraw, runPreCompositeRender } from '../../lib/frameBudget';
 import { boothPictureClock, liveAgeMs, lockedAgeMs, notePictureAge, stopWatchingCameraFrames, watchCameraFrames } from '../../lib/pictureClock';
 
@@ -438,6 +442,10 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const frameLockRef = useRef(frameLock);
   const frameSourceRef = useRef(frameSource);
   frameSourceRef.current = frameSource;
+  /** Is the frame-locked picture a real picture? (lib/faceEngine/lockedPictureCheck.ts) */
+  const lockCheckRef = useRef(createLockedPictureCheck());
+  /** 8x8 sampler for that check (undefined = not built yet, null = no 2D context). */
+  const lumaCtxRef = useRef<CanvasRenderingContext2D | null | undefined>(undefined);
   useEffect(() => {
     frameLockRef.current = frameLock;
     // Tell the engine somebody draws the tracked frame (MediaPipe only pays
@@ -471,6 +479,53 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     }
   }, [overlays]);
 
+  /** Mean luma (0-255) of an 8x8 copy of `src`, or null when it cannot be read. */
+  const sampleLuma = (src: CanvasImageSource): number | null => {
+    try {
+      let x = lumaCtxRef.current;
+      if (x === undefined) {
+        const c = document.createElement('canvas');
+        c.width = 8;
+        c.height = 8;
+        x = c.getContext('2d', { willReadFrequently: true });
+        lumaCtxRef.current = x;
+      }
+      if (!x) return null;
+      x.clearRect(0, 0, 8, 8);
+      x.drawImage(src, 0, 0, 8, 8);
+      return meanLuma(x.getImageData(0, 0, 8, 8).data);
+    } catch {
+      return null; // tainted / not drawable yet: no verdict
+    }
+  };
+
+  /**
+   * false = the frame-locked picture is black while the live camera is not:
+   * draw the live camera. Samples at most every 400 ms (2 s while bypassed).
+   */
+  const lockedPictureUsable = (video: HTMLVideoElement, tracked: { source: CanvasImageSource; width: number; height: number } | null): boolean => {
+    const c = lockCheckRef.current;
+    lockedPictureNoteStream(c, video.srcObject);
+    const now = performance.now();
+    if (!lockedPictureDue(c, now)) return !c.bypassed;
+    // Bypassed and the stall guard shows live anyway: nothing to re-test yet.
+    if (tracked === null) return !c.bypassed;
+    const verdict = lockedPictureSample(c, now, sampleLuma(tracked.source), sampleLuma(video), burnSignatureRef.current);
+    if (verdict === 'bypass' && c.bypasses <= 3) {
+      const info = getActiveFaceEngineInfo();
+      reportIncident('frame_lock_black', {
+        engine: info.active,
+        bypasses: c.bypasses,
+        tracked_w: tracked.width,
+        tracked_h: tracked.height,
+        video_w: video.videoWidth,
+        video_h: video.videoHeight,
+        video_time: Math.round(video.currentTime * 10) / 10,
+      });
+    }
+    return !c.bypassed;
+  };
+
   // Draw one frame onto `ctx` at given dimensions
   // `_canvas` is retained in signature for symmetry with capturePhoto
   const drawFrame = useCallback((
@@ -498,9 +553,12 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     // Frame-lock: the analysed frame (full video frame, unmirrored, video pixel
     // size — drawn exactly like the element) when the engine has one.
     const world = frameSourceRef.current ? frameSourceRef.current() : null;
-    const tracked = world !== null
+    let tracked = world !== null
       ? world
       : frameLockRef.current ? getTrackedFrame() : null;
+    // A locked frame that came out black while the camera shows a picture
+    // (Samsung, Dec 13 2026): draw the live camera instead.
+    if (world === null && frameLockRef.current && !lockedPictureUsable(video, tracked)) tracked = null;
     // For the picture clock: which frame this draw shows (NaN = the live camera).
     // A locked frame without a reported time is aged from its sample's time.
     drawnFrameMsRef.current = tracked === null ? Number.NaN : (Number.isFinite(tracked.frameMs) ? tracked.frameMs : tracked.key);
