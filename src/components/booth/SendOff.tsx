@@ -15,11 +15,11 @@
  * Uses ShaderRunner/defaultParams from ../../lib/shaders, confetti from
  * canvas-confetti, motion/react, and <ScagoMark> for the success emblem.
  */
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
-import { LayoutGrid, Film, Target, ChevronRight } from 'lucide-react';
+import { LayoutGrid, Film, Camera } from 'lucide-react';
 import { ShaderRunner, defaultParams } from '../../lib/shaders';
 import { Emblem } from '../ui/EventLogo';
 import { useEvent } from '../../events/EventContext';
@@ -27,16 +27,16 @@ import { useStore } from '../../store';
 import { hasKeepsakeOptIn } from '../../lib/keepsakeContacts';
 import { getSavedPhotos } from '../../lib/session';
 import { handoffUrl, isSharedBoothDevice, sentScreenBlocks } from '../../lib/postHandoff';
-import { sendOffFooterLines, pointsLabel, sentMessage } from '../../lib/guestFlow';
+import { sendOffFooterLines, sentMessage } from '../../lib/guestFlow';
 import { wallCtaColors } from '../../lib/wallCta';
 import { isPlatformBooth } from '../../lib/boothViewport';
-import type { Challenge } from '../../types';
 import KeepShotActions from './KeepShotActions';
 import { isPrivateTry } from '../../lib/privateTry';
 import { themeMagic } from '../magic/Magic';
 import { SentBackdrop, SentCelebration } from '../magic/moments/guestBooth';
 import { HandoffQrCard } from '../magic/moments/guestKeep';
 import AlbumOptIn from './AlbumOptIn';
+import GuestNav from '../ui/GuestNav';
 
 interface Props {
   dataUrl: string;
@@ -51,14 +51,8 @@ interface Props {
   /* ── Platform-only extras (all optional; legacy passes none) ── */
   /** In-memory capture bytes (videos), so Download/Share skip a re-read. */
   blob?: Blob | null;
-  /** The new post's id — "See yours on the wall" opens it there. */
+  /** The new post's id, for the hand-off QR on a shared booth phone. */
   postId?: string | null;
-  /** The challenge this send completed, for the points payoff. */
-  completedChallenge?: Challenge | null;
-  /** The next open challenge to suggest, or null. */
-  nextChallenge?: Challenge | null;
-  /** Back to the camera with that challenge already selected. */
-  onNextChallenge?: (c: Challenge) => void;
 }
 
 // Celebration colors come from the active event (canvas-confetti needs hex);
@@ -258,7 +252,7 @@ function GoldMotes({ play }: { play: boolean }) {
 
 export default function SendOff({
   dataUrl, mediaType = 'image', uploading, success, pendingApproval = false, onTakeAnother,
-  blob = null, postId = null, completedChallenge = null, nextChallenge = null, onNextChallenge,
+  blob = null, postId = null,
 }: Props) {
   const { config, basePath, eventId, source } = useEvent();
   const reduced = useReducedMotion() ?? false;
@@ -430,6 +424,15 @@ export default function SendOff({
           success screen (the dark stage stays for the beam-up itself). */}
       {platform && success && <SentBackdrop theme={config.theme} magic={magic} />}
       {platform && <SentCelebration fire={success ? 1 : null} magic={magic} pendingApproval={pendingApproval} isVideo={isVideo} />}
+      {/* The live wall's own menu bar (GuestNav: a top pill on larger
+          screens, the bottom tab bar on phones), so the way on from here
+          looks exactly like the wall. Booth is "here": tapping it is
+          Take another. */}
+      {platform && success && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center px-3 pt-safe-top [--safe-top:1.25rem]">
+          <GuestNav current="booth" onActiveTap={onTakeAnother} barLayer="z-[60]" className="pointer-events-auto" />
+        </div>
+      )}
       <AnimatePresence mode="wait">
         {!success ? (
           <motion.div
@@ -530,7 +533,7 @@ export default function SendOff({
             // reach them. Capped at the screen and scrolling inside itself, it
             // still centres when it fits and scrolls from the top when not.
             className={platform
-              ? 'relative flex max-h-full w-full flex-col items-center gap-7 overflow-y-auto overscroll-contain px-8 pt-safe-top [--safe-top:2rem] pb-safe-bottom [--safe-bottom:2rem] text-center hide-scrollbar'
+              ? 'relative flex max-h-full w-full flex-col items-center gap-7 overflow-y-auto overscroll-contain px-8 pt-safe-top [--safe-top:2rem] sm:[--safe-top:5rem] pb-safe-bottom [--safe-bottom:6rem] sm:[--safe-bottom:2rem] text-center hide-scrollbar'
               : 'relative flex flex-col items-center gap-8 px-8 pb-safe-bottom [--safe-bottom:0rem] text-center'}
           >
             {/* Gentle ongoing ambient sparkle behind the emblem */}
@@ -612,22 +615,6 @@ export default function SendOff({
                 {copy.thankYou ? ` ${copy.thankYou}` : null}
               </motion.p>
               )}
-              {platform && completedChallenge && (
-                <motion.p
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: reduced ? 0.3 : 0.75, duration: 0.5, ease: [0.34, 1.56, 0.64, 1] }}
-                  role="status"
-                  className="mx-auto inline-flex items-center gap-2 rounded-full px-4 py-2 font-label text-[11px] uppercase tracking-wide text-gold-200"
-                  style={{ background: 'rgba(var(--accent-rgb),0.14)', boxShadow: 'inset 0 0 0 1px rgba(var(--accent-rgb),0.45)' }}
-                >
-                  <Target className="h-4 w-4 shrink-0 text-gold-300" aria-hidden />
-                  <span className="truncate">
-                    {pendingApproval ? 'Challenge entry sent' : 'Challenge complete'}
-                    {pointsLabel(completedChallenge.points) ? ` · ${pointsLabel(completedChallenge.points)}` : ''}
-                  </span>
-                </motion.p>
-              )}
             </div>
 
             <motion.div
@@ -661,9 +648,10 @@ export default function SendOff({
                       and Share, in the theme's complementary colour. */
                   <Link
                     key="wall"
-                    to={postId && !pendingApproval
-                      ? `${basePath}/wall?post=${encodeURIComponent(postId)}`
-                      : `${basePath}/wall`}
+                    // The whole wall, not their own photo opened over it:
+                    // theirs is already first, and a lightbox hid the fact
+                    // that there is a wall of everyone else's to explore.
+                    to={`${basePath}/wall`}
                     className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
                     style={{
                       background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,
@@ -682,45 +670,21 @@ export default function SendOff({
                       />
                     )}
                     <LayoutGrid className="relative h-5 w-5 shrink-0" aria-hidden />
-                    <span className="relative">{pendingApproval ? 'See the live wall' : 'See it on the wall'}</span>
+                    <span className="relative">See the live wall</span>
                   </Link>
                         );
                       case 'more':
                         return (
-                  <Fragment key="more">
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={onTakeAnother}
-                      className="glass min-h-12 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"
-                    >
-                      Take another
-                    </button>
-                    <Link
-                      to={`${basePath}/me`}
-                      className="glass flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory"
-                    >
-                      <Film className="h-4 w-4 shrink-0" aria-hidden />
-                      My media
-                    </Link>
-                  </div>
-                  {nextChallenge && onNextChallenge && (
-                    <button
-                      onClick={() => onNextChallenge(nextChallenge)}
-                      className="glass flex min-h-12 items-center gap-3 rounded-xl px-4 py-2.5 text-left transition-colors hover:text-ivory active:scale-95"
-                      style={{ boxShadow: 'inset 0 0 0 1px rgba(var(--accent-rgb),0.35)' }}
-                    >
-                      <span className="text-xl leading-none" aria-hidden>{nextChallenge.emoji}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-label text-[10px] uppercase tracking-wide text-gold-300">
-                          {completedChallenge ? 'Next challenge' : 'Try a challenge'}
-                          {pointsLabel(nextChallenge.points) ? ` · ${pointsLabel(nextChallenge.points)}` : ''}
-                        </span>
-                        <span className="block truncate font-sans text-sm text-champagne/90">{nextChallenge.title}</span>
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-champagne/50" aria-hidden />
-                    </button>
-                  )}
-                  </Fragment>
+                  /* Back for another. Everything else (My photos, Upload,
+                      the wall) is in the live wall's own menu bar below. */
+                  <button
+                    key="more"
+                    onClick={onTakeAnother}
+                    className="glass flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 font-label text-[11px] uppercase tracking-wide text-champagne/85 transition-colors hover:text-ivory active:scale-95"
+                  >
+                    <Camera className="h-4 w-4 shrink-0" aria-hidden />
+                    Take another
+                  </button>
                         );
                       default:
                         return null;

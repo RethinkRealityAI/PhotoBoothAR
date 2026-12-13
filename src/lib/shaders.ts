@@ -504,6 +504,72 @@ void main(){
   },
 
   {
+    id: 'pink-noir-glow',
+    name: 'Pink Noir Glow',
+    description: 'Hot-pink bloom on the highlights, a soft neon-pink edge glow and twinkling pink and gold glitter.',
+    animated: true,
+    fragment: compose(`
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+float glint(vec2 uv, vec2 c, float size, float phase){
+  vec2 d = uv - c;
+  float core = smoothstep(size, 0.0, length(d));
+  float rays = smoothstep(size * 4.0, 0.0, abs(d.x) + abs(d.y) * 6.0) + smoothstep(size * 4.0, 0.0, abs(d.y) + abs(d.x) * 6.0);
+  return (core + rays * 0.35) * pow(0.5 + 0.5 * sin(phase), 3.0);
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 pink = vec3(1.0, 0.18, 0.60);
+  vec3 blush = vec3(1.0, 0.62, 0.82);
+  vec3 gold = vec3(0.95, 0.77, 0.43);
+  // Highlights bloom pink; the screen blend keeps skin natural in the mids.
+  vec3 glow = blur9(vUv, 8.0) * 0.55 + blur9(vUv, 22.0) * 0.45;
+  glow = max(glow - vec3(0.45), vec3(0.0)) * 2.2;
+  glow = vec3(luma(glow)) * mix(blush, pink, 0.55);
+  vec3 col = screenBlend(base.rgb, glow * uBloom);
+  // A gentle rose grade in the shadows.
+  col += pink * 0.06 * uWarmth * (1.0 - luma(col));
+  // Neon edge: a soft pink halo hugging the frame, breathing slowly.
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.0, 0.11, min(e.x, e.y * (uResolution.y / uResolution.x)));
+  float breathe = 0.75 + 0.25 * sin(uTime * 1.6);
+  col = screenBlend(col, pink * edge * edge * uIntensity * breathe * 0.85);
+  // Pink and gold glitter.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  vec3 spark = vec3(0.0);
+  for (int i = 0; i < 24; i++) {
+    float fi = float(i);
+    vec2 cell = vec2(mod(fi, 6.0), floor(fi / 6.0)) / vec2(6.0, 4.0);
+    vec2 c = (cell + vec2(hash21(cell + 0.3), hash21(cell + 0.9)) * 0.9) * aspect;
+    c += vec2(sin(uTime * 0.25 + fi), cos(uTime * 0.2 + fi * 1.7)) * 0.015;
+    float sz = 0.003 + hash21(cell + 1.7) * 0.006;
+    float ph = uTime * (0.9 + hash21(cell + 2.3) * 1.8) + hash21(cell + 3.1) * 6.28318;
+    spark += glint(uv, c, sz, ph) * mix(pink, mix(gold, vec3(1.0), 0.35), step(0.55, hash21(cell + 4.4)));
+  }
+  col += spark * uSparkle * 1.3;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uBloom', label: 'Pink glow', min: 0, max: 1.2, step: 0.05, default: 0.7 },
+      { key: 'uIntensity', label: 'Edge glow', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uSparkle', label: 'Glitter', min: 0, max: 1.2, step: 0.05, default: 0.7 },
+      { key: 'uWarmth', label: 'Rose tint', min: 0, max: 1, step: 0.05, default: 0.5 },
+    ],
+  },
+
+  {
     // Christmas, OPT-IN: never in an empty shaderIds allow-list (catalog.ts pick).
     id: 'snowfall-glow',
     name: 'Snowfall Glow',

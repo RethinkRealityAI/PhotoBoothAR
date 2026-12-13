@@ -24,12 +24,15 @@ describe('isSharedBoothDevice', () => {
 describe('sentScreenBlocks', () => {
   it('own phone: the album email sits ABOVE the wall and take-another buttons', () => {
     const b = sentScreenBlocks({ shared: false, canOptIn: true, hasPost: true });
-    expect(b).toEqual(['keep', 'optin', 'wall', 'more', 'handoff']);
+    expect(b).toEqual(['keep', 'optin', 'wall', 'more']);
     expect(b.indexOf('optin')).toBeLessThan(b.indexOf('wall'));
     expect(b.indexOf('optin')).toBeLessThan(b.indexOf('more'));
   });
   it('own phone without the offer (already opted in, private try)', () => {
-    expect(sentScreenBlocks({ shared: false, canOptIn: false, hasPost: true })).toEqual(['keep', 'wall', 'more', 'handoff']);
+    expect(sentScreenBlocks({ shared: false, canOptIn: false, hasPost: true })).toEqual(['keep', 'wall', 'more']);
+  });
+  it('own phone: no hand-off QR (the photo is already here; Share reaches a friend)', () => {
+    expect(sentScreenBlocks({ shared: false, canOptIn: true, hasPost: true })).not.toContain('handoff');
   });
   it('shared phone: the hand-off leads, the album box (one address per device) is not offered', () => {
     const b = sentScreenBlocks({ shared: true, canOptIn: true, hasPost: true });

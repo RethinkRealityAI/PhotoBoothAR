@@ -12,6 +12,7 @@ import { DEFAULT_LANDING_CONTENT } from './landingContent';
 import { STOPS, stopIndex } from './beamyScroll';
 import { AUDIENCES, DELIVER_STEPS, DONE_FOR_YOU, GREETING, HELLO, POKE_LINES, TOUR_STOPS } from './beamyTour';
 import { storySceneLines } from './beamyStory';
+import { faqCopy } from './homeFaq';
 
 describe('reactions', () => {
   const moments: Moment[] = ['intro', 'pick', 'snap', 'reveal', 'pick', 'pick', 'snap', 'snap', 'reveal', 'reveal'];
@@ -90,7 +91,7 @@ describe('copy', () => {
     ...DELIVER_STEPS.flatMap((s) => [s.title, s.body]),
     ...AUDIENCES.flatMap((a) => [a.title, a.hint, ...a.gets, ...TOUR_STOPS.map((s) => a.lines[s])]),
   ];
-  const all = [...landingCopy(), ...tourCopy, ...STOPS.map((x) => x.label)];
+  const all = [...landingCopy(), ...faqCopy(), ...tourCopy, ...STOPS.map((x) => x.label)];
 
   it('carries no emoji anywhere', () => {
     expect(EMOJI_RE.test('Party 🎉')).toBe(true);
@@ -118,7 +119,7 @@ describe('copy', () => {
 
   it('points the header anchors at real stops on this page', () => {
     for (const n of NAV_LINKS) expect(stopIndex(n.stop), n.label).toBeGreaterThanOrEqual(0);
-    expect(NAV_LINKS.map((n) => n.stop)).toEqual(['story', 'try', 'pricing']);
+    expect(NAV_LINKS.map((n) => n.stop)).toEqual(['story', 'try', 'pricing', 'faq']);
   });
 
   it('reuses the original landing’s film titles; the story stays short, one 3D effect a step', () => {
