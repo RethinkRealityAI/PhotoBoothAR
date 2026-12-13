@@ -41,6 +41,7 @@ import { claimFrameInference } from './inferenceToken';
 import { estimateEars, type EarEstimate } from './earPoints';
 import { readMaxFacesOverride, resolveMaxFaces } from './multiFace';
 import { createFrameLockGuard, frameLockShouldUseLive, resetFrameLockGuard } from './frameLockGuard';
+import { blankCheckDue, createBlankFrameGuard, isBlankRgba, recordBlankCheck } from './blankFrame';
 import {
   backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
 } from './backupPrefetch';
@@ -169,6 +170,35 @@ let lastPoseFrameMs = Number.NaN;
 let lastPollNow = Number.NaN;
 /** Frame-lock falls back to the live camera while the tracker has stalled (frameLockGuard.ts). */
 const lockGuard = createFrameLockGuard();
+/** The last POSE sample handed to faceRig found a face (its matrix is set). */
+let lastPoseHasFace = false;
+/** Frame-lock gives up when the tracked frame draws black under a found face (blankFrame.ts). */
+const blankGuard = createBlankFrameGuard();
+let blankProbe: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null | undefined;
+
+/** true/false = the tracked frame is / is not black; null = it could not be read. */
+function sampleIsBlank(src: HTMLCanvasElement | OffscreenCanvas): boolean | null {
+  try {
+    if (blankProbe === undefined) {
+      if (typeof document === 'undefined') {
+        blankProbe = null;
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = 8;
+        canvas.height = 8;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        blankProbe = ctx ? { canvas, ctx } : null;
+      }
+    }
+    if (blankProbe === null) return null;
+    const { ctx } = blankProbe;
+    ctx.clearRect(0, 0, 8, 8);
+    ctx.drawImage(src, 0, 0, 8, 8);
+    return isBlankRgba(ctx.getImageData(0, 0, 8, 8).data);
+  } catch {
+    return null; // tainted / lost context: no verdict
+  }
+}
 let xr8: FaceEngine | null = null;
 let xr8Status: Status = 'idle';
 let xr8Reason: string | null = null;
@@ -613,6 +643,17 @@ export function getTrackedFrame(): TrackedFrame | null {
     src = null;
   }
   if (src === null || !(src.width > 0) || !(src.height > 0)) return null;
+  // The tracked frame draws black while the tracker finds a face in it (Samsung,
+  // Dec 13 2026): give up frame-lock for the session, draw the live camera.
+  // Checked before the stall guard, so a broken frame is caught even while the
+  // stall guard happens to be showing the live camera.
+  if (blankGuard.tripped) return null;
+  if (lastPoseHasFace && blankCheckDue(blankGuard, lastPollNow)) {
+    if (recordBlankCheck(blankGuard, sampleIsBlank(src), lastPollNow)) {
+      reportFrameLockBlank(src);
+      return null;
+    }
+  }
   // The tracker has stalled (fast move, no new sample): a held frame is a frozen
   // picture. Show the live camera until samples flow again.
   if (frameLockShouldUseLive(lockGuard, lastPollNow, lastPoseT, lastPoseFrameMs)) return null;
@@ -639,8 +680,21 @@ export function setFrameLockRecording(recording: boolean): void {
  * camera (no lock, or the stall guard fell back).
  */
 export function getFrameLockLagMs(now: number): number | null {
-  if (!info.frameLock || lockGuard.live || !Number.isFinite(lastPoseFrameMs)) return null;
+  if (!info.frameLock || lockGuard.live || blankGuard.tripped || !Number.isFinite(lastPoseFrameMs)) return null;
   return Math.max(0, now - lastPoseFrameMs);
+}
+
+/** Frame-lock gave up for this session because the tracked frame drew black (tester readout). */
+export function isFrameLockBlankTripped(): boolean {
+  return blankGuard.tripped;
+}
+
+function reportFrameLockBlank(src: HTMLCanvasElement | OffscreenCanvas): void {
+  const props = { active: info.active, width: src.width, height: src.height };
+  console.warn('[faceEngine] frame-lock: tracked frame is black while a face is tracked; showing the live camera');
+  reportOnce('frame-lock-blank', `frame-lock tracked frame black (${info.active ?? 'none'} ${src.width}x${src.height}); live camera from now on`);
+  // Dynamic for the same reason as reportOnce: telemetry pulls the supabase client.
+  void import('../telemetry').then((m) => m.track('frame_lock_blank', props)).catch(() => {});
 }
 
 /** Times frame-lock fell back to the live camera because tracking stalled (tester readout). */
@@ -894,6 +948,7 @@ export function pollFaceEngine(video: HTMLVideoElement, now: number): FacePoll {
   if (_poll.pose !== null) {
     lastPoseT = _poll.pose.t;
     lastPoseFrameMs = _poll.pose.frameMs ?? _poll.pose.t;
+    lastPoseHasFace = _poll.pose.matrix !== null;
   }
   return _poll;
 }

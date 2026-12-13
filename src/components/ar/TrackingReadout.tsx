@@ -23,6 +23,7 @@ import {
   getExtraFaces,
   getFrameLockFallbacks,
   getFrameLockLagMs,
+  isFrameLockBlankTripped,
   subscribeFaceEngine,
 } from '../../lib/faceEngine';
 import { trackingReadoutEnabled } from '../../lib/faceEngine/engineSelect';
@@ -134,6 +135,8 @@ export default function TrackingReadout() {
   const [lockFallbacks, setLockFallbacks] = useState(0);
   /** How far the locked picture trails the live camera (ms), null when showing live. */
   const [lockLag, setLockLag] = useState<number | null>(null);
+  /** Frame-lock gave up because the tracked frame drew black (blankFrame.ts). */
+  const [lockBlank, setLockBlank] = useState(false);
   /** Per-second rates: composites drawn, 3D renders, new camera frames. */
   const [fps, setFps] = useState<{ screen: number; r3d: number; cam: number | null } | null>(null);
   /** Microphone state + live peak level (MicMeter). */
@@ -175,6 +178,7 @@ export default function TrackingReadout() {
       setCamera(readCamera());
       setLockFallbacks(getFrameLockFallbacks());
       setLockLag(getFrameLockLagMs(now));
+      setLockBlank(isFrameLockBlankTripped());
       setMic(micMeter.read());
       const snd = getAudioSyncStatus();
       setSync({
@@ -233,6 +237,7 @@ export default function TrackingReadout() {
         <span className="text-brand-muted"> ({info.frameLockSource})</span>
         {info.frameLock && <span className="tabular-nums"> · stalls→live <b>{lockFallbacks}</b></span>}
         {info.frameLock && <span className="tabular-nums"> · lag <b>{lockLag === null ? 'live' : `${lockLag.toFixed(0)} ms`}</b></span>}
+        {info.frameLock && lockBlank && <span> · <b>black→live</b></span>}
       </div>
       {info.error !== null && <div className="text-brand-muted">error: {info.error}</div>}
       {camera !== null && <div className="tabular-nums">cam: <b>{camera}</b></div>}
