@@ -580,6 +580,7 @@ export default function Booth() {
       attempt: i.attempt,
       eventSlug: eventId,
       visibility: typeof document !== 'undefined' ? document.visibilityState : null,
+      ...(i.detail ?? {}),
     });
   }, [source, eventId]);
 
@@ -589,6 +590,9 @@ export default function Booth() {
   // microphone stays open while the booth is open (it was granted at entry);
   // that is what lets a hold start recording at once, lip-synced.
   const audioWanted = mediaMode === 'video' || (source === 'db' && entitlements.videoEnabled);
+  const micReopenForTest = useMemo(
+    () => typeof window !== 'undefined' && /[?&]mic=reopen(&|$)/.test(window.location.search), [],
+  );
   const {
     videoRef, stream, micTrack, ready, error, retry,
     facingMode, flipCamera, canFlip,
@@ -599,7 +603,12 @@ export default function Booth() {
     started && (worldSession === null || arTapped),
     audioWanted,
     source === 'db' && entitlements.videoEnabled,
-    { initialFacing: arFrameId !== null ? 'environment' : 'user', source: worldCamera, onIncident: onCameraIncident },
+    {
+      initialFacing: arFrameId !== null ? 'environment' : 'user', source: worldCamera, onIncident: onCameraIncident,
+      // Platform: one microphone for the visit (`?mic=reopen` = the old
+      // new-microphone-per-camera-open behaviour, for a phone A/B).
+      keepMic: source === 'db' && !micReopenForTest,
+    },
   );
   /**
    * The live picture stays mounted while the camera re-opens (platform), so
@@ -609,6 +618,43 @@ export default function Booth() {
   const [hadPicture, setHadPicture] = useState(false);
   useEffect(() => { if (ready) setHadPicture(true); }, [ready]);
   const stageMounted = ready || (source === 'db' && hadPicture && error === null);
+  /**
+   * A flip the guest asked for: from the tap until the other camera's first
+   * pictures are on screen. Set in the tap itself, so the held picture softens
+   * with the tap (not a render later), and cleared on real frames, so it never
+   * clears on the old picture. A camera the booth re-opens by itself is not a
+   * flip: its picture just holds, with no blur passing over it.
+   */
+  const [flipping, setFlipping] = useState(false);
+  const flipFromRef = useRef<MediaStream | null>(null);
+  const flipCameraSmooth = useCallback(() => {
+    flipFromRef.current = stream;
+    setFlipping(true);
+    flipCamera();
+  }, [stream, flipCamera]);
+  useEffect(() => {
+    if (!flipping) return;
+    if (error !== null) { setFlipping(false); return; }
+    if (!ready || stream === null || stream === flipFromRef.current) return;
+    const v = videoRef.current;
+    const rvfc = v !== null && typeof v.requestVideoFrameCallback === 'function';
+    let done = false;
+    let handle = 0;
+    let frames = 0;
+    const finish = () => { if (!done) { done = true; setFlipping(false); } };
+    const onFrame = () => {
+      frames += 1;
+      if (frames >= 2) finish(); else if (v) handle = v.requestVideoFrameCallback(onFrame);
+    };
+    if (rvfc) handle = v.requestVideoFrameCallback(onFrame);
+    // No frame callbacks (older browsers) or none arriving: never stay soft.
+    const t = window.setTimeout(finish, rvfc ? 700 : 150);
+    return () => {
+      done = true;
+      window.clearTimeout(t);
+      if (rvfc && handle) v.cancelVideoFrameCallback(handle);
+    };
+  }, [flipping, ready, error, stream, videoRef]);
   /** The camera is (or should be) opening: false while world mode waits for its tap. */
   const cameraWanted = started && (worldSession === null || arTapped);
 
@@ -618,7 +664,9 @@ export default function Booth() {
   // Wire stream → video element
   useLayoutEffect(() => {
     streamRef.current = stream;
-    if (stream && videoRef.current) {
+    // Only when the hook has not wired it already: assigning the same stream
+    // again makes the element load a second time, right as the camera starts.
+    if (stream && videoRef.current && videoRef.current.srcObject !== stream) {
       videoRef.current.srcObject = stream;
     }
   }, [stream, videoRef]);
@@ -1693,8 +1741,8 @@ export default function Booth() {
   const worldFrameSource = useCallback(() => worldSession?.frame() ?? null, [worldSession]);
   /** The flip button (and double-tap): in world mode it means "back to the selfie camera". */
   const flipOrLeave = useCallback(() => {
-    if (arFrameId !== null) leaveWorld(); else flipCamera();
-  }, [arFrameId, leaveWorld, flipCamera]);
+    if (arFrameId !== null) leaveWorld(); else flipCameraSmooth();
+  }, [arFrameId, leaveWorld, flipCameraSmooth]);
 
   // The prop's layers plus the paint slot's (same reference as before when no
   // paint is on, so every memo below is unchanged for a prop-only booth).
@@ -2974,7 +3022,11 @@ export default function Booth() {
       {error && <CameraErrorScreen error={error} onRetry={retry} />}
 
       {/* ── Camera starting ───────────────────────────────────────────── */}
-      {cameraWanted && !error && !ready && (
+      {/* Platform: only before the FIRST picture. A flip or a re-open holds the
+          last picture (softened, below) the way a phone's camera does, instead
+          of covering the booth with "Warming up" every time; if the camera is
+          still not back after 8 s the honest wait screen returns. */}
+      {cameraWanted && !error && !ready && (!(platformBooth && hadPicture) || cameraSlow) && (
         <div className="absolute inset-0 z-10 flex items-center justify-center px-8">
           <div className="flex w-full max-w-xs flex-col items-center gap-4 animate-rise-in">
             {/* Platform events: Beamy warms up the booth in the event's
@@ -3154,6 +3206,17 @@ export default function Booth() {
                   className="absolute inset-0"
                   role="img"
                   aria-label="Live camera preview with your selected frame and effects"
+                  // During a flip the held picture softens and eases forward
+                  // from the tap until the other camera's first frames:
+                  // display only, photos and clips never see it. (The stage
+                  // box clips the scaled edge.)
+                  style={platformBooth ? {
+                    filter: flipping ? 'blur(16px) brightness(0.8)' : 'none',
+                    transform: flipping ? 'scale(1.06)' : 'none',
+                    transition: flipping
+                      ? 'filter 140ms ease-out, transform 220ms ease-out'
+                      : 'filter 260ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  } : undefined}
                 >
                 <StageCanvas
                   ref={stageRef}

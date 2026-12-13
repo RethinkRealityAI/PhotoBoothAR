@@ -18,6 +18,13 @@ export interface CameraOptions {
    * camera: the request is repeated for the picture alone.
    */
   primeMic?: boolean;
+  /**
+   * With `primeMic`: leave the granted microphone track ON the returned stream
+   * instead of releasing it. For a booth that records clips, so the microphone
+   * the prompt opened is the one the visit keeps (lib/micKeeper.ts) and no
+   * second microphone opens right after the camera.
+   */
+  keepPrimedMic?: boolean;
   deviceId?: string;
 }
 
@@ -109,7 +116,7 @@ function assertCameraCapable(): void {
  */
 export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaStream> {
   assertCameraCapable();
-  const { facingMode = 'user', withAudio = false, primeMic = false, deviceId } = opts;
+  const { facingMode = 'user', withAudio = false, primeMic = false, keepPrimedMic = false, deviceId } = opts;
 
   const tiers: MediaTrackConstraints[] = [
     { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
@@ -141,8 +148,9 @@ export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaSt
       if (askMic) {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video, audio: BOOTH_MIC_CONSTRAINTS });
-          // Granted. Photo mode must not hold a live microphone (indicator on).
-          for (const t of stream.getAudioTracks()) { stream.removeTrack(t); t.stop(); }
+          // Granted. Photo mode must not hold a live microphone (indicator on);
+          // a booth that keeps one for clips takes this very track instead.
+          if (!keepPrimedMic) for (const t of stream.getAudioTracks()) { stream.removeTrack(t); t.stop(); }
           break outer;
         } catch (e) {
           lastErr = e;
