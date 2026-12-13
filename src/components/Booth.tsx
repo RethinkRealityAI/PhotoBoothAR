@@ -82,7 +82,7 @@ import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
   boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
-  challengeFromRouterState, nextChallenge,
+  challengeFromRouterState,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
 import { DEFAULT_BOOTH_INTRO, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
@@ -182,6 +182,7 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
 import { themeMagic } from './magic/Magic';
 import { BoothWarmup } from './magic/moments/guestBooth';
+import { useTouchUp } from './booth/useTouchUp';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -766,10 +767,9 @@ export default function Booth() {
     if (pick) setSelectedChallenge(pick);
   }, [routerChallengeId, challengesLoaded, challenges, eventId, source, location.state, wallSettings.showChallenges]);
 
-  // What the "Sent!" screen celebrates and links to (platform). Set by
-  // doSubmit, read only by SendOff.
+  // What the "Sent!" screen links to (platform). Set by doSubmit, read only
+  // by SendOff.
   const [sentPostId, setSentPostId] = useState<string | null>(null);
-  const [sentChallenge, setSentChallenge] = useState<Challenge | null>(null);
 
   // ── Phase & capture ───────────────────────────────────────────────────
   const [phase, setPhase] = useState<BoothPhase>('camera');
@@ -800,6 +800,16 @@ export default function Booth() {
   // events) — drives the honest "sent for review" success copy.
   const [pendingApproval, setPendingApproval] = useState(false);
   const lastSubmitRef = useRef<{ guestName: string; message: string; withChallenge: boolean; tagging?: PostTagging } | null>(null);
+  // ── Touch up (platform photos only) ───────────────────────────────────
+  // The chosen look (lib/retouch.ts) REPLACES capturedDataUrl, so Download,
+  // Share, Send, the send-off and a retry all use it; useTouchUp keeps the
+  // original so the guest can switch back.
+  const touchUp = useTouchUp({
+    active: source === 'db' && phase === 'review' && capturedMediaTypeRef.current === 'image',
+    capturedDataUrl,
+    setCapturedDataUrl,
+  });
+  const resetTouchUp = touchUp.reset;
 
   // ── Transient booth hint (capture/recording failures) ─────────────────
   // The booth's own pill idiom (same as faceHint/triggerHint) instead of a
@@ -2215,7 +2225,9 @@ export default function Booth() {
       await lightUp(false);
       let dataUrl: string;
       try {
-        dataUrl = await stage.capturePhoto();
+        // Platform: also keep the camera layer apart from the Frame, so Touch
+        // up grades the people and leaves the Frame's colours exactly as made.
+        dataUrl = await stage.capturePhoto({ layers: source === 'db' });
       } finally {
         lightsOut();
       }
@@ -2224,7 +2236,9 @@ export default function Booth() {
       // a timer or a strip puts seconds between the two.
       haptic('success');
       playCue('shutter');
+      const layers = source === 'db' ? stage.takeCaptureLayers() : null;
       if (mediaModeRef.current === 'photo' && stripModeRef.current) { await advanceStrip(dataUrl); return; }
+      touchUp.setLayers(layers);
       setCapturedDataUrl(dataUrl);
       capturedMediaTypeRef.current = 'image';
       capturedFunnelMediaRef.current = 'photo';
@@ -2501,7 +2515,6 @@ export default function Booth() {
       // success screen must say "sent for review", not promise the wall.
       setPendingApproval(post.approved === false);
       setSentPostId(post.id);
-      setSentChallenge(taggedChallenge ?? null);
 
       savePhoto(eventId, {
         id: post.id,
@@ -2577,6 +2590,7 @@ export default function Booth() {
   }, []);
 
   const handleRetake = useCallback(() => {
+    resetTouchUp();
     // Revoke video object URL if present
     if (recordVideoUrlRef.current) {
       URL.revokeObjectURL(recordVideoUrlRef.current);
@@ -2587,9 +2601,10 @@ export default function Booth() {
     setCapturedBlobRef(null);
     setPhase('camera');
     rearmReveals();
-  }, [rearmReveals]);
+  }, [rearmReveals, resetTouchUp]);
 
   const handleTakeAnother = useCallback(() => {
+    resetTouchUp();
     setMoreOpen(false);
     if (recordVideoUrlRef.current) {
       URL.revokeObjectURL(recordVideoUrlRef.current);
@@ -2599,7 +2614,7 @@ export default function Booth() {
     setCapturedBlobRef(null);
     setPhase('camera');
     rearmReveals();
-  }, [rearmReveals]);
+  }, [rearmReveals, resetTouchUp]);
 
   // ── Outcome feedback ──────────────────────────────────────────────────
   // `haptic('success')`/`haptic('error')` existed in the library but nothing in
@@ -3660,6 +3675,7 @@ export default function Booth() {
           onSend={handleSend}
           selectedChallenge={selectedChallenge}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
+          touchUp={touchUp.ui ?? undefined}
         />
       )}
 
@@ -3772,14 +3788,6 @@ export default function Booth() {
           onTakeAnother={handleTakeAnother}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
           postId={sentPostId}
-          completedChallenge={sentChallenge}
-          nextChallenge={source === 'db' && wallSettings.showChallenges !== false
-            ? nextChallenge(challenges, getCompletedChallenges(eventId), sentChallenge?.id ?? null)
-            : null}
-          onNextChallenge={(c) => {
-            handleTakeAnother();
-            setSelectedChallenge(c);
-          }}
         />
       )}
 

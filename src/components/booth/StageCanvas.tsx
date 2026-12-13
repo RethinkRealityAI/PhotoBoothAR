@@ -38,11 +38,21 @@ import { getTrackedFrame, retainFrameLock } from '../../lib/faceEngine';
 import { boothFrameCounters, createFrameGate, frameGateShouldDraw, runPreCompositeRender } from '../../lib/frameBudget';
 import { boothPictureClock, liveAgeMs, lockedAgeMs, notePictureAge, stopWatchingCameraFrames, watchCameraFrames } from '../../lib/pictureClock';
 
+/** The camera picture under the Frame (`base`) and the Frame layer alone on
+ *  transparent (`top`; its alpha = coverage), both 1080x1920. */
+export interface CaptureLayers {
+  base: HTMLCanvasElement;
+  top: HTMLCanvasElement;
+}
+
 export interface StageCanvasHandle {
   canvas: HTMLCanvasElement | null;
   runner: ShaderRunner | null;
   /** Snap a full-res 1080×1920 JPEG data-URL from the current frame. */
-  capturePhoto: () => Promise<string>;
+  capturePhoto: (opts?: { layers?: boolean }) => Promise<string>;
+  /** Touch up: the camera picture and the Frame layer of the last
+   *  capturePhoto({ layers: true }), once; null when not kept. */
+  takeCaptureLayers: () => CaptureLayers | null;
 }
 
 /** One layer of a multi-object 2D scene (studio `config.layers`). */
@@ -361,6 +371,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const runnerRef = useRef<ShaderRunner | null>(null);
   /** Full-res runner for stills — built on the first capture, kept until unmount. */
   const captureRunnerRef = useRef<ShaderRunner | null>(null);
+  const lastLayersRef = useRef<CaptureLayers | null>(null);
   const rafRef = useRef<number>(0);
   const overlayImgRef = useRef<HTMLImageElement | null>(null);
   const eventConfigRef = useRef(eventConfig);
@@ -474,6 +485,12 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
      * which is what a one-shot capture needs.
      */
     shadeGate: ShadeGate | null = null,
+    /** Capture layers (Touch up): called once the camera picture (steps 1-3)
+     *  is drawn, before the Frame goes on top. */
+    afterBase?: () => void,
+    /** Draw ONLY steps 4-6 (Frame, sparkles, lettering, signature) onto a
+     *  transparent canvas: its alpha is where the Frame covers the camera. */
+    topOnly = false,
   ) => {
     const video = videoRef.current;
     if (!video || video.readyState < 2) return;
@@ -493,6 +510,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const eid = effectIdRef.current;
     const isMirror = mirrorRef.current;
 
+    if (!topOnly) {
     // Step 1: Mirrored (or not) video
     ctx.save();
     if (isMirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
@@ -547,6 +565,8 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       if (threeEl && threeEl.width > 0) {
         try { ctx.drawImage(threeEl, 0, 0, w, h); } catch { /* tainted */ }
       }
+    }
+    afterBase?.();
     }
 
     // Step 4: 2D overlay(s)
@@ -714,8 +734,11 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // capturePhoto: renders at 1080×1920 to a fresh offscreen canvas
-  const capturePhoto = useCallback(async (): Promise<string> => {
+  // capturePhoto: renders at 1080×1920 to a fresh offscreen canvas.
+  // `layers` (platform booths, for Touch up) also keeps the camera picture
+  // under the Frame and the Frame's coverage; the returned photo is
+  // byte-for-byte what it is without them.
+  const capturePhoto = useCallback(async (opts?: { layers?: boolean }): Promise<string> => {
     const video = videoRef.current;
     if (!video) throw new Error('No video');
     // Ensure the chosen overlay/frame is loaded before compositing, so a quick
@@ -757,16 +780,45 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       captureRunnerRef.current = captureRunner;
     }
     captureRunner.resetClock();
+    lastLayersRef.current = null;
+    let base: HTMLCanvasElement | null = null;
+    const keepBase = opts?.layers === true
+      ? () => {
+          try {
+            base = document.createElement('canvas');
+            base.width = CAPTURE_W;
+            base.height = CAPTURE_H;
+            base.getContext('2d')!.drawImage(offscreen, 0, 0);
+          } catch { base = null; }
+        }
+      : undefined;
     // No shade gate: a capture must always shade the frame in front of it.
-    drawFrame(ctx, offscreen, captureRunner, CAPTURE_W, CAPTURE_H, true, null);
+    drawFrame(ctx, offscreen, captureRunner, CAPTURE_W, CAPTURE_H, true, null, keepBase);
+    if (base) {
+      try {
+        const top = document.createElement('canvas');
+        top.width = CAPTURE_W;
+        top.height = CAPTURE_H;
+        drawFrame(top.getContext('2d')!, top, captureRunner, CAPTURE_W, CAPTURE_H, true, null, undefined, true);
+        lastLayersRef.current = { base, top };
+      } catch { lastLayersRef.current = null; }
+    }
     return offscreen.toDataURL('image/jpeg', 0.9);
   }, [drawFrame, videoRef]);
+
+  /** The layers of the last capturePhoto({layers: true}), handed over once. */
+  const takeCaptureLayers = useCallback((): CaptureLayers | null => {
+    const l = lastLayersRef.current;
+    lastLayersRef.current = null;
+    return l;
+  }, []);
 
   useImperativeHandle(ref, () => ({
     get canvas() { return canvasRef.current; },
     get runner() { return runnerRef.current; },
     capturePhoto,
-  }), [capturePhoto]);
+    takeCaptureLayers,
+  }), [capturePhoto, takeCaptureLayers]);
 
   return (
     <canvas
