@@ -141,6 +141,7 @@ import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, re
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
 import { acquireMicTrack } from '../lib/camera';
+import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { videoBitsPerSecondFor } from '../lib/plans';
 import { dataUrlToBlob } from './booth/capture';
@@ -593,6 +594,14 @@ export default function Booth() {
   const micReopenForTest = useMemo(
     () => typeof window !== 'undefined' && /[?&]mic=reopen(&|$)/.test(window.location.search), [],
   );
+  // Tester camera override (`?cam=1280x720&camfps=60&camev=-1…`, from
+  // /camera-perf): platform booths only, remembered for the tab.
+  const cameraTuning = useMemo(() => {
+    if (source !== 'db' || typeof window === 'undefined') return null;
+    let store: Storage | null = null;
+    try { store = window.sessionStorage; } catch { store = null; }
+    return resolveCameraTuning(window.location.search, store);
+  }, [source]);
   const {
     videoRef, stream, micTrack, ready, error, retry,
     facingMode, flipCamera, canFlip,
@@ -608,6 +617,7 @@ export default function Booth() {
       // Platform: one microphone for the visit (`?mic=reopen` = the old
       // new-microphone-per-camera-open behaviour, for a phone A/B).
       keepMic: source === 'db' && !micReopenForTest,
+      tuning: cameraTuning,
     },
   );
   /**

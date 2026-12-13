@@ -16,9 +16,10 @@
  */
 import { useRef, useEffect, useState, useCallback } from 'react';
 import {
-  acquireMicTrack, getCameraStream, hasMultipleCameras, stopStream, classifyCameraError,
+  acquireMicTrack, applyExposureTuning, getCameraStream, hasMultipleCameras, stopStream, classifyCameraError,
   type Facing, type CameraFailure,
 } from '../../lib/camera';
+import type { CameraTuning } from '../../lib/cameraTuning';
 import {
   cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
@@ -79,6 +80,12 @@ export interface CameraSourceOverride {
   release: (stream: MediaStream) => void;
 }
 
+/**
+ * The tester's camera override in force and what became of its exposure part,
+ * for the `?trackdebug` readout (TrackingReadout). Null tuning = none.
+ */
+export const boothCameraTuning: { tuning: CameraTuning | null; exposure: string | null } = { tuning: null, exposure: null };
+
 /** False only while the page is hidden (no document = tests/SSR = visible). */
 function nowVisible(): boolean {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -103,6 +110,13 @@ export function useCameraStream(
      * after every camera open, as shipped (legacy builds).
      */
     keepMic?: boolean;
+    /**
+     * A tester's camera override (lib/cameraTuning.ts, `?cam=…&camfps=…`,
+     * platform only): its size/frame rate are asked first, and its exposure is
+     * applied to every stream this hook opens, 8th Wall's world camera too.
+     * Read when the camera opens; changing it never restarts the camera.
+     */
+    tuning?: CameraTuning | null;
   } = {},
 ): UseCameraStream {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -129,6 +143,8 @@ export function useCameraStream(
   if (micKeeperRef.current === null) micKeeperRef.current = createMicKeeper(acquireMicTrack);
   const sourceRef = useRef(opts.source ?? null);
   sourceRef.current = opts.source ?? null;
+  const tuningRef = useRef(opts.tuning ?? null);
+  tuningRef.current = opts.tuning ?? null;
   const sourceKey = opts.source?.key ?? '';
   /** One combined prompt per page: a camera flip or re-acquire asks for the picture only. */
   const micPrimedRef = useRef(false);
@@ -207,7 +223,7 @@ export function useCameraStream(
         const keepPrimed = !src && prime && keepMicRef.current && withAudioRef.current;
         localStream = src
           ? await src.acquire()
-          : await getCameraStream({ facingMode, primeMic: prime, keepPrimedMic: keepPrimed }); // the microphone itself joins below
+          : await getCameraStream({ facingMode, primeMic: prime, keepPrimedMic: keepPrimed, tuning: tuningRef.current }); // the microphone itself joins below
         if (cancelled) {
           if (src) src.release(localStream); else stopStream(localStream);
           return;
@@ -218,6 +234,14 @@ export function useCameraStream(
         }
         streamRef.current = localStream;
         setStream(localStream);
+        const tuning = tuningRef.current;
+        boothCameraTuning.tuning = tuning;
+        if (tuning) {
+          boothCameraTuning.exposure = null;
+          void applyExposureTuning(localStream.getVideoTracks()[0], tuning).then((r) => {
+            if (!cancelled) boothCameraTuning.exposure = r;
+          });
+        }
         hasMultipleCameras().then((multi) => { if (!cancelled && multi) setCanFlip(true); }).catch(() => {});
 
         // Re-acquire if the camera track ends (OS reclaimed it). Not from a

@@ -6,6 +6,8 @@
  * front/back switching, and multi-camera detection.
  */
 
+import { exposureConstraint, isTuned, tuningVideoTier, type CameraTuning, type ExposureCaps } from './cameraTuning';
+
 export type Facing = 'user' | 'environment';
 
 export interface CameraOptions {
@@ -26,6 +28,12 @@ export interface CameraOptions {
    */
   keepPrimedMic?: boolean;
   deviceId?: string;
+  /**
+   * A tester's override (lib/cameraTuning.ts, `?cam=…&camfps=…`): its size and
+   * frame rate are asked first, then the usual tiers as the fallback. Exposure
+   * is applied after the stream opens, by applyExposureTuning.
+   */
+  tuning?: CameraTuning | null;
 }
 
 
@@ -116,9 +124,10 @@ function assertCameraCapable(): void {
  */
 export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaStream> {
   assertCameraCapable();
-  const { facingMode = 'user', withAudio = false, primeMic = false, keepPrimedMic = false, deviceId } = opts;
+  const { facingMode = 'user', withAudio = false, primeMic = false, keepPrimedMic = false, deviceId, tuning } = opts;
 
   const tiers: MediaTrackConstraints[] = [
+    ...(isTuned(tuning) ? [tuningVideoTier(tuning)] : []),
     { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
     { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
     {},
@@ -183,6 +192,31 @@ export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaSt
   }
 
   return stream;
+}
+
+/**
+ * Apply a tuning's exposure (manual shutter + ISO, or exposure compensation)
+ * to a running camera track. Best effort and never throws: an iPhone, or a
+ * browser without the Image Capture controls, keeps its auto-exposure.
+ * Resolves to what was applied, or why nothing was.
+ */
+export async function applyExposureTuning(
+  track: MediaStreamTrack | null | undefined,
+  tuning: CameraTuning | null | undefined,
+): Promise<string | null> {
+  if (!track || !isTuned(tuning)) return null;
+  let caps: ExposureCaps | null = null;
+  try {
+    caps = typeof track.getCapabilities === 'function' ? (track.getCapabilities() as ExposureCaps) : null;
+  } catch { caps = null; }
+  const { set, note } = exposureConstraint(tuning, caps);
+  if (!set) return note;
+  try {
+    await track.applyConstraints({ advanced: [set as MediaTrackConstraintSet] });
+    return 'applied';
+  } catch (e) {
+    return `refused (${e instanceof Error ? e.name : 'error'})`;
+  }
 }
 
 /**
