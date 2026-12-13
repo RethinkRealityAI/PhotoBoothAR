@@ -4,7 +4,7 @@
  *
  * Step 2 — the welcome page: what guests see when they scan the QR, and what
  * goes on the big screen. Three ways in (a template, a colour, your own
- * photo), an optional border and a line of welcome. Saves as the host goes,
+ * photo), an optional border and the line under the event name. Saves as the host goes,
  * into the SAME events.config.scene the live page reads.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -27,10 +27,13 @@ import WelcomePreview from '../WelcomePreview';
 import ImageFitTool from '../ImageFitTool';
 
 type Mode = 'template' | 'colour' | 'photo';
-/** What the options show: a background mode, the border, or the welcome line.
+/** What the options show: a background mode, the border, or the line under the name.
  *  Background · Border · Words are guided sub-steps (separate decisions); the
  *  three background modes stay tabs (three ways to make ONE choice). */
 type Tab = Mode | 'border' | 'words';
+
+/** Keeps the line to one or two lines under the name on a phone. */
+const TAGLINE_MAX = 80;
 
 const SOLIDS = ['#1A1740', '#2B2A8C', '#4840C6', '#0F4B5C', '#3B1F4F', '#7A2E4A', '#F4F2FA', '#FBE3DA', '#DDE9DF'];
 
@@ -43,7 +46,8 @@ function modeOf(s: EventScene | undefined): Mode {
 
 interface Draft {
   scene: EventScene | undefined;
-  intro: string;
+  /** The line under the event name (copy.tagline). */
+  tagline: string;
 }
 
 /** The background's three modes are tabs; Border and Words are not. */
@@ -57,7 +61,7 @@ export default function InviteStep() {
   const copy = (ev.config.copy && typeof ev.config.copy === 'object' ? ev.config.copy : {}) as Record<string, unknown>;
   const [d, setD] = useState<Draft>({
     scene: initialScene ?? { kind: 'template', id: 'beamwall' },
-    intro: typeof copy.welcomeIntro === 'string' ? copy.welcomeIntro : '',
+    tagline: typeof copy.tagline === 'string' ? copy.tagline : '',
   });
   const [mode, setMode] = useState<Mode>(modeOf(initialScene));
   const [bgTab, setBgTab] = useState<Mode>(modeOf(initialScene));
@@ -73,10 +77,13 @@ export default function InviteStep() {
   evRef.current = ev;
   useAutosave(d, (v) => {
     const cur = (evRef.current.config.copy && typeof evRef.current.config.copy === 'object' ? evRef.current.config.copy : {}) as Record<string, unknown>;
-    const intro = v.intro.trim();
+    const tagline = v.tagline.trim();
     const nextCopy = { ...cur };
-    if (intro) nextCopy.welcomeIntro = intro;
-    else delete nextCopy.welcomeIntro;
+    // Unchanged = untouched: a template's line stays replaceable by the
+    // go-live copy until the host actually edits it (eventCopy.copyPatch).
+    if (tagline === (typeof cur.tagline === 'string' ? cur.tagline.trim() : '')) return { scene: v.scene, copy: nextCopy };
+    if (tagline) { nextCopy.tagline = tagline; nextCopy.taglineByHost = true; }
+    else { delete nextCopy.tagline; delete nextCopy.taglineByHost; }
     return { scene: v.scene, copy: nextCopy };
   });
 
@@ -115,8 +122,8 @@ export default function InviteStep() {
   const previewCopy = useMemo(() => ({
     name: ev.name,
     dateLabel: formatEventDate(ymdFromIso(ev.starts_at)),
-    intro: d.intro.trim() || null,
-  }), [ev.name, ev.starts_at, d.intro]);
+    tagline: d.tagline.trim() || null,
+  }), [ev.name, ev.starts_at, d.tagline]);
   const image = d.scene?.kind === 'image' ? d.scene : null;
 
   const pickTab = (id: Mode) => { setBgTab(id); if (id !== mode) switchMode(id); };
@@ -269,16 +276,20 @@ export default function InviteStep() {
 
             {tab === 'words' && (
               <div>
-                <label className="wz-label" htmlFor="wz-intro">A line of welcome <span className="normal-case tracking-normal font-normal text-white/50">(optional)</span></label>
-                <textarea
-                  id="wz-intro"
-                  className="wz-input !min-h-[88px] py-3 !text-[16px] resize-none"
-                  maxLength={200}
-                  placeholder="Snap a photo, try on a look and watch it land on the live wall."
-                  value={d.intro}
-                  onChange={(e) => setD((p) => ({ ...p, intro: e.target.value }))}
+                <label className="wz-label" htmlFor="wz-tagline">The line under your event name <span className="normal-case tracking-normal font-normal text-white/50">(optional)</span></label>
+                <input
+                  id="wz-tagline"
+                  type="text"
+                  className="wz-input !text-[16px]"
+                  maxLength={TAGLINE_MAX}
+                  placeholder="Thirty, flirty and thriving."
+                  value={d.tagline}
+                  onChange={(e) => setD((p) => ({ ...p, tagline: e.target.value }))}
                 />
-                <p className="mt-1 text-right text-[12px] text-white/50">{d.intro.length}/200</p>
+                <p className="mt-1 flex justify-between gap-3 text-[12px] text-white/50">
+                  <span>Short reads best: it sits right under the name.</span>
+                  <span>{d.tagline.length}/{TAGLINE_MAX}</span>
+                </p>
               </div>
             )}
             </BackgroundPanel>

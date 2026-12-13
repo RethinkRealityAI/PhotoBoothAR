@@ -37,7 +37,10 @@ export type SentBlock = 'keep' | 'optin' | 'handoff' | 'wall' | 'more';
 /**
  * The order of the Sent screen's blocks (platform).
  *
- *   own phone:    keep, album email, wall, take another / my media, hand-off QR
+ *   own phone:    keep, album email, wall, take another. No hand-off QR:
+ *                 the photo is already on this guest's phone, and Share
+ *                 reaches a friend faster than a QR (Dapo, 2026-12-12:
+ *                 fewer buttons and options on this screen).
  *   shared phone: hand-off QR first (the guest standing there needs it now;
  *                 Download would land on the booth phone, not theirs), then
  *                 keep, wall and take another. No album email box: it holds
@@ -56,6 +59,5 @@ export function sentScreenBlocks(opts: { shared: boolean; canOptIn: boolean; has
     ...(opts.canOptIn ? ['optin' as const] : []),
     'wall',
     'more',
-    ...(handoff ? ['handoff' as const] : []),
   ];
 }

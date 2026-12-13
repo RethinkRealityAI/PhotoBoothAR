@@ -35,7 +35,7 @@ export interface Box { left: number; top: number; width: number; height: number;
 
 export type Side = 'left' | 'right' | 'centre';
 
-export type StopId = 'hero' | 'story' | 'pick' | 'try' | 'pricing' | 'start';
+export type StopId = 'hero' | 'story' | 'pick' | 'try' | 'pricing' | 'faq' | 'start';
 
 export interface StopDef {
   id: StopId;
@@ -55,7 +55,9 @@ export const STOPS: StopDef[] = [
   { id: 'pick', label: 'For you', side: 'left', night: 1 },
   { id: 'try', label: 'Try it', side: 'centre', night: 0.9 },
   { id: 'pricing', label: 'Pricing', side: 'right', night: 0.6 },
-  { id: 'start', label: 'Start', side: 'left', night: 0.35 },
+  // He stands beside the questions (2026-12-13), so the close moves him to the right.
+  { id: 'faq', label: 'FAQ', side: 'left', night: 0.5 },
+  { id: 'start', label: 'Start', side: 'right', night: 0.35 },
 ];
 
 export function stopIndex(id: StopId): number {

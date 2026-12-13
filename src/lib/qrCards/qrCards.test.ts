@@ -19,7 +19,7 @@ import {
   templateById,
   type QrCardDesign,
 } from './model';
-import { fitText, MIN_QR_IN, planCard, planImages, type CardOp, type Measure, type Rect } from './layout';
+import { backdropAt, fitText, inkOver, MAX_SCRIM, MIN_QR_IN, MIN_TEXT, planCard, planImages, TARGET_CONTRAST, type CardOp, type Measure, type Rect } from './layout';
 import { qrMatrix, qrRuns } from './qrMatrix';
 import { buildPdf, pdfString } from './pdf';
 
@@ -61,6 +61,17 @@ describe('template library', () => {
       }
       expect(t.art.portrait.aspect, t.id).toBeLessThan(1);
       expect(t.art.landscape.aspect, t.id).toBeGreaterThan(1);
+    }
+  });
+
+  it('knows how light every part of every scene is (for placing and inking the words)', () => {
+    for (const t of QR_TEMPLATES) {
+      for (const [o, a] of [['portrait', t.art.portrait], ['landscape', t.art.landscape]] as const) {
+        const g = a.backdrop;
+        expect(g, `${t.id} ${o} has no backdrop grid: run scripts/qr-card-art/backdrop-grid.py`).toBeDefined();
+        if (g === undefined) continue;
+        expect(atob(g.cells).length, `${t.id} ${o}`).toBe(g.cols * g.rows);
+      }
     }
   });
 
@@ -141,6 +152,46 @@ describe('design model', () => {
   });
 });
 
+describe('inkOver', () => {
+  const LIGHT = '#FFF6EC';
+  const DARK = '#1B1640';
+  it('picks light ink on dark art and dark ink on pale art, with no shade', () => {
+    expect(inkOver(LIGHT, DARK, { lo: 0.01, hi: 0.03, busy: 0.05 }, 4.5, 'dark')).toMatchObject({ tone: 'light', scrim: 0 });
+    expect(inkOver(LIGHT, DARK, { lo: 0.7, hi: 0.8, busy: 0.05 }, 4.5, 'light')).toMatchObject({ tone: 'dark', scrim: 0 });
+  });
+  it('shades words over art that spans dark to bright (the edge of a moon), and the shade reaches the target', () => {
+    const k = inkOver(LIGHT, DARK, { lo: 0.02, hi: 0.75, busy: 0.6 }, 4.5, 'light');
+    expect(k.tone).toBe('light');
+    expect(k.scrim).toBeGreaterThan(0.3);
+    expect(k.contrast).toBeGreaterThanOrEqual(4.49);
+  });
+  it('gives busy art a little shade even when the contrast already passes', () => {
+    expect(inkOver(LIGHT, DARK, { lo: 0.0, hi: 0.05, busy: 0.5 }, 4.5, 'light').scrim).toBeGreaterThan(0);
+  });
+  it('keeps the old fixed ink when a scene has no grid', () => {
+    expect(inkOver(LIGHT, DARK, null, 4.5, 'dark')).toEqual({ tone: 'dark', scrim: 0, contrast: 0 });
+  });
+});
+
+describe('the moon card (moonlit-arch, portrait)', () => {
+  it('never prints the message on the moon or its glow', () => {
+    const t = templateById('moonlit-arch');
+    for (const size of QR_SIZES.map((s) => s.id)) {
+      const d = { ...defaultDesign(EVENT, t.id), orientation: 'portrait' as const, size };
+      const plan = planCard(d, t, measure);
+      const scene = plan.ops.find((o): o is Extract<CardOp, { kind: 'scene' }> => o.kind === 'scene');
+      const msg = plan.ops.find((o): o is Extract<CardOp, { kind: 'text' }> => o.kind === 'text' && o.role === 'message');
+      expect(scene).toBeDefined();
+      expect(msg).toBeDefined();
+      if (scene === undefined || msg === undefined) continue;
+      const bg = backdropAt(t.art.portrait, scene.rect, textRect(msg));
+      // Under the message: night sky, nothing near moonlight.
+      expect(bg?.hi ?? 1, size).toBeLessThan(0.3);
+      expect(msg.scrim, size).toBe(0);
+    }
+  });
+});
+
 describe('fitText', () => {
   const font = { family: 'X', weight: 400, style: 'normal' as const };
   it('shrinks until the text fits its lines', () => {
@@ -203,6 +254,11 @@ describe('planCard (every template × orientation × size)', () => {
                 expect(overlap(r, plan.spot), `${op.role} covers the code's spot`).toBe(false);
                 expect(['headline', 'names', 'date', 'message']).toContain(op.role);
                 for (const l of op.lines) expect(measure(l.toUpperCase() === l ? l : l, op.font, op.size)).toBeLessThanOrEqual(op.w * 1.5);
+                // Readable on the art under it, at a size that prints legibly.
+                expect(op.contrast, `${op.role} contrast on the art`).toBeGreaterThanOrEqual(TARGET_CONTRAST[op.role] - 0.01);
+                expect(op.scrim).toBeGreaterThanOrEqual(0);
+                expect(op.scrim).toBeLessThanOrEqual(MAX_SCRIM);
+                expect(op.size, `${op.role} too small to print`).toBeGreaterThanOrEqual(MIN_TEXT[op.role] - 0.01);
               }
             }
             // Text blocks never overlap each other.

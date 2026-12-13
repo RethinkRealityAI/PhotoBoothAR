@@ -66,6 +66,9 @@ export interface AlbumOptInCardProps {
   /** Event name for the headline ("…from Ada & Tunde"). */
   eventName?: string;
   className?: string;
+  /** One row (icon, title, field, button) for a wide page with room to
+   *  spare: the welcome page from tablets up. */
+  inline?: boolean;
 }
 
 /**
@@ -76,12 +79,82 @@ export interface AlbumOptInCardProps {
  * over because nothing seemed to happen.
  */
 export const AlbumOptInCard = forwardRef<HTMLInputElement, AlbumOptInCardProps>(function AlbumOptInCard(
-  { look, phase, email, note, onEmail, onSubmit, eventName, className = '' },
+  { look, phase, email, note, onEmail, onSubmit, eventName, className = '', inline = false },
   inputRef,
 ) {
   const L = LOOKS[look];
   const saving = phase === 'saving';
   const errorId = useId();
+  if (inline && phase === 'done') {
+    return (
+      <div role="status" className={`${L.card} relative flex min-h-[60px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left animate-rise-in ${className}`}>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={ICON_BG}>
+          <MailCheck className="h-[18px] w-[18px]" aria-hidden />
+        </span>
+        <span className={`min-w-0 flex-1 font-sans text-[14px] leading-snug ${L.muted}`}>
+          <span className={`font-semibold ${L.ink}`}>You’re on the list.</span> The album lands in your inbox after the event.
+        </span>
+      </div>
+    );
+  }
+  if (inline) {
+    return (
+      <form
+        noValidate
+        onSubmit={onSubmit}
+        aria-busy={saving}
+        className={`${L.card} relative rounded-2xl px-2.5 py-2.5 text-left ${className}`}
+      >
+        <div className="flex items-center gap-3">
+          <span className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={ICON_BG}>
+            <Mail className="h-[18px] w-[18px]" aria-hidden />
+          </span>
+          <span className={`hidden shrink-0 whitespace-nowrap font-sans text-[14px] font-semibold ${L.ink} md:block`}>
+            Get every photo by email
+          </span>
+          <input
+            ref={inputRef}
+            type="email"
+            name="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            placeholder="you@example.com"
+            aria-label={eventName ? `Your email for the album from ${eventName}` : 'Your email address for the album'}
+            aria-invalid={phase === 'error' ? true : undefined}
+            aria-describedby={phase === 'error' && note ? errorId : undefined}
+            value={email}
+            readOnly={saving}
+            onChange={(e) => onEmail(e.target.value.slice(0, 320))}
+            maxLength={320}
+            // 16px: iOS zooms the page into any smaller field.
+            className={`min-h-11 w-full min-w-0 flex-1 rounded-xl px-3.5 font-sans text-[16px] outline-none transition-colors ${L.field}`}
+          />
+          <button
+            type="submit"
+            aria-disabled={saving}
+            className={`pressable inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 font-label text-[12px] font-semibold uppercase tracking-wide transition-all active:scale-95 ${L.cta} ${saving ? 'brightness-95' : 'hover:brightness-110'}`}
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+            {saving ? 'Saving…' : 'Send me the album'}
+          </button>
+        </div>
+        {phase === 'error' && note && (
+          <p
+            id={errorId}
+            role="alert"
+            className={`mt-2 flex items-start gap-2 rounded-xl px-3 py-2 font-sans text-[13px] font-medium leading-snug ${L.chip}`}
+          >
+            <AlertCircle className="mt-px h-4 w-4 shrink-0" style={{ color: 'var(--color-accent)' }} aria-hidden />
+            {note}
+          </p>
+        )}
+      </form>
+    );
+  }
   if (phase === 'done') {
     return (
       <div role="status" className={`${L.card} relative flex items-center gap-3 rounded-2xl px-4 py-4 text-left animate-rise-in ${className}`}>

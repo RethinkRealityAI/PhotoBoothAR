@@ -166,7 +166,7 @@ export default function BasicsStep(props: Props) {
 function previewOf(f: Fields, scene: EventScene | undefined) {
   return {
     scene,
-    copy: { name: f.name.trim(), dateLabel: f.noDate ? null : formatEventDate(f.date), intro: null },
+    copy: { name: f.name.trim(), dateLabel: f.noDate ? null : formatEventDate(f.date), tagline: null },
   };
 }
 

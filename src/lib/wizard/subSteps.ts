@@ -32,7 +32,7 @@ export type WallSubStep = 'style' | 'layout' | 'background' | 'photos' | 'arriva
 export const WELCOME_SUBSTEPS: readonly SubStepDef<WelcomeSubStep>[] = [
   { id: 'background', label: 'Background', hint: 'A template, a colour or your own photo behind your welcome page.' },
   { id: 'border', label: 'Border', hint: 'An optional border around the page.' },
-  { id: 'words', label: 'Words', hint: 'A line of welcome in your own words.' },
+  { id: 'words', label: 'Words', hint: 'A short line under your event name, in your own words.' },
 ];
 
 export const POWERUPS_SUBSTEPS: readonly SubStepDef<PowerUpsSubStep>[] = [

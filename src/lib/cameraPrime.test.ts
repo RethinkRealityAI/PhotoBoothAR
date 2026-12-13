@@ -48,6 +48,19 @@ describe('getCameraStream primeMic', () => {
     expect(mic!.stopped).toBe(true);
   });
 
+  it('keepPrimedMic leaves the granted microphone live on the stream (one open, nothing released)', async () => {
+    let mic: { stopped: boolean } | null = null;
+    const calls = stubGum((c) => {
+      const f = fakeStream(c.audio !== false);
+      if (c.audio !== false) mic = f.tracks[1];
+      return f;
+    });
+    const s = await getCameraStream({ primeMic: true, keepPrimedMic: true });
+    expect(calls).toHaveLength(1);
+    expect(s.getAudioTracks()).toHaveLength(1);
+    expect(mic!.stopped).toBe(false);
+  });
+
   it('a refused microphone never costs the camera: same picture request again, without sound', async () => {
     const calls = stubGum((c) => {
       if (c.audio !== false) throw named('NotAllowedError');

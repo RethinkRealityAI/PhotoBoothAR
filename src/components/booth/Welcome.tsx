@@ -5,7 +5,7 @@
  * The hero sits inside an ornate card with an animated accent sheen border that
  * slowly sweeps light around the frame — a premium, magical first impression.
  */
-import { useEffect, useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Camera, Images } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -19,14 +19,14 @@ import { themeTone } from '../../lib/themePacks';
 import SceneBackdrop from '../theme/SceneBackdrop';
 import LiveWallField from '../theme/LiveWallField';
 import { WALL_FIELD_SAMPLES } from '../theme/samplePhotos';
-import BoothViewfinder from '../theme/BoothViewfinder';
+import BoothViewfinder, { useFitPhoneWidth } from '../theme/BoothViewfinder';
 import PageBorder from '../theme/PageBorder';
 import ThemePackBackdrop, { hasThemeBackdrop, useBackdropReplay } from '../theme/ThemePackBackdrop';
 import { useBoothScreen } from '../theme/useBoothShot';
 import EventBackground from '../ui/EventBackground';
 import PostImage from '../ui/PostImage';
 import { recentWallPhotos, wallFieldPhotos } from '../../lib/scenePage';
-import { BOOTH_KIND, BOOTH_PITCH } from '../../lib/boothPitch';
+import { BOOTH_KIND } from '../../lib/boothPitch';
 import { isPrivateTry } from '../../lib/privateTry';
 
 /** Platform legal routes (/privacy, /terms) only exist in runtime multi-tenant
@@ -73,6 +73,8 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
   const latest = useMemo(() => recentWallPhotos(posts, 4), [posts]);
   // The event's frame on a stand-in guest, never a wall photo.
   const screen = useBoothScreen();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const fitWidth = useFitPhoneWidth(boxRef);
   const at = (delay: number) =>
     reduced ? { delay: 0, duration: 0.2 } : { delay, duration: 0.5, ease: [0.16, 1, 0.3, 1] as const };
   return (
@@ -99,33 +101,28 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
       )}
 
       <div className="relative z-40 h-full overflow-y-auto overflow-x-hidden">
-        <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-x-14 gap-y-5 px-7 pt-safe-top pb-safe-bottom [--safe-top:2rem] [--safe-bottom:1.75rem] sm:px-12 lg:flex-row">
+        {/* Phones: badge and name, the booth filling the height left, then
+            the ways out and the promise, all on one screen (no scrolling). */}
+        <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-x-14 gap-y-3 px-5 pt-safe-top pb-safe-bottom [--safe-top:1.25rem] [--safe-bottom:0.75rem] sm:gap-y-5 sm:px-12 lg:flex-row lg:[--safe-top:2rem] lg:[--safe-bottom:1.75rem]">
           {/* ── The name and the room's pulse ── */}
           <div className="flex min-w-0 flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left">
             {/* The product line beside the event's badge (Dapo, 2026-11-25:
                 "much bigger and a little bit more prominent"). */}
-            <motion.div className="flex items-center gap-3.5 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
-              <Emblem size={56} className="shrink-0" />
-              <span className="max-w-[16ch] text-left font-sans text-[19px] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:max-w-none sm:text-[22px]">
+            <motion.div className="flex items-center gap-2.5 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
+              <Emblem size={40} className="shrink-0 sm:hidden" />
+              <Emblem size={56} className="hidden shrink-0 sm:block" />
+              <span className="whitespace-nowrap text-left font-sans text-[16px] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:text-[22px]">
                 {BOOTH_KIND}
               </span>
             </motion.div>
             <motion.h1
-              className="sc-display mt-3 max-w-[13ch] break-words text-[clamp(38px,10vw,84px)] font-semibold leading-[0.98] sc-ink"
+              className="sc-display mt-2 max-w-[16ch] text-balance break-words text-[clamp(34px,10vw,84px)] font-semibold leading-[0.98] sc-ink sm:mt-3"
               initial={{ opacity: 0, y: reduced ? 0 : 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={at(0.1)}
             >
               {eventName}
             </motion.h1>
-            <motion.p
-              className="mt-3 max-w-[30ch] font-sans text-[15px] leading-snug sc-muted sm:text-[17px]"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={at(0.16)}
-            >
-              {BOOTH_PITCH}
-            </motion.p>
 
             {latest.length > 0 && (
               <motion.ul
@@ -153,11 +150,14 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
 
           {/* ── The booth itself: its shutter is the way in ── */}
           <motion.div
-            className="flex shrink-0 flex-col items-center"
+            ref={boxRef}
+            className="relative min-h-[340px] w-full flex-1 lg:min-h-0 lg:w-auto lg:flex-none lg:shrink-0"
             initial={{ opacity: 0, y: reduced ? 0 : 14, scale: reduced ? 1 : 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={at(0.14)}
           >
+            {/* Out of flow below desktop: the box is the height left over. */}
+            <div className="absolute inset-0 flex items-center justify-center lg:static">
             <BoothViewfinder
               to=""
               onShutter={onStart}
@@ -165,24 +165,18 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
               frameUrl={screen?.frame}
               previewUrl={screen?.photo}
               widthClass="w-[min(72vw,calc(54svh*0.4766),320px)] lg:w-[min(28vw,calc(76vh*0.4766),360px)]"
+              style={fitWidth ? { width: fitWidth } : undefined}
             />
+            </div>
           </motion.div>
 
-          {/* Phones: the latest row, the ways out and the promise sit under the booth. */}
+          {/* Phones: the ways out and the promise sit under the booth (the
+              latest-photos row is desktop only: the wall behind shows them). */}
           <motion.div className="flex flex-col items-center lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.26)}>
-            {latest.length > 0 && (
-              <ul aria-label="Latest photos on the wall" className="flex gap-1.5">
-                {latest.map((p) => (
-                  <li key={p.id} className="sc-glass relative w-[40px] overflow-hidden rounded-[9px] p-[2px]">
-                    <PostImage src={p.image_url} alt="" displayWidth={40} className="aspect-[9/16] w-full rounded-[7px] object-cover" />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-2 flex items-center justify-center gap-1">
+            <div className="flex items-center justify-center gap-1">
               <SplashLinks basePath={basePath} />
             </div>
-            <div className="mt-1 text-center">
+            <div className="mt-0.5 text-center [&_p]:max-w-[46ch] [&_p]:text-[11px] [&_p]:leading-snug sm:[&_p]:text-[12px]">
               <PrivacyLine />
             </div>
           </motion.div>
@@ -255,10 +249,14 @@ export function PrivacyLine() {
   }
   return (
     <p className="sc-privacy max-w-[40ch] font-sans text-[12px] leading-relaxed sc-faint">
-      The camera runs on your device. Your photo only leaves it when you send it to the wall.
+      {/* The same promise in fewer words on the platform (2026-12-12, so the
+          welcome page fits a phone without scrolling); legacy keeps its line. */}
+      {IS_LEGACY_BUILD
+        ? 'The camera runs on your device. Your photo only leaves it when you send it to the wall.'
+        : 'The camera runs on your phone and nothing leaves it until you send it.'}
       {!IS_LEGACY_BUILD && (
         <>
-          {' '}Photos you send show on the event’s big screen and in its online album, which anyone with the link can view.
+          {' '}Sent photos show on the big screen and in the event’s online album, open to anyone with the link.
           {' '}By continuing you agree to our{' '}
           <Link to="/privacy" className="underline underline-offset-2 sc-muted">
             privacy policy

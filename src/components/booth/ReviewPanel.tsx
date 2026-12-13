@@ -22,7 +22,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Download, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX } from 'lucide-react';
+import { Download, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Aperture, X } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import { getGuestName } from '../../lib/session';
 import { haptic } from '../../lib/haptics';
@@ -35,6 +35,8 @@ import { isPrivateTry } from '../../lib/privateTry';
 import TagEditor from '../tags/TagEditor';
 import { useTagSuggestions } from '../tags/useTagSuggestions';
 import { EMPTY_TAGGING, isEmptyTagging, type PostTagging } from '../../lib/postTags';
+import { RETOUCH_LOOKS, retouchLook } from '../../lib/retouch';
+import type { TouchUpChoice, TouchUpUi } from './useTouchUp';
 
 interface Props {
   dataUrl: string;             // JPEG data-url for image; object URL for video
@@ -46,11 +48,19 @@ interface Props {
   selectedChallenge?: Challenge | null;
   /** The in-memory capture bytes (videos), so saving skips a re-read. */
   blob?: Blob | null;
+  /** Colour Touch up looks (platform photos only; absent = no button).
+   *  Booth owns the grade: with a look on, `dataUrl` IS the touched-up photo. */
+  touchUp?: TouchUpUi;
 }
+
+const TOUCH_UP_CHOICES: { id: TouchUpChoice; label: string }[] = [
+  { id: 'original', label: 'Original' },
+  ...RETOUCH_LOOKS.map((l) => ({ id: l.id, label: l.label })),
+];
 
 export default function ReviewPanel({
   dataUrl, mediaType = 'image', durationMs,
-  onRetake, onSend, selectedChallenge, blob,
+  onRetake, onSend, selectedChallenge, blob, touchUp,
 }: Props) {
   const { eventId, config, basePath, source } = useEvent();
   /** Platform booths get separate labelled Download and Share buttons (real
@@ -76,6 +86,10 @@ export default function ReviewPanel({
   // react-router, event-scoped by basePath; the old raw hrefs full-reloaded
   // onto the default event and lost the shot).
   const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
+  /** Holding the photo shows the untouched capture (before/after). */
+  const [peekOriginal, setPeekOriginal] = useState(false);
+  const comparable = !!touchUp?.look && !!touchUp.originalUrl;
+  const shownPhoto = comparable && peekOriginal ? touchUp!.originalUrl! : dataUrl;
   const nameInputRef = useRef<HTMLInputElement>(null);
   /** Photo tags: platform booths, never the private homepage demo (its wall
    *  is this phone alone, so there is nobody to find the photo). */
@@ -174,13 +188,37 @@ export default function ReviewPanel({
             />
           ) : (
             <img
-              src={dataUrl}
-              alt="Your captured photo"
-              className="max-h-full max-w-full object-contain rounded-2xl shadow-2xl glow-soft"
+              src={shownPhoto}
+              alt={touchUp?.look ? (peekOriginal ? 'Your photo, before the touch up' : `Your photo, ${(retouchLook(touchUp.look)?.label ?? 'touched up')}`) : 'Your captured photo'}
+              draggable={false}
+              onPointerDown={comparable ? () => setPeekOriginal(true) : undefined}
+              onPointerUp={comparable ? () => setPeekOriginal(false) : undefined}
+              onPointerLeave={comparable ? () => setPeekOriginal(false) : undefined}
+              onPointerCancel={comparable ? () => setPeekOriginal(false) : undefined}
+              onContextMenu={comparable ? (e) => e.preventDefault() : undefined}
+              className={`max-h-full max-w-full object-contain rounded-2xl shadow-2xl glow-soft${comparable ? ' select-none [-webkit-touch-callout:none]' : ''}`}
               style={{ border: '1px solid rgba(var(--accent-rgb),0.2)' }}
             />
           )}
+          {/* A shine sweeps the photo as the touch up lands. */}
+          <AnimatePresence>
+            {touchUp?.look && !touchUp.busy && !reduced && (
+              <motion.span
+                key={`shine-${touchUp.look}`}
+                aria-hidden
+                initial={{ x: '-130%', opacity: 0 }}
+                animate={{ x: ['-130%', '130%'], opacity: [0, 1, 0] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.9, ease: [0.4, 0, 0.2, 1] }}
+                className="pointer-events-none absolute inset-y-0 left-1/2 w-1/2 -translate-x-1/2 -skew-x-12"
+                style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.32), transparent)' }}
+              />
+            )}
+          </AnimatePresence>
         </motion.div>
+        {touchUp && (
+          <TouchUpControls touchUp={touchUp} disabled={submitted} peeking={peekOriginal} comparable={comparable} reduced={reduced} />
+        )}
         {mediaType === 'video' && (
           <button
             type="button"
@@ -206,8 +244,9 @@ export default function ReviewPanel({
           zero the padding on every non-notch device. Without it the Send button
           sat under the iPhone home indicator. */}
       <div className="w-full glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3">
-        {/* Challenge chip */}
-        {selectedChallenge && (
+        {/* Challenge chip (legacy only: platform keeps this screen to the
+            photo and its few actions). */}
+        {selectedChallenge && !platform && (
           <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gold-400/10 border border-gold-400/20">
             <span className="text-lg">{selectedChallenge.emoji}</span>
             <div>
@@ -340,8 +379,10 @@ export default function ReviewPanel({
                   </span>
                 </div>
 
-                {/* Explore — reachable whether or not you send to the wall */}
-                <div className="flex gap-2">
+                {/* Explore — reachable whether or not you send to the wall.
+                    Legacy only: platform guests get the live wall's menu bar
+                    on the Sent! screen instead of a third row of links here. */}
+                {!platform && <div className="flex gap-2">
                   {([
                     { to: `${basePath}/wall`, icon: <GalleryIcon size={15} />, label: 'Wall' },
                     { to: `${basePath}/me`, icon: <MediaStackIcon size={15} />, label: 'My Media' },
@@ -361,7 +402,7 @@ export default function ReviewPanel({
                       <span className={`font-label uppercase tracking-wide ${micro('text-[9px]')}`}>{l.label}</span>
                     </Link>
                   ))}
-                </div>
+                </div>}
               </div>
             </motion.div>
           )}
@@ -409,5 +450,104 @@ export default function ReviewPanel({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * Touch up: one lens button, then a strip of the looks as live thumbnails of
+ * THIS photo, so a guest picks by eye instead of by name. The first open
+ * already puts Natural Fix on; Original is always one tap away.
+ */
+function TouchUpControls({ touchUp, disabled, peeking, comparable, reduced }: {
+  touchUp: TouchUpUi;
+  disabled: boolean;
+  peeking: boolean;
+  comparable: boolean;
+  reduced: boolean;
+}) {
+  const { look, busy, open, thumbs } = touchUp;
+  const current: TouchUpChoice = busy ?? look ?? 'original';
+  const pillLabel = busy ? 'Touching up…' : look ? (retouchLook(look)?.label ?? 'Touch up') : 'Touch up';
+  return (
+    <>
+      <div className="absolute top-4 right-4 flex flex-col items-end gap-1.5">
+        <button
+          type="button"
+          onClick={touchUp.onToggleOpen}
+          disabled={disabled}
+          aria-expanded={open}
+          aria-label={open ? 'Close Touch up' : look ? `Touch up: ${(retouchLook(look)?.label ?? 'Touch up')}. Change look` : 'Touch up your photo'}
+          className={`pressable flex min-h-11 items-center gap-1.5 rounded-full px-4 font-label text-[11px] uppercase tracking-wide transition-all disabled:opacity-80 ${
+            look ? 'bg-foil text-[color:var(--on-accent)] glow-accent' : 'liquid-glass-raised text-ivory'
+          }`}
+        >
+          {open
+            ? <X className="h-4 w-4" aria-hidden />
+            : <Aperture className={`h-4 w-4${busy && !reduced ? ' animate-spin [animation-duration:1.6s]' : ''}`} aria-hidden />}
+          {pillLabel}
+        </button>
+        {comparable && !open && (
+          <span className="rounded-full bg-black/40 px-2.5 py-1 font-sans text-[10px] text-ivory/85 backdrop-blur-sm" aria-hidden>
+            {peeking ? 'Before' : 'Hold photo to compare'}
+          </span>
+        )}
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="looks"
+            role="radiogroup"
+            aria-label="Touch up looks"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: reduced ? 0.12 : 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute inset-x-3 bottom-3 z-10"
+          >
+            {/* liquid-glass-raised sets position: relative, so the glass is an
+                inner layer and the positioning stays on the wrapper. */}
+            <div className="mx-auto flex max-w-sm justify-center gap-2 rounded-3xl liquid-glass-raised p-2.5">
+            {TOUCH_UP_CHOICES.map((c, i) => {
+              const selected = current === c.id;
+              const grading = busy === c.id;
+              const thumb = thumbs[c.id];
+              return (
+                <motion.button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={disabled}
+                  onClick={() => { if (!selected || grading) touchUp.onPick(c.id); }}
+                  initial={reduced ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: reduced ? 0 : 0.04 * i, duration: 0.24 }}
+                  className="pressable group flex min-w-0 flex-1 flex-col items-center gap-1.5"
+                >
+                  <span
+                    className={`relative block aspect-[9/16] w-full max-w-[64px] overflow-hidden rounded-xl transition-all ${
+                      selected ? 'ring-2 ring-[color:var(--color-accent)] ring-offset-2 ring-offset-black/40' : 'ring-1 ring-white/15 opacity-85 group-hover:opacity-100'
+                    }`}
+                  >
+                    {thumb
+                      ? <img src={thumb} alt="" draggable={false} className="h-full w-full object-cover" />
+                      : <span className={`block h-full w-full bg-white/10${reduced ? '' : ' animate-pulse'}`} />}
+                    {grading && (
+                      <span className="absolute inset-0 grid place-items-center bg-black/35">
+                        <Aperture className={`h-5 w-5 text-white${reduced ? '' : ' animate-spin [animation-duration:1.6s]'}`} aria-hidden />
+                      </span>
+                    )}
+                  </span>
+                  <span className={`w-full text-center font-sans text-[10px] leading-tight ${selected ? 'text-ivory font-semibold' : 'text-ivory/70'}`}>
+                    {c.label}
+                  </span>
+                </motion.button>
+              );
+            })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

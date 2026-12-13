@@ -578,13 +578,10 @@ export default function Branding() {
                 ignores blanks). Only DB events ever carry these keys. */}
             {isDbEvent && (
               <>
-                <TextArea
-                  label="Welcome intro (guest welcome page)"
-                  value={draft.welcomeIntro}
-                  onChange={(v) => patch({ welcomeIntro: v })}
-                  placeholder={config.copy.welcomeIntro ?? 'Leave blank for the built-in intro'}
-                  rows={2}
-                />
+                {/* No welcome-intro box: the platform welcome page stopped
+                    showing that line on 2026-12-12 (Dapo: declutter). The
+                    tagline above is the line under the event name. The
+                    stored value still round-trips through the draft. */}
                 <TextArea
                   label="Keepsake email intro"
                   value={draft.keepsakeIntro}

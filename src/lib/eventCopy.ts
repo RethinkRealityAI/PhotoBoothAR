@@ -61,6 +61,11 @@ export function copyPatch(existing: unknown, gen: GeneratedCopy, now: string): {
     const v = current[k];
     if (typeof v === 'string' && v.trim() !== '') own[k] = v;
   }
+  // The line under the event name, when the host wrote it in the setup
+  // wizard (`taglineByHost`): a template's tagline is still replaced.
+  if (current.taglineByHost === true && typeof current.tagline === 'string' && current.tagline.trim() !== '') {
+    own.tagline = current.tagline;
+  }
   return { copy: { ...current, ...gen, ...own, generatedAt: now } };
 }
 
