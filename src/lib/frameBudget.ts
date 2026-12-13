@@ -93,5 +93,18 @@ export function runPreCompositeRender(now: number): void {
 /* Counters for the tester readout (?trackdebug)                       */
 /* ------------------------------------------------------------------ */
 
-/** Monotonic counts; the readout turns deltas into per-second rates. */
-export const boothFrameCounters = { composite: 0, render3d: 0 };
+/**
+ * Monotonic counts; the readout turns deltas into per-second rates.
+ * `picture` = composites whose CAMERA picture was a new one. With a Prop on a
+ * platform booth the stage draws the tracker's frame, which only changes when
+ * the tracker hands one over, so this can sit well under `composite`: it is
+ * the rate a guest actually sees behind the Prop.
+ */
+export const boothFrameCounters = { composite: 0, render3d: 0, picture: 0 };
+
+/** Where the composite's camera picture comes from right now. */
+export type BoothPictureKind = 'live' | 'tracked' | 'world';
+/** The camera picture of the last preview composite, for the tester panel. */
+export const boothPicture: { kind: BoothPictureKind; width: number; height: number } = {
+  kind: 'live', width: 0, height: 0,
+};

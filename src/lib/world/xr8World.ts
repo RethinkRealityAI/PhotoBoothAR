@@ -43,6 +43,10 @@ import {
   domeRotation, easeSkyline, headingOf, skyEffect, skylineElevation, SKY_MIN_SHARE, type SkyEffectId,
 } from './skyFx';
 import { SkyPass, skyTextCanvas } from './skyShader';
+import {
+  describeVideoAsk, tuneWorldConstraints, worldCameraFrom, worldCameraInfo, worldCameraWatched, worldPixelRatio,
+  type WorldCameraAsk,
+} from './worldCamera';
 
 export const XR8_BINARY_VERSION = '1.0.0';
 export const XR8_BINARY_URL = `https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@${XR8_BINARY_VERSION}/dist/xr.js`;
@@ -194,6 +198,10 @@ export class WorldSession {
   private lightMs = 0;
   private lightRow = 0;
   private lightPx: Uint8Array | null = null;
+  /** Tester switches (lib/world/worldCamera.ts); none in a guest's URL. */
+  private readonly search: string = typeof location !== 'undefined' ? location.search : '';
+  private readonly camAsk: WorldCameraAsk | null = worldCameraFrom(this.search);
+  private untuneCamera: (() => void) | null = null;
   tracking: WorldTracking = 'UNKNOWN';
   /** Bumped on any change the DOM shows (status, settled). */
   onChange: (() => void) | null = null;
@@ -228,7 +236,8 @@ export class WorldSession {
    */
   sizeTo(cssW: number, cssH: number): void {
     if (!(cssW > 0) || !(cssH > 0)) return;
-    const dpr = Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2);
+    // The screen's ratio, at most 2 (a tester's `?wdpr=` moves the cap).
+    const dpr = worldPixelRatio(this.search, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
     let w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     const long = Math.max(w, h);
     if (long > 1920) { const k = 1920 / long; w = Math.round(w * k); h = Math.round(h * k); }
@@ -253,11 +262,18 @@ export class WorldSession {
 
     this.streamPromise = new Promise<MediaStream>((resolve, reject) => {
       let settled = false;
-      const ok = (s: MediaStream) => { if (!settled) { settled = true; window.clearTimeout(t); resolve(s); } };
+      const ok = (s: MediaStream) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(t);
+        this.releaseCameraRequests();
+        resolve(s);
+      };
       const fail = (e: Error) => {
         if (settled) return;
         settled = true;
         window.clearTimeout(t);
+        this.releaseCameraRequests();
         this.error = e.message;
         this.stop();
         reject(e);
@@ -364,6 +380,7 @@ export class WorldSession {
         }
         modules.push(module);
         XR8.addCameraPipelineModules(modules);
+        this.watchCameraRequests();
         XR8.run({
           canvas: this.canvas,
           webgl2: this.gl instanceof WebGL2RenderingContext,
@@ -376,6 +393,47 @@ export class WorldSession {
       }
     });
     return this.streamPromise;
+  }
+
+  /* --------------------------- tester: camera --------------------------- */
+
+  /**
+   * TESTERS ONLY (`?wcam=` / `?wcamfps=` / the `?perf` panel): the engine opens
+   * the camera itself with a size from its own list (640x480 on Samsung
+   * Internet). While it does, its getUserMedia request passes through here: it
+   * is noted for the panel and, with a switch, our size is written in as
+   * `ideal`. The engine file itself is untouched. Undone as soon as the camera
+   * stream is in (or the start fails); a guest's page never gets here.
+   */
+  private watchCameraRequests(): void {
+    if (this.untuneCamera !== null || !worldCameraWatched(this.search)) return;
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!md || typeof md.getUserMedia !== 'function') return;
+    const ask = this.camAsk;
+    const original = md.getUserMedia;
+    const wrapped = (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
+      let sent = constraints;
+      try {
+        if (constraints?.video !== undefined && constraints.video !== false) {
+          worldCameraInfo.engineAsked = describeVideoAsk(constraints.video);
+          if (ask !== null) sent = tuneWorldConstraints(constraints, ask);
+          worldCameraInfo.sentAsked = describeVideoAsk(sent?.video);
+        }
+      } catch {
+        sent = constraints; // never stand between the engine and the camera
+      }
+      return original.call(md, sent);
+    };
+    md.getUserMedia = wrapped;
+    this.untuneCamera = () => {
+      if (md.getUserMedia === wrapped) md.getUserMedia = original;
+    };
+  }
+
+  private releaseCameraRequests(): void {
+    const undo = this.untuneCamera;
+    this.untuneCamera = null;
+    try { undo?.(); } catch { /* another script replaced it: leave theirs */ }
   }
 
   /* ---------------------------- sky effects ---------------------------- */
@@ -495,6 +553,7 @@ export class WorldSession {
       try { this.XR8?.stop(); } catch { /* already stopped */ }
       try { this.XR8?.clearCameraPipelineModules(); } catch { /* engine gone */ }
     }
+    this.releaseCameraRequests();
     this.streamPromise = null;
     this.hasVideo = false;
     this.seq = 0;

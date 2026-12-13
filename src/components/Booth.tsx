@@ -42,6 +42,8 @@ import LooksSheet from './booth/LooksSheet';
 const WorldStage = lazy(() => import('./booth/WorldStage'));
 const SkyStage = lazy(() => import('./booth/SkyStage'));
 const DecorStage = lazy(() => import('./booth/DecorStage'));
+// Tester-only (?perf): loads only when the flag is in the URL.
+const PerfPanel = lazy(() => import('./booth/PerfPanel'));
 const preloadWorldBoard = (url: string): Promise<unknown> =>
   import('./booth/WorldStage').then((m) => m.preloadWorldBoard(url)).catch(() => undefined);
 import {
@@ -181,6 +183,7 @@ import { applyGuestColor, guestColorSlot } from '../lib/guestPalette';
 import { effectiveOpeningLookId, leadWithOpeningLook } from '../lib/openingLook';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { resolveBoothFpsCap } from '../lib/frameBudget';
+import { perfPanelEnabled } from '../lib/boothPerf';
 import { themeMagic } from './magic/Magic';
 import { BoothWarmup } from './magic/moments/guestBooth';
 import { useTouchUp } from './booth/useTouchUp';
@@ -2998,6 +3001,10 @@ export default function Booth() {
       <EventBackground density={44} sparkle={0.7} />
       {/* Tester-only (?faceEngine= / ?trackdebug); renders nothing otherwise. */}
       <TrackingReadout />
+      {/* Tester-only (?perf, platform booths): the performance test inside the real booth. */}
+      {platformBooth && typeof window !== 'undefined' && perfPanelEnabled(window.location.search) && (
+        <Suspense fallback={null}><PerfPanel /></Suspense>
+      )}
       {/* Tester-only (?lightdebug): live sliders for the 3D props' light. */}
       <LightingTuner presetId={boothLighting} />
 
