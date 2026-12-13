@@ -809,7 +809,7 @@ export default function WorldStage({
   const surfaceRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const deckGap = useDeckGap(layerRef, true);
-  /** Move sits just above the Look tabs and their pills (and above the right rail on a short phone). */
+  /** Move sits just above the Look tabs (rising over a tip pill only while one shows under it, and above the right rail on a short phone). */
   const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
   const calm = useReducedMotion() ?? false;
   /** Set once the Frame has stood somewhere: placing again is a Move, and can be cancelled. */
@@ -1039,7 +1039,7 @@ export default function WorldStage({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 8 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="pressable absolute z-30 flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
+            className="pressable absolute z-30 flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 transition-[bottom] duration-300 ease-out pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
             style={{ bottom: aboveDeck, right: 'calc(var(--stage-bleed-x, 0px) + 0.75rem)' }}
           >
             <Move className="h-4 w-4 text-gold-300" aria-hidden />

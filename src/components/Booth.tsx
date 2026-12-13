@@ -156,7 +156,7 @@ import {
   type GestureToast as GestureToastCopy,
 } from '../lib/gestureToggle';
 import GestureToast from './booth/GestureToast';
-import GestureCoach, { GestureCoachChip } from './booth/GestureCoach';
+import GestureCoach, { GestureButton } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
 import { isModelCached, preloadModel } from '../lib/glbCache';
@@ -2042,6 +2042,10 @@ export default function Booth() {
   // gestures — not once per camera session.
   const coach = useMemo(() => (source === 'db' ? gestureCoachFor(triggers, { hands: GUEST_HAND_TRACKING }) : null), [source, triggers]);
   const coachKey = coach?.key ?? '';
+  /** The Look's gestures even while the guest has them off (the card shows what they would do). */
+  const coachAll = useMemo(() => (source === 'db' ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null), [source, allTriggers]);
+  /** The side-rail gesture button (opens the card with its on/off switch). Platform only. */
+  const gestureButton = showGestureToggle(source === 'db', allTriggers.length > 0, gesturesOn);
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
   const coachShownRef = useRef('');
@@ -3112,9 +3116,6 @@ export default function Booth() {
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
                   flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
-                  gestures={showGestureToggle(lookDeckUi, allTriggers.length > 0, gesturesOn)
-                    ? { on: gesturesOn, onToggle: toggleGestures }
-                    : undefined}
                   compact={lookDeckUi ? {
                     backTo: `${basePath}/welcome`,
                     // The timer moves up here on platform booths, camera-app
@@ -3518,9 +3519,14 @@ export default function Booth() {
                   as you start a clip and the clip opens on it) and a chip that
                   brings the card back. DOM only, never in a capture. */}
               {phase === 'camera' && ready && (
-                <GestureCoach coach={coach} open={coachOpen && !placingFrame} onClose={closeCoach} />
+                <GestureCoach
+                  coach={gesturesOn ? coach : coachAll}
+                  open={coachOpen && !placingFrame}
+                  onClose={closeCoach}
+                  gestures={gestureButton ? { on: gesturesOn, onToggle: toggleGestures } : undefined}
+                />
               )}
-              {phase === 'camera' && ready && !uiHidden && !placingFrame && (frameHasIntro || (coach && !coachOpen)) && (
+              {phase === 'camera' && ready && !uiHidden && !placingFrame && (frameHasIntro || (gestureButton && !coachOpen)) && (
                 <div
                   className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
                   data-booth-rail
@@ -3538,7 +3544,7 @@ export default function Booth() {
                       <RotateCcw className="h-[18px] w-[18px] text-brand-fg/85" aria-hidden />
                     </button>
                   )}
-                  {coach && !coachOpen && <GestureCoachChip coach={coach} onOpen={() => setCoachOpen(true)} />}
+                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
                 </div>
               )}
               {/* Reveal moment — transient DOM sibling only, never sampled by
