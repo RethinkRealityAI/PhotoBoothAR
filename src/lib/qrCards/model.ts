@@ -17,6 +17,7 @@
  * PURE: no React, no DOM, no supabase.
  */
 import { SCENE_ART } from './sceneArt';
+import { SCENE_BACKDROP } from './sceneBackdrop';
 
 /* ------------------------------------------------------------------ */
 /* Occasions and sizes                                                 */
@@ -156,9 +157,19 @@ export interface SceneArt {
   base: string;
   /** Ink above the spot (portrait) / in the word column (landscape), and below the spot. */
   text: { top: InkTone; below: InkTone };
+  /** How light each part of the picture is (sceneBackdrop.ts); the planner places and inks the words from it. */
+  backdrop?: BackdropGrid;
 }
 
 export interface SceneArtSet { portrait: SceneArt; landscape: SceneArt }
+
+/**
+ * A cols x rows grid over a picture, one byte per cell (row by row), base64:
+ * high nibble = the cell's 90th percentile luminance, low = its 10th, each as
+ * round(15*sqrt(Y)). Made by scripts/qr-card-art/backdrop-grid.py.
+ */
+export interface BackdropGrid { cols: number; rows: number; cells: string }
+export interface BackdropGridSet { portrait: BackdropGrid; landscape: BackdropGrid }
 
 /* ------------------------------------------------------------------ */
 /* Templates                                                           */
@@ -175,7 +186,11 @@ export interface QrTemplate {
   headline: string;
 }
 
-const art = (id: string): SceneArtSet => SCENE_ART[id];
+const art = (id: string): SceneArtSet => {
+  const a = SCENE_ART[id];
+  const b = SCENE_BACKDROP[id] as BackdropGridSet | undefined;
+  return b === undefined ? a : { portrait: { ...a.portrait, backdrop: b.portrait }, landscape: { ...a.landscape, backdrop: b.landscape } };
+};
 const pal = (light: string, dark: string, accent: string, qrInk: string): QrPalette => ({ light, dark, accent, qrInk });
 
 export const QR_TEMPLATES: readonly QrTemplate[] = [
