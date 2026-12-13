@@ -56,7 +56,8 @@ export function effectiveTriggers(all: TriggerConfig[], on: boolean): TriggerCon
 }
 
 /**
- * Should the top bar show the switch? When the Look (or the event's
+ * Should the booth show the gesture button (side rail; its card holds the
+ * on/off switch)? When the Look (or the event's
  * power-ups) react to a gesture, and also whenever the guest has turned
  * gestures off, so they can always see the state and turn them back on.
  */
