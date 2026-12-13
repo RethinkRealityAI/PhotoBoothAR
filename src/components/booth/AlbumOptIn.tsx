@@ -45,10 +45,12 @@ export function useAlbumOptInEligible(): { eligible: boolean; recheck: () => voi
   };
 }
 
-export default function AlbumOptIn({ surface, look, className = '' }: {
+export default function AlbumOptIn({ surface, look, className = '', inline = false }: {
   surface: OptInSurface;
   look: OptInLook;
   className?: string;
+  /** One row: the card's `inline` layout. */
+  inline?: boolean;
 }) {
   const { eventId, source } = useEvent();
   const eventName = useStore((s) => s.copy.eventName);
@@ -117,6 +119,7 @@ export default function AlbumOptIn({ surface, look, className = '' }: {
       }}
       onSubmit={(e) => { void submit(e); }}
       className={className}
+      inline={inline}
     />
   );
 }

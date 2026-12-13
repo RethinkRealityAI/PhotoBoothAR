@@ -201,9 +201,11 @@ function SceneGuestWelcome() {
   const scanToJoin = (
     <div className="sc-glass relative hidden shrink-0 flex-col items-center gap-2 rounded-[22px] p-3 sm:flex">
       <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-3.4s' }}><span /></span>
-      <p className="font-sans text-[13px] font-semibold sc-ink">Scan to join</p>
+      <p className="font-sans text-[14px] font-semibold sc-ink lg:text-[15px]">Scan to join</p>
       <div className="rounded-[14px] bg-white p-2">
-        <QRCodeSVG value={eventUrl} size={120} bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
+        {/* Sized in CSS (the SVG scales from its viewBox): on desktop it
+            grows with the screen height to fill the column (Dapo, 2026-12-13). */}
+        <QRCodeSVG value={eventUrl} size={120} className="block h-auto w-[132px] lg:w-[clamp(120px,calc(100dvh-600px),280px)]" bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
       </div>
       <button
         type="button"
@@ -255,8 +257,8 @@ function SceneGuestWelcome() {
             phone takes whatever height is left). Desktop: the left column
             (name, QR + cards, album) and the phone, matched in height
             (useColumnPhoneWidth). */}
-        <main className="flex flex-1 flex-col gap-2.5 pb-1.5 pt-0.5 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-14 lg:py-8">
-          <div ref={leftRef} className="contents lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[620px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-6">
+        <main className="flex flex-1 flex-col gap-2.5 pb-1.5 pt-0.5 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-14 lg:py-5">
+          <div ref={leftRef} className="contents lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[700px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-8">
           {/* ── Hero: the name first ── */}
           <section className="order-1 flex min-w-0 flex-col items-center text-center animate-rise-in lg:items-start lg:text-left">
             {/* What this is, before anything else: a virtual booth on the
@@ -273,7 +275,7 @@ function SceneGuestWelcome() {
           <section className="order-3 flex w-full min-w-0 flex-col gap-2.5 animate-rise-in sm:mx-auto sm:max-w-[620px] lg:mx-0 lg:max-w-none lg:gap-3">
             <div className="flex items-stretch gap-3 lg:gap-4">
               {scanToJoin}
-              <nav aria-label="More to do here" className={`grid min-w-0 flex-1 gap-2 sm:auto-rows-fr sm:grid-cols-2 sm:gap-3 ${TILE_COLS[actions.length + (album.eligible ? 1 : 0)] ?? 'grid-cols-4'}`}>
+              <nav aria-label="More to do here" className={`grid min-w-0 flex-1 gap-2 sm:auto-rows-fr sm:grid-cols-1 sm:gap-2.5 lg:gap-3 ${TILE_COLS[actions.length + (album.eligible ? 1 : 0)] ?? 'grid-cols-4'}`}>
                 {actions.map((a, i) => (
                   <Link
                     key={a.to}
@@ -282,11 +284,11 @@ function SceneGuestWelcome() {
                     className={TILE}
                   >
                     <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: `-${(i * 1.7).toFixed(1)}s` }}><span /></span>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-9 sm:w-9" style={iconStyle}>
-                      <a.icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" aria-hidden />
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10 lg:h-11 lg:w-11" style={iconStyle}>
+                      <a.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
                     </span>
                     <span className="whitespace-nowrap font-sans text-[11px] font-semibold leading-tight sc-ink sm:hidden">{a.short}</span>
-                    <span className="hidden min-w-0 flex-1 whitespace-nowrap font-sans text-[14px] font-semibold leading-tight sc-ink sm:block">{a.title}</span>
+                    <span className="hidden min-w-0 flex-1 whitespace-nowrap font-sans text-[15px] font-semibold leading-tight tracking-[0.005em] sc-ink sm:block lg:text-[17px]">{a.title}</span>
                     <ChevronRight className="hidden h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden />
                   </Link>
                 ))}
@@ -305,19 +307,12 @@ function SceneGuestWelcome() {
             {copyState === 'failed' && (
               <p className="select-all break-all font-sans text-[12px] leading-snug sc-muted">{eventUrl}</p>
             )}
+            {/* Tablets and up: the album form itself, in one row (there is
+                room; Dapo, 2026-12-13). Phones use the tile and a sheet. */}
             {album.eligible && (
-              <button
-                type="button"
-                onClick={() => setAlbumOpen(true)}
-                className="sc-glass sc-card group hidden min-h-12 w-full sm:flex items-center gap-3 rounded-2xl px-3.5 py-2 text-left"
-              >
-                <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-5.1s' }}><span /></span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={iconStyle}>
-                  <Mail className="h-4 w-4" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1 font-sans text-[14px] font-semibold leading-tight sc-ink">Get every photo by email</span>
-                <ChevronRight className="h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </button>
+              <div className="hidden sm:block">
+                <AlbumOptIn surface="welcome" look="scene" inline className="w-full" />
+              </div>
             )}
           </section>
           </div>
@@ -385,9 +380,9 @@ function SceneGuestWelcome() {
   );
 }
 
-/** The action cards: a row of tiles on a phone, a 2-column list from sm. */
+/** The action cards: a row of tiles on a phone, a list beside the QR from sm. */
 const TILE =
-  'sc-glass sc-card group flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-center sm:min-h-[64px] sm:flex-row sm:justify-start sm:gap-3 sm:px-3.5 sm:py-3 sm:text-left';
+  'sc-glass sc-card group flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-center sm:min-h-[64px] sm:flex-row sm:justify-start sm:gap-3 sm:px-4 sm:py-3 sm:text-left';
 /** Literal classes (Tailwind only sees whole strings), by tile count. */
 const TILE_COLS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
 
