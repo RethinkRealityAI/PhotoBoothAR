@@ -196,6 +196,12 @@ const NotFound = import.meta.env.VITE_EVENT
 const MagicGallery = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/dev/MagicGallery'));
+/** Camera lab (/camera-lab): flips a bare camera by itself and counts freezes
+ *  per recipe, for a phone test on deploy previews and localhost only (the
+ *  page itself renders the not-found page on the production site). Same fold. */
+const CameraLab = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/CameraLab'));
 /** Brand v2 living style guide (/brand, noindex). Same fold. */
 const BrandPage = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
@@ -524,6 +530,7 @@ export default function App() {
               <Route path="/join" element={<RedirectToDefaultEvent />} />
 
               <Route path="/magic-preview" element={<MagicGallery />} />
+              <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="*" element={<NotFound />} />
             </>
           )}

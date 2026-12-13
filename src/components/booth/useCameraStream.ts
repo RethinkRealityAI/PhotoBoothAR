@@ -40,11 +40,15 @@ const FRESH_WATCH_PERIOD_MS = 400;
 
 /** Something the hook did on its own to bring the camera back (for telemetry). */
 export interface CameraIncident {
-  kind: 'reacquire' | 'give-up';
+  /** 'reattach' = a frozen picture came back after its stream was put on the <video> again. */
+  kind: 'reacquire' | 'reattach' | 'give-up';
   reason: CameraReacquireReason;
   /** Re-opens since the picture was last healthy, including this one. */
   attempt: number;
+  /** What a stalled camera looked like when the hook acted (telemetry only). */
+  detail?: CameraIncidentDetail;
 }
+export type CameraIncidentDetail = Record<string, string | number | boolean | null>;
 
 /** Kept as the exported name every consumer (CameraError screen, Booth)
  *  already imports; the vocabulary itself lives in lib/camera.ts. */
@@ -147,12 +151,12 @@ export function useCameraStream(
     bump();
   }, [bump]);
   /** The hook re-opening the camera by itself. */
-  const reacquire = useCallback((reason: CameraReacquireReason) => {
+  const reacquire = useCallback((reason: CameraReacquireReason, detail?: CameraIncidentDetail) => {
     const h = healRef.current;
     h.lastReacquireAt = performance.now();
     h.lastReason = reason;
     h.inARow += 1;
-    onIncidentRef.current?.({ kind: 'reacquire', reason, attempt: h.inARow });
+    onIncidentRef.current?.({ kind: 'reacquire', reason, attempt: h.inARow, detail });
     bump();
   }, [bump]);
 
@@ -358,9 +362,36 @@ export function useCameraStream(
     let lastTime = video?.currentTime ?? 0;
     let rvfc = 0;
     const hasRvfc = !!video && typeof video.requestVideoFrameCallback === 'function';
+    /** When this stream was put on the <video> again after a stall (0 = never; once per stream). */
+    let reattachAt = 0;
+    let reattachDetail: CameraIncidentDetail | null = null;
+    /** The element's clock at the last tick: does it still run while the picture is frozen? */
+    let timeAtTick = video?.currentTime ?? 0;
+    const stallDetail = (stalledMs: number, now: number): CameraIncidentDetail => {
+      let width: number | null = null; let height: number | null = null; let fps: number | null = null;
+      try {
+        const st = track.getSettings();
+        width = st.width ?? null; height = st.height ?? null; fps = st.frameRate ?? null;
+      } catch { /* settings are best-effort */ }
+      return {
+        stalled_ms: Math.round(stalledMs), stream_age_ms: Math.round(now - openedAt),
+        track_state: track.readyState, track_muted: track.muted, track_enabled: track.enabled,
+        video_paused: video ? video.paused : null, video_ready_state: video ? video.readyState : null,
+        video_time_moved: video ? video.currentTime !== timeAtTick : null,
+        width, height, fps,
+      };
+    };
     const onFrame = () => {
       lastFrameAt = performance.now();
       sawFrame = true;
+      if (reattachDetail !== null && streamRef.current === stream) {
+        // The picture is back without a re-open: the camera itself was fine.
+        onIncidentRef.current?.({
+          kind: 'reattach', reason: 'stalled', attempt: healRef.current.inARow,
+          detail: { ...reattachDetail, back_after_ms: Math.round(lastFrameAt - reattachAt) },
+        });
+        reattachDetail = null;
+      }
       if (video) rvfc = video.requestVideoFrameCallback(onFrame);
     };
     if (hasRvfc) rvfc = video!.requestVideoFrameCallback(onFrame);
@@ -372,6 +403,11 @@ export function useCameraStream(
     let period = FRESH_WATCH_PERIOD_MS;
     let id = 0;
     const tick = () => {
+      // A flip or a re-open has already released this stream (the camera
+      // effect's cleanup runs before this effect's): its stopped track is not
+      // a camera that "ended". Acting on it restarted the flip in progress and
+      // spent the re-open budget (5 of 8 flips on a Galaxy, Dec 13 2026).
+      if (streamRef.current !== stream) return;
       const now = performance.now();
       if (period !== WATCHDOG_PERIOD_MS && now - openedAt >= FRESH_STREAM_MS) {
         period = WATCHDOG_PERIOD_MS;
@@ -406,9 +442,20 @@ export function useCameraStream(
         streamAgeMs: now - openedAt,
         sawFrame,
         lastReacquireReason: h.lastReason,
+        reattachTried: reattachAt !== 0,
       });
       if (verdict.action === 'play') playVideo();
-      else if (verdict.action === 'reacquire' && verdict.reason) reacquire(verdict.reason);
+      else if (verdict.action === 'reattach' && video) {
+        reattachAt = now;
+        reattachDetail = stallDetail(stalled, now);
+        video.srcObject = stream; // the same stream: the element loads it afresh
+        playVideo();
+      } else if (verdict.action === 'reacquire' && verdict.reason) {
+        reattachDetail = null; // the re-attach did not bring it back
+        reacquire(verdict.reason, verdict.reason === 'stalled'
+          ? { ...stallDetail(stalled, now), reattach: reattachAt !== 0 ? 'no_help' : 'not_tried' }
+          : undefined);
+      }
       else if (verdict.action === 'give-up' && verdict.reason && !gaveUp) {
         gaveUp = true;
         onIncidentRef.current?.({ kind: 'give-up', reason: verdict.reason, attempt: h.inARow });
@@ -417,6 +464,7 @@ export function useCameraStream(
         // dark booth.
         setError('NotReadableError');
       }
+      if (video) timeAtTick = video.currentTime;
     };
     id = window.setInterval(tick, period);
     return () => {

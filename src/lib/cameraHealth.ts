@@ -40,6 +40,13 @@ export const STALL_REACQUIRE_MS = 4_000;
  */
 export const FRESH_STREAM_MS = 10_000;
 export const FRESH_STALL_REACQUIRE_MS = 1_500;
+/**
+ * Before that re-open, the same stream is put on the <video> again, once
+ * (action 'reattach'). It costs nothing the guest can see, and whether the
+ * picture comes back says where the freeze lives: in the player (it does) or
+ * in the camera itself (it does not, and the re-open follows).
+ */
+export const FRESH_STALL_REATTACH_MS = 800;
 /** Never re-open more often than this (a camera that will not come back must not loop). */
 export const REACQUIRE_MIN_GAP_MS = 5_000;
 /** After this many re-opens with no healthy picture in between, stop and leave it to the guest. */
@@ -71,9 +78,11 @@ export interface CameraHealthSample {
   sawFrame?: boolean;
   /** Why the last re-open in this run happened (absent = none, or unknown). */
   lastReacquireReason?: CameraReacquireReason;
+  /** This stream was already put on the <video> again (absent = no). */
+  reattachTried?: boolean;
 }
 
-export type CameraHealthAction = 'ok' | 'wait' | 'play' | 'reacquire' | 'give-up';
+export type CameraHealthAction = 'ok' | 'wait' | 'play' | 'reattach' | 'reacquire' | 'give-up';
 
 /** Why a re-open happens (logged with the incident). */
 export type CameraReacquireReason = 'ended' | 'muted' | 'stalled';
@@ -89,9 +98,13 @@ export interface CameraHealthVerdict {
  * that is merely slow can never be rushed into the give-up screen.
  */
 function stallLimitMs(s: CameraHealthSample): number {
-  const fresh = s.sawFrame === true && s.reacquiresInARow === 0
+  return isFreshStream(s) ? FRESH_STALL_REACQUIRE_MS : STALL_REACQUIRE_MS;
+}
+
+/** A stream opened moments ago that already showed frames, with no re-open pending. */
+function isFreshStream(s: CameraHealthSample): boolean {
+  return s.sawFrame === true && s.reacquiresInARow === 0
     && s.streamAgeMs !== undefined && s.streamAgeMs < FRESH_STREAM_MS;
-  return fresh ? FRESH_STALL_REACQUIRE_MS : STALL_REACQUIRE_MS;
 }
 
 /** How long a mute may last before a re-open (longer once a mute re-open failed). */
@@ -117,7 +130,11 @@ export function cameraHealthVerdict(s: CameraHealthSample): CameraHealthVerdict 
     // Muted but within grace: the OS usually hands it back on its own.
     if (s.mutedForMs > 0) return { action: 'wait' };
     if (!s.pictureStarted) return { action: 'wait' };
-    return s.frameStalledMs >= STALL_PLAY_MS ? { action: 'play' } : { action: 'ok' };
+    if (s.frameStalledMs >= STALL_PLAY_MS) return { action: 'play' };
+    if (isFreshStream(s) && s.reattachTried !== true && s.frameStalledMs >= FRESH_STALL_REATTACH_MS) {
+      return { action: 'reattach' };
+    }
+    return { action: 'ok' };
   }
   if (s.reacquiresInARow >= MAX_REACQUIRES_IN_A_ROW) return { action: 'give-up', reason };
   if (s.sinceReacquireMs < REACQUIRE_MIN_GAP_MS) return { action: 'wait', reason };
