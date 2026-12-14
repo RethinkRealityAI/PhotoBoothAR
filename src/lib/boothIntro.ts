@@ -32,11 +32,12 @@ import { buildDeck } from './boothDeck';
 import { buildLookStrip } from './lookStrip';
 import { frameArtUrl, isWorldLook } from './world/worldLooks';
 import { POWER_UP_PRESETS, POWER_UP_TRIGGER_PREFIX } from './wizard/powerUps';
+import { collectTriggers } from './studio/triggers';
 
-export type IntroStepId = 'welcome' | 'controls' | 'looks' | 'world' | 'gestures' | 'challenges' | 'wall';
+export type IntroStepId = 'welcome' | 'controls' | 'looks' | 'world' | 'gestures' | 'challenges' | 'touchup' | 'wall';
 
 /** Display order. Welcome first, the live wall last (it is where a shot ends up). */
-export const INTRO_STEP_IDS: readonly IntroStepId[] = ['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'wall'];
+export const INTRO_STEP_IDS: readonly IntroStepId[] = ['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'touchup', 'wall'];
 
 /** The wizard's chip label for each step. */
 export const INTRO_STEP_LABEL: Record<IntroStepId, string> = {
@@ -44,13 +45,14 @@ export const INTRO_STEP_LABEL: Record<IntroStepId, string> = {
   controls: 'Controls',
   looks: 'Looks',
   world: 'AR',
-  gestures: 'Power-ups',
+  gestures: 'Gestures',
   challenges: 'Challenges',
+  touchup: 'Touch up',
   wall: 'Live wall',
 };
 
 /** Steps whose picture a host can swap. The controls step is a live drawing of the real buttons. */
-export const PICTURE_STEPS: readonly IntroStepId[] = ['welcome', 'looks', 'world', 'gestures', 'challenges', 'wall'];
+export const PICTURE_STEPS: readonly IntroStepId[] = ['welcome', 'looks', 'world', 'gestures', 'challenges', 'touchup', 'wall'];
 
 export const INTRO_TITLE_MAX = 60;
 export const INTRO_BODY_MAX = 180;
@@ -157,6 +159,8 @@ export interface IntroLook {
   tab: LookTab;
   /** Its picture (thumbnail, or a frame's art); null when it has none. */
   thumb: string | null;
+  /** It reacts to a gesture (smile, open mouth, a hand move…). Absent = no. */
+  reacts?: boolean;
 }
 
 /** Everything the intro needs to know about the booth it is introducing. */
@@ -193,7 +197,7 @@ export function introLooksFrom(catalog: readonly Experience[]): { looks: IntroLo
   // Decor pieces are not Looks a guest wears: Beamy's intro leaves them out.
   const looks = strip.flatMap((i) => (isWorldLook(i.exp) || i.tab === 'decor'
     ? []
-    : [{ id: i.exp.id, name: i.title, tab: i.tab, thumb: lookThumb(i.exp) }]));
+    : [{ id: i.exp.id, name: i.title, tab: i.tab, thumb: lookThumb(i.exp), reacts: collectTriggers([i.exp]).length > 0 }]));
   const seen = new Set<string>();
   const worldFrames: IntroLook[] = [];
   for (const exp of catalog) {
@@ -215,11 +219,17 @@ export function introGestures(triggerIdsOrPresetIds: readonly string[]): { gestu
 
 export type IntroArt =
   | { kind: 'beamy'; pose: 'hello' | 'blast' | 'crown' }
-  | { kind: 'controls'; flip: boolean; video: boolean; strip: boolean; tabs: LookTab[]; looks: IntroLook[] }
+  /** `gestures`: the booth has the side-rail gesture button (a Look reacts, or event power-ups). */
+  | { kind: 'controls'; flip: boolean; video: boolean; strip: boolean; gestures: boolean; tabs: LookTab[]; looks: IntroLook[] }
+  /** The gesture button itself, and the moves it lists. */
+  | { kind: 'gestures'; moves: { gesture: string; effect: string }[] }
   | { kind: 'looks'; looks: IntroLook[] }
   | { kind: 'world'; frame: IntroLook | null }
   | { kind: 'challenges'; count: number }
-  | { kind: 'wall' }
+  /** A photo with Touch up's looks applied in turn, before / after. */
+  | { kind: 'touchup' }
+  /** A live wall on the big screen in the event's name, tiles wearing its Frames. */
+  | { kind: 'wall'; eventName: string; frames: IntroLook[] }
   | { kind: 'image'; url: string };
 
 export interface IntroStep {
@@ -259,10 +269,15 @@ export function availableIntroSteps(ctx: IntroContext): IntroStepId[] {
   return INTRO_STEP_IDS.filter((id) => {
     if (id === 'looks') return ctx.looks.length > 0;
     if (id === 'world') return ctx.worldFrames.length > 0;
-    if (id === 'gestures') return ctx.gestures.length > 0;
+    if (id === 'gestures') return hasGestures(ctx);
     if (id === 'challenges') return ctx.challenges > 0;
     return true;
   });
+}
+
+/** Does the booth show the gesture button: event power-ups, or a Look that reacts? */
+export function hasGestures(ctx: IntroContext): boolean {
+  return ctx.gestures.length > 0 || ctx.looks.some((l) => l.reacts === true);
 }
 
 const TAB_WORD: Record<LookTab, string> = { frames: 'Frames', props: 'Props', paint: 'Paint', effects: 'Effects' };
@@ -291,7 +306,7 @@ export function defaultIntroStep(id: IntroStepId, ctx: IntroContext): IntroStep 
         id, eyebrow: 'Your controls',
         title: 'Everything is one tap away',
         body: `${flip} your look, then ${captureWords(ctx)}`,
-        art: { kind: 'controls', flip: ctx.canFlip, video: ctx.video, strip: ctx.strip, tabs, looks: showcaseLooks(ctx.looks, 4) },
+        art: { kind: 'controls', flip: ctx.canFlip, video: ctx.video, strip: ctx.strip, gestures: hasGestures(ctx), tabs, looks: showcaseLooks(ctx.looks, 4) },
       };
     }
     case 'looks': {
@@ -312,11 +327,15 @@ export function defaultIntroStep(id: IntroStepId, ctx: IntroContext): IntroStep 
       };
     case 'gestures': {
       const two = ctx.gestures.slice(0, 2).map((g) => `${g.gesture}: ${g.effect.charAt(0).toLowerCase()}${g.effect.slice(1)}.`);
+      // Looks that react but no event power-ups: say so, and point at the button.
+      const body = two.length > 0
+        ? `${two.join(' ')} Tap the hand button for every move.`
+        : 'Some Looks come alive when you smile or open your mouth. Tap the hand button to see what to try.';
       return {
-        id, eyebrow: 'Power-ups',
+        id, eyebrow: 'Gestures',
         title: 'Your moves do magic',
-        body: two.join(' '),
-        art: { kind: 'beamy', pose: 'blast' },
+        body,
+        art: { kind: 'gestures', moves: ctx.gestures.slice(0, 3).map((g) => ({ ...g })) },
       };
     }
     case 'challenges':
@@ -326,12 +345,19 @@ export function defaultIntroStep(id: IntroStepId, ctx: IntroContext): IntroStep 
         body: 'Open Challenges at the top, snap each one and climb the leaderboard.',
         art: { kind: 'challenges', count: ctx.challenges },
       };
+    case 'touchup':
+      return {
+        id, eyebrow: 'Touch up',
+        title: 'Look your best in one tap',
+        body: 'After you snap a photo, tap Touch up for better light and colour. Hold the photo to see the before.',
+        art: { kind: 'touchup' },
+      };
     case 'wall':
       return {
         id, eyebrow: 'The live wall',
         title: 'Beam it to the big screen',
         body: 'Love your shot? Send it and it lands on the live wall for everyone to see.',
-        art: { kind: 'wall' },
+        art: { kind: 'wall', eventName: name, frames: ctx.looks.filter((l) => l.tab === 'frames' && l.thumb !== null).slice(0, 3) },
       };
   }
 }

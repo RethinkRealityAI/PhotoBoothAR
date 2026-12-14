@@ -200,7 +200,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'booth-intro',
         title: 'Beamy shows guests around',
         line: 'First time in the booth, Beamy gives a ten-second tour in the event’s colours, covering only what that event has.',
-        detail: 'It points at the real controls and names the event’s own Looks, AR and challenges. Hosts can keep it, reword it, swap pictures or switch it off.',
+        detail: 'It points at the real buttons, gesture button too, and ends on a live wall in the event’s name. Hosts can reword it, swap pictures or turn it off.',
         icon: 'smartphone',
         image: 'beamy-wave',
         tag: 'New',

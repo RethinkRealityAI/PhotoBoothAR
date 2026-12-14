@@ -414,7 +414,9 @@ export default function Booth() {
   // Platform events: Beamy's booth intro (lib/boothIntro), once per device per
   // event, unless the host turned it off in setup — then the one-line tip.
   const introCfg = useMemo(() => eventConfig.boothIntro ?? DEFAULT_BOOTH_INTRO, [eventConfig.boothIntro]);
-  const [introOwed] = useState(() => source === 'db' && introCfg.enabled && !introSeen(safeLocalStorage(), eventId));
+  // `?intro` (testers, preview links) shows it again on a phone that has seen it.
+  const [introOwed] = useState(() => source === 'db' && introCfg.enabled
+    && (!introSeen(safeLocalStorage(), eventId) || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('intro'))));
   const [onboardingVisible, setOnboardingVisible] = useState(source === 'db' ? introOwed : showOnboarding);
   const [cameraHint, setCameraHint] = useState(() => source === 'db' && !introOwed && !cameraHintSeen(safeLocalStorage()));
   const dismissCameraHint = useCallback(() => {
