@@ -12,8 +12,8 @@
  * only drops the decorative float.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { Camera, ChevronLeft, EyeOff, Film, Hand, Heart, LayoutGrid, Send, Sparkles, SwitchCamera, Trophy, Video } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Aperture, Camera, ChevronLeft, EyeOff, Film, Hand, Heart, LayoutGrid, Send, Sparkles, SwitchCamera, Trophy, Video } from 'lucide-react';
 import type { IntroArt as Art, IntroLook } from '../../../lib/boothIntro';
 import type { LookTab } from '../../../lib/lookTerms';
 import beamyHello from '../../../assets/sales/v2/beamy-hello.webp';
@@ -27,6 +27,8 @@ import wallGala from '../../../assets/booth-intro/wall-gala.webp';
 import wallStandin from '../../../assets/booth-intro/wall-standin.webp';
 import wallTradeshow from '../../../assets/booth-intro/wall-tradeshow.webp';
 import wallWedding from '../../../assets/booth-intro/wall-wedding.webp';
+import touchupPhoto from '../../../assets/booth-intro/touchup-photo.webp';
+import { RETOUCH_LOOKS, type RetouchLookId } from '../../../lib/retouch';
 import worldRoom from '../../../assets/landing/wall-scene.webp';
 
 /** Beamy's little face for the step label (public/, served as-is). */
@@ -341,6 +343,112 @@ function GesturesArt({ moves }: { moves: { gesture: string; effect: string }[] }
             </motion.span>
           ))}
           <p className="absolute -bottom-7 left-1/2 w-max -translate-x-1/2 font-sans text-[11px] font-semibold text-white/85">Tap me</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── The Touch up step: one photo, the three looks in turn, before | after ── */
+
+/** A CSS stand-in for each look (the real grade is lib/retouch's photo maths). */
+const LOOK_FILTER: Record<RetouchLookId, string> = {
+  natural: 'brightness(1.05) saturate(1.1) contrast(1.05)',
+  glow: 'brightness(1.12) saturate(1.12) contrast(0.97) sepia(0.12)',
+  pop: 'brightness(1.05) saturate(1.32) contrast(1.16)',
+};
+/** How an untouched party photo reads: a little dim, flat and cool. */
+const BEFORE_FILTER = 'brightness(0.72) saturate(0.68) contrast(0.88) hue-rotate(-8deg)';
+
+function TouchUpArt() {
+  const [pick, setPick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setPick((i) => (i + 1) % RETOUCH_LOOKS.length), 2400);
+    return () => clearInterval(t);
+  }, []);
+  const look = RETOUCH_LOOKS[pick];
+  const photo = { x: 22, y: 10, w: 108, h: 188 };
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      <Glow className="inset-6" />
+      <div className="relative h-[208px] w-[320px] shrink-0" role="img" aria-label={`Touch up: ${RETOUCH_LOOKS.map((l) => l.label).join(', ')}, with a before and after`}>
+        {/* The photo: before underneath, the chosen look wiped over it. */}
+        <div
+          className="absolute overflow-hidden rounded-[14px] bg-black"
+          style={{ left: photo.x, top: photo.y, width: photo.w, height: photo.h, boxShadow: '0 0 0 1px rgba(255,255,255,0.3), 0 18px 30px -14px rgba(0,0,0,0.85)' }}
+        >
+          <img src={touchupPhoto} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ filter: BEFORE_FILTER }} />
+          <motion.div
+            className="absolute inset-0"
+            animate={{ clipPath: ['inset(0 0 0 88%)', 'inset(0 0 0 12%)', 'inset(0 0 0 12%)', 'inset(0 0 0 88%)'] }}
+            transition={{ duration: 4.8, times: [0, 0.4, 0.75, 1], repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <img src={touchupPhoto} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover transition-[filter] duration-500" style={{ filter: LOOK_FILTER[look.id] }} />
+            {look.id === 'glow' && <div className="absolute inset-0 mix-blend-screen" style={{ background: 'radial-gradient(70% 45% at 50% 35%, rgba(255,214,160,0.35), transparent)' }} />}
+          </motion.div>
+          {/* The wipe's handle */}
+          <motion.div
+            aria-hidden
+            className="absolute inset-y-0 w-[2px] bg-white"
+            style={{ boxShadow: '0 0 8px var(--sc-accent)' }}
+            animate={{ left: ['88%', '12%', '12%', '88%'] }}
+            transition={{ duration: 4.8, times: [0, 0.4, 0.75, 1], repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <span className="absolute left-1/2 top-1/2 flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white font-sans text-[9px] font-bold text-[#1a1740] shadow">‹›</span>
+          </motion.div>
+          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-1.5 py-[2px] font-sans text-[8px] font-semibold text-white/85">Before</span>
+          <AnimatePresence mode="wait">
+            <motion.span
+              key={look.id}
+              className="absolute bottom-1.5 right-1.5 rounded-full px-1.5 py-[2px] font-sans text-[8px] font-bold text-white"
+              style={{ background: 'color-mix(in srgb, var(--sc-accent) 80%, #1a1740)' }}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2 }}
+            >
+              {look.label}
+            </motion.span>
+          </AnimatePresence>
+          {/* A twinkle each time a look goes on */}
+          <motion.span
+            key={`tw-${pick}`}
+            aria-hidden
+            className="absolute left-[60%] top-[22%]"
+            initial={{ opacity: 0, scale: 0.3, rotate: 0 }}
+            animate={{ opacity: [0, 1, 0], scale: [0.3, 1.1, 0.6], rotate: 90 }}
+            transition={{ duration: 0.9 }}
+          >
+            <Sparkles className="h-4 w-4 text-white" style={{ filter: 'drop-shadow(0 0 4px var(--sc-accent))' }} />
+          </motion.span>
+        </div>
+        {/* The booth's Touch up pill, sitting on the photo's corner like it does in review. */}
+        <span
+          className="absolute flex h-[24px] items-center gap-1 rounded-full px-2.5 font-sans text-[10px] font-bold uppercase tracking-wide text-white"
+          style={{ left: photo.x + photo.w / 2, top: photo.y + 8, transform: 'translateX(-50%)', background: 'linear-gradient(120deg, var(--sc-accent), color-mix(in srgb, var(--sc-accent) 60%, white))', boxShadow: '0 0 14px -2px var(--sc-accent), inset 0 1px 0 rgba(255,255,255,0.5)' }}
+        >
+          <Aperture className="h-3 w-3" aria-hidden /> Touch up
+        </span>
+
+        {/* The three looks, as the review screen shows them: this photo, graded. */}
+        <p className="absolute left-[146px] top-[30px] font-sans text-[11px] font-bold uppercase tracking-wider sc-faint">Pick a look</p>
+        <div className="absolute left-[146px] top-[50px] flex gap-[10px]">
+          {RETOUCH_LOOKS.map((l, i) => {
+            const on = i === pick;
+            return (
+              <div key={l.id} className="flex w-[50px] flex-col items-center gap-1.5">
+                <motion.span
+                  className="relative block h-[86px] w-[48px] overflow-hidden rounded-[10px]"
+                  animate={{ scale: on ? 1.06 : 1, opacity: on ? 1 : 0.7 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                  style={{ boxShadow: on ? '0 0 0 2px var(--sc-accent), 0 0 12px -2px var(--sc-accent)' : '0 0 0 1px rgba(255,255,255,0.2)' }}
+                >
+                  <img src={touchupPhoto} alt="" draggable={false} className="h-full w-full object-cover" style={{ filter: LOOK_FILTER[l.id] }} />
+                </motion.span>
+                <span className={`w-full text-center font-sans text-[10px] leading-tight ${on ? 'font-semibold sc-ink' : 'sc-faint'}`}>{l.label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -702,6 +810,7 @@ export default function IntroArt({ art }: { art: Art }) {
     case 'world': return <WorldArt frame={art.frame} />;
     case 'challenges': return <CutoutArt src={trophy} badge={String(art.count)} />;
     case 'gestures': return <GesturesArt moves={art.moves} />;
+    case 'touchup': return <TouchUpArt />;
     case 'wall': return <WallArt eventName={art.eventName} frames={art.frames} />;
     case 'image': return <ImageArt url={art.url} />;
   }

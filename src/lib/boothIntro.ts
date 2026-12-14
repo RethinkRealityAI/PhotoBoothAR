@@ -34,10 +34,10 @@ import { frameArtUrl, isWorldLook } from './world/worldLooks';
 import { POWER_UP_PRESETS, POWER_UP_TRIGGER_PREFIX } from './wizard/powerUps';
 import { collectTriggers } from './studio/triggers';
 
-export type IntroStepId = 'welcome' | 'controls' | 'looks' | 'world' | 'gestures' | 'challenges' | 'wall';
+export type IntroStepId = 'welcome' | 'controls' | 'looks' | 'world' | 'gestures' | 'challenges' | 'touchup' | 'wall';
 
 /** Display order. Welcome first, the live wall last (it is where a shot ends up). */
-export const INTRO_STEP_IDS: readonly IntroStepId[] = ['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'wall'];
+export const INTRO_STEP_IDS: readonly IntroStepId[] = ['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'touchup', 'wall'];
 
 /** The wizard's chip label for each step. */
 export const INTRO_STEP_LABEL: Record<IntroStepId, string> = {
@@ -47,11 +47,12 @@ export const INTRO_STEP_LABEL: Record<IntroStepId, string> = {
   world: 'AR',
   gestures: 'Gestures',
   challenges: 'Challenges',
+  touchup: 'Touch up',
   wall: 'Live wall',
 };
 
 /** Steps whose picture a host can swap. The controls step is a live drawing of the real buttons. */
-export const PICTURE_STEPS: readonly IntroStepId[] = ['welcome', 'looks', 'world', 'gestures', 'challenges', 'wall'];
+export const PICTURE_STEPS: readonly IntroStepId[] = ['welcome', 'looks', 'world', 'gestures', 'challenges', 'touchup', 'wall'];
 
 export const INTRO_TITLE_MAX = 60;
 export const INTRO_BODY_MAX = 180;
@@ -225,6 +226,8 @@ export type IntroArt =
   | { kind: 'looks'; looks: IntroLook[] }
   | { kind: 'world'; frame: IntroLook | null }
   | { kind: 'challenges'; count: number }
+  /** A photo with Touch up's looks applied in turn, before / after. */
+  | { kind: 'touchup' }
   /** A live wall on the big screen in the event's name, tiles wearing its Frames. */
   | { kind: 'wall'; eventName: string; frames: IntroLook[] }
   | { kind: 'image'; url: string };
@@ -341,6 +344,13 @@ export function defaultIntroStep(id: IntroStepId, ctx: IntroContext): IntroStep 
         title: ctx.challenges === 1 ? 'One photo mission' : `${ctx.challenges} photo missions`,
         body: 'Open Challenges at the top, snap each one and climb the leaderboard.',
         art: { kind: 'challenges', count: ctx.challenges },
+      };
+    case 'touchup':
+      return {
+        id, eyebrow: 'Touch up',
+        title: 'Look your best in one tap',
+        body: 'After you snap a photo, tap Touch up for better light and colour. Hold the photo to see the before.',
+        art: { kind: 'touchup' },
       };
     case 'wall':
       return {

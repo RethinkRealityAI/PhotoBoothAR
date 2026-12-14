@@ -1164,7 +1164,7 @@ const FIRST_EVENT: GuideDoc = {
         },
         {
           title: 'Let Beamy show guests around',
-          body: 'Booth intro is the short walk-through guests see the first time they open the booth: Beamy says hello, points at the flip, Looks, gesture and shutter buttons, and only mentions what your event actually has, such as AR, gestures or challenges, before ending on a live wall in your event’s name. Keep Beamy’s intro, choose Make it your own to change any step’s words or picture (pick one of your own Looks or upload one), or turn it off for a one-line tip instead. The phone beside it is the real booth intro and changes as you type.',
+          body: 'Booth intro is the short walk-through guests see the first time they open the booth: Beamy says hello, points at the flip, Looks, gesture and shutter buttons, shows Touch up, and only mentions what your event actually has, such as AR, gestures or challenges, before ending on a live wall in your event’s name. Keep Beamy’s intro, choose Make it your own to change any step’s words or picture (pick one of your own Looks or upload one), or turn it off for a one-line tip instead. The phone beside it is the real booth intro and changes as you type.',
         },
         {
           title: 'Launch: check it over and go live',

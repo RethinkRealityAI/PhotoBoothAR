@@ -29,10 +29,10 @@ const full: IntroContext = {
 
 describe('booth intro: dynamic steps', () => {
   it('an event with nothing extra gets welcome, controls and the wall only', () => {
-    expect(availableIntroSteps(bare)).toEqual(['welcome', 'controls', 'wall']);
+    expect(availableIntroSteps(bare)).toEqual(['welcome', 'controls', 'touchup', 'wall']);
   });
   it('each feature brings its own step, in order', () => {
-    expect(availableIntroSteps(full)).toEqual(['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'wall']);
+    expect(availableIntroSteps(full)).toEqual(['welcome', 'controls', 'looks', 'world', 'gestures', 'challenges', 'touchup', 'wall']);
   });
   it('the controls step only names the capture modes the plan allows', () => {
     const [, controls] = buildIntroSteps(bare, DEFAULT_BOOTH_INTRO);
@@ -69,6 +69,13 @@ describe('booth intro: dynamic steps', () => {
     const { looks } = introLooksFrom([smile, plain]);
     expect(looks.find((l) => l.id === 'plain')?.reacts).toBe(false);
     expect(looks.find((l) => l.id === 'smile')?.reacts).toBe(true);
+  });
+  it('Touch up gets its own step, just before the live wall', () => {
+    const steps = buildIntroSteps(bare, DEFAULT_BOOTH_INTRO);
+    const t = steps.find((s) => s.id === 'touchup')!;
+    expect(steps.map((s) => s.id).slice(-2)).toEqual(['touchup', 'wall']);
+    expect(t.art).toEqual({ kind: 'touchup' });
+    expect(t.body).toMatch(/Touch up/);
   });
   it('a phone that cannot flip is not told to flip', () => {
     const c = buildIntroSteps({ ...bare, canFlip: false }, DEFAULT_BOOTH_INTRO)[1];
