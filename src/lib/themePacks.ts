@@ -341,30 +341,30 @@ export const THEME_PACKS: readonly ThemePack[] = [
   {
     id: 'pink-noir',
     name: 'Pink Noir',
-    blurb: 'A magazine-cover soirée: black velvet, hot-pink roses, candlelight and gold.',
+    blurb: 'A magazine-cover soirée in hot pink and gold: black velvet, gilded light and roses.',
     tone: 'dark',
     colors: {
-      accent: '#FF2E9A', // hot pink
-      accent2: '#F2C46D', // candle gold
-      accent3: '#FF8FC8', // blush
+      accent: '#FF1493', // hot pink (the client's cover pink)
+      accent2: '#F5C451', // gilded gold
+      accent3: '#FFD98A', // champagne gold
       brandBg: '#0A0507', // black velvet
       brandSurface: '#1C0C14', // aubergine shadow
       brandFg: '#FFF4F8', // pearl
-      brandMuted: '#F0C9DA', // rose quartz
+      brandMuted: '#F3D6B0', // champagne
     },
     chrome: {
       glass: 'rgba(22, 8, 16, 0.56)',
       glassStrong: 'rgba(14, 5, 10, 0.84)',
-      hair: 'rgba(255, 46, 154, 0.28)',
-      rim: 'rgba(255, 214, 234, 0.42)',
+      hair: 'rgba(245, 196, 81, 0.34)',
+      rim: 'rgba(245, 196, 81, 0.55)',
       shadow: 'rgba(4, 0, 2, 0.6)',
       scrim: 'rgba(8, 2, 6, 0.62)',
-      ctaBg: 'linear-gradient(135deg, #FF7CC0 0%, #FF2E9A 40%, #D81B7E 70%, #FF5DB1 100%)',
-      ctaSolid: '#D81B7E',
+      ctaBg: 'linear-gradient(135deg, #FF1493 0%, #E0117F 50%, #B8126A 100%)',
+      ctaSolid: '#E0117F',
       ctaInk: '#FFFFFF',
-      ctaGlow: 'rgba(255, 46, 154, 0.6)',
-      shutterCore: 'radial-gradient(circle at 34% 28%, #FFE0F0 0%, #FF5DB1 36%, #D81B7E 66%, #3A0A22 100%)',
-      screen: 'radial-gradient(circle at 50% 34%, rgba(255, 46, 154, 0.34), transparent 62%), linear-gradient(180deg, #24101A 0%, #070305 100%)',
+      ctaGlow: 'rgba(245, 196, 81, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF1C9 0%, #F5C451 30%, #FF1493 62%, #3A0A22 100%)',
+      screen: 'radial-gradient(circle at 30% 24%, rgba(245, 196, 81, 0.26), transparent 52%), radial-gradient(circle at 66% 62%, rgba(255, 20, 147, 0.34), transparent 60%), linear-gradient(180deg, #24101A 0%, #070305 100%)',
     },
     fonts: {
       display: '"Playfair Display", "Instrument Serif", Georgia, serif',
@@ -374,7 +374,7 @@ export const THEME_PACKS: readonly ThemePack[] = [
       href: '/fonts/theme-packs.css',
     },
     backdrop: 'pink-noir',
-    swatches: ['#0A0507', '#3A0A22', '#D81B7E', '#FF2E9A', '#F2C46D'],
+    swatches: ['#0A0507', '#FF1493', '#E0117F', '#F5C451', '#FFD98A'],
     textFields: ['#120509', '#1E0A12', '#2A0C18'],
   },
 ];
