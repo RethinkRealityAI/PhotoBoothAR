@@ -152,6 +152,10 @@ export interface EventConfig {
    *  the stand-in guest. DB events only; absent = scenePage.boothScreen's default.
    *  Validated like a scene image (root-relative or public storage only). */
   boothScreen?: string;
+  /** The honouree's photos pinned as polaroids around the welcome page's
+   *  phone (events.config.splashPhotos, lib/splashPhotos). DB events only;
+   *  absent = no collage. Validated like a scene image. */
+  splashPhotos?: string[];
   /** The shared event brief (events.config.brief) the concierge captures and
    *  the Platform Copilot / Scene Director read. DB events only — undefined
    *  when the row carries none, and always undefined for legacy coded events. */

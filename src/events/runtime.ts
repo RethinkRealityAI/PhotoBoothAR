@@ -23,6 +23,7 @@ import { normalizeDecorSets } from '../lib/decor/library';
 import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
+import { normalizeSplashPhotos } from '../lib/splashPhotos';
 import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
 
 export interface RuntimeEvent {
@@ -162,6 +163,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const scene = normalizeScene(cfg.scene);
   // The splash phone's own photo (under the event frame); invalid = default.
   const boothScreen = resolveSceneImageUrl(cfg.boothScreen);
+  // The honouree's photos around the welcome page's phone; none = no collage.
+  const splashPhotos = normalizeSplashPhotos(cfg.splashPhotos);
   // Event-wide power-ups (setup wizard): preset ids → booth triggers.
   const powerUps = powerUpTriggers(cfg.powerUps);
   // Beamy's booth intro (setup wizard): only stored when the host touched it.
@@ -199,6 +202,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(scene ? { scene } : {}),
     ...(theme ? { theme } : {}),
     ...(boothScreen ? { boothScreen } : {}),
+    ...(splashPhotos.length > 0 ? { splashPhotos } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),
     ...(hashtags.length > 0 ? { hashtags } : {}),

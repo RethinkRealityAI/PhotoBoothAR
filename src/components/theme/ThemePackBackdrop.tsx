@@ -21,6 +21,7 @@ export const PAINTED_SCENES: Record<string, PaintedScene> = {
   'balloon-party': { dir: 'balloon-party', particles: 'confetti', colors: ['#FFD166', '#FF6FAE', '#FF8F6B', '#C9A8FF', '#FFFFFF'] },
   'midnight-sparkle': { dir: 'midnight-sparkle', particles: 'sparkle', colors: ['#F6DC9A', '#FFFFFF', '#E2C27A', '#DCE3F2'] },
   'pink-noir': { dir: 'pink-noir', particles: 'petals', colors: ['#FF2E9A', '#FF8FC8', '#D81B7E', '#F2C46D'] },
+  'alpine-lavender': { dir: 'alpine-lavender', particles: 'sparkle', colors: ['#F1CF77', '#FFF3C4', '#D8CFF3', '#B9A6F0'] },
 };
 
 const painted = (id: string): ComponentType<BackdropProps> => {
