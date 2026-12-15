@@ -621,6 +621,9 @@ export default function Booth() {
       // new-microphone-per-camera-open behaviour, for a phone A/B).
       keepMic: source === 'db' && !micReopenForTest,
       tuning: cameraTuning,
+      // Platform: an iPhone's re-open refused right after the background is
+      // asked again before the "Camera Access Required" screen (issue #151).
+      retryDeniedReopen: source === 'db',
     },
   );
   /**

@@ -84,8 +84,12 @@ export interface CameraHealthSample {
 
 export type CameraHealthAction = 'ok' | 'wait' | 'play' | 'reattach' | 'reacquire' | 'give-up';
 
-/** Why a re-open happens (logged with the incident). */
-export type CameraReacquireReason = 'ended' | 'muted' | 'stalled';
+/**
+ * Why a re-open happens (logged with the incident). 'denied' = a re-open the
+ * browser refused, retried by useCameraStream (deniedReopenDelayMs), never a
+ * watchdog verdict.
+ */
+export type CameraReacquireReason = 'ended' | 'muted' | 'stalled' | 'denied';
 
 export interface CameraHealthVerdict {
   action: CameraHealthAction;
@@ -157,6 +161,29 @@ export function muteClockAfterTick(
 ): number {
   if (mutedSince === 0) return 0;
   return tick.visible && tick.onTime ? mutedSince : now;
+}
+
+/**
+ * Waits before each automatic retry of a re-open that iOS refused with
+ * NotAllowedError. On an iPhone back from the background (Dec 14-15 2026
+ * triage, eden-christmas, 2 sessions, 4 refusals) the re-open was refused
+ * ~2 s after the return and the guest landed on "Camera Access Required",
+ * although the camera had opened on that page and the guest's own Try again
+ * moments later opened it fine. Permission had not been taken away: the page
+ * was asked too early. Three quiet retries cover ~5 s before the screen shows.
+ */
+export const DENIED_REOPEN_DELAYS_MS: readonly number[] = [700, 1_500, 3_000];
+
+/**
+ * How long to wait before retrying a failed camera open, or null to show the
+ * error screen now. Only a NotAllowedError, and only once the camera has
+ * opened on this page: a guest who refused the first ask is never re-asked.
+ */
+export function deniedReopenDelayMs(
+  failure: string, s: { grantedThisPage: boolean; retriesSoFar: number },
+): number | null {
+  if (failure !== 'NotAllowedError' || !s.grantedThisPage) return null;
+  return DENIED_REOPEN_DELAYS_MS[s.retriesSoFar] ?? null;
 }
 
 /**

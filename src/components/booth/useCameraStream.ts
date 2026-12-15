@@ -21,7 +21,7 @@ import {
 } from '../../lib/camera';
 import type { CameraTuning } from '../../lib/cameraTuning';
 import {
-  cameraHealthVerdict, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
+  cameraHealthVerdict, deniedReopenDelayMs, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
 import { createMicKeeper, type MicKeeper } from '../../lib/micKeeper';
 
@@ -86,6 +86,13 @@ export interface CameraSourceOverride {
  */
 export const boothCameraTuning: { tuning: CameraTuning | null; exposure: string | null } = { tuning: null, exposure: null };
 
+/**
+ * The booth's own camera has opened at least once on this page. A refusal
+ * after that is the browser asking too early (iOS back from the background),
+ * not the guest saying no, so it is retried (retryDeniedReopen).
+ */
+let cameraGrantedThisPage = false;
+
 /** False only while the page is hidden (no document = tests/SSR = visible). */
 function nowVisible(): boolean {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -117,6 +124,12 @@ export function useCameraStream(
      * Read when the camera opens; changing it never restarts the camera.
      */
     tuning?: CameraTuning | null;
+    /**
+     * A NotAllowedError after the camera already opened on this page is
+     * retried a few times before the error screen (lib/cameraHealth.ts
+     * deniedReopenDelayMs). Platform booths only; off = shown at once, as shipped.
+     */
+    retryDeniedReopen?: boolean;
   } = {},
 ): UseCameraStream {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -130,6 +143,10 @@ export function useCameraStream(
   const [facingMode, setFacingMode] = useState<Facing>(opts.source?.facing ?? opts.initialFacing ?? 'user');
   const [canFlip, setCanFlip] = useState(false);
   const retryCounter = useRef(0);
+  /** Automatic retries of a refused re-open since the camera last opened. */
+  const deniedRetriesRef = useRef(0);
+  const retryDeniedRef = useRef(opts.retryDeniedReopen === true);
+  retryDeniedRef.current = opts.retryDeniedReopen === true;
   const [retryTick, setRetryTick] = useState(0);
   const streamRef = useRef<MediaStream | null>(null);
   const primeMicRef = useRef(primeMic);
@@ -164,6 +181,7 @@ export function useCameraStream(
   /** The guest's own retry (error screen): a fresh start for the self-healing budget. */
   const retry = useCallback(() => {
     healRef.current.inARow = 0;
+    deniedRetriesRef.current = 0;
     bump();
   }, [bump]);
   /** The hook re-opening the camera by itself. */
@@ -203,6 +221,7 @@ export function useCameraStream(
     if (!enabled) return;
     let cancelled = false;
     let localStream: MediaStream | null = null;
+    let deniedRetryTimer = 0;
 
     setError(null);
     setReady(false);
@@ -227,6 +246,15 @@ export function useCameraStream(
         if (cancelled) {
           if (src) src.release(localStream); else stopStream(localStream);
           return;
+        }
+        if (!src) {
+          cameraGrantedThisPage = true;
+          if (deniedRetriesRef.current > 0) {
+            onIncidentRef.current?.({
+              kind: 'reacquire', reason: 'denied', attempt: deniedRetriesRef.current, detail: { phase: 'recovered' },
+            });
+            deniedRetriesRef.current = 0;
+          }
         }
         if (keepPrimed) {
           const primed = localStream.getAudioTracks()[0];
@@ -264,11 +292,25 @@ export function useCameraStream(
         }
       } catch (err: unknown) {
         if (cancelled) return;
+        const failure = classifyCameraError(err);
+        const delay = retryDeniedRef.current && !sourceRef.current
+          ? deniedReopenDelayMs(failure, { grantedThisPage: cameraGrantedThisPage, retriesSoFar: deniedRetriesRef.current })
+          : null;
+        if (delay !== null) {
+          // Hold the last picture (no error screen) and ask again shortly. A
+          // page hidden by then is re-opened by the visibility handler instead.
+          deniedRetriesRef.current += 1;
+          onIncidentRef.current?.({
+            kind: 'reacquire', reason: 'denied', attempt: deniedRetriesRef.current, detail: { phase: 'retry', wait_ms: delay },
+          });
+          deniedRetryTimer = window.setTimeout(() => { if (!cancelled && nowVisible()) bump(); }, delay);
+          return;
+        }
         // Full taxonomy (lib/camera.classifyCameraError): permission, missing
         // hardware, camera-held-by-another-app (NotReadable), overconstrained,
         // and the typed webview/insecure-context pre-flight throw — each gets
         // its own copy on the error screen instead of a generic retry.
-        setError(classifyCameraError(err));
+        setError(failure);
       }
     }
 
@@ -277,6 +319,7 @@ export function useCameraStream(
     const ownedBy = sourceRef.current;
     return () => {
       cancelled = true;
+      window.clearTimeout(deniedRetryTimer);
       if (localStream) {
         // The visit's one microphone outlives this camera: off the stream
         // before its tracks are stopped.
@@ -290,7 +333,7 @@ export function useCameraStream(
       setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retryTick, enabled, facingMode, reacquire, playVideo, sourceKey]);
+  }, [retryTick, enabled, facingMode, reacquire, playVideo, sourceKey, bump]);
 
   // The microphone joins and leaves the RUNNING camera stream. It used to be a
   // dependency of the camera effect above, so switching photo -> video stopped
