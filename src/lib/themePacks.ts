@@ -377,6 +377,49 @@ export const THEME_PACKS: readonly ThemePack[] = [
     swatches: ['#0A0507', '#FF1493', '#E0117F', '#F5C451', '#FFD98A'],
     textFields: ['#120509', '#1E0A12', '#2A0C18'],
   },
+  /* Lavender alpenglow over coastal mountains and a still lake (first worn
+     by Ash's Hyrox Queen 35th): pines, a paddle board, a gold finish-line
+     ribbon, a coffee and a doodle by the water, the Sagittarius stars in gold.
+     textFields are sampled from the painting's upper sky. */
+  {
+    id: 'alpine-lavender',
+    name: 'Alpine Lavender',
+    blurb: 'Lavender alpenglow over mountains and a still lake: pines, a paddle board and a gold finish-line ribbon.',
+    tone: 'dark',
+    colors: {
+      accent: '#B9A6F0', // lavender
+      accent2: '#F1CF77', // finish-line gold
+      accent3: '#F4A9B8', // alpenglow pink
+      brandBg: '#15102A', // night over the lake
+      brandSurface: '#241B42', // deep dusk
+      brandFg: '#FBF8FF', // snow
+      brandMuted: '#D8CFF3', // lilac mist
+    },
+    chrome: {
+      glass: 'rgba(20, 14, 42, 0.58)',
+      glassStrong: 'rgba(14, 10, 32, 0.84)',
+      hair: 'rgba(185, 166, 240, 0.3)',
+      rim: 'rgba(232, 224, 255, 0.45)',
+      shadow: 'rgba(6, 3, 16, 0.6)',
+      scrim: 'rgba(12, 8, 28, 0.62)',
+      ctaBg: 'linear-gradient(135deg, #E4DAFF 0%, #BFA9F5 38%, #9C84E6 70%, #D6C8FF 100%)',
+      ctaSolid: '#9C84E6',
+      ctaInk: '#140C2C',
+      ctaGlow: 'rgba(185, 166, 240, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF6D6 0%, #F1CF77 34%, #B98A35 66%, #3A2A10 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(185, 166, 240, 0.32), transparent 62%), linear-gradient(180deg, #2A2050 0%, #0B0818 100%)',
+    },
+    fonts: {
+      display: '"Bodoni Moda", "Cormorant Garamond", Georgia, serif',
+      displayWeight: 500,
+      displayTracking: '0.01em',
+      accent: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'alpine-lavender',
+    swatches: ['#15102A', '#433870', '#9C84E6', '#B9A6F0', '#F1CF77'],
+    textFields: ['#493D76', '#5D4A85', '#6E5794'],
+  },
 ];
 
 export function themePackById(id: unknown): ThemePack | undefined {

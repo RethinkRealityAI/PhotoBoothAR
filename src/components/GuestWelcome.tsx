@@ -21,6 +21,7 @@ import LiveWallField from './theme/LiveWallField';
 import { WALL_FIELD_SAMPLES } from './theme/samplePhotos';
 import BoothViewfinder, { VF_HEIGHT_PER_WIDTH, useFitPhoneWidth } from './theme/BoothViewfinder';
 import PageBorder from './theme/PageBorder';
+import SplashCollage from './theme/SplashCollage';
 import ThemePackBackdrop, { hasThemeBackdrop, useBackdropReplay } from './theme/ThemePackBackdrop';
 import { useBoothScreen } from './theme/useBoothShot';
 import { useEvent } from '../events/EventContext';
@@ -258,7 +259,7 @@ function SceneGuestWelcome() {
             (name, QR + cards, album) and the phone, matched in height
             (useColumnPhoneWidth). */}
         <main className="flex flex-1 flex-col gap-2.5 pb-1.5 pt-0.5 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-14 lg:py-5">
-          <div ref={leftRef} className="contents lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[700px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-8">
+          <div ref={leftRef} className="contents lg:relative lg:z-20 lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[700px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-8">
           {/* ── Hero: the name first ── */}
           <section className="order-1 flex min-w-0 flex-col items-center text-center animate-rise-in lg:items-start lg:text-left">
             {/* What this is, before anything else: a virtual booth on the
@@ -328,6 +329,21 @@ function SceneGuestWelcome() {
             {/* Out of flow below desktop, so the box's height is the space
                 left over, never the phone's own. */}
             <div className="absolute inset-0 flex items-center justify-center lg:static">
+            {config.splashPhotos && config.splashPhotos.length > 0 ? (
+              // The honouree's own photos pinned around the phone.
+              <div className="relative w-[min(80vw,340px)] lg:w-full" style={fitWidth ? { width: fitWidth } : undefined}>
+                <SplashCollage photos={config.splashPhotos} />
+                <div className="relative z-10">
+                  <BoothViewfinder
+                    to={`${basePath}/booth`}
+                    linkState={FROM_WELCOME_STATE}
+                    frameUrl={screen?.frame}
+                    previewUrl={screen?.photo}
+                    widthClass="w-full"
+                  />
+                </div>
+              </div>
+            ) : (
             <BoothViewfinder
               to={`${basePath}/booth`}
               // The booth skips its own "Step inside" splash for this tap,
@@ -338,6 +354,7 @@ function SceneGuestWelcome() {
               widthClass="w-[min(80vw,340px)] lg:w-full"
               style={fitWidth ? { width: fitWidth } : undefined}
             />
+            )}
             </div>
           </div>
 
