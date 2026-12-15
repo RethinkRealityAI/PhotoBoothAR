@@ -109,8 +109,11 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
             {/* The product line beside the event's badge (Dapo, 2026-11-25:
                 "much bigger and a little bit more prominent"). */}
             <motion.div className="flex items-center gap-2.5 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
-              <Emblem size={40} className="shrink-0 sm:hidden" />
-              <Emblem size={56} className="hidden shrink-0 sm:block" />
+              {/* The size switch lives on wrappers: an emblem's own display
+                  (the generic badge is inline-flex) beat a `hidden` passed in,
+                  so both sizes showed side by side on phones. */}
+              <span className="flex shrink-0 sm:hidden"><Emblem size={40} /></span>
+              <span className="hidden shrink-0 sm:flex"><Emblem size={56} /></span>
               <span className="whitespace-nowrap text-left font-sans text-[16px] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:text-[22px]">
                 {BOOTH_KIND}
               </span>
