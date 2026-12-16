@@ -399,9 +399,12 @@ export function paintCover(opts: {
   recipient: string | null;
   fontDisplay: string;
   fontText: string;
+  /** Canvas size; defaults to one panel. */
+  width?: number;
+  height?: number;
 }): HTMLCanvasElement {
-  const W = PANEL_PX_W;
-  const H = PANEL_PX_H;
+  const W = opts.width ?? PANEL_PX_W;
+  const H = opts.height ?? PANEL_PX_H;
   const [c, ctx] = canvas(W, H);
   const p = opts.design.palette;
   ctx.fillStyle = p.bg;
@@ -561,4 +564,384 @@ export function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
   imageCache.set(url, p);
   return p;
+}
+
+/* ------------------------------------------------------------------ */
+/* Stage layers: the paper pieces of the pop-up diorama                */
+/* ------------------------------------------------------------------ */
+
+/** The design's background hue as a rich paper colour at a given lightness. */
+export function jewel(hex: string, light: number, sat = 0.62): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  if (max !== min) {
+    const d = max - min;
+    h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h /= 6;
+  }
+  return `hsl(${Math.round(h * 360)}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)`;
+}
+
+/** Gilt edge: a thick accent stroke with a fine light line inside it. */
+function gilt(ctx: CanvasRenderingContext2D, path: Path2D, accent: string, w: number): void {
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = w + 4;
+  ctx.stroke(path);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = w;
+  ctx.stroke(path);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = Math.max(1, w * 0.2);
+  ctx.stroke(path);
+}
+
+/** A glowing marquee bulb. */
+function bulb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, glow: string): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.6);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.3, glow);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFDF2';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Back layer: the design's scene under a night sky, arch-topped. w:h = 1:1.18. */
+export function paintBackdrop(back: HTMLImageElement | null, design: CardDesign): HTMLCanvasElement {
+  const W = 800;
+  const H = 944;
+  const [c, ctx] = canvas(W, H);
+  const r = W / 2 - 8;
+  const path = new Path2D();
+  path.moveTo(8, H);
+  path.lineTo(8, r + 8);
+  path.arc(W / 2, r + 8, r, Math.PI, 0);
+  path.lineTo(W - 8, H);
+  path.closePath();
+  ctx.save();
+  ctx.clip(path);
+  ctx.fillStyle = design.palette.bg;
+  ctx.fillRect(0, 0, W, H);
+  if (back) drawCover(ctx, back, 0, 0, W, H, 0.45);
+  const v = ctx.createRadialGradient(W / 2, H * 0.6, W * 0.2, W / 2, H * 0.6, W * 0.85);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = 6;
+  ctx.stroke(path);
+  return c;
+}
+
+/** Curtain wings and a swagged valance, cut out with an open centre. w:h = 1.08:1.12. */
+export function paintWings(design: CardDesign): HTMLCanvasElement {
+  const W = 1080;
+  const H = 1120;
+  const [c, ctx] = canvas(W, H);
+  const p = design.palette;
+  const velvet = jewel(p.bg, 0.34);
+  const deep = jewel(p.bg, 0.16);
+  const drape = (x0: number, x1: number, inner: 'left' | 'right') => {
+    const path = new Path2D();
+    const bulge = (x1 - x0) * 0.55;
+    if (inner === 'right') {
+      path.moveTo(x0, 0);
+      path.lineTo(x1, 0);
+      path.bezierCurveTo(x1 - bulge * 0.2, H * 0.45, x1 - bulge, H * 0.7, x1 - bulge * 0.35, H);
+      path.lineTo(x0, H);
+    } else {
+      path.moveTo(x1, 0);
+      path.lineTo(x0, 0);
+      path.bezierCurveTo(x0 + bulge * 0.2, H * 0.45, x0 + bulge, H * 0.7, x0 + bulge * 0.35, H);
+      path.lineTo(x1, H);
+    }
+    path.closePath();
+    ctx.save();
+    ctx.clip(path);
+    // Velvet folds: alternating light and shadow pleats.
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const a = x0 + ((x1 - x0) * i) / n;
+      const b = x0 + ((x1 - x0) * (i + 1)) / n;
+      const g = ctx.createLinearGradient(a, 0, b, 0);
+      g.addColorStop(0, deep);
+      g.addColorStop(0.45, velvet);
+      g.addColorStop(1, deep);
+      ctx.fillStyle = g;
+      ctx.fillRect(a, 0, b - a + 1, H);
+    }
+    const shade = ctx.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, 'rgba(0,0,0,0.35)');
+    shade.addColorStop(0.3, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.25)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(x0, 0, x1 - x0, H);
+    ctx.restore();
+    ctx.strokeStyle = p.accent;
+    ctx.lineWidth = 6;
+    ctx.stroke(path);
+    // Gold tie-back.
+    const ty = H * 0.62;
+    const tx = inner === 'right' ? x1 - bulge * 0.85 : x0 + bulge * 0.85;
+    ctx.fillStyle = p.accent;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 26, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drape(0, W * 0.3, 'right');
+  drape(W * 0.7, W, 'left');
+  // Swagged valance across the top.
+  const val = new Path2D();
+  val.moveTo(0, 0);
+  val.lineTo(W, 0);
+  val.lineTo(W, 120);
+  const swags = 5;
+  for (let i = swags; i > 0; i--) {
+    const xa = (W * i) / swags;
+    const xb = (W * (i - 1)) / swags;
+    val.quadraticCurveTo((xa + xb) / 2, 230, xb, 120);
+  }
+  val.closePath();
+  const vg = ctx.createLinearGradient(0, 0, 0, 230);
+  vg.addColorStop(0, deep);
+  vg.addColorStop(0.6, velvet);
+  vg.addColorStop(1, deep);
+  ctx.fillStyle = vg;
+  ctx.fill(val);
+  gilt(ctx, val, p.accent, 7);
+  // Fringe dots along the swags.
+  for (let i = 0; i < swags; i++) {
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10;
+      const xa = (W * i) / swags;
+      const xb = (W * (i + 1)) / swags;
+      const x = xa + (xb - xa) * t;
+      const y = 120 + 4 * t * (1 - t) * 110;
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(x - 2, y, 4, 16);
+    }
+  }
+  return c;
+}
+
+/** Proscenium: a gilt frame with an arched opening, marquee bulbs and a plaque. w:h = 1.1:0.95. */
+export function paintProscenium(opts: { design: CardDesign; plaque: string; fontDisplay: string }): HTMLCanvasElement {
+  const W = 1100;
+  const H = 950;
+  const [c, ctx] = canvas(W, H);
+  const p = opts.design.palette;
+  const frame = jewel(p.bg, 0.22, 0.45);
+  const outer = new Path2D();
+  outer.rect(0, 70, W, H - 70);
+  // Pediment above the frame.
+  outer.moveTo(W * 0.2, 70);
+  outer.quadraticCurveTo(W / 2, -40, W * 0.8, 70);
+  const ow = W * 0.66;
+  const ox = (W - ow) / 2;
+  const top = 250;
+  const opening = new Path2D();
+  opening.moveTo(ox, H);
+  opening.lineTo(ox, top + ow / 2);
+  opening.arc(W / 2, top + ow / 2, ow / 2, Math.PI, 0);
+  opening.lineTo(ox + ow, H);
+  opening.closePath();
+  ctx.save();
+  ctx.fillStyle = frame;
+  ctx.fill(outer);
+  // Pilaster flutes.
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#000';
+  for (const x0 of [24, W - ox + 24]) {
+    for (let k = 0; k < 4; k++) ctx.fillRect(x0 + k * ((ox - 60) / 4), 300, 8, H - 340);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fill(opening);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+  gilt(ctx, opening, p.accent, 12);
+  ctx.strokeStyle = p.accent;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(10, 80, W - 20, H - 90);
+  // Marquee bulbs around the arch.
+  const nb = 15;
+  for (let i = 0; i <= nb; i++) {
+    const a = Math.PI + (Math.PI * i) / nb;
+    const rr = ow / 2 + 30;
+    bulb(ctx, W / 2 + Math.cos(a) * rr, top + ow / 2 + Math.sin(a) * rr, 9, p.glow);
+  }
+  for (let y = top + ow / 2 + 50; y < H - 30; y += 62) {
+    bulb(ctx, ox - 30, y, 9, p.glow);
+    bulb(ctx, ox + ow + 30, y, 9, p.glow);
+  }
+  // Plaque on the pediment.
+  const pw = W * 0.46;
+  const ph = 96;
+  const px = (W - pw) / 2;
+  const py = 70;
+  ctx.fillStyle = p.accent;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = p.bg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  let size = 60;
+  for (let i = 0; i < 12; i++) {
+    ctx.font = `700 ${size}px ${opts.fontDisplay}`;
+    if (ctx.measureText(opts.plaque).width <= pw - 50) break;
+    size *= 0.9;
+  }
+  ctx.fillText(opts.plaque, W / 2, py + ph / 2 + 4);
+  return c;
+}
+
+/** One face of the folding gift box. `top` paints the lid seen from above. */
+export function paintGift(design: CardDesign, face: 'front' | 'top' | 'side'): HTMLCanvasElement {
+  const W = 512;
+  const H = face === 'front' ? 330 : 512;
+  const [c, ctx] = canvas(W, H);
+  const p = design.palette;
+  const body = jewel(p.bg, face === 'side' ? 0.3 : 0.42, 0.55);
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, W, H);
+  // Polka dots.
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  for (let y = 20; y < H; y += 56) for (let x = (y / 56) % 2 ? 48 : 20; x < W; x += 56) {
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Ribbon.
+  ctx.fillStyle = p.accent;
+  if (face !== 'side') ctx.fillRect(W / 2 - 30, 0, 60, H);
+  if (face === 'top') ctx.fillRect(0, H / 2 - 30, W, 60);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(0, 0, W, H);
+  return c;
+}
+
+/** A bow that stands on the gift's lid. */
+export function paintBow(design: CardDesign): HTMLCanvasElement {
+  const [c, ctx] = canvas(256, 160);
+  const p = design.palette;
+  ctx.fillStyle = p.accent;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(128, 120);
+    ctx.bezierCurveTo(128 + s * 40, 10, 128 + s * 125, 20, 128 + s * 110, 110);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(128, 118, 22, 0, Math.PI * 2);
+  ctx.fill();
+  return c;
+}
+
+/** The name banner on two gilt posts. w:h = 0.86:0.32. */
+export function paintBannerStand(opts: { title: string; design: CardDesign; fontDisplay: string }): HTMLCanvasElement {
+  const W = 1000;
+  const H = 372;
+  const [c, ctx] = canvas(W, H);
+  ctx.fillStyle = opts.design.palette.accent;
+  ctx.fillRect(96, 120, 16, H - 120);
+  ctx.fillRect(W - 112, 120, 16, H - 120);
+  ctx.drawImage(paintBanner(opts), 0, 0);
+  return c;
+}
+
+/** A strip of footlights at the stage's front edge. w:h = 1:0.09. */
+export function paintFootlights(design: CardDesign): HTMLCanvasElement {
+  const W = 1000;
+  const H = 90;
+  const [c, ctx] = canvas(W, H);
+  const p = design.palette;
+  ctx.fillStyle = jewel(p.bg, 0.14, 0.4);
+  ctx.beginPath();
+  ctx.roundRect(0, 30, W, H - 30, 10);
+  ctx.fill();
+  ctx.strokeStyle = p.accent;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  for (let x = 40; x < W; x += 70) bulb(ctx, x, 40, 12, p.glow);
+  return c;
+}
+
+/** A hanging ornament: a five-point star in the design's accent. */
+export function paintStar(design: CardDesign, i: number): HTMLCanvasElement {
+  const [c, ctx] = canvas(128, 128);
+  const colors = [design.palette.accent, ...design.motif.colors];
+  ctx.fillStyle = colors[i % colors.length];
+  ctx.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const r = k % 2 ? 24 : 58;
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    ctx.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  return c;
+}
+
+/** The card's inside floor: paper wings either side of a planked stage. */
+export function paintFloor(design: CardDesign, stageFrac: number): HTMLCanvasElement {
+  const W = 2048;
+  const H = 928;
+  const [c, ctx] = canvas(W, H);
+  const p = design.palette;
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+  paperGrain(ctx, W, H, 21);
+  const sw = W * stageFrac;
+  const sx = (W - sw) / 2;
+  for (let k = 0; k < 9; k++) {
+    ctx.fillStyle = jewel(p.bg, k % 2 ? 0.2 : 0.24, 0.35);
+    ctx.fillRect(sx, (H * k) / 9, sw, H / 9 + 1);
+  }
+  const g = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, sw * 0.6);
+  g.addColorStop(0, rgba(p.accentRgb, 0.35));
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(sx, 0, sw, H);
+  ctx.strokeStyle = p.accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(sx, -10, sw, H + 20);
+  return c;
+}
+
+/** The wall behind the stage: a starry night in the design's colours. */
+export function paintNight(design: CardDesign): HTMLCanvasElement {
+  const [c, ctx] = canvas(512, 652);
+  ctx.fillStyle = jewel(design.palette.bg, 0.1, 0.5);
+  ctx.fillRect(0, 0, 512, 652);
+  let s = 9;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    ctx.fillStyle = `rgba(255,245,220,${0.3 + rnd() * 0.6})`;
+    ctx.fillRect(rnd() * 512, rnd() * 652, 2, 2);
+  }
+  return c;
 }

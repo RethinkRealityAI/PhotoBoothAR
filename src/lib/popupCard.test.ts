@@ -19,6 +19,9 @@ import {
   popupDesignFor,
   popupDesignTier,
   popupLift,
+  openPose,
+  OPEN_SECONDS,
+  liftPeakSeconds,
   signatureLine,
   spreadCount,
   spreadOf,
@@ -171,5 +174,35 @@ describe('inkBounds', () => {
     const a = img(5, 5, [[2, 2]]);
     a[(0 * 5 + 0) * 4 + 3] = 4;
     expect(inkBounds(a, 5, 5)).toEqual({ x: 2, y: 2, w: 1, h: 1 });
+  });
+});
+
+describe('openPose', () => {
+  it('starts closed and flat, ends open and standing', () => {
+    const a = openPose(0, 3);
+    expect(a.fold).toBe(0);
+    expect(a.lift).toEqual([0, 0, 0]);
+    expect(a.done).toBe(false);
+    const b = openPose(OPEN_SECONDS, 3);
+    expect(b.fold).toBe(1);
+    expect(b.lift).toEqual([1, 1, 1]);
+    expect(b.done).toBe(true);
+  });
+  it('swings the cover before the pop-up stands, back layer first', () => {
+    const early = openPose(0.5, 3);
+    expect(early.fold).toBeGreaterThan(0.2);
+    expect(early.lift[0]).toBe(0);
+    const mid = openPose(1.0, 3);
+    expect(mid.lift[0]).toBeGreaterThan(mid.lift[2]);
+  });
+  it('springs past standing before it settles', () => {
+    const peak = Math.max(...Array.from({ length: 200 }, (_, i) => openPose((i / 200) * OPEN_SECONDS, 3).lift[0]));
+    expect(peak).toBeGreaterThan(1.03);
+    expect(peak).toBeLessThan(1.2);
+    expect(liftPeakSeconds(0)).toBeLessThan(OPEN_SECONDS);
+  });
+  it('clamps time outside the timeline', () => {
+    expect(openPose(-3, 2)).toEqual(openPose(0, 2));
+    expect(openPose(99, 2)).toEqual(openPose(OPEN_SECONDS, 2));
   });
 });

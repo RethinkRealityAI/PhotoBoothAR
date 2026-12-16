@@ -377,6 +377,66 @@ export function popupLift(openDeg: number): number {
 }
 
 /* ------------------------------------------------------------------ */
+/* Opening choreography                                                */
+/* ------------------------------------------------------------------ */
+
+/** Seconds from "Open the card" to the last pop-up layer settling. */
+export const OPEN_SECONDS = 2.2;
+/** Seconds the whole open card holds before a phone eases in to read. */
+export const OPEN_HOLD_SECONDS = 1.1;
+/** Closing runs the same timeline backwards, this much faster. */
+export const CLOSE_SPEED = 1.8;
+/** Longest frame step the timeline takes, so a stalled first frame (shader
+ *  compile, texture upload) slows the opening instead of skipping it. */
+export const MAX_STEP_SECONDS = 1 / 20;
+
+const FOLD_SECONDS = 1.25;
+const LIFT_START = 0.72;
+const LIFT_STAGGER = 0.17;
+const LIFT_SECONDS = 0.7;
+
+function easeInOutCubic(x: number): number {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/** Ease-out with a small overshoot past 1, so a layer springs up and settles. */
+function easeOutBack(x: number, c1 = 1.45): number {
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+export interface OpenPose {
+  /** 0 closed .. 1 open: the cover's swing (eased). */
+  fold: number;
+  /** Per pop-up layer, 0 flat .. 1 standing; briefly above 1 as it springs. */
+  lift: number[];
+  /** Every layer has landed. */
+  done: boolean;
+}
+
+/**
+ * Where everything is `t` seconds into the opening: the cover swings first
+ * (eased in and out over FOLD_SECONDS), and as it passes halfway each pop-up
+ * layer, back to front, springs up a beat after the one behind it with a small
+ * overshoot. Closing plays the same timeline backwards.
+ */
+export function openPose(t: number, layers: number): OpenPose {
+  const time = Math.max(0, Math.min(OPEN_SECONDS, t));
+  const fold = easeInOutCubic(Math.min(1, time / FOLD_SECONDS));
+  const lift: number[] = [];
+  for (let i = 0; i < layers; i++) {
+    const x = (time - (LIFT_START + i * LIFT_STAGGER)) / LIFT_SECONDS;
+    lift.push(x <= 0 ? 0 : x >= 1 ? 1 : easeOutBack(x));
+  }
+  return { fold, lift, done: time >= OPEN_SECONDS };
+}
+
+/** The pop-up's stand time for layer `i` (when its spring peaks), for a sparkle burst. */
+export function liftPeakSeconds(i: number): number {
+  return LIFT_START + i * LIFT_STAGGER + LIFT_SECONDS * 0.55;
+}
+
+/* ------------------------------------------------------------------ */
 /* Voice-note waveform                                                 */
 /* ------------------------------------------------------------------ */
 
