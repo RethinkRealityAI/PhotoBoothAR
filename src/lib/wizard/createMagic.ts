@@ -104,7 +104,15 @@ export function magicField(count: number): MagicParticle[] {
 export function previewAllowed(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (h === 'beamwall.app' || h === 'www.beamwall.app' || h === 'beamwall.netlify.app') return false;
-  return h === 'localhost' || h === '127.0.0.1' || /^deploy-preview-\d+--beamwall\.netlify\.app$/.test(h);
+  // Deploy previews have two addresses: Netlify's own, and (since 2026-12-16)
+  // deploy-preview-N.preview.beamwall.app, which networks that filter
+  // *.netlify.app still reach.
+  return (
+    h === 'localhost' ||
+    h === '127.0.0.1' ||
+    /^deploy-preview-\d+--beamwall\.netlify\.app$/.test(h) ||
+    /^deploy-preview-\d+\.preview\.beamwall\.app$/.test(h)
+  );
 }
 
 /**
