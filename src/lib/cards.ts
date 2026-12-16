@@ -108,6 +108,9 @@ export interface CardViewData {
   presentation?: Record<string, unknown>;
   /** Pop-up cards: showpiece designs + foil inks unlocked (063). */
   showpiece?: boolean;
+  /** Pop-up cards: the event's own pop-up kit (events.config.popupKit: a kit
+   *  id or the kit itself; lib/popupKit.ts validates it). Absent = stock design. */
+  popupKit?: unknown;
 }
 
 export interface CardViewContribution {

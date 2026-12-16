@@ -336,6 +336,8 @@ export interface InsideSpec {
   fontText: string;
   /** Total pages, for the small "1 / 2" at the outer foot. */
   spreads: number;
+  /** A pop-up kit's own stationery: painted paper that replaces the plain sheet and its printed rule. */
+  paper?: HTMLImageElement | null;
 }
 
 /** One inside panel, with its share of the spread's signatures. */
@@ -348,6 +350,7 @@ export function paintInside(spec: InsideSpec): HTMLCanvasElement {
   // Paper, warmed by the design's accent at the crease (light pooling in the fold).
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
+  if (spec.paper) drawCover(ctx, spec.paper, 0, 0, W, H);
   const creaseX = spec.side === 'left' ? W : 0;
   const fold = ctx.createLinearGradient(creaseX, 0, spec.side === 'left' ? W * 0.6 : W * 0.4, 0);
   fold.addColorStop(0, 'rgba(120,90,50,0.16)');
@@ -361,12 +364,15 @@ export function paintInside(spec: InsideSpec): HTMLCanvasElement {
   ctx.fillRect(0, 0, W, H);
   paperGrain(ctx, W, H, spec.side === 'left' ? 7 : 13);
 
-  // A fine double rule in the design's accent: the printed border.
-  ctx.strokeStyle = rgba(accentRgb, 0.55);
-  ctx.lineWidth = 3;
-  ctx.strokeRect(34, 34, W - 68, H - 68);
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(48, 48, W - 96, H - 96);
+  // A fine double rule in the design's accent: the printed border (a kit's
+  // stationery carries its own).
+  if (!spec.paper) {
+    ctx.strokeStyle = rgba(accentRgb, 0.55);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(34, 34, W - 68, H - 68);
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(48, 48, W - 96, H - 96);
+  }
 
   const ids = spec.contributions.map((x) => x.id);
   const placements = spreadPlacements(ids, spec.spread).filter((p) => p.panel === spec.side);

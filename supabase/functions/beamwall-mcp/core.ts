@@ -47,7 +47,7 @@ export const EVENT_CONFIG_KEYS = new Set([
   'copy', 'landingRoute', 'arContent', 'accentHexes', 'defaultExperienceId',
   'background_template', 'look', 'scene', 'powerUps', 'themeVars', 'moderation',
   'brief', 'theme', 'default_card_template', 'fontHref', 'chrome', 'boothScreen',
-  'wizard',
+  'wizard', 'popupKit',
 ]);
 
 /** Columns of each table a tool may set directly. */
@@ -785,6 +785,14 @@ Test events: create_event with test: true (slug gets a zz-test- prefix).
   copy:{tagline:"…"}}}.
 - Clone a look from another event: get_look {id} → add_look with its kind and
   config, new asset_url.
+- Branded pop-up card (the event's own 3D paper diorama for its signing
+  cards): upload_asset each painted piece {folder:<slug>} → update_event
+  {slug, config_patch:{popupKit:{v:1, id:<slug>, palette:{bg,accent,glow},
+  cover:{src:<url>, texts:[…]}, layers:[{src:<url>, d, w, h, x, tabs,
+  texts:[…]}, …]}}}. Layers stand on a stage 1.1 wide and 1.4 deep, d = distance
+  in front of the back wall, w/h in the image's own proportions; lettering may
+  use {title} and {name}. popupKit may instead be the id of a kit that ships
+  with the site. Full shape and art recipe: docs/POPUP-KITS.md in the repo.
 - Publish a new 3D model to the shared library: admin_action
   create_library_drafts / classify_library_drafts / publish_library_drafts
   (see the admin suite), or admin_action publish_library_item.

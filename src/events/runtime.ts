@@ -24,6 +24,7 @@ import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
 import { normalizeSplashPhotos } from '../lib/splashPhotos';
+import { eventPopupKit } from '../lib/popupKit';
 import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
 
 export interface RuntimeEvent {
@@ -163,6 +164,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const scene = normalizeScene(cfg.scene);
   // The splash phone's own photo (under the event frame); invalid = default.
   const boothScreen = resolveSceneImageUrl(cfg.boothScreen);
+  // The event's own pop-up card kit; anything invalid = stock designs.
+  const popupKit = eventPopupKit(cfg.popupKit);
   // The honouree's photos around the welcome page's phone; none = no collage.
   const splashPhotos = normalizeSplashPhotos(cfg.splashPhotos);
   // Event-wide power-ups (setup wizard): preset ids → booth triggers.
@@ -202,6 +205,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(scene ? { scene } : {}),
     ...(theme ? { theme } : {}),
     ...(boothScreen ? { boothScreen } : {}),
+    ...(popupKit ? { popupKit } : {}),
     ...(splashPhotos.length > 0 ? { splashPhotos } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),

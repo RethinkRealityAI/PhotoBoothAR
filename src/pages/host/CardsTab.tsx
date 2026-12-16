@@ -1454,6 +1454,7 @@ export default function CardsTab() {
           <CardPreviewModal
             card={previewCard}
             eventName={config.copy.fullName ?? null}
+            popupKit={config.popupKit}
             onClose={closePreview}
             onUse={(picks) => applyPreviewPicks(previewCard, picks)}
           />

@@ -43,13 +43,15 @@ type Load =
 export interface CardPreviewModalProps {
   card: CardRow;
   eventName: string | null;
+  /** The event's pop-up kit (events.config.popupKit), so a pop-up card previews in the event's own art. */
+  popupKit?: unknown;
   onClose: () => void;
   /** Save the picks. Resolves true when they stuck; the parent reports
    *  failures (toast) and updates `card`, which is how "Use these" settles. */
   onUse: (picks: PreviewPicks) => Promise<boolean>;
 }
 
-export default function CardPreviewModal({ card, eventName, onClose, onUse }: CardPreviewModalProps) {
+export default function CardPreviewModal({ card, eventName, popupKit, onClose, onUse }: CardPreviewModalProps) {
   const reducedMotion = useReducedMotion() ?? false;
   const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, `Preview of ${card.title}`);
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
@@ -80,10 +82,10 @@ export default function CardPreviewModal({ card, eventName, onClose, onUse }: Ca
         cardRef.current.template === 'popup' ? fetchShowpieceUnlocked(card.id) : Promise.resolve(false),
       ]);
       if (!alive) return;
-      setLoad({ phase: 'ready', data: buildCardPreview({ card: cardRef.current, rows, urls, eventName, showpiece }) });
+      setLoad({ phase: 'ready', data: buildCardPreview({ card: cardRef.current, rows, urls, eventName, showpiece, popupKit }) });
     })();
     return () => { alive = false; };
-  }, [card.id, attempt, eventName]);
+  }, [card.id, attempt, eventName, popupKit]);
 
   // Stop the page behind from scrolling while the preview is up.
   useEffect(() => {

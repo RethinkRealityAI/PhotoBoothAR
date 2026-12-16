@@ -21,6 +21,9 @@
  *       signature / voice note, null when absent) and `card.showpiece`
  *       (the host unlocked the showpiece designs + foil inks). DEPLOY ONLY
  *       AFTER 063 IS APPLIED: the select names its columns.
+ *       `card.popupKit` (pop-up cards only, when the event has one):
+ *       events.config.popupKit verbatim, a kit id or a kit object of at most
+ *       16 KB, which the viewer validates (src/lib/popupKit.ts).
  *       (approved && !hidden only, ordered by sort_order then created_at;
  *        url is null for text contributions)
  *       `filmUrl` is a 1h signed MP4 of the keepsake film, present ONLY for a
@@ -45,6 +48,8 @@ const corsHeaders = {
 const CARDS_BUCKET = 'cards';
 const RENDERS_BUCKET = 'renders';
 const SIGNED_URL_TTL_S = 60 * 60; // 1 hour
+/** Bytes of an inline pop-up kit passed to the viewer (src/lib/popupKit.ts KIT_MAX_JSON_BYTES). */
+const POPUP_KIT_MAX_JSON = 16_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(status: number, body: unknown): Response {
@@ -141,7 +146,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: event, error: evErr } = await sb
       .from('events')
-      .select('name')
+      .select('name, config')
       .eq('slug', card.event_id as string)
       .maybeSingle();
     if (evErr) throw evErr;
@@ -191,6 +196,16 @@ Deno.serve(async (req: Request) => {
       if (unlockErr) console.warn('[card-view] card_unlocks read failed', unlockErr.message);
       showpiece = Boolean(unlock);
     }
+    // The event's own pop-up kit (events.config.popupKit: a kit id, or the
+    // kit itself). Passed through for the viewer to validate
+    // (src/lib/popupKit.ts); an oversized or missing value is simply left out
+    // and the card opens in its stock design.
+    let popupKit: unknown = null;
+    if (card.template === 'popup') {
+      const raw = (event?.config as Record<string, unknown> | null | undefined)?.popupKit;
+      if (typeof raw === 'string') popupKit = raw.length <= 40 ? raw : null;
+      else if (raw && typeof raw === 'object' && JSON.stringify(raw).length <= POPUP_KIT_MAX_JSON) popupKit = raw;
+    }
     const signedOrNull = (p: unknown) => (typeof p === 'string' && p ? (urlByPath.get(p) ?? null) : null);
 
     return json(200, {
@@ -204,6 +219,7 @@ Deno.serve(async (req: Request) => {
         eventName: (event?.name as string | undefined) ?? null,
         ...(filmUrl ? { filmUrl } : {}),
         ...(card.template === 'popup' ? { showpiece } : {}),
+        ...(popupKit !== null ? { popupKit } : {}),
       },
       contributions: contributions.map((c) => ({
         id: c.id,

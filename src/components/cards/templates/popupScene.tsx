@@ -21,6 +21,14 @@
  * the panel holding the lit signature. A drag turns the view a little and
  * springs back. Reduced motion snaps open and drops the drift.
  *
+ * A card whose event has a pop-up KIT (lib/popupKit.ts) builds the same
+ * mechanism from that event's own painted pieces instead of the stock
+ * theatre: KitStage below. Both stages hand the animation loop one StageSpec
+ * (tabs, box, ornaments, sway), so the fold itself is shared.
+ *
+ * Finish: a band of light crosses the closed cover, and paper confetti is
+ * thrown as the stage lands and settles on the card's floor.
+ *
  * Disposal: every canvas texture is released when replaced or on unmount.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +36,20 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import type { CardViewContribution } from '../../../lib/cards';
 import { designAssets, type CardDesign } from '../../../lib/cardDesigns';
+import { kitImages, kitTabs, type KitLayer, type PopupKit } from '../../../lib/popupKit';
+import {
+  kitFonts,
+  loadKitFonts,
+  paintKitBox,
+  paintKitCover,
+  paintKitFloor,
+  paintKitPiece,
+  paintKitStar,
+  paintKitWall,
+  paintSheen,
+  type KitFonts,
+  type KitWords,
+} from './popupKitPaint';
 import {
   CLOSE_SPEED,
   liftPeakSeconds,
@@ -72,6 +94,8 @@ export interface PopupSceneProps {
   reducedMotion: boolean;
   fontDisplay: string;
   fontText: string;
+  /** The event's own pop-up kit: its painted pieces replace the stock stage. */
+  kit?: PopupKit | null;
   /** Tap on a signature (contribution index). */
   onSelect: (i: number) => void;
   /** WebGL died and did not come back. */
@@ -98,13 +122,14 @@ function useCanvasTexture(make: () => HTMLCanvasElement | null, deps: unknown[])
 }
 
 /** Design images + every photo and drawn signature the card shows. */
-function useImages(design: CardDesign, contributions: readonly CardViewContribution[]) {
+function useImages(design: CardDesign, contributions: readonly CardViewContribution[], wantDesign: boolean) {
   const assets = designAssets(design.id);
   const [design_, setDesign] = useState<{ gate: HTMLImageElement | null; back: HTMLImageElement | null; mid: HTMLImageElement | null } | null>(null);
   const [bag, setBag] = useState<ImageBag>(new Map());
   const [fontsOk, setFontsOk] = useState(false);
 
   useEffect(() => {
+    if (!wantDesign) return;
     let alive = true;
     void Promise.all([loadImage(assets.gate), loadImage(assets.back), loadImage(assets.mid)]).then(([gate, back, mid]) => {
       if (alive) setDesign({ gate, back, mid });
@@ -112,7 +137,7 @@ function useImages(design: CardDesign, contributions: readonly CardViewContribut
     return () => {
       alive = false;
     };
-  }, [assets.gate, assets.back, assets.mid]);
+  }, [wantDesign, assets.gate, assets.back, assets.mid]);
 
   useEffect(() => {
     let alive = true;
@@ -134,6 +159,28 @@ function useImages(design: CardDesign, contributions: readonly CardViewContribut
   }, [contributions]);
 
   return { design: design_, bag, fontsOk };
+}
+
+/** A kit's art and faces. `ready` only once every image has settled and the
+ *  fonts are in, so nothing is painted twice or in a fallback face. An image
+ *  that fails to load is simply absent (that piece is left out). */
+function useKitArt(kit: PopupKit | null): { images: ImageBag; ready: boolean } {
+  const [state, setState] = useState<{ kit: PopupKit | null; images: ImageBag }>({ kit: null, images: new Map() });
+  useEffect(() => {
+    if (!kit) return;
+    let alive = true;
+    const urls = kitImages(kit);
+    void Promise.all([Promise.all(urls.map(async (u) => [u, await loadImage(u)] as const)), loadKitFonts(kit)]).then(([pairs]) => {
+      if (!alive) return;
+      const m = new Map<string, HTMLImageElement>();
+      for (const [u, img] of pairs) if (img) m.set(u, img);
+      setState({ kit, images: m });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [kit]);
+  return { images: state.images, ready: kit !== null && state.kit === kit };
 }
 
 /* ------------------------------------------------------------------ */
@@ -163,6 +210,8 @@ const STAGE_W = 1.1;
 const CARD_W = 2 * W + STAGE_W;
 const DEPTH = H;
 const PANEL_X = STAGE_W / 2 + W / 2;
+/** The wall's hinge sits this far above the floor page, so the folded stage fits under the closed cover. */
+const WALL_Y = 0.018;
 /** Floor-hinged stage layers: hinge distance from the wall, size, tab height. */
 const LAYER = {
   backdrop: { d: 0.1, w: 1.0, h: 1.18 },
@@ -173,6 +222,73 @@ const LAYER = {
   lights: { d: 1.2, w: 1.0, h: 0.09 },
 } as const;
 const BOX = { d0: LAYER.arch.d, d1: 0.78, w: 0.34, h: 0.22 };
+/** Wide screens stay close on the stage this long after it lands, then pull back. */
+const STAGE_HOLD_SECONDS = 1.9;
+
+/** What the fold needs to know about a stage, stock or kit. */
+interface StageSpec {
+  /** Paper tabs: sideways position, height up the layer, the layer's hinge and the hinge of the piece behind. */
+  tabs: readonly { x: number; s: number; d: number; backD: number }[];
+  box: { d0: number; d1: number; w: number; h: number } | null;
+  orn: readonly { x: number; len: number; size: number }[];
+  /** Where the ornaments' threads are tied: a layer's hinge and a height up it. */
+  ornAt: { d: number; top: number };
+  /** Layer key -> radians it rocks on its hinge once open. */
+  sway: Readonly<Record<string, number>>;
+  burst: [number, number, number];
+}
+
+/** Stock tabs: [layer, x as a fraction of its width, height as a fraction, hinge of the piece behind]. */
+const STOCK_TABS: readonly [keyof typeof LAYER, number, number, number][] = [
+  ['wings', -0.5, 0.92, 0],
+  ['wings', 0.5, 0.92, 0],
+  ['arch', -0.5, 0.6, LAYER.wings.d],
+  ['arch', 0.5, 0.6, LAYER.wings.d],
+  ['banner', -0.4, 0.4, LAYER.arch.d],
+  ['banner', 0.4, 0.4, LAYER.arch.d],
+];
+const STOCK_STAGE: StageSpec = {
+  tabs: STOCK_TABS.map(([key, xf, hf, backD]) => {
+    const L = LAYER[key];
+    return { x: ('w' in L ? L.w : 1) * xf * 0.94, s: L.h * hf, d: L.d, backD };
+  }),
+  box: BOX,
+  orn: [
+    { x: -0.26, len: 0.2, size: 0.08 },
+    { x: -0.1, len: 0.3, size: 0.08 },
+    { x: 0.08, len: 0.24, size: 0.08 },
+    { x: 0.24, len: 0.32, size: 0.08 },
+  ],
+  ornAt: { d: LAYER.wings.d, top: LAYER.wings.h * 0.86 },
+  sway: {},
+  burst: [0, LAYER.arch.h * 0.95, LAYER.arch.d + 0.05],
+};
+
+function kitStage(kit: PopupKit): StageSpec {
+  const hang = kit.layers[kit.ornamentLayer];
+  const sway: Record<string, number> = {};
+  kit.layers.forEach((l, i) => {
+    if (l.sway > 0) sway[`k${i}`] = l.sway;
+  });
+  const tallest = kit.layers.reduce((a, l) => (l.tabs && l.h > a.h ? l : a), hang);
+  return {
+    tabs: kitTabs(kit.layers).map((t) => ({ x: t.x, s: t.height, d: kit.layers[t.layer].d, backD: t.backD })),
+    box: kit.box,
+    orn: kit.ornaments,
+    ornAt: { d: hang.d, top: hang.h * kit.ornamentTop },
+    sway,
+    burst: [0, tallest.h * 0.9, tallest.d + 0.05],
+  };
+}
+
+/** The moving parts a stage registers so the fold can pose them. */
+interface Rig {
+  layers: Record<string, THREE.Group | null>;
+  tabs: (THREE.Mesh | null)[];
+  box: { front: THREE.Group | null; top: THREE.Mesh | null };
+  ornaments: (THREE.Group | null)[];
+}
+type RigRef = { current: Rig };
 
 function useTex(make: () => HTMLCanvasElement | null, deps: unknown[]) {
   return useCanvasTexture(make, deps);
@@ -221,75 +337,66 @@ function Paper({ map, w, h, y, x = 0, z = 0, back = '#EFE4CF' }: { map: THREE.Te
 
 function World(props: PopupSceneProps) {
   const { design, contributions, open, spread, focus, showpiece, reducedMotion, onSelect } = props;
+  const kit = props.kit ?? null;
   const { camera, size, gl } = useThree();
-  const { design: art, bag, fontsOk } = useImages(design, contributions);
+  const { design: art, bag, fontsOk } = useImages(design, contributions, kit === null);
+  const kitArt = useKitArt(kit);
   const spreads = spreadCount(contributions.length);
+  const fonts = useMemo(() => (kit ? kitFonts(kit, props.fontDisplay, props.fontText) : null), [kit, props.fontDisplay, props.fontText]);
+  const words = useMemo<KitWords>(() => ({ title: props.title, name: props.recipient }), [props.title, props.recipient]);
+  const stage = useMemo(() => (kit ? kitStage(kit) : STOCK_STAGE), [kit]);
+  /** A kit image once loaded (null while loading, or if it failed). */
+  const kitImg = (url: string | null) => (url && kitArt.ready ? kitArt.images.get(url) ?? null : null);
+  const paper = kit ? kitImg(kit.paper) : null;
+  // A kit paints nothing until its art and faces are in.
+  const kitReady = kit === null || kitArt.ready;
 
-  const coverTex = useTex(
-    () =>
-      art
-        ? paintCover({
-            gate: art.gate,
-            design,
-            title: props.title,
-            recipient: props.recipient,
-            fontDisplay: props.fontDisplay,
-            fontText: props.fontText,
-            width: 2048,
-            height: Math.round((2048 * H) / CARD_W),
-          })
-        : null,
-    [art, design, props.title, props.recipient, props.fontDisplay, props.fontText],
-  );
-  const insideSpec = { contributions, spread, focus, design, showpiece, images: bag, fontText: props.fontText, spreads };
-  const leftTex = useTex(() => (fontsOk ? paintInside({ ...insideSpec, side: 'left' }) : null), [fontsOk, contributions, spread, focus, design, showpiece, bag, spreads]);
-  const rightTex = useTex(() => (fontsOk ? paintInside({ ...insideSpec, side: 'right' }) : null), [fontsOk, contributions, spread, focus, design, showpiece, bag, spreads]);
-  const nightTex = useTex(() => paintNight(design), [design]);
-  const floorTex = useTex(() => paintFloor(design, STAGE_W / CARD_W), [design]);
-  const backdropTex = useTex(() => (art ? paintBackdrop(art.back, design) : null), [art, design]);
-  const wingsTex = useTex(() => paintWings(design), [design]);
-  const plaque = props.recipient?.trim() || props.title;
-  const archTex = useTex(() => paintProscenium({ design, plaque, fontDisplay: props.fontDisplay }), [design, plaque, props.fontDisplay]);
-  const bannerTex = useTex(
-    () => paintBannerStand({ title: props.title || plaque, design, fontDisplay: props.fontDisplay }),
-    [props.title, plaque, design, props.fontDisplay],
-  );
-  const lightsTex = useTex(() => paintFootlights(design), [design]);
-  const giftFront = useTex(() => paintGift(design, 'front'), [design]);
-  const giftTop = useTex(() => paintGift(design, 'top'), [design]);
-  const giftSide = useTex(() => paintGift(design, 'side'), [design]);
-  const bowTex = useTex(() => paintBow(design), [design]);
-  const starTexs = [
-    useTex(() => paintStar(design, 0), [design]),
-    useTex(() => paintStar(design, 1), [design]),
-    useTex(() => paintStar(design, 2), [design]),
-  ];
-  const midTex = useMemo(() => {
-    if (!art?.mid) return null;
-    const t = new THREE.Texture(art.mid);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  }, [art]);
-  const midTexFlip = useMemo(() => {
-    if (!midTex) return null;
-    const t = midTex.clone();
-    t.wrapS = THREE.RepeatWrapping;
-    t.repeat.x = -1;
-    t.needsUpdate = true;
-    return t;
-  }, [midTex]);
-  useEffect(() => () => {
-    midTex?.dispose();
-    midTexFlip?.dispose();
-  }, [midTex, midTexFlip]);
+  const coverTex = useTex(() => {
+    const width = 2048;
+    const height = Math.round((2048 * H) / CARD_W);
+    if (kit && fonts) return kitArt.ready ? paintKitCover(kitImg(kit.cover.src), kit, fonts, words, width, height) : null;
+    return art
+      ? paintCover({
+          gate: art.gate,
+          design,
+          title: props.title,
+          recipient: props.recipient,
+          fontDisplay: props.fontDisplay,
+          fontText: props.fontText,
+          width,
+          height,
+        })
+      : null;
+  }, [art, design, props.title, props.recipient, props.fontDisplay, props.fontText, kit, fonts, words, kitArt]);
+  const insideSpec = { contributions, spread, focus, design, showpiece, images: bag, fontText: props.fontText, spreads, paper };
+  const insideDeps = [fontsOk, kitReady, contributions, spread, focus, design, showpiece, bag, spreads, paper];
+  const leftTex = useTex(() => (fontsOk && kitReady ? paintInside({ ...insideSpec, side: 'left' }) : null), insideDeps);
+  const rightTex = useTex(() => (fontsOk && kitReady ? paintInside({ ...insideSpec, side: 'right' }) : null), insideDeps);
+  const nightTex = useTex(() => (kit ? (kitArt.ready ? paintKitWall(kitImg(kit.wall), kit) : null) : paintNight(design)), [design, kit, kitArt]);
+  const floorTex = useTex(() => {
+    if (kit && fonts) {
+      return kitArt.ready ? paintKitFloor({ paper, floor: kitImg(kit.floor) }, kit, fonts, words, STAGE_W / CARD_W) : null;
+    }
+    return paintFloor(design, STAGE_W / CARD_W);
+  }, [design, kit, fonts, words, kitArt, paper]);
+  const sheenTex = useTex(() => {
+    return reducedMotion ? null : paintSheen();
+  }, [reducedMotion]);
+  useEffect(() => {
+    if (!sheenTex) return;
+    sheenTex.wrapS = sheenTex.wrapT = THREE.ClampToEdgeWrapping;
+    sheenTex.center.set(0.5, 0.5);
+    sheenTex.rotation = 0.5;
+  }, [sheenTex]);
   const tableTex = useTex(() => {
     const c = document.createElement('canvas');
     c.width = c.height = 512;
     const ctx = c.getContext('2d')!;
     const g = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
-    g.addColorStop(0, `rgba(${design.palette.accentRgb}, 0.22)`);
-    g.addColorStop(0.5, `rgba(${design.palette.accentRgb}, 0.06)`);
+    // A pool of the design's light round the card, falling off into the dark.
+    g.addColorStop(0, `rgba(${design.palette.accentRgb}, 0.34)`);
+    g.addColorStop(0.16, `rgba(${design.palette.accentRgb}, 0.2)`);
+    g.addColorStop(0.36, `rgba(${design.palette.accentRgb}, 0.05)`);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = design.palette.bg;
     ctx.fillRect(0, 0, 512, 512);
@@ -318,10 +425,9 @@ function World(props: PopupSceneProps) {
 
   /* ── Animation state ─────────────────────────────────────────────── */
   const wall = useRef<THREE.Group>(null);
-  const layerRefs = useRef<Record<string, THREE.Group | null>>({});
-  const tabRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const box = useRef<{ front: THREE.Group | null; top: THREE.Mesh | null; sides: (THREE.Mesh | null)[] }>({ front: null, top: null, sides: [] });
-  const ornaments = useRef<(THREE.Group | null)[]>([]);
+  const rig = useRef<Rig>({ layers: {}, tabs: [], box: { front: null, top: null }, ornaments: [] });
+  const sheen = useRef<THREE.Mesh>(null);
+  const glowLight = useRef<THREE.PointLight>(null);
   const clock = useRef(open ? OPEN_SECONDS : 0);
   const prog = useRef(open ? 1 : 0);
   const openFor = useRef(open ? OPEN_HOLD_SECONDS : 0);
@@ -332,6 +438,8 @@ function World(props: PopupSceneProps) {
   const rightPanel = useRef<THREE.Mesh>(null);
   const zoom = useRef(0);
   const zoomX = useRef(0);
+  // Wide screens: 0 = close on the stage as it pops, 1 = pulled back to the whole card.
+  const pull = useRef(open ? 1 : 0);
   const focusPanel = useMemo(() => {
     if (focus === null) return null;
     const ids = contributions.map((c) => c.id);
@@ -347,24 +455,9 @@ function World(props: PopupSceneProps) {
   }), []);
   useEffect(() => () => sideGeo.forEach((g) => g.dispose()), [sideGeo]);
 
-  /** Tabs: [layer key, x, tab height as a fraction of the layer, hinge d of the piece it glues to]. */
-  const TABS: readonly [keyof typeof LAYER, number, number, number][] = [
-    ['wings', -0.5, 0.92, 0],
-    ['wings', 0.5, 0.92, 0],
-    ['arch', -0.5, 0.6, LAYER.wings.d],
-    ['arch', 0.5, 0.6, LAYER.wings.d],
-    ['banner', -0.4, 0.4, LAYER.arch.d],
-    ['banner', 0.4, 0.4, LAYER.arch.d],
-  ];
-  const ORN = [
-    { x: -0.26, len: 0.2 },
-    { x: -0.1, len: 0.3 },
-    { x: 0.08, len: 0.24 },
-    { x: 0.24, len: 0.32 },
-  ];
-
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, MAX_STEP_SECONDS);
+    const t = state.clock.elapsedTime;
     const before = clock.current;
     if (reducedMotion) clock.current = open ? OPEN_SECONDS : 0;
     else clock.current = THREE.MathUtils.clamp(clock.current + (open ? dt : -dt * CLOSE_SPEED), 0, OPEN_SECONDS);
@@ -377,57 +470,77 @@ function World(props: PopupSceneProps) {
     prog.current = Math.min(1, pose.fold);
     openFor.current = pose.done && open ? openFor.current + dt : 0;
     const peak = liftPeakSeconds(0);
-    if (open && !reducedMotion && before < peak && clock.current >= peak) burstAt.current = state.clock.elapsedTime;
+    if (open && !reducedMotion && before < peak && clock.current >= peak) burstAt.current = t;
+    // Closed again: the confetti is swept away with the fold.
+    if (!open && clock.current < peak) burstAt.current = -1;
 
     const sa = Math.sin(alpha);
     const ca = Math.cos(alpha);
     const rx = Math.PI / 2 - alpha;
+    const r = rig.current;
     if (wall.current) wall.current.rotation.x = rx;
-    for (const g of Object.values(layerRefs.current)) if (g) g.rotation.x = rx;
+    for (const key in r.layers) {
+      const g = r.layers[key];
+      if (!g) continue;
+      // A cut-out on a paper spring rocks a little once the stage is up.
+      const sw = reducedMotion ? 0 : stage.sway[key] ?? 0;
+      g.rotation.x = sw > 0 ? rx + Math.sin(t * 1.25 + key.charCodeAt(key.length - 1) * 1.9) * sw * prog.current : rx;
+    }
     // Tabs: horizontal strips from a layer back to the piece behind it.
-    TABS.forEach(([key, xf, hf, dBack], i) => {
-      const m = tabRefs.current[i];
-      const L = LAYER[key];
+    stage.tabs.forEach((tab, i) => {
+      const m = r.tabs[i];
       if (!m) return;
-      const s = L.h * hf;
-      const y = s * sa;
-      const zf = L.d + s * ca;
-      const zb = dBack + s * ca;
-      m.position.set(('w' in L ? L.w : 1) * xf * 0.94, y, (zf + zb) / 2);
+      const y = tab.s * sa;
+      const zf = tab.d + tab.s * ca;
+      const zb = tab.backD + tab.s * ca;
+      m.position.set(tab.x, y, (zf + zb) / 2);
       m.scale.set(1, Math.max(0.001, zf - zb), 1);
       m.visible = sa > 0.05;
     });
-    // The gift box: front hinged on the floor, lid and sides shear from flat
-    // to square as the wall rises.
-    const b = box.current;
-    if (b.front) b.front.rotation.x = rx;
-    if (b.top) {
-      b.top.position.set(0, BOX.h * sa + 0.001, (BOX.d0 + BOX.d1) / 2 + BOX.h * ca);
-      b.top.visible = sa > 0.05;
+    // The box: front hinged on the floor, lid and sides shear from flat to
+    // square as the wall rises.
+    const bx = stage.box;
+    if (bx) {
+      if (r.box.front) r.box.front.rotation.x = rx;
+      if (r.box.top) {
+        r.box.top.position.set(0, bx.h * sa + 0.001, (bx.d0 + bx.d1) / 2 + bx.h * ca);
+        r.box.top.visible = sa > 0.05;
+      }
+      sideGeo.forEach((g, i) => {
+        const x = (i ? 1 : -1) * (bx.w / 2);
+        const a = g.getAttribute('position') as THREE.BufferAttribute;
+        a.setXYZ(0, x, 0, bx.d0);
+        a.setXYZ(1, x, 0, bx.d1);
+        a.setXYZ(2, x, bx.h * sa, bx.d1 + bx.h * ca);
+        a.setXYZ(3, x, bx.h * sa, bx.d0 + bx.h * ca);
+        a.needsUpdate = true;
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+      });
     }
-    sideGeo.forEach((g, i) => {
-      const x = (i ? 1 : -1) * (BOX.w / 2);
-      const a = g.getAttribute('position') as THREE.BufferAttribute;
-      a.setXYZ(0, x, 0, BOX.d0);
-      a.setXYZ(1, x, 0, BOX.d1);
-      a.setXYZ(2, x, BOX.h * sa, BOX.d1 + BOX.h * ca);
-      a.setXYZ(3, x, BOX.h * sa, BOX.d0 + BOX.h * ca);
-      a.needsUpdate = true;
-      g.computeVertexNormals();
-      g.computeBoundingSphere();
-    });
-    // Ornaments hang from the valance on threads and swing as it rises.
-    const t = state.clock.elapsedTime;
-    ORN.forEach((o, i) => {
-      const g = ornaments.current[i];
+    // Ornaments hang on threads and swing as the stage rises.
+    stage.orn.forEach((o, i) => {
+      const g = r.ornaments[i];
       if (!g) return;
-      const top = LAYER.wings.h * 0.86;
-      g.position.set(o.x, top * sa, LAYER.wings.d + top * ca);
+      const top = stage.ornAt.top;
+      g.position.set(o.x, top * sa, stage.ornAt.d + top * ca);
       const settle = pose.done ? 0.05 : 0.22;
       g.rotation.z = reducedMotion ? 0 : Math.sin(t * (1.6 + i * 0.3) + i) * settle * (1 - Math.abs(spring - 1));
       g.rotation.x = reducedMotion ? 0 : Math.sin(t * 1.1 + i * 2) * 0.12;
       g.visible = sa > 0.5;
     });
+    // A band of light crosses the closed cover every few seconds.
+    if (sheen.current && sheenTex) {
+      const cycle = (t % 4.6) / 1.7;
+      const on = cycle < 1 && prog.current < 0.5;
+      sheen.current.visible = on;
+      if (on) {
+        sheenTex.offset.x = THREE.MathUtils.lerp(0.62, -0.62, cycle);
+        (sheen.current.material as THREE.MeshBasicMaterial).opacity = (1 - prog.current * 2) * Math.sin(cycle * Math.PI);
+      }
+    }
+    // The stage's own glow breathes, like candlelight.
+    if (glowLight.current) glowLight.current.intensity = 0.7 + (reducedMotion ? 0 : Math.sin(t * 2.3) * 0.08 + Math.sin(t * 5.1) * 0.04);
 
     // Camera.
     const aspect = size.width / Math.max(1, size.height);
@@ -440,13 +553,19 @@ function World(props: PopupSceneProps) {
     if (panelMesh) zoomX.current += ((focusPanel === 'left' ? -PANEL_X : PANEL_X) - zoomX.current) * zk;
     const p = prog.current;
     const z = zoom.current;
-    // Open: a phone frames the stage first, a wide screen the whole card.
-    const openW = tall ? STAGE_W * 1.35 : CARD_W * 1.06;
+    // A wide screen opens close on the stage, holds while it lands, then
+    // pulls back to the whole card so the signatures can be read.
+    const pullGoal = !open || openFor.current >= STAGE_HOLD_SECONDS ? 1 : 0;
+    pull.current = reducedMotion ? 1 : pull.current + (pullGoal - pull.current) * (1 - Math.exp(-dt * 1.6));
+    const far = tall ? 0 : pull.current;
+    // Open: a phone frames the stage first, a wide screen the stage and then the whole card.
+    const openW = tall ? STAGE_W * 1.35 : THREE.MathUtils.lerp(STAGE_W * 1.5, CARD_W * 1.06, far);
     // Closed, a phone frames the cover's middle (its title); the edges may crop.
-    const closedW = tall ? CARD_W * 0.62 : CARD_W * 1.04;
+    const closedW = tall ? CARD_W * 0.56 : CARD_W * 1.04;
     const spanW = THREE.MathUtils.lerp(THREE.MathUtils.lerp(closedW, openW, p), W * 1.15, z);
     // Open, the frame leaves room under the stage for the overlay's chip and pager.
-    const spanH = THREE.MathUtils.lerp(THREE.MathUtils.lerp(DEPTH * 1.5, H * 1.8, p), H * 1.25, z);
+    const openH = tall ? H * 1.8 : THREE.MathUtils.lerp(H * 1.34, H * 1.8, far);
+    const spanH = THREE.MathUtils.lerp(THREE.MathUtils.lerp(DEPTH * 1.5, openH, p), H * 1.25, z);
     const distH = spanH / 2 / Math.tan(vfov / 2);
     const distW = spanW / 2 / (Math.tan(vfov / 2) * aspect);
     const dist = Math.max(distH, distW);
@@ -512,18 +631,11 @@ function World(props: PopupSceneProps) {
     };
   }, [size.width]);
 
-  const midH = LAYER.cutouts.h;
-  const midW = midTex ? (midH * (art?.mid?.width ?? 2)) / (art?.mid?.height ?? 3) : midH * 0.66;
-  const layer = (key: string, d: number, i: number) => ({
-    ref: (g: THREE.Group | null) => {
-      layerRefs.current[key] = g;
-    },
-    position: [0, 0.003 + i * 0.002, d] as [number, number, number],
-  });
-
   return (
     <>
       <color attach="background" args={[design.palette.bg]} />
+      {/* The table melts into the dark instead of ending on a line. */}
+      <fog attach="fog" args={[design.palette.bg, 5.5, 10]} />
       <ambientLight intensity={0.5} />
       <hemisphereLight args={['#fff6e6', design.palette.bg, 0.4]} />
       <directionalLight
@@ -539,7 +651,7 @@ function World(props: PopupSceneProps) {
         shadow-bias={-0.0004}
       />
       <spotLight position={[0, 1.9, 2.2]} angle={0.42} penumbra={0.7} intensity={9} distance={6} color={design.palette.glow} target-position={[0, 0.3, 0.4]} />
-      <pointLight position={[0, 0.12, 1.3]} intensity={0.7} color={design.palette.glow} distance={2} />
+      <pointLight ref={glowLight} position={[0, 0.22, 0.98]} intensity={0.7} color={design.palette.glow} distance={2} />
 
       {/* The table */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 0.4]} receiveShadow onPointerDown={onDown}>
@@ -555,7 +667,7 @@ function World(props: PopupSceneProps) {
         </mesh>
 
         {/* Wall page: hinged on the back edge */}
-        <group ref={wall} position={[0, 0.012, 0]}>
+        <group ref={wall} position={[0, WALL_Y, 0]}>
           <mesh ref={leftPanel} position={[-PANEL_X, H / 2, 0]} receiveShadow onClick={pick('left')}>
             <planeGeometry args={[W, H]} />
             <PaperMaterial map={leftTex} />
@@ -572,81 +684,370 @@ function World(props: PopupSceneProps) {
             <planeGeometry args={[CARD_W, H]} />
             <PaperMaterial map={coverTex} />
           </mesh>
+          {sheenTex && (
+            <mesh ref={sheen} position={[0, H / 2, -0.007]} rotation-x={Math.PI} visible={false}>
+              <planeGeometry args={[CARD_W - 0.06, H - 0.06]} />
+              <meshBasicMaterial map={sheenTex} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+            </mesh>
+          )}
         </group>
 
-        {/* The stage: floor-hinged layers, back to front */}
-        <group {...layer('backdrop', LAYER.backdrop.d, 0)}>
-          <Paper map={backdropTex} w={LAYER.backdrop.w} h={LAYER.backdrop.h} y={LAYER.backdrop.h / 2} />
-        </group>
-        <group {...layer('wings', LAYER.wings.d, 1)}>
-          <Paper map={wingsTex} w={LAYER.wings.w} h={LAYER.wings.h} y={LAYER.wings.h / 2} />
-        </group>
-        <group {...layer('arch', LAYER.arch.d, 2)}>
-          <Paper map={archTex} w={LAYER.arch.w} h={LAYER.arch.h} y={LAYER.arch.h / 2} />
-        </group>
-        {midTex && midTexFlip && (
-          <group {...layer('cutouts', LAYER.cutouts.d, 3)}>
-            <Paper map={midTex} w={midW} h={midH} y={midH / 2} x={-0.36} />
-            <Paper map={midTexFlip} w={midW} h={midH} y={midH / 2} x={0.36} />
-          </group>
+        {kit && fonts ? (
+          kitArt.ready && <KitStage kit={kit} design={design} images={kitArt.images} fonts={fonts} words={words} rig={rig} sideGeo={sideGeo} />
+        ) : (
+          <StockStage design={design} art={art} title={props.title} recipient={props.recipient} fontDisplay={props.fontDisplay} rig={rig} sideGeo={sideGeo} />
         )}
-        <group {...layer('banner', LAYER.banner.d, 4)}>
-          <Paper map={bannerTex} w={LAYER.banner.w} h={LAYER.banner.h} y={LAYER.banner.h / 2} />
-        </group>
-        <group {...layer('lights', LAYER.lights.d, 5)}>
-          <Paper map={lightsTex} w={LAYER.lights.w} h={LAYER.lights.h} y={LAYER.lights.h / 2} />
-        </group>
-
-        {/* Gift box (a box fold glued to the proscenium) */}
-        <group ref={(g) => { box.current.front = g; }} position={[0, 0.004, BOX.d1]}>
-          <Paper map={giftFront} w={BOX.w} h={BOX.h} y={BOX.h / 2} />
-          <mesh position={[0, BOX.h + 0.05, -0.002]}>
-            <planeGeometry args={[0.16, 0.1]} />
-            <meshStandardMaterial key={bowTex?.uuid ?? 'none'} map={bowTex ?? undefined} transparent alphaTest={0.1} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-        <mesh ref={(m) => { box.current.top = m; }} rotation-x={-Math.PI / 2} castShadow receiveShadow>
-          <planeGeometry args={[BOX.w, BOX.d1 - BOX.d0]} />
-          <meshStandardMaterial key={giftTop?.uuid ?? 'none'} map={giftTop ?? undefined} roughness={0.8} side={THREE.DoubleSide} />
-        </mesh>
-        {sideGeo.map((g, i) => (
-          <mesh key={i} ref={(m) => { box.current.sides[i] = m; }} geometry={g} castShadow>
-            <meshStandardMaterial key={giftSide?.uuid ?? 'none'} map={giftSide ?? undefined} roughness={0.85} side={THREE.DoubleSide} />
-          </mesh>
-        ))}
 
         {/* Paper tabs that hold each layer to the one behind it */}
-        {TABS.map((_, i) => (
-          <mesh key={i} ref={(m) => { tabRefs.current[i] = m; }} rotation-x={-Math.PI / 2}>
+        {stage.tabs.map((_, i) => (
+          <mesh key={i} ref={(m) => { rig.current.tabs[i] = m; }} rotation-x={-Math.PI / 2}>
             <planeGeometry args={[0.05, 1]} />
             <meshStandardMaterial color="#EADBC0" roughness={0.9} side={THREE.DoubleSide} />
           </mesh>
         ))}
-
-        {/* Ornaments on threads */}
-        {ORN.map((o, i) => (
-          <group key={i} ref={(g) => { ornaments.current[i] = g; }}>
-            <mesh position={[0, -o.len / 2, 0.012]}>
-              <planeGeometry args={[0.004, o.len]} />
-              <meshBasicMaterial color={design.palette.accent} />
-            </mesh>
-            <mesh position={[0, -o.len - 0.035, 0.012]} castShadow>
-              <planeGeometry args={[0.08, 0.08]} />
-              <meshStandardMaterial key={starTexs[i % 3]?.uuid ?? 'none'} map={starTexs[i % 3] ?? undefined} transparent alphaTest={0.1} metalness={0.3} roughness={0.4} side={THREE.DoubleSide} />
-            </mesh>
-          </group>
-        ))}
       </group>
 
       <Sparkles design={design} reducedMotion={reducedMotion} />
-      <Burst design={design} at={burstAt} origin={[0, LAYER.arch.h * 0.95, LAYER.arch.d + 0.05]} />
+      <Burst design={design} at={burstAt} origin={stage.burst} />
+      <Confetti design={design} at={burstAt} />
     </>
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Stages                                                              */
+/* ------------------------------------------------------------------ */
+
+/** A floor-hinged layer: registers its group with the rig under `id`. */
+function hinge(rig: RigRef, id: string, d: number, i: number) {
+  return {
+    ref: (g: THREE.Group | null) => {
+      rig.current.layers[id] = g;
+    },
+    // Closed, the card is a stack: floor, then each layer, then the wall and
+    // its cover on top (WALL_Y clears a full stage of layers).
+    position: [0, 0.002 + i * 0.0012, d] as [number, number, number],
+  };
+}
+
+/** The box fold: a front hinged on the floor, a lid and two shearing sides. */
+function BoxFold({
+  rig,
+  sideGeo,
+  box,
+  front,
+  top,
+  side,
+  children,
+}: {
+  rig: RigRef;
+  sideGeo: readonly THREE.BufferGeometry[];
+  box: { d0: number; d1: number; w: number; h: number };
+  front: THREE.Texture | null;
+  top: THREE.Texture | null;
+  side: THREE.Texture | null;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      <group ref={(g) => { rig.current.box.front = g; }} position={[0, 0.004, box.d1]}>
+        <Paper map={front} w={box.w} h={box.h} y={box.h / 2} />
+        {children}
+      </group>
+      <mesh ref={(m) => { rig.current.box.top = m; }} rotation-x={-Math.PI / 2} castShadow receiveShadow>
+        <planeGeometry args={[box.w, box.d1 - box.d0]} />
+        <meshStandardMaterial key={top?.uuid ?? 'none'} map={top ?? undefined} roughness={0.8} side={THREE.DoubleSide} />
+      </mesh>
+      {sideGeo.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow>
+          <meshStandardMaterial key={side?.uuid ?? 'none'} map={side ?? undefined} roughness={0.85} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** One ornament on its thread. */
+function Ornament({ rig, i, len, size, tex, thread, ratio = 1 }: { rig: RigRef; i: number; len: number; size: number; tex: THREE.Texture | null; thread: string; ratio?: number }) {
+  return (
+    <group ref={(g) => { rig.current.ornaments[i] = g; }}>
+      <mesh position={[0, -len / 2, 0.012]}>
+        <planeGeometry args={[0.004, len]} />
+        <meshBasicMaterial color={thread} />
+      </mesh>
+      <mesh position={[0, -len - size * 0.44, 0.012]} castShadow>
+        <planeGeometry args={[size * ratio, size]} />
+        <meshStandardMaterial key={tex?.uuid ?? 'none'} map={tex ?? undefined} transparent alphaTest={0.1} metalness={0.3} roughness={0.4} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The stock theatre: curtains, gilt proscenium, the design's cut-outs, a gift box. */
+function StockStage({
+  design,
+  art,
+  title,
+  recipient,
+  fontDisplay,
+  rig,
+  sideGeo,
+}: {
+  design: CardDesign;
+  art: { gate: HTMLImageElement | null; back: HTMLImageElement | null; mid: HTMLImageElement | null } | null;
+  title: string;
+  recipient: string | null;
+  fontDisplay: string;
+  rig: RigRef;
+  sideGeo: readonly THREE.BufferGeometry[];
+}) {
+  const backdropTex = useTex(() => (art ? paintBackdrop(art.back, design) : null), [art, design]);
+  const wingsTex = useTex(() => paintWings(design), [design]);
+  const plaque = recipient?.trim() || title;
+  const archTex = useTex(() => paintProscenium({ design, plaque, fontDisplay }), [design, plaque, fontDisplay]);
+  const bannerTex = useTex(() => paintBannerStand({ title: title || plaque, design, fontDisplay }), [title, plaque, design, fontDisplay]);
+  const lightsTex = useTex(() => paintFootlights(design), [design]);
+  const giftFront = useTex(() => paintGift(design, 'front'), [design]);
+  const giftTop = useTex(() => paintGift(design, 'top'), [design]);
+  const giftSide = useTex(() => paintGift(design, 'side'), [design]);
+  const bowTex = useTex(() => paintBow(design), [design]);
+  const starTexs = [
+    useTex(() => paintStar(design, 0), [design]),
+    useTex(() => paintStar(design, 1), [design]),
+    useTex(() => paintStar(design, 2), [design]),
+  ];
+  const midTex = useMemo(() => {
+    if (!art?.mid) return null;
+    const t = new THREE.Texture(art.mid);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }, [art]);
+  const midTexFlip = useMemo(() => {
+    if (!midTex) return null;
+    const t = midTex.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.repeat.x = -1;
+    t.needsUpdate = true;
+    return t;
+  }, [midTex]);
+  useEffect(() => () => {
+    midTex?.dispose();
+    midTexFlip?.dispose();
+  }, [midTex, midTexFlip]);
+
+  const midH = LAYER.cutouts.h;
+  const midW = midTex ? (midH * (art?.mid?.width ?? 2)) / (art?.mid?.height ?? 3) : midH * 0.66;
+  return (
+    <>
+      <group {...hinge(rig, 'backdrop', LAYER.backdrop.d, 0)}>
+        <Paper map={backdropTex} w={LAYER.backdrop.w} h={LAYER.backdrop.h} y={LAYER.backdrop.h / 2} />
+      </group>
+      <group {...hinge(rig, 'wings', LAYER.wings.d, 1)}>
+        <Paper map={wingsTex} w={LAYER.wings.w} h={LAYER.wings.h} y={LAYER.wings.h / 2} />
+      </group>
+      <group {...hinge(rig, 'arch', LAYER.arch.d, 2)}>
+        <Paper map={archTex} w={LAYER.arch.w} h={LAYER.arch.h} y={LAYER.arch.h / 2} />
+      </group>
+      {midTex && midTexFlip && (
+        <group {...hinge(rig, 'cutouts', LAYER.cutouts.d, 3)}>
+          <Paper map={midTex} w={midW} h={midH} y={midH / 2} x={-0.36} />
+          <Paper map={midTexFlip} w={midW} h={midH} y={midH / 2} x={0.36} />
+        </group>
+      )}
+      <group {...hinge(rig, 'banner', LAYER.banner.d, 4)}>
+        <Paper map={bannerTex} w={LAYER.banner.w} h={LAYER.banner.h} y={LAYER.banner.h / 2} />
+      </group>
+      <group {...hinge(rig, 'lights', LAYER.lights.d, 5)}>
+        <Paper map={lightsTex} w={LAYER.lights.w} h={LAYER.lights.h} y={LAYER.lights.h / 2} />
+      </group>
+
+      {/* Gift box (a box fold glued to the proscenium) */}
+      <BoxFold rig={rig} sideGeo={sideGeo} box={BOX} front={giftFront} top={giftTop} side={giftSide}>
+        <mesh position={[0, BOX.h + 0.05, -0.002]}>
+          <planeGeometry args={[0.16, 0.1]} />
+          <meshStandardMaterial key={bowTex?.uuid ?? 'none'} map={bowTex ?? undefined} transparent alphaTest={0.1} side={THREE.DoubleSide} />
+        </mesh>
+      </BoxFold>
+
+      {STOCK_STAGE.orn.map((o, i) => (
+        <Ornament key={i} rig={rig} i={i} len={o.len} size={o.size} tex={starTexs[i % 3]} thread={design.palette.accent} />
+      ))}
+    </>
+  );
+}
+
+/** A texture over an image or a painted canvas, released when replaced. */
+function useSourceTexture(source: HTMLImageElement | HTMLCanvasElement | null): THREE.Texture | null {
+  const tex = useMemo(() => {
+    if (!source) return null;
+    const t = new THREE.Texture(source);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  }, [source]);
+  useEffect(() => () => tex?.dispose(), [tex]);
+  return tex;
+}
+
+function KitPiece({ kit, layer, i, img, fonts, words, rig, back }: { kit: PopupKit; layer: KitLayer; i: number; img: HTMLImageElement; fonts: KitFonts; words: KitWords; rig: RigRef; back: string }) {
+  // Art that needs no lettering or arch is worn as it is (no second copy in memory).
+  const source = useMemo(
+    () => (layer.arch || layer.texts.length > 0 ? paintKitPiece(img, layer, kit, fonts, words) : img),
+    [img, layer, kit, fonts, words],
+  );
+  const tex = useSourceTexture(source);
+  return (
+    <group {...hinge(rig, `k${i}`, layer.d, i)}>
+      <Paper map={tex} w={layer.w} h={layer.h} y={layer.h / 2} x={layer.x} back={back} />
+    </group>
+  );
+}
+
+function KitOrnament({ kit, i, img, rig }: { kit: PopupKit; i: number; img: HTMLImageElement | null; rig: RigRef }) {
+  const o = kit.ornaments[i];
+  const source = useMemo(() => img ?? paintKitStar(kit), [img, kit]);
+  const tex = useSourceTexture(source);
+  return <Ornament rig={rig} i={i} len={o.len} size={o.size} tex={tex} thread={kit.palette.accent} ratio={img ? img.width / img.height : 1} />;
+}
+
+/** An event's own stage: its painted pieces, back to front, on the same fold. */
+function KitStage({
+  kit,
+  design,
+  images,
+  fonts,
+  words,
+  rig,
+  sideGeo,
+}: {
+  kit: PopupKit;
+  design: CardDesign;
+  images: ImageBag;
+  fonts: KitFonts;
+  words: KitWords;
+  rig: RigRef;
+  sideGeo: readonly THREE.BufferGeometry[];
+}) {
+  const box = kit.box;
+  // A labelled box is a podium; an unlabelled one is a wrapped present with a bow.
+  const gift = box !== null && box.label === '';
+  const boxFront = useTex(() => (!box ? null : gift ? paintGift(design, 'front') : paintKitBox(kit, 'front', fonts, box.w / box.h)), [kit, fonts, design]);
+  const boxTop = useTex(() => (!box ? null : gift ? paintGift(design, 'top') : paintKitBox(kit, 'top', fonts, box.w / (box.d1 - box.d0))), [kit, fonts, design]);
+  const boxSide = useTex(() => (!box ? null : gift ? paintGift(design, 'side') : paintKitBox(kit, 'side', fonts, (box.d1 - box.d0) / box.h)), [kit, fonts, design]);
+  const bowTex = useTex(() => (gift ? paintBow(design) : null), [gift, design]);
+  // The plain backs of the pieces, tinted toward the kit's ground so the folded card looks designed too.
+  const back = useMemo(() => `#${new THREE.Color(kit.palette.bg).lerp(new THREE.Color('#ffffff'), 0.5).getHexString()}`, [kit]);
+  return (
+    <>
+      {kit.layers.map((layer, i) => {
+        const img = images.get(layer.src);
+        return img ? <KitPiece key={i} kit={kit} layer={layer} i={i} img={img} fonts={fonts} words={words} rig={rig} back={back} /> : null;
+      })}
+      {box && (
+        <BoxFold rig={rig} sideGeo={sideGeo} box={box} front={boxFront} top={boxTop} side={boxSide}>
+          {gift && (
+            <mesh position={[0, box.h + box.w * 0.14, -0.002]}>
+              <planeGeometry args={[box.w * 0.5, box.w * 0.31]} />
+              <meshStandardMaterial key={bowTex?.uuid ?? 'none'} map={bowTex ?? undefined} transparent alphaTest={0.1} side={THREE.DoubleSide} />
+            </mesh>
+          )}
+        </BoxFold>
+      )}
+      {kit.ornaments.map((o, i) => (
+        <KitOrnament key={i} kit={kit} i={i} img={o.src ? images.get(o.src) ?? null : null} rig={rig} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Paper confetti thrown as the stage lands: each piece tumbles down and comes
+ * to rest flat on the card's floor, where it stays until the card closes.
+ */
+function Confetti({ design, at }: { design: CardDesign; at: { current: number } }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const N = 64;
+  const seeds = useMemo(() => {
+    let s = 91;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    return Array.from({ length: N }, () => ({
+      x: (rnd() - 0.5) * 2.6,
+      z: 0.08 + rnd() * 1.22,
+      y0: 1.25 + rnd() * 0.9,
+      fall: 0.42 + rnd() * 0.34,
+      drift: 0.05 + rnd() * 0.1,
+      phase: rnd() * Math.PI * 2,
+      spin: 3 + rnd() * 5,
+      yaw: rnd() * Math.PI * 2,
+      size: 0.75 + rnd() * 0.6,
+      delay: rnd() * 0.5,
+    }));
+  }, []);
+  useEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const colors = [...design.motif.colors, design.palette.accent].map((c) => new THREE.Color(c));
+    for (let i = 0; i < N; i++) m.setColorAt(i, colors[i % colors.length]);
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [design]);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame((state) => {
+    const m = ref.current;
+    if (!m) return;
+    const on = at.current >= 0;
+    m.visible = on;
+    if (!on) return;
+    const age = state.clock.elapsedTime - at.current;
+    for (let i = 0; i < N; i++) {
+      const c = seeds[i];
+      const a = Math.max(0, age - c.delay);
+      const rest = 0.008 + i * 0.00012;
+      const y = c.y0 - c.fall * a;
+      if (y <= rest) {
+        dummy.position.set(c.x + Math.sin(c.phase) * c.drift, rest, c.z);
+        dummy.rotation.set(-Math.PI / 2, 0, c.yaw);
+      } else {
+        dummy.position.set(c.x + Math.sin(c.phase + a * 2.1) * c.drift, y, c.z);
+        dummy.rotation.set(a * c.spin, c.yaw + a * 1.3, a * c.spin * 0.6);
+      }
+      dummy.scale.setScalar(a > 0 ? c.size : 0);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+  });
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, N]} visible={false} frustumCulled={false}>
+      <planeGeometry args={[0.03, 0.017]} />
+      <meshStandardMaterial roughness={0.55} metalness={0.15} side={THREE.DoubleSide} />
+    </instancedMesh>
+  );
+}
+
+/** A soft round mote: points are square without one. */
+function useMote(): THREE.CanvasTexture | null {
+  return useCanvasTexture(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return c;
+  }, []);
 }
 
 /** A few motes in the design's motif colours drifting up through the light. */
 function Sparkles({ design, reducedMotion }: { design: CardDesign; reducedMotion: boolean }) {
   const ref = useRef<THREE.Points>(null);
+  const mote = useMote();
   const { geo, speeds } = useMemo(() => {
     const n = 90;
     const pos = new Float32Array(n * 3);
@@ -681,7 +1082,7 @@ function Sparkles({ design, reducedMotion }: { design: CardDesign; reducedMotion
   });
   return (
     <points ref={ref} geometry={geo}>
-      <pointsMaterial size={0.018} vertexColors transparent opacity={0.8} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial key={mote?.uuid ?? 'none'} map={mote ?? undefined} size={0.034} vertexColors transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} />
     </points>
   );
 }
@@ -690,6 +1091,7 @@ function Sparkles({ design, reducedMotion }: { design: CardDesign; reducedMotion
 function Burst({ design, at, origin }: { design: CardDesign; at: { current: number }; origin: [number, number, number] }) {
   const ref = useRef<THREE.Points>(null);
   const mat = useRef<THREE.PointsMaterial>(null);
+  const mote = useMote();
   const { geo, vel } = useMemo(() => {
     const n = 56;
     const pos = new Float32Array(n * 3);
@@ -733,7 +1135,7 @@ function Burst({ design, at, origin }: { design: CardDesign; at: { current: numb
   });
   return (
     <points ref={ref} geometry={geo} visible={false}>
-      <pointsMaterial ref={mat} size={0.03} vertexColors transparent opacity={1} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <pointsMaterial key={mote?.uuid ?? 'none'} ref={mat} map={mote ?? undefined} size={0.06} vertexColors transparent opacity={1} depthWrite={false} blending={THREE.AdditiveBlending} />
     </points>
   );
 }

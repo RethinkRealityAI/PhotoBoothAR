@@ -73,6 +73,8 @@ export interface CardPreviewInput {
   eventName: string | null;
   /** Pop-up cards: showpiece unlocked (card_unlocks). Default false. */
   showpiece?: boolean;
+  /** Pop-up cards: the event's pop-up kit (events.config.popupKit), if any. */
+  popupKit?: unknown;
 }
 
 export interface CardPreviewData {
@@ -96,6 +98,7 @@ export function buildCardPreview(input: CardPreviewInput): CardPreviewData {
       // studio; the preview is about the arrival, so it is left out.
       filmUrl: null,
       ...(card.template === 'popup' ? { showpiece: input.showpiece === true } : {}),
+      ...(card.template === 'popup' && input.popupKit != null ? { popupKit: input.popupKit } : {}),
     },
     contributions: visibleContributions(rows).map((r) => ({
       id: r.id,
