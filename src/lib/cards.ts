@@ -63,6 +63,11 @@ export interface ContributionRow {
   media_type: ContributionMediaType | null;
   media_path: string | null;
   duration_seconds: number | null;
+  /** Pop-up signature extras (063). Absent on rows read before it. */
+  style?: Record<string, unknown> | null;
+  ink_path?: string | null;
+  voice_path?: string | null;
+  voice_seconds?: number | null;
   sort_order: number;
   approved: boolean;
   hidden: boolean;
@@ -81,6 +86,9 @@ export interface ContributeMeta {
   /** Event look snapshot (see lib/cardTheme.ts). Optional: an older deployment
    *  of card-contribute omits it, and the page stays platform-neutral. */
   theme?: Record<string, unknown>;
+  /** Pop-up cards: the host unlocked the showpiece designs + foil inks (063).
+   *  Absent from an older deployment = not unlocked. */
+  showpiece?: boolean;
 }
 
 /** Viewer payload (card-view). */
@@ -98,6 +106,8 @@ export interface CardViewData {
   /** Host's presentation choice (lib/cardPresentation.ts normalises it).
    *  Absent from a card-view deployment older than migration 049. */
   presentation?: Record<string, unknown>;
+  /** Pop-up cards: showpiece designs + foil inks unlocked (063). */
+  showpiece?: boolean;
 }
 
 export interface CardViewContribution {
@@ -109,6 +119,13 @@ export interface CardViewContribution {
   /** 1h signed media URL (null for text contributions). */
   url: string | null;
   sortOrder: number;
+  /** Pop-up signature (063; absent from older deployments): style jsonb
+   *  (lib/popupCard.ts normalizeSignStyle), a drawn signature and a voice
+   *  note, both 1h signed URLs. */
+  style?: Record<string, unknown> | null;
+  inkUrl?: string | null;
+  voiceUrl?: string | null;
+  voiceSeconds?: number | null;
 }
 
 export type CardRenderStatus = 'queued' | 'rendering' | 'done' | 'failed';
@@ -516,7 +533,7 @@ export async function fetchContributeMeta(token: string): Promise<CardsResult<Co
 export function contributeInit(args: {
   token: string;
   sessionId: string;
-  mediaType: 'photo' | 'video';
+  mediaType: 'photo' | 'video' | 'voice' | 'ink';
   contentType: string;
   ext: string;
 }): Promise<CardsResult<{ path: string; token: string }>> {
@@ -532,6 +549,11 @@ export interface FinalizeInput {
   mediaType: ContributionMediaType;
   durationSeconds?: number;
   textOnly?: boolean;
+  /** Pop-up signature (063). */
+  style?: Record<string, unknown>;
+  inkPath?: string;
+  voicePath?: string;
+  voiceSeconds?: number;
 }
 
 export function contributeFinalize(
@@ -557,6 +579,11 @@ export interface SubmitContributionInput {
   /** Required for photo/video; ignored for text. */
   blob?: Blob;
   durationSeconds?: number;
+  /** Pop-up signature: how it is written, a drawn signature (PNG) and a
+   *  voice note. Only sent when present, so other cards post as before. */
+  style?: Record<string, unknown>;
+  ink?: Blob;
+  voice?: { blob: Blob; seconds: number };
 }
 
 /**
@@ -568,6 +595,27 @@ export async function submitContribution(
   sessionId: string,
   input: SubmitContributionInput,
 ): Promise<CardsResult<{ id: string }>> {
+  // Pop-up extras upload first, each through its own init: a failure here
+  // stops before anything else is sent.
+  let inkPath: string | undefined;
+  if (input.ink) {
+    const up = await uploadContributionObject(token, sessionId, 'ink', input.ink, 'image/png', 'png');
+    if (up.error || !up.data) return { data: null, error: up.error ?? 'internal' };
+    inkPath = up.data;
+  }
+  let voicePath: string | undefined;
+  if (input.voice) {
+    const type = input.voice.blob.type || 'audio/webm';
+    const up = await uploadContributionObject(token, sessionId, 'voice', input.voice.blob, type, extForAudio(type));
+    if (up.error || !up.data) return { data: null, error: up.error ?? 'internal' };
+    voicePath = up.data;
+  }
+  const extras = {
+    ...(input.style ? { style: input.style } : {}),
+    ...(inkPath ? { inkPath } : {}),
+    ...(voicePath ? { voicePath, voiceSeconds: input.voice?.seconds } : {}),
+  };
+
   if (input.mediaType === 'text') {
     const res = await contributeFinalize({
       token,
@@ -576,6 +624,7 @@ export async function submitContribution(
       textOnly: true,
       contributorName: input.contributorName,
       message: input.message,
+      ...extras,
     });
     return { data: res.data ? { id: res.data.contribution.id } : null, error: res.error };
   }
@@ -585,27 +634,61 @@ export async function submitContribution(
   const contentType = input.blob.type || (isVideo ? 'video/webm' : 'image/jpeg');
   const ext = extForBlob(input.blob, isVideo);
 
-  const init = await contributeInit({ token, sessionId, mediaType: input.mediaType, contentType, ext });
-  if (init.error || !init.data) return { data: null, error: init.error ?? 'internal' };
-
-  const { error: upErr } = await supabase.storage
-    .from(CARDS_BUCKET)
-    .uploadToSignedUrl(init.data.path, init.data.token, input.blob, { contentType });
-  if (upErr) {
-    console.error('[cards] submitContribution upload', upErr);
-    return { data: null, error: 'network' };
-  }
+  const up = await uploadContributionObject(token, sessionId, input.mediaType, input.blob, contentType, ext);
+  if (up.error || !up.data) return { data: null, error: up.error ?? 'internal' };
 
   const fin = await contributeFinalize({
     token,
     sessionId,
-    path: init.data.path,
+    path: up.data,
     contributorName: input.contributorName,
     message: input.message,
     mediaType: input.mediaType,
     durationSeconds: input.durationSeconds,
+    ...extras,
   });
   return { data: fin.data ? { id: fin.data.contribution.id } : null, error: fin.error };
+}
+
+/** init → signed upload; resolves to the stored path. */
+async function uploadContributionObject(
+  token: string,
+  sessionId: string,
+  mediaType: 'photo' | 'video' | 'voice' | 'ink',
+  blob: Blob,
+  contentType: string,
+  ext: string,
+): Promise<CardsResult<string>> {
+  const init = await contributeInit({ token, sessionId, mediaType, contentType, ext });
+  if (init.error || !init.data) return { data: null, error: init.error ?? 'internal' };
+  const { error: upErr } = await supabase.storage
+    .from(CARDS_BUCKET)
+    .uploadToSignedUrl(init.data.path, init.data.token, blob, { contentType });
+  if (upErr) {
+    console.error('[cards] contribution upload', upErr);
+    return { data: null, error: 'network' };
+  }
+  return { data: init.data.path, error: null };
+}
+
+/** The extension card-contribute accepts for a recorded voice note. */
+function extForAudio(type: string): string {
+  if (type.includes('mp4') || type.includes('aac')) return 'mp4';
+  if (type.includes('ogg')) return 'ogg';
+  return 'webm';
+}
+
+/** Host: unlock the showpiece pop-up designs + foil inks on one card. */
+export function unlockShowpiece(cardId: string): Promise<CardsResult<{ unlocked: boolean; credits: number }>> {
+  return invokeCardsFn('card-publish', { cardId, action: 'unlock_showpiece' });
+}
+
+/** Host: whether a card's showpiece is unlocked (member read, 063). A read
+ *  error, e.g. before 063 is applied, reads as not unlocked. */
+export async function fetchShowpieceUnlocked(cardId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('card_unlocks').select('card_id').eq('card_id', cardId).maybeSingle();
+  if (error) return false;
+  return Boolean(data);
 }
 
 /* ------------------------------------------------------------------ */

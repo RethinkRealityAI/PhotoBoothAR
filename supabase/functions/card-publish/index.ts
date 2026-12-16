@@ -5,6 +5,7 @@
  * POST { cardId, action: 'publish' | 'unpublish' | 'send_email' }
  * POST { cardId, action: 'schedule', sendAt: ISO, timeZone?: IANA }
  * POST { cardId, action: 'unschedule' }
+ * POST { cardId, action: 'unlock_showpiece' }                (063)
  *   Host actions require a real USER JWT in Authorization (resolved with
  *   auth.getUser below); membership is verified server-side via the card's
  *   org, never trusted from the body.
@@ -30,6 +31,12 @@
  *             delivery_state 'scheduled'. At that moment deliver_due
  *             publishes the card (if still collecting) and emails it.
  * unschedule→ clears the schedule (a sent card keeps its delivered_at).
+ * unlock_showpiece → pop-up cards: needs cardsStandard, then spends
+ *             SHOWPIECE_UNLOCK_CREDITS (402 insufficient_credits) and records
+ *             a card_unlocks row (service role only; members cannot write it).
+ *             Idempotent: an unlocked card answers 200 with credits 0 and
+ *             spends nothing. A failed insert after the spend is refunded.
+ *             NEEDS migration 063 (card_unlocks) live first.
  *
  * publish   → server-side cardsStandard entitlement (event tier premium/deluxe,
  *             active org Pro subscription, or grandfathered legacy slug) else
@@ -76,6 +83,9 @@ const corsHeaders = {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Credits that unlock a pop-up card's showpiece designs + foil inks
+ *  (mirror of lib/popupCard.ts SHOWPIECE_UNLOCK_CREDITS; popupCard.test pins it). */
+const SHOWPIECE_UNLOCK_CREDITS = 40;
 // Pragmatic shape check, not RFC 5322 — Resend enforces the rest.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -496,7 +506,7 @@ Deno.serve(async (req: Request) => {
     }
     if (
       action !== 'publish' && action !== 'unpublish' && action !== 'send_email' &&
-      action !== 'schedule' && action !== 'unschedule'
+      action !== 'schedule' && action !== 'unschedule' && action !== 'unlock_showpiece'
     ) {
       return json(400, { error: 'invalid_body' });
     }
@@ -572,6 +582,53 @@ Deno.serve(async (req: Request) => {
         .single();
       if (updErr) throw updErr;
       return json(200, { delivery: deliveryView(updated) });
+    }
+
+    if (action === 'unlock_showpiece') {
+      const { data: existing, error: exErr } = await sb
+        .from('card_unlocks')
+        .select('card_id')
+        .eq('card_id', cardId)
+        .maybeSingle();
+      if (exErr) throw exErr;
+      if (existing) return json(200, { unlocked: true, credits: 0 });
+
+      // Cards themselves are an Event Pass / Plus feature: the showpiece is an
+      // upgrade ON a card, never a way around that gate. Fail closed.
+      const ent = await cardsStandardFor(sb, card as CardForEmail);
+      if (ent === 'unavailable') return json(503, { error: 'features_unavailable' });
+      if (ent === 'no') return json(403, { error: 'upgrade_required' });
+
+      const orgId = card.org_id as string;
+      const { error: spendErr } = await sb.rpc('spend_credits', {
+        p_org: orgId,
+        p_amount: SHOWPIECE_UNLOCK_CREDITS,
+        p_reason: 'card_showpiece',
+        p_ref: { card_id: cardId },
+      });
+      if (spendErr) {
+        if (String(spendErr.message ?? '').includes('insufficient_credits')) {
+          return json(402, { error: 'insufficient_credits' });
+        }
+        throw spendErr;
+      }
+      const { error: insErr } = await sb
+        .from('card_unlocks')
+        .insert({ card_id: cardId, credits: SHOWPIECE_UNLOCK_CREDITS });
+      if (insErr) {
+        // A concurrent unlock already landed (primary key): the card IS
+        // unlocked, so give these credits back and report success.
+        const { error: refundErr } = await sb.rpc('grant_credits', {
+          p_org: orgId,
+          p_amount: SHOWPIECE_UNLOCK_CREDITS,
+          p_reason: 'card_showpiece_refund',
+          p_ref: { card_id: cardId },
+        });
+        if (refundErr) console.error('[card-publish] SHOWPIECE REFUND FAILED', cardId, refundErr);
+        if (insErr.code === '23505') return json(200, { unlocked: true, credits: 0 });
+        throw insErr;
+      }
+      return json(200, { unlocked: true, credits: SHOWPIECE_UNLOCK_CREDITS });
     }
 
     if (action === 'publish') {

@@ -36,6 +36,9 @@ import { useCardTheme } from '../../components/cards/useCardTheme';
 import { normalizeCardTheme } from '../../lib/cardTheme';
 import { themeMagic } from '../../components/magic/Magic';
 import { ContributionDone } from '../../components/magic/moments/platform';
+import PopupSignPanel, { type PopupSignState } from '../../components/cards/popupSign/PopupSignPanel';
+import type { SignPadHandle } from '../../components/cards/popupSign/SignPad';
+import { DEFAULT_SIGN_STYLE } from '../../lib/popupCard';
 
 const CARD_VIDEO_MAX_SEC = 20;
 const MESSAGE_MAX = 600;
@@ -126,6 +129,10 @@ export default function CardContribute() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Pop-up cards: how the signer signs (typed in a hand, or drawn), the ink,
+  // whether the pad has anything on it, and an optional voice note.
+  const [sign, setSign] = useState<PopupSignState>({ style: { ...DEFAULT_SIGN_STYLE }, hasInk: false, voice: null });
+  const padRef = useRef<SignPadHandle | null>(null);
   // Wear the event's look (snapshotted onto the card) rather than platform
   // neutral — a guest adding a message should feel like they are still at the
   // event. Older card-contribute deployments omit `theme`; that stays neutral.
@@ -148,6 +155,8 @@ export default function CardContribute() {
         return;
       }
       setState(data.status === 'collecting' ? { phase: 'ready', meta: data } : { phase: 'closed', meta: data });
+      // Signing a pop-up card is the point; a photo or video is optional.
+      if (data.template === 'popup') setTab('text');
     });
     return () => { alive = false; };
   }, [token]);
@@ -231,20 +240,38 @@ export default function CardContribute() {
   const recipient = meta?.recipientName || 'the recipient';
   const boothKit = useMemo(() => cardBoothKit(meta?.title), [meta?.title]);
   const isText = tab === 'text';
+  const isPopup = meta?.template === 'popup';
+  const drawn = isPopup && sign.style.kind === 'ink' && sign.hasInk;
   const canSubmit =
-    Boolean(name.trim()) && !submitting && (isText ? Boolean(message.trim()) : Boolean(captured));
+    Boolean(name.trim()) && !submitting && (isText ? Boolean(message.trim()) || drawn : Boolean(captured));
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
     setSubmitting(true);
     setError(null);
     const sessionId = getSessionId(`card-${publicId}`);
+    let ink: Blob | undefined;
+    if (drawn) {
+      ink = (await padRef.current?.exportPng()) ?? undefined;
+      if (!ink && !message.trim()) {
+        setSubmitting(false);
+        setError('Your drawing could not be saved. Please try signing again, or type your message.');
+        return;
+      }
+    }
     const res = await submitContribution(token, sessionId, {
       contributorName: name.trim(),
       message: message.trim() || undefined,
       mediaType: isText ? 'text' : captured!.mediaType,
       blob: isText ? undefined : captured!.blob,
       durationSeconds: isText ? undefined : captured?.durationSeconds,
+      ...(isPopup
+        ? {
+            style: { ...sign.style, kind: ink ? 'ink' : 'type' },
+            ink,
+            voice: sign.voice ? { blob: sign.voice.blob, seconds: sign.voice.seconds } : undefined,
+          }
+        : {}),
     });
     setSubmitting(false);
     if (res.error) {
@@ -252,7 +279,7 @@ export default function CardContribute() {
       return;
     }
     setDone(true);
-  }, [canSubmit, publicId, token, name, message, isText, captured]);
+  }, [canSubmit, publicId, token, name, message, isText, captured, isPopup, drawn, sign]);
 
   /* ── Screens ─────────────────────────────────────────────────────── */
 
@@ -291,6 +318,8 @@ export default function CardContribute() {
           onAddAnother={() => {
             setMedia(null);
             setMessage('');
+            if (sign.voice) URL.revokeObjectURL(sign.voice.url);
+            setSign((prev) => ({ ...prev, hasInk: false, voice: null }));
             setDone(false);
           }}
         />
@@ -298,11 +327,17 @@ export default function CardContribute() {
     );
   }
 
-  const tabs: { id: MediaTab; label: string; icon: typeof Camera }[] = [
-    { id: 'record', label: 'Booth', icon: Sparkles },
-    { id: 'upload', label: 'Upload', icon: Upload },
-    { id: 'text', label: 'Note only', icon: PenLine },
-  ];
+  const tabs: { id: MediaTab; label: string; icon: typeof Camera }[] = isPopup
+    ? [
+        { id: 'text', label: 'Just sign', icon: PenLine },
+        { id: 'record', label: 'Booth', icon: Sparkles },
+        { id: 'upload', label: 'Upload', icon: Upload },
+      ]
+    : [
+        { id: 'record', label: 'Booth', icon: Sparkles },
+        { id: 'upload', label: 'Upload', icon: Upload },
+        { id: 'text', label: 'Note only', icon: PenLine },
+      ];
 
   return (
     <Shell>
@@ -313,7 +348,9 @@ export default function CardContribute() {
         </p>
         <h1 className="mt-2 font-serif italic text-2xl leading-snug text-foil-static">{meta?.title}</h1>
         <p className="mt-2 font-sans text-xs text-brand-muted/65 leading-relaxed">
-          Leave a photo, a short video or a note — it all goes into a card for {recipient}.
+          {isPopup
+            ? `Sign the card for ${recipient} in your own hand. Add a photo, a short video or a voice note too if you like.`
+            : `Leave a photo, a short video or a note — it all goes into a card for ${recipient}.`}
         </p>
       </GoldFrameCard>
 
@@ -331,17 +368,28 @@ export default function CardContribute() {
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="font-label uppercase tracking-luxe text-[10px] text-brand-muted/70">
-            {isText ? 'Your note' : 'A few words (optional)'}
+            {isPopup ? (drawn ? 'Your message (optional)' : 'Your message') : isText ? 'Your note' : 'A few words (optional)'}
           </span>
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value.slice(0, MESSAGE_MAX))}
-            rows={isText ? 5 : 2}
+            rows={isPopup ? 3 : isText ? 5 : 2}
             placeholder={`Wishing you all the joy, ${meta?.recipientName ?? 'friend'}…`}
             className={`${inputClass} resize-none`}
           />
           <span className="self-end font-mono text-[10px] text-brand-muted/40">{message.length}/{MESSAGE_MAX}</span>
         </label>
+
+        {isPopup && meta && (
+          <PopupSignPanel
+            name={name}
+            message={message}
+            showpiece={meta.showpiece === true}
+            state={sign}
+            onState={setSign}
+            padRef={padRef}
+          />
+        )}
 
         {/* Media source tabs */}
         <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1">

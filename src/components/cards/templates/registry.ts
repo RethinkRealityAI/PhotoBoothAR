@@ -22,6 +22,7 @@ import FilmStrip from './FilmStrip';
 import Polaroid from './Polaroid';
 import Carousel from './Carousel';
 import Constellation from './Constellation';
+import PopupCard from './PopupCard';
 import {
   CARD_TEMPLATE_OPTIONS,
   DEFAULT_CARD_TEMPLATE,
@@ -42,7 +43,7 @@ export interface CardTemplateDef {
 }
 
 /** Templates whose canvas should run edge to edge. */
-const FULL_BLEED: ReadonlySet<CardTemplateId> = new Set<CardTemplateId>(['carousel', 'constellation']);
+const FULL_BLEED: ReadonlySet<CardTemplateId> = new Set<CardTemplateId>(['carousel', 'constellation', 'popup']);
 
 const COMPONENTS: Record<CardTemplateId, ComponentType<CardTemplateProps>> = {
   storybook: Storybook,
@@ -50,6 +51,7 @@ const COMPONENTS: Record<CardTemplateId, ComponentType<CardTemplateProps>> = {
   polaroid: Polaroid,
   carousel: Carousel,
   constellation: Constellation,
+  popup: PopupCard,
 };
 
 export const CARD_TEMPLATES: CardTemplateDef[] = CARD_TEMPLATE_OPTIONS.map((o) => ({

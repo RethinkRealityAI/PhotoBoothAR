@@ -147,8 +147,15 @@ export default function CardExperience({
 }: CardExperienceProps) {
   const presentation = normalizeCardPresentation(card.presentation);
   const theme = useMemo(() => normalizeCardTheme(card.theme), [card.theme]);
+  const { id: templateId, Component: Template, fullBleed } = resolveCardTemplate(overrides?.template ?? card.template);
+  // The Pop-up card builds its design INTO the card (the art pops up inside
+  // it), so the page around it draws no design scene and plays no design
+  // opener: the card opening on the table is the moment. It reads the chosen
+  // design from the card it is handed (templateCard below).
+  const templateOwnsDesign = templateId === 'popup';
+  const chosenDesign = overrides?.design ?? presentation.design;
   // An illustrated design brings its own opening and colours (lib/cardDesigns.ts).
-  const designChoice = overrides?.design ?? presentation.design;
+  const designChoice = templateOwnsDesign ? 'none' : chosenDesign;
   const design = designChoice === 'none' ? null : cardDesign(designChoice);
   const opening = effectiveReveal(overrides?.reveal ?? presentation.reveal, designChoice);
   const look = resolveCardLook(overrides?.look ?? presentation.look, theme?.vars);
@@ -170,7 +177,13 @@ export default function CardExperience({
     if (max > 4) scrollRef.current = el.scrollTop / max;
     else if (maxX > 4) scrollRef.current = el.scrollLeft / maxX;
   }, []);
-  const { Component: Template, fullBleed } = resolveCardTemplate(overrides?.template ?? card.template);
+  const templateCard = useMemo(
+    () =>
+      templateOwnsDesign
+        ? { ...card, presentation: { ...(card.presentation ?? {}), design: chosenDesign } }
+        : card,
+    [templateOwnsDesign, card, chosenDesign],
+  );
 
   // `run` re-keys the reveal so Replay mounts a fresh one.
   const [run, setRun] = useState(0);
@@ -325,7 +338,7 @@ export default function CardExperience({
           >
             {card.filmUrl && <KeepsakeFilm url={card.filmUrl} reducedMotion={reducedMotion} />}
             <Template
-              card={card}
+              card={templateCard}
               contributions={contributions}
               index={index}
               onNext={goNext}

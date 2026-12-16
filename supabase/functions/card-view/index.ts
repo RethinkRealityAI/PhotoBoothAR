@@ -14,7 +14,13 @@
  *        viewer normalises it — DEPLOY ONLY AFTER 049 IS APPLIED, or the
  *        select names a missing column and every card 500s)
  *         contributions: [{ id, contributorName, message, mediaType,
- *                           durationSeconds, url, sortOrder }] }
+ *                           durationSeconds, url, sortOrder,
+ *                           style, inkUrl, voiceUrl, voiceSeconds }] }
+ *       Pop-up card fields (063): `style` (signature style jsonb, verbatim;
+ *       the viewer normalises it), `inkUrl` / `voiceUrl` (1h signed drawn
+ *       signature / voice note, null when absent) and `card.showpiece`
+ *       (the host unlocked the showpiece designs + foil inks). DEPLOY ONLY
+ *       AFTER 063 IS APPLIED: the select names its columns.
  *       (approved && !hidden only, ordered by sort_order then created_at;
  *        url is null for text contributions)
  *       `filmUrl` is a 1h signed MP4 of the keepsake film, present ONLY for a
@@ -142,7 +148,9 @@ Deno.serve(async (req: Request) => {
 
     const { data: rows, error: contribErr } = await sb
       .from('card_contributions')
-      .select('id, contributor_name, message, media_type, media_path, duration_seconds, sort_order')
+      .select(
+        'id, contributor_name, message, media_type, media_path, duration_seconds, sort_order, style, ink_path, voice_path, voice_seconds',
+      )
       .eq('card_id', card.id as string)
       .eq('approved', true)
       .eq('hidden', false)
@@ -153,7 +161,7 @@ Deno.serve(async (req: Request) => {
 
     // Batch-sign every media path (text contributions have none).
     const paths = contributions
-      .map((c) => c.media_path as string | null)
+      .flatMap((c) => [c.media_path, c.ink_path, c.voice_path] as (string | null)[])
       .filter((p): p is string => Boolean(p));
     const urlByPath = new Map<string, string>();
     if (paths.length > 0) {
@@ -171,6 +179,20 @@ Deno.serve(async (req: Request) => {
     const filmUrl =
       card.status === 'rendered' ? await latestFilmUrl(sb, card.id as string) : null;
 
+    // Showpiece unlock (063). Only pop-up cards look; a failed read is
+    // "not unlocked" (the card still opens, in its included design).
+    let showpiece = false;
+    if (card.template === 'popup') {
+      const { data: unlock, error: unlockErr } = await sb
+        .from('card_unlocks')
+        .select('card_id')
+        .eq('card_id', card.id as string)
+        .maybeSingle();
+      if (unlockErr) console.warn('[card-view] card_unlocks read failed', unlockErr.message);
+      showpiece = Boolean(unlock);
+    }
+    const signedOrNull = (p: unknown) => (typeof p === 'string' && p ? (urlByPath.get(p) ?? null) : null);
+
     return json(200, {
       card: {
         title: card.title,
@@ -181,6 +203,7 @@ Deno.serve(async (req: Request) => {
         publishedAt: card.published_at,
         eventName: (event?.name as string | undefined) ?? null,
         ...(filmUrl ? { filmUrl } : {}),
+        ...(card.template === 'popup' ? { showpiece } : {}),
       },
       contributions: contributions.map((c) => ({
         id: c.id,
@@ -190,6 +213,10 @@ Deno.serve(async (req: Request) => {
         durationSeconds: c.duration_seconds,
         url: c.media_path ? (urlByPath.get(c.media_path as string) ?? null) : null,
         sortOrder: c.sort_order,
+        style: c.style ?? null,
+        inkUrl: signedOrNull(c.ink_path),
+        voiceUrl: signedOrNull(c.voice_path),
+        voiceSeconds: c.voice_seconds ?? null,
       })),
     });
   } catch (err) {

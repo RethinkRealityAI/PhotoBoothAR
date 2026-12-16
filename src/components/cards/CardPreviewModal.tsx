@@ -23,7 +23,7 @@ import { useReducedMotion } from 'motion/react';
 import { Check, Loader2, X } from 'lucide-react';
 import CardExperience from './CardExperience';
 import { PREVIEW_AXES, PresentationChips, type PreviewAxis } from './CardPresentationPicker';
-import { listContributionsResult, signContributionUrls, type CardRow } from '../../lib/cards';
+import { fetchShowpieceUnlocked, listContributionsResult, signContributionUrls, type CardRow } from '../../lib/cards';
 import {
   buildCardPreview,
   picksDiffer,
@@ -74,9 +74,13 @@ export default function CardPreviewModal({ card, eventName, onClose, onUse }: Ca
         setLoad({ phase: 'failed' });
         return;
       }
-      const urls = await signContributionUrls(previewMediaPaths(rows));
+      const [urls, showpiece] = await Promise.all([
+        signContributionUrls(previewMediaPaths(rows)),
+        // Pop-up cards only: whether showpieces + foil inks are unlocked.
+        cardRef.current.template === 'popup' ? fetchShowpieceUnlocked(card.id) : Promise.resolve(false),
+      ]);
       if (!alive) return;
-      setLoad({ phase: 'ready', data: buildCardPreview({ card: cardRef.current, rows, urls, eventName }) });
+      setLoad({ phase: 'ready', data: buildCardPreview({ card: cardRef.current, rows, urls, eventName, showpiece }) });
     })();
     return () => { alive = false; };
   }, [card.id, attempt, eventName]);

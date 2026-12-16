@@ -24,10 +24,10 @@
 /* The closed set                                                      */
 /* ------------------------------------------------------------------ */
 
-export type CardTemplateId = 'storybook' | 'filmstrip' | 'polaroid' | 'carousel' | 'constellation';
+export type CardTemplateId = 'storybook' | 'filmstrip' | 'polaroid' | 'carousel' | 'constellation' | 'popup';
 
 /** Every shipped template id, in the order hosts should see them. */
-export const CARD_TEMPLATE_IDS = ['storybook', 'filmstrip', 'polaroid', 'carousel', 'constellation'] as const;
+export const CARD_TEMPLATE_IDS = ['storybook', 'filmstrip', 'polaroid', 'carousel', 'constellation', 'popup'] as const;
 
 /** What a card falls back to: an unknown id must still render something. */
 export const DEFAULT_CARD_TEMPLATE: CardTemplateId = 'storybook';
@@ -66,6 +66,12 @@ export const CARD_TEMPLATE_OPTIONS: readonly CardTemplateOption[] = [
     label: 'Constellation',
     // Premium tier (WebGL); phones without it get the Storybook pages instead.
     description: 'Photos and videos floating in 3D around you. Drag to explore, tap one to bring it close.',
+  },
+  {
+    id: 'popup',
+    label: 'Pop-up card',
+    // 3D (WebGL), lib/popupCard.ts; phones without it get the Storybook pages.
+    description: 'A card that opens and pops up; everyone signs inside in their own hand.',
   },
 ];
 
