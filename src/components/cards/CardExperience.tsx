@@ -206,8 +206,11 @@ export default function CardExperience({
   }, [openingKey, hasOpening, premount, contributions.length]);
 
   // The opening was the "open your card" moment: land on the first message,
-  // not on a cover asking them to open it again.
-  const readingStart = firstReadingPage(hasOpening, contributions.length);
+  // not on a cover asking them to open it again. The Pop-up card is the
+  // exception: its closed cover on the table and the unfolding ARE the card,
+  // so an opening (the envelope, say) hands over to the cover, as a real
+  // envelope hands you a closed card.
+  const readingStart = templateOwnsDesign ? 0 : firstReadingPage(hasOpening, contributions.length);
   const finishReveal = useCallback(() => {
     setPhase((p) => (p === 'reveal' ? 'handoff' : p));
     setIndex(readingStart);
