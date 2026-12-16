@@ -178,8 +178,33 @@ function useTex(make: () => HTMLCanvasElement | null, deps: unknown[]) {
   return useCanvasTexture(make, deps);
 }
 
-/** A flat paper piece: double-sided, cut out by its texture's alpha. */
+/** A white silhouette of a cut-out's texture: the plain back of the paper. */
+function useSilhouette(map: THREE.Texture | null): THREE.Texture | null {
+  const tex = useMemo(() => {
+    const img = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+    if (!img || !img.width) return null;
+    const c = document.createElement('canvas');
+    // Small is plenty for a blank back.
+    const k = Math.min(1, 512 / img.width);
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [map]);
+  useEffect(() => () => tex?.dispose(), [tex]);
+  return tex;
+}
+
+/** A flat paper piece: printed on the front, plain card on the back, cut out by its texture's alpha. */
 function Paper({ map, w, h, y, x = 0, z = 0, back = '#EFE4CF' }: { map: THREE.Texture | null; w: number; h: number; y: number; x?: number; z?: number; back?: string }) {
+  const sil = useSilhouette(map);
   return (
     <group position={[x, y, z]}>
       <mesh castShadow receiveShadow>
@@ -188,7 +213,7 @@ function Paper({ map, w, h, y, x = 0, z = 0, back = '#EFE4CF' }: { map: THREE.Te
       </mesh>
       <mesh rotation-y={Math.PI} position={[0, 0, -0.001]}>
         <planeGeometry args={[w, h]} />
-        <meshStandardMaterial key={`b${map?.uuid ?? 'none'}`} color={back} alphaMap={map ?? undefined} transparent alphaTest={0.06} roughness={0.9} />
+        <meshStandardMaterial key={`b${sil?.uuid ?? 'none'}`} color={back} map={sil ?? undefined} transparent alphaTest={0.06} roughness={0.9} visible={!!sil} />
       </mesh>
     </group>
   );
