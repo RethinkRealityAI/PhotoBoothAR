@@ -92,7 +92,7 @@ const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60MB
 /** Ceiling for an event's own events.config.uploadMaxMb (mirrors
  *  src/lib/uploadLimits.ts UPLOAD_MAX_MB; the posts bucket's file_size_limit
  *  must be at least this). */
-const UPLOAD_MAX_MB = 150;
+const UPLOAD_MAX_MB = 1024;
 
 /** Video cap for an event: its config.uploadMaxMb when larger than the default. */
 function maxVideoBytesFor(config: unknown): number {

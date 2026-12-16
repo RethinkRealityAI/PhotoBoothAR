@@ -8,6 +8,7 @@ describe('uploadLimits', () => {
   });
   it('clamps to the ceiling', () => {
     expect(normalizeUploadMaxMb(10_000)).toBe(UPLOAD_MAX_MB);
+    expect(normalizeUploadMaxMb(1024)).toBe(1024);
   });
   it('ignores anything that is not a positive number', () => {
     for (const v of [undefined, null, '150', 0, -5, 0.5, NaN, Infinity, {}]) {
