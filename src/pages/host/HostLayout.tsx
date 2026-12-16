@@ -10,10 +10,12 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ALargeSmall, BookOpen, CalendarRange, Coins, CreditCard, Download, LifeBuoy, LogOut, MoreHorizontal, Plus, Sparkles } from 'lucide-react';
+import { ALargeSmall, BookOpen, Briefcase, CalendarRange, Coins, CreditCard, Download, LifeBuoy, LogOut, MoreHorizontal, Plus, Sparkles } from 'lucide-react';
 import { useSession, signOut } from '../../lib/auth';
 import { fetchMyOrg, fetchCreditBalance } from '../../lib/host';
 import { fetchMyUnreadCount } from '../../lib/support';
+import { isSalesMember } from '../../lib/crmApi';
+import { SALES_HUB_PATH } from '../../lib/salesTypes';
 import { usePageTitle } from '../../lib/usePageTitle';
 import { haptic } from '../../lib/haptics';
 import { readTextSize, writeTextSize, type TextSize, type TextSizeStore } from '../../lib/textSize';
@@ -67,6 +69,9 @@ export default function HostLayout() {
   const [orgId, setOrgId] = useState<string | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
   const [unread, setUnread] = useState(0);
+  /** Partners on the sales team (041 sales_team) get the Partnerships hub in
+   *  their rail. Hidden for everyone else, and on any failed check. */
+  const [salesHub, setSalesHub] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [textSize, setTextSize] = useState<TextSize>(() => readTextSize(textSizeStore()));
   /** Phone-only "More" menu: New / Events / Support stay on the bar, the rest
@@ -149,6 +154,13 @@ export default function HostLayout() {
     fetchMyUnreadCount().then((n) => { if (alive) setUnread(n); });
     return () => { alive = false; };
   }, [session, pathname]);
+
+  useEffect(() => {
+    if (!session) { setSalesHub(false); return; }
+    let alive = true;
+    isSalesMember().then(({ data }) => { if (alive) setSalesHub(data === true); });
+    return () => { alive = false; };
+  }, [session]);
 
   useEffect(() => {
     if (!session) return;
@@ -308,6 +320,21 @@ export default function HostLayout() {
             {/* Guides are a PUBLIC route, so they never render inside this
                 layout — a plain Link with the resting rail state, not a
                 NavLink whose isActive could never be true. */}
+            {/* Sales team only: the hidden partnerships hub (features, showcase,
+                decks, CRM). A public route outside this layout, like Guides. */}
+            {salesHub && (
+              <Tooltip label="Partnerships" side="right" disabled={!c}>
+              <Link
+                to={SALES_HUB_PATH}
+                onClick={() => haptic('tap')}
+                aria-label="Partnerships hub"
+                className={`${deskOnly} ${railState(false)}`}
+              >
+                <Briefcase className="w-[18px] h-[18px] shrink-0 text-[color:var(--color-accent)]" />
+                <span className={lbl}>Partnerships</span>
+              </Link>
+              </Tooltip>
+            )}
             <Tooltip label="Guides" side="right" disabled={!c}>
             <Link
               to="/guides"
@@ -412,6 +439,11 @@ export default function HostLayout() {
               <CreditCard className="w-[18px] h-[18px]" aria-hidden /> Billing
               {railCredits !== null && <span className="ml-auto text-[12px] text-brand-muted">{railCredits} credit{railCredits === 1 ? '' : 's'}</span>}
             </Link>
+            {salesHub && (
+            <Link role="menuitem" tabIndex={-1} to={SALES_HUB_PATH} className={menuItem}>
+              <Briefcase className="w-[18px] h-[18px] text-[color:var(--color-accent)]" aria-hidden /> Partnerships hub
+            </Link>
+            )}
             <Link role="menuitem" tabIndex={-1} to="/guides" className={menuItem}>
               <BookOpen className="w-[18px] h-[18px]" aria-hidden /> Guides
             </Link>
