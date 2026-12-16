@@ -69,6 +69,7 @@ prioritizing launch work or need the full roadmap to real customers -> Read docs
 about to touch billing, auth, migrations, deploy, or the test setup -> Read docs/guardrails/PROJECT.md#watchouts
 finished a platform task and about to write done -> Read docs/guardrails/PROJECT.md#finishing-a-task
 shipped or changed anything a host or guest can SEE — a studio tab, host rail item, Power-Up, plan capability, trigger source/action -> Read .claude/agents/beamwall-guides.md and update /guides in the SAME branch (src/lib/guidesDrift.test.ts goes red otherwise)
+shipped or changed anything a host, guest or buyer can see, retired something, or built a real client event -> Read docs/HUB-UPKEEP.md and update the Partnerships hub (src/lib/salesFeatures.ts `added` + HUB_UPDATED, src/lib/salesShowcase.ts) in the SAME branch
 
 <!-- BEGIN KIT FOOTER v1.0 -->
 ## Hard stops

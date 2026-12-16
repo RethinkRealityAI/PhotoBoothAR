@@ -18,6 +18,7 @@ import CopyButton from './CopyButton';
 
 const TIER_LABEL: Record<ShowcaseEvent['tier'], string> = {
   flagship: 'Flagship',
+  client: 'Client case study',
   demo: 'Demo event',
   legacy: 'Past client',
 };
@@ -96,6 +97,11 @@ function ShowcaseCard({ ev }: { ev: ShowcaseEvent }) {
 
       <div className="flex flex-1 flex-col gap-4 p-5 pt-4">
         <p className="text-[14px] leading-snug text-brand-fg/85">{ev.pitch}</p>
+        {ev.proof !== undefined && (
+          <p className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[12.5px] leading-snug text-brand-muted">
+            <span className="font-semibold text-brand-fg">The story: </span>{ev.proof}
+          </p>
+        )}
 
         <div role="radiogroup" aria-label={`${ev.name} link`} className="liquid-glass-inset flex rounded-full p-1">
           {(Object.keys(SHOWCASE_LINK_LABEL) as ShowcaseLinkId[]).map((id) => {
@@ -130,7 +136,12 @@ function ShowcaseCard({ ev }: { ev: ShowcaseEvent }) {
         </div>
         <QRCodeCanvas ref={canvasRef} value={url} size={1024} marginSize={4} bgColor="#ffffff" fgColor="#000000" level="M" className="hidden" aria-hidden />
 
-        {link === 'wall' && ev.realGuests && (
+        {ev.tier === 'client' ? (
+          <p className="flex items-start gap-2 rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2 text-[12px] leading-snug text-amber-50/85">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-200" aria-hidden />
+            A real client’s event. Show it in a meeting freely; ask Dapo before sending the link on or naming the client.
+          </p>
+        ) : link === 'wall' && ev.realGuests && (
           <p className="flex items-start gap-2 rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2 text-[12px] leading-snug text-amber-50/85">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-200" aria-hidden />
             Real guests’ photos. Show it in a meeting freely; ask the host before sending the wall link on.

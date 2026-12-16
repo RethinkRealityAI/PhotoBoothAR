@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
-  FAST_FIVE, FEATURE_GROUPS, searchFeatures, type Feature, type FeatureIcon, type FeatureImageKey, type FeatureTag,
+  FAST_FIVE, FEATURE_GROUPS, HUB_UPDATED, featureTags, searchFeatures, whatsNew, type Feature, type FeatureIcon, type FeatureImageKey, type FeatureTag,
 } from '../../../lib/salesFeatures';
 import { GUIDE_SCREENS } from '../../../lib/guidesContent';
 import { guideScreen } from '../../../lib/guidesMedia';
@@ -184,9 +184,9 @@ function FeatureCard({ f, origin }: { f: Feature; origin: string }) {
         </span>
         <div className="flex flex-wrap items-center gap-2 pl-14">
           <h3 className="text-[18px] font-semibold leading-tight text-brand-fg">{f.title}</h3>
-          {f.tag !== undefined && (
-            <span className={`rounded-full border px-2 py-0.5 font-label text-[10px] font-bold uppercase tracking-[0.12em] ${TAG_STYLE[f.tag]}`}>{f.tag}</span>
-          )}
+          {featureTags(f).map((t) => (
+            <span key={t} className={`rounded-full border px-2 py-0.5 font-label text-[10px] font-bold uppercase tracking-[0.12em] ${TAG_STYLE[t]}`}>{t}</span>
+          ))}
         </div>
         <p className="mt-4 text-[15.5px] leading-snug text-brand-fg/95">
           <span aria-hidden className="mr-1 font-serif text-[22px] leading-none text-accent">“</span>
@@ -217,6 +217,16 @@ export default function HubFeatures() {
   const count = FEATURE_GROUPS.reduce((n, g) => n + g.features.length, 0);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const hero = salesImage('beamy-crown');
+  const fresh = useMemo(() => whatsNew(), []);
+  const updated = useMemo(() => {
+    const [y, m, d] = HUB_UPDATED.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }, []);
+
+  const jumpToFeature = (id: string) => {
+    setQuery('');
+    requestAnimationFrame(() => document.getElementById(`feature-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
 
   const jumpTo = (id: string) => {
     document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -230,7 +240,7 @@ export default function HubFeatures() {
         <div aria-hidden className="pointer-events-none absolute -bottom-32 right-10 h-80 w-80 rounded-full bg-fuchsia-400/15 blur-3xl" />
         <div className="relative grid items-center gap-8 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <p className="font-label text-[10.5px] font-semibold uppercase tracking-[0.28em] text-accent">Features · {count} talking points</p>
+            <p className="font-label text-[10.5px] font-semibold uppercase tracking-[0.28em] text-accent">Features · {count} talking points · updated {updated}</p>
             <h2 className="mt-2 font-serif text-[38px] font-semibold leading-[1.02] sm:text-[52px]">
               Everything it does,<br /><span className="text-foil-static">one line each.</span>
             </h2>
@@ -257,6 +267,26 @@ export default function HubFeatures() {
           </div>
         </div>
       </div>
+
+      {/* What's new: the freshest cards, so a rep sees what changed since last time */}
+      {fresh.length > 0 && (
+        <div className="mt-6 rounded-[24px] border border-emerald-300/20 bg-emerald-300/[0.05] p-5">
+          <p className="font-label text-[10.5px] font-semibold uppercase tracking-[0.22em] text-emerald-100">What’s new · last 3 weeks</p>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {fresh.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  onClick={() => jumpToFeature(f.id)}
+                  className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/[0.05] px-4 text-[13.5px] font-medium text-brand-fg transition hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)]"
+                >
+                  {f.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Find + jump */}
       <div className="z-20 -mx-4 mt-6 md:sticky md:top-0 bg-brand-bg/70 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 xl:-mx-12 xl:px-12">

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_FEATURES, FAST_FIVE, FEATURE_GROUPS, searchFeatures } from './salesFeatures';
+import {
+  ALL_FEATURES, FAST_FIVE, FEATURE_GROUPS, HUB_UPDATED, NEW_FOR_DAYS, daysSinceAdded, featureTags, isoDayNumber, isNewFeature,
+  searchFeatures, whatsNew,
+} from './salesFeatures';
 
 const allCopy = () => [
   ...FAST_FIVE,
@@ -58,5 +61,41 @@ describe('sales features cheat sheet', () => {
     const hits = searchFeatures(FEATURE_GROUPS, 'ENTERPRISE').flatMap((g) => g.features.map((f) => f.id));
     expect(hits).toEqual(['studio']);
     expect(searchFeatures(FEATURE_GROUPS, 'zzzz-nothing')).toEqual([]);
+  });
+
+  it('dates every New feature instead of tagging it by hand', () => {
+    for (const f of ALL_FEATURES) {
+      expect((f.tag as string | undefined) !== 'New', f.id).toBe(true);
+      if (f.added !== undefined) expect(isoDayNumber(f.added), `${f.id} added`).not.toBeNull();
+    }
+    expect(isoDayNumber(HUB_UPDATED)).not.toBeNull();
+    // Nothing is dated after the last hub review: bump HUB_UPDATED with it.
+    const last = isoDayNumber(HUB_UPDATED)!;
+    for (const f of ALL_FEATURES) if (f.added !== undefined) expect(isoDayNumber(f.added)!, f.id).toBeLessThanOrEqual(last);
+  });
+
+  it('counts calendar days across month, year and DST edges', () => {
+    expect(isoDayNumber('2026-02-30')).toBeNull();
+    expect(isoDayNumber('26-1-1')).toBeNull();
+    expect(daysSinceAdded({ added: '2026-01-31' }, new Date(2026, 1, 1, 0, 5))).toBe(1);
+    expect(daysSinceAdded({ added: '2026-12-31' }, new Date(2027, 0, 1, 23, 59))).toBe(1);
+    expect(daysSinceAdded({ added: '2026-03-07' }, new Date(2026, 2, 9, 12))).toBe(2);
+    expect(daysSinceAdded({}, new Date())).toBeNull();
+  });
+
+  it('shows New for NEW_FOR_DAYS days, then drops it on its own', () => {
+    const f = { added: '2026-12-01', tag: 'Done for you' as const };
+    expect(featureTags(f, new Date(2026, 11, 1))).toEqual(['New', 'Done for you']);
+    expect(isNewFeature(f, new Date(2026, 11, NEW_FOR_DAYS))).toBe(true);
+    expect(featureTags(f, new Date(2026, 11, 1 + NEW_FOR_DAYS))).toEqual(['Done for you']);
+    expect(isNewFeature(f, new Date(2026, 10, 30))).toBe(false); // not live yet
+  });
+
+  it('lists what is new, newest first', () => {
+    const list = whatsNew(new Date(2026, 11, 16), 50);
+    expect(list.length).toBeGreaterThan(0);
+    const days = list.map((f) => isoDayNumber(f.added!)!);
+    expect([...days].sort((a, b) => b - a)).toEqual(days);
+    expect(whatsNew(new Date(2030, 0, 1))).toEqual([]);
   });
 });

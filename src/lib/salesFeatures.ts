@@ -12,6 +12,11 @@
  * word for photo overlays that the platform retired. Pictures are named by
  * key; HubFeatures.tsx maps every key (typed, so a missing one is a compile
  * error). Claims stay honest: anything plan-gated says so in its tag.
+ *
+ * Upkeep (docs/HUB-UPKEEP.md): a branch that ships something a host, guest or
+ * buyer can see adds or updates its card here in the same branch, with
+ * `added` set to the day it goes live, and bumps HUB_UPDATED. The New badge
+ * and the "What's new" strip run off `added`, so they never go stale.
  */
 
 /** The lucide icon a card wears (mapped in HubFeatures.tsx). */
@@ -38,7 +43,10 @@ export interface Feature {
   detail?: string;
   icon: FeatureIcon;
   image?: FeatureImageKey;
-  tag?: FeatureTag;
+  /** A commercial tag. 'New' is never set by hand: it comes from `added`. */
+  tag?: Exclude<FeatureTag, 'New'>;
+  /** The day it went live (`YYYY-MM-DD`). Shows a New badge for NEW_FOR_DAYS. */
+  added?: string;
   /** A live page the rep can open in front of the prospect (public, no sign-in). */
   demo?: { label: string; path: string };
 }
@@ -76,7 +84,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'After a guest’s first visit the booth is saved on their phone, so it reopens fast and leans far less on venue wifi.',
         detail: 'The camera tracking, Looks and event art stay on the phone. Updates arrive on their own, so nobody is left on an old version.',
         icon: 'zap',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'frames',
@@ -114,7 +122,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Frames that come alive: balloons rise, stars twinkle, petals sway, and the motion is saved in every video.',
         detail: 'Each piece animates in, then keeps moving gently. Guests tap Replay to restart the entrance right before they record.',
         icon: 'film',
-        tag: 'New',
+        added: '2026-11-26',
       },
       {
         id: 'gesture-looks',
@@ -122,7 +130,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Smile, wink, raise your brows or open wide and confetti, hearts or fireworks burst out on cue.',
         detail: 'A “Try this” card shows guests what to do. Want a calm photo? The hand button on the side opens it, with a switch that turns gestures off.',
         icon: 'sparkles',
-        tag: 'New',
+        added: '2026-11-26',
       },
       {
         id: 'mix',
@@ -138,7 +146,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         detail: 'Point at the floor, tap to place, pinch to resize. Flip back and the face Looks carry on as before.',
         icon: 'box',
         image: 'world-place',
-        tag: 'New',
+        added: '2026-11-25',
       },
       {
         id: 'sky',
@@ -146,15 +154,16 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Point the back camera up and the sky becomes fireworks, a sunset, northern lights or the couple’s names in stars.',
         detail: 'Seven effects in the Effects tab, in the event colours. The sky is repainted; people and buildings stay in front.',
         icon: 'sparkles',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'decorate',
         title: 'Decorate: paint real 3D pieces in the room',
         line: 'Guests stand a life-size cake, shell, lantern or bust on the floor, then spray-paint, brush or stamp it before they snap.',
-        detail: 'Ten photo-real pieces in a Decor tab. Stamps and spray colours can be made for the event, like the couple’s monogram.',
+        detail: 'About 50 photo-real pieces in sets for weddings, birthdays, the holidays and New Year, including gold number balloons. We switch it on per event.',
         icon: 'wand',
-        tag: 'New',
+        tag: 'Done for you',
+        added: '2026-12-05',
       },
       {
         id: 'modes',
@@ -170,7 +179,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'A flash button lights faces in a dark room: the screen glows for selfies, and the phone’s light comes on for the back camera.',
         detail: 'Off, Auto or On. Auto only fires when it’s dark. Videos get a ring light around the screen. The back light works on Android.',
         icon: 'zap',
-        tag: 'New',
+        added: '2026-12-05',
       },
       {
         id: 'challenges',
@@ -187,7 +196,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'One tap dresses a guest in a random frame, prop and effect, so nobody gets stuck choosing.',
         detail: 'It only picks Looks that work together and never repeats the one already on.',
         icon: 'wand',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'powerups',
@@ -203,7 +212,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         detail: 'It points at the real controls and names the event’s own Looks, AR and challenges. Hosts can keep it, reword it, swap pictures or switch it off.',
         icon: 'smartphone',
         image: 'beamy-wave',
-        tag: 'New',
+        added: '2026-11-27',
       },
     ],
   },
@@ -228,7 +237,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Staff can install the live wall on the venue laptop or tablet, so it opens full screen from its own icon, like an app.',
         detail: 'Hosts can install their dashboard the same way. Guests are never asked to install anything: they just open the link.',
         icon: 'smartphone',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'wall-styles',
@@ -243,7 +252,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'The wall becomes a photo album: shots stamped on the pages at a slight tilt, and the book turns a page every few seconds.',
         detail: 'New photos start new pages. The wall can also rotate between layouts on its own, with a crossfade, flip, wipe or spotlight.',
         icon: 'album',
-        tag: 'New',
+        added: '2026-11-27',
         demo: { label: 'Open the album wall', path: '/e/guest-magic-test/wall' },
       },
       {
@@ -252,7 +261,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Anyone at the screen can swipe or tap arrows to page through every wall style, newest photos first, then it carries on by itself.',
         detail: 'Works on touch screens, laptops and with arrow keys. Arrows only show when someone touches the screen.',
         icon: 'monitor',
-        tag: 'New',
+        added: '2026-12-05',
         demo: { label: 'Try it on the demo wall', path: '/e/guest-magic-test/wall' },
       },
       {
@@ -261,7 +270,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Hosts pick a mood (ambient, chill, lounge or upbeat) and the venue screen plays it, crossfading song to song.',
         detail: 'Every song is public domain (CC0): no licence fee, no credit needed, fine at paid events. Never plays on guests’ phones.',
         icon: 'music',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'send',
@@ -276,7 +285,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests post photos they already took, in any of the event’s Frames, magazine covers included, cropped to fit with a pinch.',
         detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Hosts open uploads to all or set a passcode.',
         icon: 'album',
-        tag: 'New',
+        added: '2026-12-08',
       },
       {
         id: 'keep-shot',
@@ -284,7 +293,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Separate Download and Share buttons hand guests the real photo or clip: straight to their phone, or on to Instagram and WhatsApp.',
         detail: 'Every share carries the event’s name, so each post is free reach for the host.',
         icon: 'smartphone',
-        tag: 'New',
+        added: '2026-11-30',
       },
       {
         id: 'touch-up',
@@ -292,7 +301,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests pick a colour look before sending: Natural Fix, Event Glow or Crisp Pop. A real photo grade, never an AI redraw.',
         detail: 'Live previews of their own photo, Natural Fix by default, the Frame left exactly as designed. The chosen look is what gets saved, shared and put on the wall.',
         icon: 'camera',
-        tag: 'New',
+        added: '2026-12-13',
       },
       {
         id: 'reactions',
@@ -300,7 +309,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests tap a heart or a laugh on any photo and it floats up from that photo on the big screen.',
         detail: 'A big “See the live wall” button on the “Sent!” screen, in a colour picked to complement the event’s theme, opens the whole wall with the guest’s photo first.',
         icon: 'sparkles',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'moderation',
@@ -314,7 +323,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests can take their own photos off the wall, one or all at once, with a few seconds to undo.',
         detail: 'Only the phone that took a photo can remove it, so nobody can delete someone else’s.',
         icon: 'smartphone',
-        tag: 'New',
+        added: '2026-11-27',
       },
       {
         id: 'tags-search',
@@ -322,7 +331,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests tag who is in a photo and add hashtags like #afterparty, then search the wall to find every photo of a friend.',
         detail: 'The host’s own hashtags are one tap. Search puts the guest’s own photos first. Anyone can take their name off a photo, and hosts can remove any tag.',
         icon: 'users',
-        tag: 'New',
+        added: '2026-12-05',
       },
       {
         id: 'wall-save',
@@ -330,7 +339,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests and hosts pick as many photos and clips off the wall as they like, or all of them, and save them in one go.',
         detail: 'Straight to Photos on an iPhone, or one .zip. Search results save in one tap. Never shown on the projected venue screen.',
         icon: 'smartphone',
-        tag: 'New',
+        added: '2026-12-06',
         demo: { label: 'Try it on the demo wall', path: '/e/guest-magic-test/wall' },
       },
     ],
@@ -379,7 +388,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         detail: 'The starter booth has gold frames, HD 3D props, face paint and effects, none with another client’s name on them.',
         icon: 'sparkles',
         image: 'setup-launch',
-        tag: 'New',
+        added: '2026-12-02',
       },
       {
         id: 'event-templates',
@@ -388,7 +397,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         detail: 'Each template brings a painted backdrop, matching Looks, a styled live wall and a card design. The theme and Beamy then follow hosts and guests on every screen.',
         icon: 'wand',
         image: 'setup-launch',
-        tag: 'New',
+        added: '2026-12-01',
       },
       {
         id: 'wizard',
@@ -445,12 +454,20 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'setup-launch',
       },
       {
+        id: 'qr-signs',
+        title: 'Printable QR signs',
+        line: 'Hosts pick one of 24 designed QR signs and table cards, add their own words, and print a crisp PDF at any size.',
+        detail: 'Designs for every occasion, words placed where they read on the art. Anyone can try it, no sign-in: beamwall.app/qr-cards/try/demo',
+        icon: 'qr',
+        added: '2026-11-25',
+      },
+      {
         id: 'holiday-plans',
         title: 'First party free, then $29',
         line: 'Every feature for everyone: first party free, then a $29 Event Pass ($19 until Jan 6) or Plus at $10 a month.',
         detail: 'Free: 1 event, 500 photos & videos, kept 30 days. Plus is for personal use; businesses hosting for clients go to Signature or Partner.',
         icon: 'gift',
-        tag: 'New',
+        added: '2026-12-01',
       },
     ],
   },
@@ -477,6 +494,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         icon: 'handshake',
         image: 'beamy-wave',
         tag: 'Done for you',
+      },
+      {
+        id: 'guest-of-honour',
+        title: 'Starring the guest of honour',
+        line: 'We build the booth around the person being celebrated: their own photos on the welcome page, their words as 3D Props.',
+        detail: 'Examples: a 35th with her photos as polaroids round the welcome page, a 40th with her book quotes in 3D, “Be the Bride” face cut-outs at a wedding.',
+        icon: 'crown',
+        tag: 'Done for you',
+        added: '2026-12-16',
       },
       {
         id: 'reveals',
@@ -509,7 +535,66 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
   return groups
     .map((g) => ({
       ...g,
-      features: g.features.filter((f) => `${f.title} ${f.line} ${f.detail ?? ''} ${f.tag ?? ''}`.toLowerCase().includes(q)),
+      features: g.features.filter((f) => `${f.title} ${f.line} ${f.detail ?? ''} ${featureTags(f).join(' ')}`.toLowerCase().includes(q)),
     }))
     .filter((g) => g.features.length > 0);
+}
+
+// ── Freshness ──────────────────────────────────────────────────────────────
+
+/** The day someone last checked this whole hub against what shipped. Bump it
+ *  on every hub update; the Features tab shows it so reps know it is current. */
+export const HUB_UPDATED = '2026-12-16';
+
+/** How long a feature wears the New badge after it goes live. */
+export const NEW_FOR_DAYS = 21;
+
+/** `YYYY-MM-DD` → a whole-day number (UTC calendar days, so no DST drift).
+ *  null for anything that is not a real date. */
+export function isoDayNumber(iso: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (m === null) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1; // JS months are 0-based
+  const d = Number(m[3]);
+  const t = Date.UTC(y, mo, d);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo || back.getUTCDate() !== d) return null;
+  return Math.round(t / 86_400_000);
+}
+
+/** Today's whole-day number in the reader's local calendar. */
+function localDayNumber(now: Date): number {
+  return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
+}
+
+/** How many days since the feature went live; null when it has no date.
+ *  Traces: added 2026-01-31, today 2026-02-01 → 1; added 2026-12-31, today
+ *  2027-01-01 → 1; added 2026-03-07, today 2026-03-09 (US DST switch) → 2. */
+export function daysSinceAdded(f: Pick<Feature, 'added'>, now: Date = new Date()): number | null {
+  if (f.added === undefined) return null;
+  const day = isoDayNumber(f.added);
+  return day === null ? null : localDayNumber(now) - day;
+}
+
+/** New = went live within the last NEW_FOR_DAYS days, window [0, NEW_FOR_DAYS). */
+export function isNewFeature(f: Pick<Feature, 'added'>, now: Date = new Date()): boolean {
+  const days = daysSinceAdded(f, now);
+  return days !== null && days >= 0 && days < NEW_FOR_DAYS;
+}
+
+/** The badges a card shows: New (if fresh) first, then its commercial tag. */
+export function featureTags(f: Pick<Feature, 'added' | 'tag'>, now: Date = new Date()): FeatureTag[] {
+  const out: FeatureTag[] = [];
+  if (isNewFeature(f, now)) out.push('New');
+  if (f.tag !== undefined) out.push(f.tag);
+  return out;
+}
+
+/** The newest features, newest first, for the "What's new" strip. */
+export function whatsNew(now: Date = new Date(), limit = 8): Feature[] {
+  return ALL_FEATURES
+    .filter((f) => isNewFeature(f, now))
+    .sort((a, b) => (isoDayNumber(b.added ?? '') ?? 0) - (isoDayNumber(a.added ?? '') ?? 0))
+    .slice(0, limit);
 }

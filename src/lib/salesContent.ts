@@ -11,8 +11,9 @@
  *    no offline mode, no instant prints — the product does not have them.
  *  - Every external statistic on a slide carries `source`, and every fact the
  *    playbook leans on is in RESEARCH_NOTES with the URL it came from.
- *  - Beamwall has no public case studies yet. Proof = the live demo, the real
- *    price list and a "founding partner" ask — never invented logos or quotes.
+ *  - Proof = the live demo, the real price list, a "founding partner" ask and
+ *    the hub's Showcase tab (real client events, shown in meetings; sending
+ *    one on needs Dapo's OK). Never invented logos, quotes or numbers.
  *  - Sales-led prices (Signature, Partner) are placeholders: prospects only ever
  *    see `publicOfferPrice()`, and decks reach prospects only through
  *    `publicDeck()`, which strips James's speaker notes.
@@ -314,7 +315,7 @@ const NA_BRANDS_DECK: Deck = {
       ],
       image: 'beamy-aviators',
       notes:
-        'Be honest: the Nielsen figures are about trust in recommendations, not a Beamwall result. Our own proof is the live booth slide; we have no case studies yet.',
+        'Be honest: the Nielsen figures are about trust in recommendations, not a Beamwall result. Our own proof is the live booth slide and the Showcase tab’s client events (show them; ask Dapo before sending one on).',
     },
     {
       id: 'offer',
@@ -761,7 +762,7 @@ const NG_BRANDS_DECK: Deck = {
       ],
       image: 'beamy-aviators',
       notes:
-        'The ₦396.5bn is one report’s estimate for Lagos festive-season spending — context for why brands activate then, not a Beamwall result. We have no case studies yet.',
+        'The ₦396.5bn is one report’s estimate for Lagos festive-season spending — context for why brands activate then, not a Beamwall result. For our own proof, show a Showcase tab event (ask Dapo before sending one on).',
     },
     {
       id: 'offer',
@@ -1056,7 +1057,7 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
     points: [
       '1. Open the deck’s live booth slide on a shared screen (or the /try link full screen).',
       '2. Have them scan the code and beam their own phone onto the wall.',
-      '3. Show the frame library, then a custom frame we built for a past event.',
+      '3. Show the Looks library, then a client event from the Showcase tab (Ollachi’s magazine covers or Mariba & Philip’s wedding).',
       '4. Show challenges + leaderboard, then a keepsake card.',
       '5. Ask: “Which of your upcoming events would this fit?” — then book it.',
     ],
@@ -1106,10 +1107,10 @@ export const CHEAT_SHEET: CheatSheetSection[] = [
       'No discounts or custom scope beyond the list prices without Dapo.',
       'No guarantees until Dapo confirms them.',
       'No separate reseller margin, resale tier, partner branding, white-label or referral-commission tracking — Partner is a licence to build and run Beamwall for clients at their own price.',
-      'No “Event Recap” page — offer the keepsake film and the gallery link instead.',
+      'Keepsakes are digital: the album email, the recap page and (on paid plans) the film. Never printed albums.',
       'No on-site setup, staffing, event-day support or printing; no lead-capture forms, CRM sync, analytics dashboards or white-label domains.',
       'No offline mode — guests need mobile data or venue Wi-Fi.',
-      'No case studies, client logos or testimonials — we do not have them yet.',
+      'Case studies: only the client events in the Showcase tab, with the numbers written there. Ask Dapo before naming a client in writing. No logos or testimonials yet.',
       'No discounts, card checkout in Nigeria, or free Signature work without Dapo’s sign-off.',
     ],
   },
@@ -1141,7 +1142,7 @@ export const OBJECTIONS: Objection[] = [
   {
     objection: 'The venue network is bad.',
     answer:
-      'Guests use their own phones, so most are on their own mobile data, not the venue Wi-Fi. The wall just needs any screen with internet. A week before, we send a rehearsal link and a one-page setup guide so the client can test their phone and their screen at the venue.',
+      'Guests use their own phones, so most are on their own mobile data, not the venue Wi-Fi, and after the first visit the booth is saved on the phone so it reopens fast. The wall just needs any screen with internet. A week before, we send a rehearsal link and a one-page setup guide so the client can test their phone and their screen at the venue.',
   },
   {
     objection: 'Just send me some info.',
@@ -1180,7 +1181,7 @@ export const OBJECTIONS: Objection[] = [
   {
     objection: 'Legal / privacy will block it.',
     answer:
-      'Guests choose to take and post their own photos, nothing is installed, and hosts can approve photos before they hit the wall. Photos are kept for a set period. Happy to answer your privacy team directly.',
+      'Guests choose to take and post their own photos, nothing is installed, and hosts can approve photos before they hit the wall. Guests can take their own photos down at any time. Photos are kept for a set period. Happy to answer your privacy team directly.',
     icp: 'brands',
   },
   {
