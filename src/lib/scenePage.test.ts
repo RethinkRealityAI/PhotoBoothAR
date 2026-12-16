@@ -5,6 +5,7 @@ import {
   draftTone,
   heroFrameUrl,
   boothScreen,
+  honoureePhoto,
   BOOTH_SCREEN_FALLBACK,
   withPageBorder,
   wallFieldSlots,
@@ -381,5 +382,23 @@ describe('boothShowcase', () => {
   it('showcaseKinds lists only the kinds present, in caption order', () => {
     expect(showcaseKinds([{ id: 'a', kind: 'frame', url: '/a', fit: 'cover' }, { id: 'b', kind: 'prop', url: '/b', fit: 'cover' }]))
       .toEqual(['prop', 'frame']);
+  });
+});
+
+describe('honoureePhoto', () => {
+  it('prefers the explicit phone-screen photo', () => {
+    expect(honoureePhoto({ boothScreen: '/a.webp', splashPhotos: ['/b.webp'] })).toBe('/a.webp');
+  });
+  it('falls back to the first splash polaroid', () => {
+    expect(honoureePhoto({ splashPhotos: ['/b.webp', '/c.webp'] })).toBe('/b.webp');
+  });
+  it('is undefined with no photo of the honouree', () => {
+    expect(honoureePhoto({})).toBeUndefined();
+    expect(honoureePhoto({ splashPhotos: [] })).toBeUndefined();
+    expect(honoureePhoto({ boothScreen: '' })).toBeUndefined();
+    expect(honoureePhoto(null)).toBeUndefined();
+  });
+  it('puts the honouree under the frame in place of the stand-in', () => {
+    expect(boothScreen('/frame.webp', '/standin.webp', honoureePhoto({ splashPhotos: ['/ash.webp'] }))).toEqual({ photo: '/ash.webp', frame: '/frame.webp' });
   });
 });

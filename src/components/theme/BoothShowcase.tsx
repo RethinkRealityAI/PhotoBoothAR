@@ -11,7 +11,7 @@
  * Motion is CSS (platform.css `.bs-*`) and stops under reduced motion.
  */
 import type { ReactNode } from 'react';
-import { SHOWCASE_STANDIN } from './samplePhotos';
+import { useStandin } from './useStandin';
 import { SHOWCASE_LABEL, showcaseKinds, type ShowcaseCard } from '../../lib/scenePage';
 
 /** Where each card sits round the phone, as classes (platform.css). */
@@ -35,6 +35,7 @@ export default function BoothShowcase({
   overlay?: ReactNode;
 }) {
   const kinds = showcaseKinds(cards);
+  const standin = useStandin('showcase');
   return (
     <div className="flex flex-col items-center">
       <div className="bs-stage relative">
@@ -49,7 +50,7 @@ export default function BoothShowcase({
               <div className="relative aspect-[9/16] overflow-hidden rounded-[12px] bg-[#0E0C2A]">
                 {/* Bare frame art reads as a frame only on a face. */}
                 {c.fit === 'contain' && (
-                  <img src={SHOWCASE_STANDIN} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                  <img src={standin} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
                 )}
                 <img
                   src={c.url}

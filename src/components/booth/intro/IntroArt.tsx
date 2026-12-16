@@ -19,10 +19,10 @@ import type { LookTab } from '../../../lib/lookTerms';
 import beamyHello from '../../../assets/sales/v2/beamy-hello.webp';
 import beamyCrown from '../../../assets/sales/v2/beamy-crown.webp';
 import beamyBlast from '../../../assets/sales/beamy-blast.webp';
-import boothStandin from '../../../assets/landing/booth-standin.webp';
 import trophy from '../../../assets/landing/trophy-cutout.webp';
 import wallCube from '../../../assets/landing/step-wall-cutout.webp';
 import worldRoom from '../../../assets/landing/wall-scene.webp';
+import { useStandin } from '../../theme/useStandin';
 
 /** Beamy's little face for the step label (public/, served as-is). */
 export const beamyGreet = '/mascot/beamy-greet.webp';
@@ -92,6 +92,7 @@ function BeamyArt({ pose }: { pose: keyof typeof BEAMY }) {
 
 /** A look card: a frame drawn over a guest (frames are see-through), anything else its own picture. */
 function LookCard({ look, className = '', style }: { look: IntroLook; className?: string; style?: CSSProperties }) {
+  const boothStandin = useStandin();
   return (
     <div className={`relative overflow-hidden rounded-[18px] bg-black/30 ${className}`} style={{ boxShadow: '0 16px 30px -14px rgba(10,8,40,0.7), inset 0 0 0 1px rgba(255,255,255,0.28)', ...style }}>
       {look.tab === 'frames' && <img src={boothStandin} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} />}
@@ -237,6 +238,7 @@ const TARGET: Record<ControlId, { x: number; y: number; w: number; h: number }> 
 };
 
 export function ControlsArt({ flip, video, strip, tabs, looks }: Extract<Art, { kind: 'controls' }>) {
+  const boothStandin = useStandin();
   const items: { id: ControlId; label: string; Icon: typeof Camera }[] = [
     ...(flip ? [{ id: 'flip' as const, label: 'Flip camera', Icon: SwitchCamera }] : []),
     { id: 'looks', label: 'Switch looks', Icon: LayoutGrid },
