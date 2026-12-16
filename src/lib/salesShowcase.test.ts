@@ -37,4 +37,13 @@ describe('showcase events', () => {
     expect(showcaseShareText({ name: 'The Winter Gala' }, 'wall')).toContain('live photo wall');
     expect(showcaseShareText({ name: 'The Winter Gala' }, 'booth')).toContain('No app');
   });
+
+  it('marks client case studies and keeps their story short and honest', () => {
+    const clients = SHOWCASE_EVENTS.filter((e) => e.tier === 'client');
+    expect(clients.length).toBeGreaterThan(0);
+    for (const e of clients) {
+      expect(e.proof, e.id).toBeTruthy();
+      expect(e.proof!.length, e.id).toBeLessThanOrEqual(200);
+    }
+  });
 });
