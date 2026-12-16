@@ -20,6 +20,9 @@ const ROTATE_INTERVAL = 4200;
 interface Props {
   /** Additional bottom offset (px) so ticker clears any footer chrome */
   bottomOffset?: number;
+  /** Told the pill's height in px (0 while there is no pill), so the empty
+   *  wall can keep its button and text clear of it. */
+  onHeight?: (px: number) => void;
 }
 
 function TickerSlide({ challenge }: { challenge: Challenge }) {
@@ -60,7 +63,7 @@ function TickerSlide({ challenge }: { challenge: Challenge }) {
   );
 }
 
-export default function ChallengesTicker({ bottomOffset = 0 }: Props) {
+export default function ChallengesTicker({ bottomOffset = 0, onHeight }: Props) {
   const { challenges, fetchChallenges } = useStore();
   const [index, setIndex] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -73,6 +76,19 @@ export default function ChallengesTicker({ bottomOffset = 0 }: Props) {
   }, [fetchChallenges]);
 
   const active = challenges.filter((c) => c.active);
+
+  // Report the pill's height while it is up; 0 once it goes away.
+  const onHeightRef = useRef(onHeight);
+  onHeightRef.current = onHeight;
+  const [pill, setPill] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (pill === null) { onHeightRef.current?.(0); return; }
+    const measure = () => onHeightRef.current?.(pill.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(pill);
+    return () => ro.disconnect();
+  }, [pill]);
 
   // Auto-rotate
   useEffect(() => {
@@ -95,6 +111,7 @@ export default function ChallengesTicker({ bottomOffset = 0 }: Props) {
       style={{ bottom: bottomOffset + 8 }}
     >
       <div
+        ref={setPill}
         className="glass flex items-center gap-2 px-5 py-2.5 rounded-full overflow-hidden"
         style={{
           border: '1px solid rgba(var(--accent-rgb),0.18)',
