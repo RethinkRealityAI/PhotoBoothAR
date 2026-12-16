@@ -224,6 +224,9 @@ const LAYER = {
 const BOX = { d0: LAYER.arch.d, d1: 0.78, w: 0.34, h: 0.22 };
 /** Wide screens stay close on the stage this long after it lands, then pull back. */
 const STAGE_HOLD_SECONDS = 1.9;
+/** Wide screens: the height of the page's controls over the bottom of the open
+ *  card (signer chip, hint, pager). The picture is framed in the space above. */
+const WIDE_CHROME_PX = 150;
 
 /** What the fold needs to know about a stage, stock or kit. */
 interface StageSpec {
@@ -440,6 +443,7 @@ function World(props: PopupSceneProps) {
   const zoomX = useRef(0);
   // Wide screens: 0 = close on the stage as it pops, 1 = pulled back to the whole card.
   const pull = useRef(open ? 1 : 0);
+  const viewShift = useRef('');
   const focusPanel = useMemo(() => {
     if (focus === null) return null;
     const ids = contributions.map((c) => c.id);
@@ -561,12 +565,24 @@ function World(props: PopupSceneProps) {
     // Open: a phone frames the stage first, a wide screen the stage and then the whole card.
     const openW = tall ? STAGE_W * 1.35 : THREE.MathUtils.lerp(STAGE_W * 1.5, CARD_W * 1.06, far);
     // Closed, a phone frames the cover's middle (its title); the edges may crop.
-    const closedW = tall ? CARD_W * 0.56 : CARD_W * 1.04;
+    const closedW = tall ? CARD_W * 0.56 : CARD_W * 1.14;
     const spanW = THREE.MathUtils.lerp(THREE.MathUtils.lerp(closedW, openW, p), W * 1.15, z);
     // Open, the frame leaves room under the stage for the overlay's chip and pager.
     const openH = tall ? H * 1.8 : THREE.MathUtils.lerp(H * 1.34, H * 1.8, far);
     const spanH = THREE.MathUtils.lerp(THREE.MathUtils.lerp(DEPTH * 1.5, openH, p), H * 1.25, z);
-    const distH = spanH / 2 / Math.tan(vfov / 2);
+    // A wide screen's controls sit over the bottom of the open card: frame the
+    // card in the space above them (fit to that height, picture shifted up by
+    // half of it), so the stage's ribbon is never under the signer chip.
+    const chrome = tall ? 0 : Math.min(WIDE_CHROME_PX, size.height * 0.3) * p;
+    const shift = Math.round(chrome / 2);
+    const shiftKey = `${shift}:${size.width}x${size.height}`;
+    if (shiftKey !== viewShift.current && 'setViewOffset' in camera) {
+      viewShift.current = shiftKey;
+      const cam = camera as THREE.PerspectiveCamera;
+      if (shift === 0) cam.clearViewOffset();
+      else cam.setViewOffset(size.width, size.height, 0, shift, size.width, size.height);
+    }
+    const distH = (spanH / 2 / Math.tan(vfov / 2)) * (size.height / Math.max(1, size.height - chrome));
     const distW = spanW / 2 / (Math.tan(vfov / 2) * aspect);
     const dist = Math.max(distH, distW);
     const tx = THREE.MathUtils.lerp(0, zoomX.current, z);
