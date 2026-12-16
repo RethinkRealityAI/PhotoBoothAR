@@ -428,6 +428,21 @@ export const BOOTH_SCREEN_FALLBACK = '/starters/confetti-party.webp';
  * events.config.boothScreen, e.g. the guest of honour) takes the stand-in's
  * place under the frame, or fills the screen alone when there is no frame.
  */
+/**
+ * The guest of honour's own photo, when the host gave us one: the explicit
+ * phone-screen photo (events.config.boothScreen) first, else the first of
+ * the honouree's splash polaroids (events.config.splashPhotos). Every guest
+ * page that would draw the stock stand-in person draws this instead, so a
+ * birthday booth shows the birthday girl, not a stranger. Both inputs are
+ * already validated by events/runtime.ts. undefined = no photo of them.
+ */
+export function honoureePhoto(cfg: { boothScreen?: string; splashPhotos?: readonly string[] } | null | undefined): string | undefined {
+  if (!cfg) return undefined;
+  if (cfg.boothScreen) return cfg.boothScreen;
+  const first = cfg.splashPhotos?.[0];
+  return first ? first : undefined;
+}
+
 export function boothScreen(frameUrl: string | undefined, standin: string, own?: string): BoothScreen {
   if (frameUrl) return { photo: own || standin, frame: frameUrl };
   return { photo: own || BOOTH_SCREEN_FALLBACK };

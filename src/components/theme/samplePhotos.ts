@@ -53,3 +53,9 @@ export const SHOWCASE_STANDIN: string = boothPortrait;
 /** The stand-in guest on the splash pages' phone screen, under the event's
  *  own frame: a clean portrait with headroom, nothing on the head or face. */
 export const BOOTH_STANDIN: string = boothStandin;
+
+/** Which person a guest page draws under a bare frame: the guest of honour's
+ *  own photo (scenePage.honoureePhoto) when the event has one, else `fallback`. */
+export function standinFor(own: string | undefined, fallback: string): string {
+  return own ? own : fallback;
+}

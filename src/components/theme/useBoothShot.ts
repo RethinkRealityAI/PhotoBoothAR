@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Post } from '../../types';
 import { transformedUrl } from '../../lib/mediaUrl';
-import { boothScreen, type BoothScreen, boothShowcase, heroFrameUrl, type ShowcaseCard, STRIP_SAMPLE_H, STRIP_SAMPLE_W, stripPanelCrop, stripShots } from '../../lib/scenePage';
+import { boothScreen, type BoothScreen, honoureePhoto, boothShowcase, heroFrameUrl, type ShowcaseCard, STRIP_SAMPLE_H, STRIP_SAMPLE_W, stripPanelCrop, stripShots } from '../../lib/scenePage';
 import { buildCatalog } from '../../lib/catalog';
 import { effectiveOpeningLookId } from '../../lib/openingLook';
 import { useEvent } from '../../events/EventContext';
@@ -216,8 +216,8 @@ export function useBoothScreen(): BoothScreen | null {
   const frameUrl = cover.url ?? heroUrl;
   const experiencesLoaded = useStore((s) => s.experiencesLoaded);
   const target = useMemo(
-    () => (experiencesLoaded && !cover.pending ? boothScreen(frameUrl, BOOTH_STANDIN, config.boothScreen) : null),
-    [experiencesLoaded, cover.pending, frameUrl, config.boothScreen],
+    () => (experiencesLoaded && !cover.pending ? boothScreen(frameUrl, BOOTH_STANDIN, honoureePhoto(config)) : null),
+    [experiencesLoaded, cover.pending, frameUrl, config],
   );
   const [shown, setShown] = useState<BoothScreen | null>(null);
   useEffect(() => {
