@@ -99,6 +99,10 @@ export interface EventConfig {
   backgroundTemplateId?: string;
   /** Path the "/" route redirects to, e.g. '/booth' or '/wall'. */
   landingRoute: string;
+  /** Wanderwall, the live global photo map (events.config.map.enabled;
+   *  migration 063). When true, the Sent! screen offers "Pin it on the map"
+   *  and /wanderwall/<slug> draws the event's pinned photos on the globe. */
+  mapEnabled?: boolean;
   /** When set (DB events; events.config.primary_card = { publicId }), the
    *  guest "/" redirect goes to the published greeting card at /c/:publicId
    *  instead of landingRoute — the remote-event card landing. */

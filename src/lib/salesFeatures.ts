@@ -342,6 +342,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-12-06',
         demo: { label: 'Try it on the demo wall', path: '/e/guest-magic-test/wall' },
       },
+      {
+        id: 'wanderwall',
+        title: 'Wanderwall: a live photo map',
+        line: 'Every photo pinned where it was taken on a live 3D globe, with landmarks that pop up and a route that draws itself.',
+        detail: 'For trips, cruises and tours. Guests pick the landmark or city; exact GPS is never saved. We switch it on per event. See it: beamwall.app/wanderwall',
+        icon: 'sparkles',
+        tag: 'Done for you',
+        added: '2026-12-17',
+      },
     ],
   },
   {
@@ -544,7 +553,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-16';
+export const HUB_UPDATED = '2026-12-17';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;
