@@ -199,6 +199,10 @@ const MagicGallery = import.meta.env.VITE_EVENT
 /** Camera lab (/camera-lab): flips a bare camera by itself and counts freezes
  *  per recipe, for a phone test on deploy previews and localhost only (the
  *  page itself renders the not-found page on the production site). Same fold. */
+/** Wanderwall (/wanderwall): the live global photo map, platform only. */
+const Wanderwall = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./wanderwall/Wanderwall'));
 const CameraLab = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/dev/CameraLab'));
@@ -536,6 +540,8 @@ export default function App() {
               <Route path="/join" element={<RedirectToDefaultEvent />} />
 
               <Route path="/magic-preview" element={<MagicGallery />} />
+              <Route path="/wanderwall" element={<Wanderwall />} />
+              <Route path="/wanderwall/:slug" element={<Wanderwall />} />
               <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="/camera-perf" element={<CameraPerf />} />
               <Route path="*" element={<NotFound />} />

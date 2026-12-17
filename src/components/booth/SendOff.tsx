@@ -19,7 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
-import { LayoutGrid, Film, Camera } from 'lucide-react';
+import { LayoutGrid, Film, Camera, Globe2 } from 'lucide-react';
 import { ShaderRunner, defaultParams } from '../../lib/shaders';
 import { Emblem } from '../ui/EventLogo';
 import { useEvent } from '../../events/EventContext';
@@ -643,6 +643,23 @@ export default function SendOff({
                           ? <HandoffQrCard key="handoff" url={handoffTo} prominent={sharedDevice} pending={pendingApproval} />
                           : null;
                       case 'wall':
+                        // Wanderwall events: the payoff is the globe. The map
+                        // page asks where the shot was taken and beams it down.
+                        if (config.mapEnabled && postId !== null && !pendingApproval) return (
+                  <Link
+                    key="wall"
+                    to={`/wanderwall/${eventId}?pin=${postId}`}
+                    className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
+                    style={{
+                      background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,
+                      color: wallCta.text,
+                      boxShadow: `0 10px 28px -10px rgba(${wallCta.glowRgb},0.85), inset 0 1px 0 rgba(255,255,255,0.35)`,
+                    }}
+                  >
+                    <Globe2 className="relative h-5 w-5 shrink-0" aria-hidden />
+                    <span className="relative">Pin it on the map</span>
+                  </Link>
+                        );
                         return (
                   /* The wall is the payoff: one big button spanning Download
                       and Share, in the theme's complementary colour. */
