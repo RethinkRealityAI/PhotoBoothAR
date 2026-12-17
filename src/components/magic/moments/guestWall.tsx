@@ -49,6 +49,31 @@ const WAITING_FRAMES = [
    it slows and shrinks instead of stopping. */
 const WAITING_CSS = `
 .ww-root { container-type: size; }
+/* The content box is its own size container, so every cq size below is
+   measured against the room actually left for it (between the header and
+   the challenge pill on a live wall), not the whole screen. */
+.ww-stage { container-type: size; }
+/* A wide, short screen (a phone on its side) lays out in a row. */
+@container (min-aspect-ratio: 3 / 2) { .ww-stage { flex-direction: row; } }
+/* Short rooms (a small phone once the header, tab bar and challenge pill are
+   taken out) tighten the column so the button never reaches the pill. */
+@container (max-height: 600px) and (max-width: 759px) {
+  .ww-frames { --fw: clamp(44px, min(12.5cqw, 15cqh), 520px); }
+  .ww-beamy { height: clamp(56px, min(22cqw, 16cqh), 720px) !important; }
+  .ww-cta { margin-top: 14px !important; }
+}
+@container (max-height: 470px) {
+  .ww-hint { display: none; }
+  .ww-frames { --fw: clamp(40px, min(12.5cqw, 12cqh), 520px); margin-bottom: 12px !important; }
+  .ww-beamy { height: clamp(52px, 14cqh, 720px) !important; }
+  .ww-bubble { font-size: 13px !important; margin-bottom: 6px !important; }
+}
+/* The smallest phones and a phone on its side: the frames step out and the
+   title fits the height. */
+@container (max-height: 380px) {
+  .ww-frames { display: none; }
+  .ww-title { font-size: max(20px, min(11cqh, 6cqw)) !important; }
+}
 .ww-halo {
   position: absolute; left: 50%; top: 50%;
   width: min(130cqw, 170cqh); aspect-ratio: 1;
@@ -141,6 +166,7 @@ export function WallWaiting({
   boothHref,
   beamy3d = true,
   lines = WALL_WAITING_LINES,
+  clear,
 }: {
   magic: KitMagic;
   /** Paint the theme's particles. False when the wall already paints its own. */
@@ -153,6 +179,10 @@ export function WallWaiting({
   /** Allow Beamy's 3D rig (BeamyBuddy still gates it to desktop + WebGL + idle). */
   beamy3d?: boolean;
   lines?: readonly string[];
+  /** px at the top (wall header) and bottom (footer, phone tab bar, challenge
+   *  pill) that the content must stay clear of. The content then sizes itself
+   *  to the room left between them. Absent (gallery) = the whole screen. */
+  clear?: { top: number; bottom: number };
 }) {
   const reduced = usePrefersReducedMotion();
   const [at, setAt] = useState(0);
@@ -169,11 +199,13 @@ export function WallWaiting({
       {particles && <WaitingParticles magic={magic} />}
 
       <div
-        className="relative flex h-full w-full flex-col items-center justify-center px-5 @min-[760px]:flex-row"
+        className={`ww-stage flex w-full flex-col items-center justify-center px-5 @min-[760px]:flex-row ${clear ? 'absolute inset-x-0' : 'relative h-full'}`}
         style={{
           gap: 'clamp(14px, 3cqh, 44px) clamp(28px, 5cqw, 150px)',
-          // Clear of the footer band when the footer is present.
-          paddingBottom: showOwnQR ? 0 : 'calc(90px * min(var(--wall-scale, 1), 1.6))',
+          ...(clear
+            ? { top: clear.top, bottom: clear.bottom }
+            // Clear of the footer band when the footer is present.
+            : { paddingBottom: showOwnQR ? 0 : 'calc(90px * min(var(--wall-scale, 1), 1.6))' }),
         }}
       >
         {/* Beamy and his line. He paces (his bubble walks with him) and does
@@ -182,13 +214,13 @@ export function WallWaiting({
           {line && (
             <p
               key={line}
-              className="qc-bubble relative mb-3 text-center"
+              className="qc-bubble ww-bubble relative mb-3 text-center"
               style={{ fontSize: 'max(14px, calc(22px * var(--wall-scale, 1)))', maxWidth: 'max(230px, calc(360px * var(--wall-scale, 1)))' }}
             >
               {line}
             </p>
           )}
-          <div className="aspect-[360/330]" style={{ height: 'clamp(84px, min(38cqh, 22cqw), 720px)' }}>
+          <div className="ww-beamy aspect-[360/330]" style={{ height: 'clamp(84px, min(38cqh, 22cqw), 720px)' }}>
             <BeamyBuddy
               clip={beatClip(WAITING_CLIPS[at % WAITING_CLIPS.length], reduced)}
               beat={at}
@@ -216,7 +248,7 @@ export function WallWaiting({
             ))}
           </div>
 
-          <p className="font-serif italic text-foil-static" style={{ fontSize: 'max(26px, min(calc(54px * var(--wall-scale, 1)), 9cqw))', lineHeight: 1.12 }}>
+          <p className="ww-title font-serif italic text-foil-static" style={{ fontSize: 'max(26px, min(calc(54px * var(--wall-scale, 1)), 9cqw))', lineHeight: 1.12 }}>
             Be the first to capture a moment…
           </p>
           <p
@@ -235,7 +267,7 @@ export function WallWaiting({
           {boothHref !== undefined && (
             <Link
               to={boothHref}
-              className="pressable mt-7 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-foil px-7 font-label uppercase tracking-luxe text-[11px] text-[color:var(--on-accent)] glow-accent sm:hidden"
+              className="ww-cta pressable mt-7 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-foil px-7 font-label uppercase tracking-luxe text-[11px] text-[color:var(--on-accent)] glow-accent sm:hidden"
             >
               <Camera className="h-4 w-4" aria-hidden /> Open the booth
             </Link>

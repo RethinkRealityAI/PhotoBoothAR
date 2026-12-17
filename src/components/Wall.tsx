@@ -400,6 +400,11 @@ export default function Wall() {
   // starts just below it — never clipped, no magic numbers.
   const headerRef = useRef<HTMLElement | null>(null);
   const [headerH, setHeaderH] = useState(96);
+  // The grid fills its area exactly (no scroll), so it must stop above the
+  // footer QR codes (measured below by footerRef) and the phone tab bar.
+  const [footerH, setFooterH] = useState(0);
+  // The challenge pill's height (0 when there is none), for the empty wall.
+  const [tickerH, setTickerH] = useState(0);
   useLayoutEffect(() => {
     const el = headerRef.current;
     if (!el) { setHeaderH(0); return; }
@@ -906,6 +911,21 @@ export default function Wall() {
   const emptyParticles = platform && hostLook.ambient === 'glow'
     && !(hostLook.backdrop.kind === 'event' && hasThemeBackdrop(config.theme));
 
+  // Platform empty wall: the scene's text and buttons stay in the room
+  // between the header and whatever sits on the bottom edge (footer, phone
+  // tab bar, challenge pill), with a gap, instead of centring on the whole
+  // screen and running under the pill (Dapo, 2026-12-16).
+  const tickerUp = wallSettings.showChallenges && tickerH > 0;
+  const tickerOffset = projectionMode ? 12 : platform ? (viewport.width < 640 ? 84 : 8) : 96;
+  const emptyClear = {
+    top: projectionMode ? 0 : headerH,
+    bottom: Math.max(
+      projectionMode ? 0 : footerH,
+      !projectionMode && viewport.width < 640 ? 76 : 0,
+      tickerUp ? tickerOffset + 8 + tickerH + Math.round(24 * Math.max(1, viewport.scale)) : 0,
+    ),
+  };
+
   /** The placeholder shown in place of the grid when there is nothing to draw.
    *  Declared after `origin` because EmptyWall needs it. */
   const galleryPlaceholder =
@@ -928,6 +948,7 @@ export default function Wall() {
         showOwnQR={projectionMode || !showQR}
         boothHref={platform && !projectionMode ? `${basePath}/booth` : undefined}
         magic={placeholderMagic !== undefined ? { kit: placeholderMagic, particles: emptyParticles } : undefined}
+        clear={placeholderMagic !== undefined ? emptyClear : undefined}
       />
     );
 
@@ -1067,9 +1088,7 @@ export default function Wall() {
    *  exists to show the movement. */
   const decorAnimated = !reducedMotion || preview;
 
-  // The grid fills its area exactly (no scroll), so unlike the scrolling
-  // views it must stop above the footer QR codes and the phone tab bar.
-  const [footerH, setFooterH] = useState(0);
+  // Measures the footer for footerH (declared with headerH, above).
   const footerObserver = useRef<ResizeObserver | null>(null);
   const footerRef = useCallback((el: HTMLElement | null) => {
     footerObserver.current?.disconnect();
@@ -1444,9 +1463,7 @@ export default function Wall() {
         // Platform walls (Dapo, 2026-11-25): the pill sits at the bottom edge,
         // centred, instead of floating 104px up over the photos. A phone keeps
         // it above GuestNav's bottom tab bar. Legacy walls are unchanged.
-        <ChallengesTicker
-          bottomOffset={projectionMode ? 12 : platform ? (viewport.width < 640 ? 84 : 8) : 96}
-        />
+        <ChallengesTicker bottomOffset={tickerOffset} onHeight={setTickerH} />
       )}
 
       {/* ── Chrome header ── centered, viewport-contained, hidden in projection ── */}
