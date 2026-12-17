@@ -16,18 +16,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Camera, ChevronLeft, ChevronRight, List, LocateFixed, MapPin, Maximize2, Play, Route, Search, Share2, Square, Volume2, VolumeX, X,
+  Camera, ChevronLeft, ChevronRight, Download, List, LocateFixed, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { LANDMARKS, type Landmark } from './landmarkData';
 import {
-  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, placeKey, placeTag, searchCities, searchLandmarks,
+  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
   DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, subscribeMapPins,
   type MapEvent, type MyShot,
 } from './mapData';
+import { postcardPlan, renderPostcard } from './postcard';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
 import countriesJson from './countries.json';
@@ -319,6 +320,7 @@ export default function Wanderwall() {
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
   const [muted, setMuted] = useState(sfx.muted);
   const [tour, setTour] = useState<number | null>(null);
+  const [postcard, setPostcard] = useState<{ status: 'making' | 'failed' } | { status: 'ready'; url: string; file: File } | null>(null);
   const [, setTick] = useState(0);
 
   const mine = useMemo(() => new Set(shots.map((s) => s.id)), [shots]);
@@ -331,6 +333,7 @@ export default function Wanderwall() {
   const mediaPlaces = useMemo(() => feed.places.filter((p) => p.media.length > 0), [feed]);
   const place: FeedPlace | null = selected ? mediaPlaces.find((p) => p.key === selected) ?? null : null;
   const media: FeedMedia | null = place ? place.media[Math.min(mediaIdx, place.media.length - 1)] ?? null : null;
+  const stamps = useMemo(() => passportStamps(feed), [feed]);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
   const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
 
@@ -408,6 +411,8 @@ export default function Wanderwall() {
         mobile,
         labels: labelsRef.current,
         hero: heroRef.current,
+        home: event.route[0] ?? null,
+        route: event.route,
         onSelect: (key) => selectRef.current(key),
         onHover: (key) => { if (key) sfx.hover(); },
         onBobo: () => {
@@ -557,6 +562,56 @@ export default function Wanderwall() {
     } catch { /* the share sheet was closed */ }
   };
 
+  /* the trip postcard: drawn on this device, shared or saved by the guest */
+  const postcardRun = useRef(0);
+  const makePostcard = () => {
+    sfx.tap();
+    setListOpen(false);
+    setPostcard({ status: 'making' });
+    const run = ++postcardRun.current;
+    const title = slug === DEFAULT_MAP_EVENT ? 'Wanderwall' : event?.name ?? 'Wanderwall';
+    const link = `beamwall.app/wanderwall${slug === DEFAULT_MAP_EVENT ? '' : `/${slug}`}`;
+    renderPostcard(postcardPlan(feedRef.current, { title, link }), BEAMY)
+      .then((blob) => {
+        if (postcardRun.current !== run) return;
+        const file = new File([blob], 'wanderwall-postcard.png', { type: 'image/png' });
+        setPostcard({ status: 'ready', url: URL.createObjectURL(blob), file });
+        sfx.fanfare();
+        track('wanderwall_postcard_made', { photos: feedRef.current.stats.media });
+      })
+      .catch((e) => {
+        console.error('[wanderwall] postcard', e);
+        if (postcardRun.current === run) setPostcard({ status: 'failed' });
+      });
+  };
+  const closePostcard = useCallback(() => {
+    postcardRun.current += 1;
+    setPostcard((p) => {
+      if (p?.status === 'ready') URL.revokeObjectURL(p.url);
+      return null;
+    });
+  }, []);
+  const canSharePostcard = postcard?.status === 'ready' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [postcard.file] });
+  const sharePostcard = async () => {
+    if (postcard?.status !== 'ready') return;
+    sfx.tap();
+    try {
+      await navigator.share({ files: [postcard.file], title: 'My Wanderwall' });
+      track('wanderwall_postcard_shared');
+    } catch { /* the share sheet was closed */ }
+  };
+
+  const openStamp = (cc: string, openKey: string | null) => {
+    sfx.tap();
+    if (openKey) { select(openKey); return; }
+    const stop = event?.route.find((s) => s.cc === cc);
+    if (!stop) return;
+    setListOpen(false);
+    select(null);
+    globeRef.current?.summon({ lat: stop.lat, lng: stop.lng });
+    say(`${stop.country}: still ahead. Be the first to pin it!`);
+  };
+
   const toggleSound = () => { sfx.setMuted(!muted); setMuted(!muted); if (muted) sfx.tap(); };
 
   /* Escape closes the top layer */
@@ -564,13 +619,14 @@ export default function Wanderwall() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (viewer) setViewer(null);
+      else if (postcard) closePostcard();
       else if (picker) setPicker(null);
       else if (listOpen) setListOpen(false);
       else if (selected) { setTour(null); select(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [viewer, picker, listOpen, selected, select]);
+  }, [viewer, postcard, closePostcard, picker, listOpen, selected, select]);
 
   const boothHref = `/e/${slug}/booth`;
   const placeIdx = place ? mediaPlaces.findIndex((p) => p.key === place.key) : -1;
@@ -607,7 +663,7 @@ export default function Wanderwall() {
   return (
     <div
       ref={rootRef}
-      className={`ww${ready ? ' is-ready' : ''}${place ? ' has-card' : ''}${picker || listOpen ? ' has-sheet' : ''}`}
+      className={`ww${ready ? ' is-ready' : ''}${place ? ' has-card' : ''}${picker || listOpen || postcard ? ' has-sheet' : ''}`}
       data-brand="2"
     >
       <div className="ww-sky" aria-hidden />
@@ -651,6 +707,11 @@ export default function Wanderwall() {
           {feed.journey.length > 1 && (
             <button type="button" className="ww-btn" onClick={() => { sfx.tap(); setTour(0); }}>
               <Route size={17} />Replay the trip
+            </button>
+          )}
+          {feed.stats.media > 0 && (
+            <button type="button" className="ww-btn" onClick={makePostcard}>
+              <Sparkles size={17} />Trip postcard
             </button>
           )}
         </div>
@@ -748,6 +809,30 @@ export default function Wanderwall() {
                   <Link className="ww-btn ww-btn-primary" to={boothHref}><Camera size={18} />Open the booth</Link>
                 </div>
               ) : (
+                <>
+                {stamps.length > 0 && (
+                  <>
+                    <h3 className="ww-h" style={{ marginTop: 0 }}>
+                      Passport · {stamps.filter((s) => s.stamped).length} of {stamps.length} {stamps.length === 1 ? 'country' : 'countries'}
+                    </h3>
+                    <ol className="ww-passport" aria-label="Countries on this trip">
+                      {stamps.map((s, i) => (
+                        <li key={s.cc}>
+                          <button
+                            type="button" className={`ww-stamp${s.stamped ? '' : ' is-ahead'}`} style={{ animationDelay: `${i * 70}ms` }}
+                            onClick={() => openStamp(s.cc, s.openKey)}
+                            aria-label={s.stamped ? `${s.country}: ${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}` : `${s.country}: still ahead`}
+                          >
+                            <span aria-hidden>{flagEmoji(s.cc) || '📍'}</span>
+                            <b>{s.country}</b>
+                            <small>{s.stamped ? [stampDate(s.firstSeen), `${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ') : 'Still ahead'}</small>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                    <h3 className="ww-h">Places</h3>
+                  </>
+                )}
                 <ol className="ww-list">
                   {mediaPlaces.map((p) => (
                     <li key={p.key}>
@@ -764,6 +849,10 @@ export default function Wanderwall() {
                     </li>
                   ))}
                 </ol>
+                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 14 }} onClick={makePostcard}>
+                  <Sparkles size={17} />Make a trip postcard
+                </button>
+                </>
               )}
               {noWebgl && <p className="ww-note" style={{ marginTop: 14 }}>This browser cannot draw the 3D globe, but every place is in this list.</p>}
               <p className="ww-note" style={{ marginTop: 18, fontSize: 11 }}>
@@ -776,6 +865,46 @@ export default function Wanderwall() {
 
       {picker && shots.length > 0 && (
         <PlacePicker shots={shots} initialShotId={picker.shotId} onClose={() => setPicker(null)} onPinned={onPinned} />
+      )}
+
+      {postcard && (
+        <>
+          <div className="ww-scrim" onClick={closePostcard} />
+          <section className="ww-sheet is-narrow ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwPostcardTitle">
+            <div className="ww-sheet-head">
+              <h2 id="wwPostcardTitle" className="ww-display">Trip postcard</h2>
+              <button type="button" className="ww-icon" onClick={closePostcard} aria-label="Close"><X size={18} /></button>
+            </div>
+            <div className="ww-sheet-body">
+              <div className="ww-postcard">
+                {postcard.status === 'ready' && <img src={postcard.url} alt="A postcard of this trip: its photos, places and distance" />}
+                {postcard.status === 'making' && (
+                  <div className="ww-postcard-wait" role="status"><img src={BEAMY} alt="" />Printing your postcard…</div>
+                )}
+                {postcard.status === 'failed' && (
+                  <>
+                    <p className="ww-err" role="alert">The postcard could not be made on this browser. Your photos are all still on the map.</p>
+                    <button type="button" className="ww-btn" onClick={makePostcard}>Try again</button>
+                  </>
+                )}
+                {postcard.status === 'ready' && (
+                  <div className="ww-postcard-actions">
+                    {canSharePostcard && (
+                      <button type="button" className="ww-btn ww-btn-primary" onClick={sharePostcard}><Share2 size={17} />Share</button>
+                    )}
+                    <a
+                      className={`ww-btn${canSharePostcard ? '' : ' ww-btn-primary'}`} href={postcard.url} download="wanderwall-postcard.png"
+                      onClick={() => { sfx.tap(); track('wanderwall_postcard_saved'); }}
+                    >
+                      <Download size={17} />Save
+                    </a>
+                  </div>
+                )}
+                {postcard.status === 'ready' && <p className="ww-note">Made on this phone. Nothing is posted until you share it.</p>}
+              </div>
+            </div>
+          </section>
+        </>
       )}
 
       {viewer && (

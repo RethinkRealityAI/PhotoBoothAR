@@ -23,8 +23,8 @@ const C = {
   teal: new THREE.Color("#8ea2ff"),
   blue: new THREE.Color("#b79bff"),
   pink: new THREE.Color("#ff8fd0"),
-  sky: new THREE.Color("#19affe"),
-  gold: new THREE.Color("#f6c344"),
+  sky: new THREE.Color("#b9b4ff"),
+  gold: new THREE.Color("#ffc56b"),
   dot: new THREE.Color("#2b4d5e"),
 };
 
@@ -114,18 +114,21 @@ const bodyMat = () =>
       }
       void main() {
         float fres = 1.0 - max(dot(vN, vV), 0.0);
-        // cartoon ocean: two-tone light bands, soft wave stripes, a bright rim
-        float l = dot(vN, normalize(vec3(0.35, 0.8, 0.55)));
-        float band = smoothstep(-0.05, 0.05, l) * 0.55 + smoothstep(0.55, 0.65, l) * 0.45;
-        vec3 deep = vec3(0.012, 0.05, 0.14);
-        vec3 shallow = vec3(0.03, 0.15, 0.34);
+        // Beamwall glass ocean: deep indigo into periwinkle, soft wave glints,
+        // one specular glint and a bright lilac rim (linear colour values)
+        vec3 L = normalize(vec3(0.35, 0.8, 0.55));
+        float l = dot(vN, L);
+        float band = smoothstep(-0.35, 0.25, l) * 0.5 + smoothstep(0.35, 0.8, l) * 0.5;
+        vec3 deep = vec3(0.02, 0.018, 0.21);
+        vec3 shallow = vec3(0.075, 0.066, 0.56);
         vec3 base = mix(deep, shallow, band);
+        float spec = pow(max(dot(reflect(-L, vN), vV), 0.0), 26.0);
         float lat = asin(clamp(vL.y, -1.0, 1.0));
         float lng = atan(vL.x, vL.z);
         float wave = sin(lat * 60.0 + sin(lng * 9.0 + uTime * 0.4) * 1.6 + uTime * 0.6);
-        base += vec3(0.05, 0.14, 0.2) * smoothstep(0.92, 1.0, wave) * 0.35;
+        base += vec3(0.3, 0.3, 0.6) * smoothstep(0.92, 1.0, wave) * 0.3;
         float g = max(gridLine(lat, 0.2618), gridLine(lng, 0.2618) * step(abs(vL.y), 0.97));
-        vec3 col = base + uRim * g * 0.035 + uRim * pow(fres, 3.0) * 0.55;
+        vec3 col = base + uRim * g * 0.05 + vec3(0.66, 0.67, 1.0) * pow(fres, 2.6) * 0.7 + vec3(1.0) * spec * 0.28;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -133,7 +136,7 @@ const bodyMat = () =>
 
 const atmoMat = () =>
   new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: C.sky.clone().lerp(C.teal, 0.4) } },
+    uniforms: { uColor: { value: C.sky.clone().lerp(new THREE.Color("#ffffff"), 0.25) }, uLow: { value: C.pink.clone().lerp(C.blue, 0.35) } },
     vertexShader: /* glsl */ `
       varying vec3 vN; varying vec3 vV;
       void main() {
@@ -143,18 +146,45 @@ const atmoMat = () =>
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor; varying vec3 vN; varying vec3 vV;
+      uniform vec3 uColor; uniform vec3 uLow; varying vec3 vN; varying vec3 vV;
       void main() {
         // back faces: 0 at the outer edge of the halo, ~0.47 where it meets the globe
         float d = clamp(-dot(vN, vV), 0.0, 1.0);
-        float i = pow(smoothstep(0.0, 0.5, d), 3.0) * 0.95;
-        gl_FragColor = vec4(uColor, i);
+        float i = pow(smoothstep(0.0, 0.5, d), 3.0) * 0.9;
+        // back-face normals point away from the viewer: -vN.y is "up" on screen
+        vec3 c = mix(uLow, uColor, smoothstep(-0.55, 0.35, -vN.y + vN.x * 0.35));
+        gl_FragColor = vec4(c, i);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+  });
+
+const shellMat = () =>
+  new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      varying vec3 vN; varying vec3 vV;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vN; varying vec3 vV;
+      void main() {
+        float fres = 1.0 - max(dot(vN, vV), 0.0);
+        float rim = pow(fres, 4.0) * 0.5;
+        // a wide soft highlight up and to the left, and a small bright one inside it
+        float hl = smoothstep(0.8, 0.99, dot(vN, normalize(vec3(-0.42, 0.6, 0.68))));
+        float a = rim + hl * 0.1 + pow(hl, 6.0) * 0.16;
+        gl_FragColor = vec4(vec3(0.93, 0.94, 1.0), a);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
   });
 
 const dotsMat = () =>
@@ -218,7 +248,7 @@ const landMat = (stateTex) =>
     vertexShader: /* glsl */ `
       attribute float aCc; attribute float aWall;
       uniform sampler2D uState; uniform float uIntro;
-      varying vec3 vN; varying vec3 vL; varying float vWall; varying vec4 vState; varying float vCc;
+      varying vec3 vN; varying vec3 vL; varying vec3 vV; varying float vWall; varying vec4 vState; varying float vCc;
       void main() {
         vL = normalize(position);
         vWall = aWall;
@@ -229,27 +259,36 @@ const landMat = (stateTex) =>
         float on = smoothstep(d - 0.6, d, uIntro * 3.8);
         vec3 p = vL * mix(0.985, length(position), on);
         vN = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vN; varying vec3 vL; varying float vWall; varying vec4 vState; varying float vCc;
+      uniform float uTime;
+      varying vec3 vN; varying vec3 vL; varying vec3 vV; varying float vWall; varying vec4 vState; varying float vCc;
       float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
       void main() {
         vec3 nn = normalize(vN);
         if (vWall > 0.01 && !gl_FrontFacing) nn = -nn;
         float l = dot(nn, normalize(vec3(0.35, 0.8, 0.55)));
-        float band = 0.55 + smoothstep(-0.1, 0.0, l) * 0.25 + smoothstep(0.5, 0.6, l) * 0.2;
-        // a patchwork of greens and teals, one per country
+        float band = 0.62 + smoothstep(-0.25, 0.1, l) * 0.22 + smoothstep(0.4, 0.75, l) * 0.16;
+        // frosted glass: a patchwork of lavender, periwinkle-white, steel and
+        // rose-lilac, one tint per country (linear colour values)
         float h = hash(vCc + 1.0);
-        vec3 green = mix(vec3(0.26, 0.78, 0.52), vec3(0.2, 0.74, 0.7), h);
-        green = mix(green, vec3(0.55, 0.82, 0.42), step(0.72, h) * 0.6);
+        vec3 frost = mix(vec3(0.5, 0.47, 0.98), vec3(0.74, 0.72, 1.0), h);
+        frost = mix(frost, vec3(0.74, 0.5, 0.9), step(0.72, h) * 0.55);
+        frost = mix(frost, vec3(0.45, 0.58, 1.0), step(h, 0.2) * 0.5);
         float lat = abs(vL.y);
-        vec3 top = mix(green, vec3(0.93, 0.97, 1.0), smoothstep(0.84, 0.9, lat));
-        // visited: gold; with media: gold + a little pink; focus: brighter
-        top = mix(top, vec3(1.0, 0.72, 0.16), vState.r * 0.85);
-        top = mix(top, vec3(1.0, 0.45, 0.62), vState.g * 0.25);
-        top *= 1.0 + vState.b * 0.35;
-        vec3 wall = mix(vec3(0.05, 0.25, 0.3), vec3(0.42, 0.3, 0.12), vState.r * 0.6);
+        vec3 top = mix(frost, vec3(0.95, 0.96, 1.0), smoothstep(0.84, 0.9, lat));
+        // visited: warm amber glass, breathing slowly; with media: a little rose; focus: brighter
+        float breathe = 0.94 + 0.06 * sin(uTime * 1.4 + h * 6.0);
+        top = mix(top, vec3(1.0, 0.56, 0.15) * breathe, vState.r * 0.88);
+        top = mix(top, vec3(1.0, 0.45, 0.62), vState.g * 0.22);
+        top *= 1.0 + vState.b * 0.3;
+        // edge light: the glass catches the sky where it turns away from the viewer
+        float fres = pow(1.0 - max(dot(nn, normalize(vV)), 0.0), 3.0);
+        top += vec3(0.75, 0.76, 1.0) * fres * 0.3 * (1.0 - vWall);
+        vec3 wall = mix(vec3(0.07, 0.06, 0.4), vec3(0.5, 0.26, 0.09), vState.r * 0.6);
         vec3 col = mix(top, wall, vWall) * band;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -462,6 +501,11 @@ export async function createGlobe(canvas, opts) {
   globe.add(new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), bodyMat()));
   const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.13, 64, 48), atmoMat());
   scene.add(atmo);
+  // liquid glass: a clear shell just above the land with a lit rim and one soft
+  // highlight, so the planet reads as a glass marble (view-lit, never spins)
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(R_LAND + 0.016, 96, 64), shellMat());
+  shell.renderOrder = 3;
+  scene.add(shell);
 
   /* stars */
   {
@@ -495,8 +539,8 @@ export async function createGlobe(canvas, opts) {
           void main() {
             float d = length(gl_PointCoord - 0.5);
             if (d > 0.5) discard;
-            vec3 col = mix(vec3(0.75, 0.9, 1.0), vec3(1.0, 0.75, 0.9), step(0.85, vS));
-            gl_FragColor = vec4(col, smoothstep(0.5, 0.0, d) * vA * 0.9);
+            vec3 col = mix(vec3(0.92, 0.93, 1.0), vec3(1.0, 0.82, 0.93), step(0.85, vS));
+            gl_FragColor = vec4(col, smoothstep(0.5, 0.0, d) * vA * 0.75);
           }`,
         transparent: true,
         depthWrite: false,
@@ -532,11 +576,12 @@ export async function createGlobe(canvas, opts) {
   // cartoon ink: dark outlines along the cliff tops and the borders
   const coast = new THREE.LineSegments(
     linesGeometry(geo.coast, R_LAND + 0.001),
-    new THREE.LineBasicMaterial({ color: 0x06202c, transparent: true, opacity: 0.55, depthWrite: false }),
+    // the lit rim of each glass continent
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }),
   );
   const borders = new THREE.LineSegments(
     linesGeometry(geo.border, R_LAND + 0.001),
-    new THREE.LineBasicMaterial({ color: 0x06202c, transparent: true, opacity: 0.3, depthWrite: false }),
+    new THREE.LineBasicMaterial({ color: 0x3a35b0, transparent: true, opacity: 0.38, depthWrite: false }),
   );
   coast.renderOrder = borders.renderOrder = 1;
   globe.add(coast, borders);
@@ -986,7 +1031,44 @@ export async function createGlobe(canvas, opts) {
       st.pitch = o.pitch;
       st.tween = { from: { yaw: st.yaw, pitch: st.pitch }, to: o, t: 0, dur: 2.6, key: null };
     }
+    if (firstTime && !latestKey && opts.home) {
+      // nothing pinned yet: open on the trip's first stop, not the Arctic
+      const tall = st.h > st.w * 1.1;
+      const o = orientFor(toVec(opts.home.lat, opts.home.lng, 1), tall ? heroDir(0.5, 0.6) : FOCUS, st.yaw);
+      st.home = { yaw: o.yaw, pitch: o.pitch, sway: tall ? 0.1 : 0.2, t0: st.time };
+      st.yaw = o.yaw - 0.9;
+      st.pitch = o.pitch;
+      st.tween = { from: { yaw: st.yaw, pitch: st.pitch }, to: o, t: 0, dur: 2.6, key: null };
+    }
     if (focusKey && !hotspots.has(focusKey)) clearFocus();
+  }
+
+  /* the planned route (a cruise's ports): a dashed thread of light, drawn once */
+  if (Array.isArray(opts.route) && opts.route.length > 1) {
+    const pts = [];
+    const qa = new THREE.Quaternion();
+    for (let i = 1; i < opts.route.length; i++) {
+      const a = toVec(opts.route[i - 1].lat, opts.route[i - 1].lng, 1);
+      const b = toVec(opts.route[i].lat, opts.route[i].lng, 1);
+      const ang = a.angleTo(b);
+      if (ang < 0.004) continue;
+      const axis = new THREE.Vector3().crossVectors(a, b).normalize();
+      const steps = Math.max(8, Math.ceil(ang * 90));
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps;
+        qa.setFromAxisAngle(axis, ang * t);
+        pts.push(a.clone().applyQuaternion(qa).multiplyScalar(R_LAND + 0.006 + Math.sin(Math.PI * t) * ang * 0.05));
+      }
+    }
+    if (pts.length > 1) {
+      const routeLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.014, gapSize: 0.01, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }),
+      );
+      routeLine.computeLineDistances();
+      routeLine.renderOrder = 3;
+      globe.add(routeLine);
+    }
   }
 
   /* ── focus ──────────────────────────────────────────────────────────────── */
@@ -1361,6 +1443,7 @@ export async function createGlobe(canvas, opts) {
     // shader clocks
     globe.children[0].material.uniforms.uTime.value = t;
     dots.material.uniforms.uTime.value = t;
+    land.material.uniforms.uTime.value = t;
     dots.material.uniforms.uFocusOn.value += ((st.focus && st.arrived ? 1 : 0) - dots.material.uniforms.uFocusOn.value) * kc;
     stars.material.uniforms.uTime.value = t;
     if (eventPoints) eventPoints.material.uniforms.uTime.value = t;

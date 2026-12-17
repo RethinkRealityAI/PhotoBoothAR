@@ -346,7 +346,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'wanderwall',
         title: 'Wanderwall: a live photo map',
         line: 'Every photo pinned where it was taken on a live 3D globe, with landmarks that pop up and a route that draws itself.',
-        detail: 'For trips, cruises and tours. Guests pick the landmark or city; exact GPS is never saved. We switch it on per event. See it: beamwall.app/wanderwall',
+        detail: 'For trips and cruises. The route is drawn on the globe, each country earns a passport stamp, guests share a trip postcard. See it: beamwall.app/wanderwall',
         icon: 'sparkles',
         tag: 'Done for you',
         added: '2026-12-17',

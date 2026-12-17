@@ -7,6 +7,10 @@ export interface GlobeOptions {
   labels?: HTMLElement | null;
   /** The headline block: floating previews keep clear of it. */
   hero?: HTMLElement | null;
+  /** Where the planet opens while nothing is pinned yet (the trip's first stop). */
+  home?: { lat: number; lng: number } | null;
+  /** The planned stops, in order: drawn as a dashed thread of light. */
+  route?: readonly { lat: number; lng: number }[];
   onSelect: (key: string) => void;
   onHover?: (key: string | null) => void;
   onUserMove?: () => void;

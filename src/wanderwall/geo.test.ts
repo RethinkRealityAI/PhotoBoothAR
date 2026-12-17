@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LANDMARKS } from './landmarkData';
 import {
   agoLabel, buildFeed, distanceKm, flagEmoji, isValidPlace, landmarkPlace, nearestCity,
-  nearestLandmarks, normalizeRoute, placeKey, placeTag, searchCities, searchLandmarks,
+  nearestLandmarks, normalizeRoute, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type MapPin, type MapPost,
 } from './geo';
 
@@ -137,5 +137,46 @@ describe('agoLabel', () => {
     expect(agoLabel('2026-12-17T07:00:00Z', now)).toBe('5 h ago');
     expect(agoLabel('2026-12-16T07:00:00Z', now)).toBe('yesterday');
     expect(agoLabel('2026-12-10T07:00:00Z', now)).toBe('7 days ago');
+  });
+});
+
+describe('passportStamps', () => {
+  const route = [
+    { name: 'Singapore', country: 'Singapore', cc: 'SG', lat: 1.29, lng: 103.85 },
+    { name: 'Bangkok', country: 'Thailand', cc: 'TH', lat: 13.75, lng: 100.5 },
+    { name: 'Ko Samui', country: 'Thailand', cc: 'TH', lat: 9.51, lng: 100.01 },
+    { name: 'Hong Kong', country: 'Hong Kong', cc: 'HK', lat: 22.29, lng: 114.17 },
+  ];
+  const feed = buildFeed(
+    [
+      pin('a', 1.2868, 103.8545, 'Merlion', 'Singapore', 'SG'),
+      pin('b', 1.4584, 103.748, '', 'Johor Bahru', 'MY'),
+      pin('c', 3.1579, 101.7116, 'Petronas Twin Towers', 'Kuala Lumpur', 'MY'),
+      pin('d', 3.1579, 101.7116, 'Petronas Twin Towers', 'Kuala Lumpur', 'MY'),
+    ],
+    [post('a', '2026-12-18T12:00:00Z'), post('b', '2026-12-16T12:00:00Z'), post('c', '2026-12-17T12:00:00Z'), post('d', '2026-12-17T13:00:00Z')],
+    { route },
+  );
+  const stamps = passportStamps(feed);
+  it('stamps each country once, in the order the trip reached them', () => {
+    expect(stamps.filter((s) => s.stamped).map((s) => s.cc)).toEqual(['MY', 'SG']);
+    const my = stamps[0];
+    expect(my.places).toBe(2);
+    expect(my.photos).toBe(3);
+    expect(my.firstSeen).toBe('2026-12-16T12:00:00Z');
+    // the newest place in Malaysia is the one a tap opens
+    expect(my.openKey).toBe(placeKey('MY', 'Kuala Lumpur', 'Petronas Twin Towers'));
+  });
+  it('lists the countries still ahead once each, after the stamped ones', () => {
+    expect(stamps.filter((s) => !s.stamped).map((s) => s.cc)).toEqual(['TH', 'HK']);
+    expect(stamps.at(-1)).toMatchObject({ places: 0, photos: 0, firstSeen: null, openKey: null });
+  });
+  it('is empty with no pins and no route', () => {
+    expect(passportStamps(buildFeed([], []))).toEqual([]);
+  });
+  it('formats a stamp date and survives a bad one', () => {
+    expect(stampDate('2026-12-17T12:00:00Z')).toBe('17 Dec');
+    expect(stampDate(null)).toBe('');
+    expect(stampDate('nonsense')).toBe('');
   });
 });

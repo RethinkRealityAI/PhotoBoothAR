@@ -359,3 +359,55 @@ export function flagEmoji(cc: string): string {
   if (!/^[A-Za-z]{2}$/.test(cc)) return '';
   return String.fromCodePoint(...cc.toUpperCase().split('').map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
+
+/** One passport stamp: a country on the map, or one still ahead on the route. */
+export interface PassportStamp {
+  cc: string;
+  country: string;
+  /** Places with photos in this country (0 while it is still ahead). */
+  places: number;
+  photos: number;
+  /** The first photo taken there (ISO), null while it is still ahead. */
+  firstSeen: string | null;
+  /** The place to open when the stamp is tapped: the newest one with photos. */
+  openKey: string | null;
+  stamped: boolean;
+}
+
+/**
+ * The trip as passport stamps: every country with a photo (in the order the
+ * trip reached them), then the route's countries nobody has photographed yet.
+ */
+export function passportStamps(feed: MapFeed): PassportStamp[] {
+  const got = new Map<string, PassportStamp>();
+  const ahead = new Map<string, PassportStamp>();
+  for (const p of feed.places) {
+    if (!p.countryCode) continue;
+    if (p.media.length === 0) {
+      if (!ahead.has(p.countryCode)) {
+        ahead.set(p.countryCode, { cc: p.countryCode, country: p.country, places: 0, photos: 0, firstSeen: null, openKey: null, stamped: false });
+      }
+      continue;
+    }
+    const s = got.get(p.countryCode);
+    if (!s) {
+      // feed.places lists the newest place first, so the first one seen is the one to open
+      got.set(p.countryCode, { cc: p.countryCode, country: p.country, places: 1, photos: p.media.length, firstSeen: p.firstSeen, openKey: p.key, stamped: true });
+    } else {
+      s.places += 1;
+      s.photos += p.media.length;
+      if (p.firstSeen && (!s.firstSeen || p.firstSeen < s.firstSeen)) s.firstSeen = p.firstSeen;
+    }
+  }
+  const stamped = [...got.values()].sort((a, b) => ((a.firstSeen ?? '') > (b.firstSeen ?? '') ? 1 : -1));
+  return [...stamped, ...[...ahead.values()].filter((s) => !got.has(s.cc))];
+}
+
+/** "17 Dec" for a stamp's date, on the viewer's own calendar; '' when the date is missing or malformed. */
+export function stampDate(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${d.getDate()} ${months[d.getMonth()]}`;
+}
