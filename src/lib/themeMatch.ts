@@ -36,6 +36,9 @@ export const FILTER_LOOKS: Record<string, { occasions: TemplateId[]; tone: strin
   'fireside-glow': { occasions: ['party', 'corporate'], tone: '#F28A3A' },
   'polar-lights': { occasions: ['party', 'corporate'], tone: '#2FDD8B' },
   'riviera-glow': { occasions: ['party', 'birthday', 'wedding'], tone: '#F6A889' },
+  'lantern-glow': { occasions: ['wedding', 'gala', 'party'], tone: '#F2A340' },
+  'harbour-neon': { occasions: ['party', 'corporate'], tone: '#FF2AA8' },
+  'tropic-sunset': { occasions: ['wedding', 'party', 'birthday'], tone: '#FF9E6B' },
 };
 
 /** The season of an opt-in look (frame or filter id), or null for an

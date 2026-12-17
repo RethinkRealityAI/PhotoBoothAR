@@ -17,7 +17,7 @@
  */
 import type { Experience } from '../../types';
 
-export const SKY_EFFECT_IDS = ['golden', 'stars', 'aurora', 'fireworks', 'lanterns', 'hearts', 'names', 'petals', 'heartbursts', 'vows'] as const;
+export const SKY_EFFECT_IDS = ['golden', 'stars', 'aurora', 'fireworks', 'lanterns', 'hearts', 'names', 'petals', 'heartbursts', 'vows', 'dragon', 'harbourshow', 'newyear'] as const;
 export type SkyEffectId = typeof SKY_EFFECT_IDS[number];
 
 export interface SkyEffect {
@@ -29,8 +29,10 @@ export interface SkyEffect {
   swatch: readonly [string, string];
   /** A small mark on the tile. */
   mark: string;
-  /** Writes words in the sky: 'name' = the event's name, 'vows' = the name with the hashtag under it. */
-  text?: 'name' | 'vows';
+  /** Writes words in the sky: 'name' = the event's name, 'vows' = the name with the hashtag under it, 'words' = this effect's own `words`. */
+  text?: 'name' | 'vows' | 'words';
+  /** The fixed words a 'words' effect writes (they do not depend on the event). */
+  words?: string;
   /**
    * Made for one kind of event: the tile shows only in events dressed in one
    * of these theme packs (lib/themePacks). Absent = every platform event.
@@ -53,6 +55,10 @@ export const SKY_EFFECTS: readonly SkyEffect[] = [
   { id: 'petals', name: 'Hibiscus Rain', blurb: 'Hibiscus and frangipani drifting down through an island sunset.', swatch: ['#2f7f73', '#ffb85c'], mark: '✿', packs: ['island-golden-hour', 'riviera-christmas'] },
   { id: 'heartbursts', name: 'Heart Bursts', blurb: 'Fireworks that open into hearts, in the event colours.', swatch: ['#071a2a', '#1f5a5c'], mark: '♡', packs: ['island-golden-hour'] },
   { id: 'vows', name: 'Forever Sky', blurb: 'The couple’s names in gold across an island sunset, with the hashtag beneath.', swatch: ['#c85a5a', '#ffd27a'], mark: '∞', text: 'vows', packs: ['island-golden-hour'] },
+  // The voyage set (Voyage Horizon: a New Year sailing, Da Nang to Hong Kong).
+  { id: 'dragon', name: 'Dragon Lights', blurb: 'A golden dragon of lights weaving across the night sky, trailing embers.', swatch: ['#0a1030', '#f2b23a'], mark: '§', packs: ['voyage-horizon'] },
+  { id: 'harbourshow', name: 'Harbour Lights', blurb: 'Coloured beams sweeping up from the skyline, with fireworks bursting between them.', swatch: ['#0b1238', '#e03fa8'], mark: '⟋', packs: ['voyage-horizon'] },
+  { id: 'newyear', name: 'Hello 2027', blurb: 'Gold and champagne fireworks, with HELLO 2027 written in sparkling light.', swatch: ['#0a0d26', '#f0cf7a'], mark: '27', text: 'words', words: 'HELLO 2027', packs: ['voyage-horizon'] },
 ];
 
 export function skyEffect(id: string | null | undefined): SkyEffect | null {
@@ -228,11 +234,14 @@ export function skyText(fullName: string | null | undefined, eventName?: string 
 /**
  * The words an effect writes, or null: 'name' is skyText(); 'vows' is the
  * full name with the short name (the hashtag) on a second line, when the
- * event has both and they differ.
+ * event has both and they differ; 'words' is the effect's own fixed words,
+ * whatever the event is called.
  */
 export function skyWords(id: SkyEffectId, fullName: string | null | undefined, eventName?: string | null): string | null {
-  const kind = skyEffect(id)?.text;
+  const fx = skyEffect(id);
+  const kind = fx?.text;
   if (!kind) return null;
+  if (kind === 'words') return skyText(fx?.words);
   const first = skyText(fullName, eventName);
   if (kind === 'name' || first === null) return first;
   const second = skyText(eventName);
