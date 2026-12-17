@@ -928,6 +928,234 @@ void main(){
       { key: 'uWarmth', label: 'Warmth', min: 0, max: 1, step: 0.05, default: 0.6 },
     ],
   },
+
+  {
+    // The voyage set (Voyage Horizon). General effects, offered to every event:
+    // each lives in the grade and at the edges, so faces stay natural.
+    // Hue and Da Nang lantern nights: amber grade, lantern orbs rising up the sides.
+    id: 'lantern-glow',
+    name: 'Lantern Glow',
+    description: 'A warm amber evening with soft lantern lights drifting up the edges.',
+    animated: true,
+    fragment: compose(`
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 amber = vec3(1.0, 0.66, 0.26);
+  vec3 ember = vec3(1.0, 0.40, 0.14);
+  vec3 honey = vec3(1.0, 0.86, 0.55);
+  // Only the highlights glow, tinted like paper-lantern light.
+  vec3 glow = blur9(vUv, 8.0) * 0.55 + blur9(vUv, 22.0) * 0.45;
+  glow = max(glow - vec3(0.66), vec3(0.0)) * 2.8;
+  glow = vec3(luma(glow)) * mix(amber, honey, 0.5);
+  vec3 col = screenBlend(base.rgb, glow * uBloom * 0.8);
+  // Amber evening grade: warm the picture, lift the shadows towards amber.
+  float l = luma(col);
+  col = mix(col, col * vec3(1.12, 0.98, 0.76) + amber * 0.07 * (1.0 - l), uWarmth);
+  // Lanterns: soft out-of-focus orbs rising slowly up the two sides.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  vec3 orbs = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 1.7 + 0.3), h2 = hash11(fi * 2.9 + 4.1), h3 = hash11(fi * 4.3 + 7.7);
+    float side = mod(fi, 2.0);
+    float inset = h1 * h1 * 0.20;
+    vec2 c = vec2(side < 0.5 ? inset : 1.0 - inset, fract(h2 - uTime * (0.012 + 0.016 * h3)));
+    c.x += sin(uTime * 0.35 + fi * 2.3) * 0.012;
+    // Nearer the middle, smaller and fainter: the face stays clear.
+    float size = (0.030 + 0.050 * h3) * (1.0 - 0.45 * inset / 0.20);
+    float d = length(uv - c * aspect) / size;
+    float flick = 0.86 + 0.14 * sin(uTime * (1.5 + 2.5 * h1) + fi * 9.0);
+    float disc = smoothstep(1.0, 0.72, d);
+    float halo = exp(-d * d * 0.55);
+    // Fade in at the bottom and out at the top, so nothing pops.
+    float life = smoothstep(1.0, 0.86, c.y) * smoothstep(0.0, 0.10, c.y);
+    // Paper glowing round a brighter flame.
+    vec3 paper = mix(ember, amber, h2);
+    orbs += (paper * (disc * 0.62 + halo * 0.42) + honey * exp(-d * d * 3.2) * 0.55) * flick * life * (1.0 - 0.5 * inset / 0.20);
+  }
+  col = screenBlend(col, orbs * uIntensity);
+  // A gentle warm vignette.
+  vec2 v = (vUv - 0.5) * vec2(1.0, 1.1);
+  float vig = smoothstep(0.42, 0.95, length(v) * 1.35);
+  col *= mix(vec3(1.0), vec3(0.62, 0.50, 0.44), vig * uVignette);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Lanterns', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uBloom', label: 'Lantern glow', min: 0, max: 1.2, step: 0.05, default: 0.6 },
+      { key: 'uWarmth', label: 'Amber', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uVignette', label: 'Vignette', min: 0, max: 1, step: 0.05, default: 0.45 },
+    ],
+  },
+
+  {
+    // Hong Kong harbour at night: cool grade, magenta and cyan neon bokeh and
+    // thin light streaks, all kept to the edges.
+    id: 'harbour-neon',
+    name: 'Harbour Neon',
+    description: 'A cool city-night look with magenta and cyan neon lights glowing round the edges.',
+    animated: true,
+    fragment: compose(`
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 magenta = vec3(1.0, 0.16, 0.66);
+  vec3 cyan = vec3(0.10, 0.88, 1.0);
+  vec3 lamp = vec3(1.0, 0.62, 0.24);
+  // Subtle bloom: highlights pick up the neon, cyan on one side and magenta on the other.
+  vec3 glow = blur9(vUv, 8.0) * 0.55 + blur9(vUv, 22.0) * 0.45;
+  glow = max(glow - vec3(0.62), vec3(0.0)) * 2.4;
+  glow = vec3(luma(glow)) * mix(cyan, magenta, smoothstep(0.2, 0.8, vUv.x));
+  vec3 col = screenBlend(base.rgb, glow * uBloom * 0.55);
+  // Night grade: cooler, a little deeper, blue-violet in the shadows. Skin keeps its colour.
+  float l = luma(col);
+  vec3 night = col * vec3(0.90, 0.97, 1.10);
+  night = (night - 0.5) * 1.10 + 0.5;
+  night += vec3(0.035, 0.0, 0.075) * (1.0 - l);
+  col = mix(col, night, uContrast);
+  // How near the frame's edge this pixel is (1 at the edge, 0 well inside).
+  vec2 e = min(vUv, 1.0 - vUv);
+  float ed = min(e.x, e.y * (uResolution.y / uResolution.x));
+  float edge = 1.0 - smoothstep(0.03, 0.34, ed);
+  // Neon bokeh: soft discs with a brighter rim, breathing slowly.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  vec3 bokeh = vec3(0.0);
+  for (int i = 0; i < 18; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 1.9 + 0.7), h2 = hash11(fi * 3.1 + 2.3), h3 = hash11(fi * 5.3 + 6.1);
+    // Scattered round the border: sides first, some along the top and bottom.
+    float along = fract(h1 + fi * 0.37);
+    float inset = h2 * h2 * 0.16;
+    float which = mod(fi, 3.0);
+    vec2 c = which < 0.5 ? vec2(inset, along) : which < 1.5 ? vec2(1.0 - inset, along) : vec2(along, h3 < 0.5 ? inset * 0.55 : 1.0 - inset * 0.55);
+    c += vec2(sin(uTime * 0.22 + fi * 1.3), cos(uTime * 0.18 + fi * 2.1)) * 0.012;
+    float size = 0.022 + 0.042 * h3;
+    float d = length(uv - c * aspect) / size;
+    float disc = smoothstep(1.0, 0.86, d);
+    float rim = smoothstep(0.30, 0.0, abs(d - 0.88));
+    float breathe = 0.55 + 0.45 * sin(uTime * (0.6 + 1.2 * h1) + fi * 4.0);
+    vec3 tint = h2 < 0.44 ? magenta : h2 < 0.88 ? cyan : lamp;
+    bokeh += tint * (disc * 0.30 + rim * 0.16 + exp(-d * d * 0.4) * 0.10) * breathe;
+  }
+  col = screenBlend(col, bokeh * edge * uSparkle);
+  // Light streaks: thin anamorphic lines that reach in from the sides and fade.
+  vec3 streaks = vec3(0.0);
+  for (int j = 0; j < 5; j++) {
+    float fj = float(j);
+    float y = fract(0.13 + fj * 0.197 + 0.02 * sin(uTime * 0.15 + fj));
+    float dy = (vUv.y - y) * uResolution.y / uResolution.x;
+    float fromLeft = mod(fj, 2.0) < 0.5 ? 1.0 : 0.0;
+    float x = fromLeft > 0.5 ? vUv.x : 1.0 - vUv.x;
+    float reach = 0.20 + 0.12 * sin(uTime * (0.4 + 0.13 * fj) + fj * 2.0);
+    float line = exp(-dy * dy / 0.00005) + 0.45 * exp(-dy * dy / 0.0012);
+    streaks += (mod(fj, 2.0) < 0.5 ? cyan : magenta) * line * smoothstep(reach, 0.0, x);
+  }
+  col = screenBlend(col, streaks * uIntensity * 0.55);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uSparkle', label: 'Neon lights', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uIntensity', label: 'Light streaks', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uBloom', label: 'Bloom', min: 0, max: 1.2, step: 0.05, default: 0.5 },
+      { key: 'uContrast', label: 'Night tone', min: 0, max: 1, step: 0.05, default: 0.65 },
+    ],
+  },
+
+  {
+    // Ko Samui, the Sunset Bar: golden-pink haze, a sun flare from the top
+    // corner and a slow film light leak down one side.
+    id: 'tropic-sunset',
+    name: 'Tropic Sunset',
+    description: 'Golden-pink sunset haze, a soft sun flare from the corner and a slow light leak.',
+    animated: true,
+    fragment: compose(`
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 gold = vec3(1.0, 0.78, 0.40);
+  vec3 pink = vec3(1.0, 0.52, 0.62);
+  vec3 coral = vec3(1.0, 0.42, 0.22);
+  // Highlights bloom peach.
+  vec3 glow = blur9(vUv, 9.0) * 0.55 + blur9(vUv, 24.0) * 0.45;
+  glow = max(glow - vec3(0.70), vec3(0.0)) * 3.0;
+  glow = vec3(luma(glow)) * mix(gold, pink, 0.35);
+  vec3 col = screenBlend(base.rgb, glow * uBloom * 0.8);
+  // Sunset haze: pink overhead melting to gold below, plus a warm grade.
+  vec3 haze = mix(pink, gold, smoothstep(0.0, 0.85, vUv.y));
+  vec2 e = min(vUv, 1.0 - vUv);
+  float mid = smoothstep(0.0, 0.30, min(e.x, e.y));
+  col = mix(col, screenBlend(col * vec3(1.07, 0.98, 0.88), haze * (0.20 - 0.09 * mid)), uWarmth);
+  col = mix(vec3(luma(col)), col, 1.0 + 0.12 * uWarmth);
+  // Sun flare from the top right corner: a soft bloom, a few slow rays, two faint ghosts.
+  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 uv = vUv * aspect;
+  vec2 sun = vec2(0.97, 0.02) * aspect;
+  vec2 sd = uv - sun;
+  float dist = length(sd);
+  float ang = atan(sd.y, sd.x);
+  float flare = exp(-dist * 2.6) * 0.55 + exp(-dist * dist * 36.0) * 0.75;
+  float rays = pow(0.5 + 0.5 * sin(ang * 11.0 + sin(uTime * 0.17) * 1.4), 5.0) + 0.6 * pow(0.5 + 0.5 * sin(ang * 23.0 - uTime * 0.11), 8.0);
+  flare += rays * exp(-dist * 2.3) * 0.22;
+  vec3 sunLight = mix(vec3(1.0, 0.90, 0.66), coral, smoothstep(0.0, 0.9, dist)) * flare;
+  vec2 axis = vec2(0.5, 0.5) * aspect - sun;
+  float g1 = length(uv - (sun + axis * 0.62)) / 0.045;
+  float g2 = length(uv - (sun + axis * 1.72)) / 0.085;
+  sunLight += pink * smoothstep(1.0, 0.8, g1) * 0.07 + gold * smoothstep(1.0, 0.9, g2) * 0.05 * smoothstep(0.55, 1.0, g2);
+  col = screenBlend(col, sunLight * uIntensity * (0.92 + 0.08 * sin(uTime * 0.6)));
+  // Light leak: warm film burn wandering slowly along the left edge.
+  float wave = 0.10 * sin(vUv.y * 3.1 + uTime * 0.23) + 0.05 * sin(vUv.y * 7.3 - uTime * 0.31);
+  float reach = 0.20 + 0.10 * sin(uTime * 0.19) + wave;
+  float leak = smoothstep(reach, 0.0, vUv.x) * (0.55 + 0.45 * sin(vUv.y * 2.2 + uTime * 0.13 + 1.0));
+  vec3 leakCol = mix(coral, vec3(1.0, 0.30, 0.52), 0.5 + 0.5 * sin(vUv.y * 4.0 - uTime * 0.2));
+  col = screenBlend(col, leakCol * leak * leak * uSparkle * 0.85);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Sun flare', min: 0, max: 1.2, step: 0.05, default: 0.75 },
+      { key: 'uSparkle', label: 'Light leak', min: 0, max: 1.2, step: 0.05, default: 0.6 },
+      { key: 'uWarmth', label: 'Sunset haze', min: 0, max: 1, step: 0.05, default: 0.65 },
+      { key: 'uBloom', label: 'Glow', min: 0, max: 1.2, step: 0.05, default: 0.5 },
+    ],
+  },
 ];
 
 export const SHADER_MAP: Record<string, ShaderDef> = Object.fromEntries(SHADERS.map((s) => [s.id, s]));
