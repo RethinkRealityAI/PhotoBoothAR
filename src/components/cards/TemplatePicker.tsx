@@ -70,6 +70,23 @@ function TemplateMini({ id, active }: { id: string; active: boolean }) {
       </svg>
     );
   }
+  if (id === 'popup') {
+    // An open card in a shallow V, an arch standing up from the fold.
+    return (
+      <svg viewBox="0 0 100 90" className="h-full w-full" aria-hidden>
+        <path d="M50 22 L12 16 L12 76 L50 80 Z" fill={soft} stroke={ink} strokeWidth="0.8" />
+        <path d="M50 22 L88 16 L88 76 L50 80 Z" fill={soft} stroke={ink} strokeWidth="0.8" />
+        <path d="M36 78 L36 50 A14 14 0 0 1 64 50 L64 78 Z" fill={ink} />
+        <rect x="31" y="58" width="38" height="7" rx="2" fill={ink} stroke="rgba(5,6,11,0.4)" strokeWidth="0.6" />
+        {[22, 30, 38].map((y) => (
+          <line key={y} x1="17" y1={y} x2="40" y2={y + 1} stroke={ink} strokeWidth="1" opacity="0.7" />
+        ))}
+        {[24, 34].map((y) => (
+          <line key={y} x1="60" y1={y + 1} x2="83" y2={y} stroke={ink} strokeWidth="1" opacity="0.7" />
+        ))}
+      </svg>
+    );
+  }
   if (id === 'polaroid') {
     // Two tilted prints with wide bottom lips.
     return (

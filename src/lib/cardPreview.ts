@@ -47,9 +47,13 @@ export function visibleContributions(rows: readonly ContributionRow[]): Contribu
 
 /** The storage paths the preview has to sign (text contributions have none). */
 export function previewMediaPaths(rows: readonly ContributionRow[]): string[] {
-  return visibleContributions(rows)
-    .map((r) => r.media_path)
-    .filter((p): p is string => typeof p === 'string' && p !== '');
+  // Media first, then pop-up signature extras (a drawn signature, a voice
+  // note), so a card without them signs exactly the paths it always did.
+  const visible = visibleContributions(rows);
+  return [
+    ...visible.map((r) => r.media_path),
+    ...visible.flatMap((r) => [r.ink_path, r.voice_path]),
+  ].filter((p): p is string => typeof p === 'string' && p !== '');
 }
 
 const MEDIA_TYPES: readonly ContributionMediaType[] = ['photo', 'video', 'text'];
@@ -67,6 +71,10 @@ export interface CardPreviewInput {
   /** path → signed URL (signContributionUrls). A missing path → url null. */
   urls: ReadonlyMap<string, string>;
   eventName: string | null;
+  /** Pop-up cards: showpiece unlocked (card_unlocks). Default false. */
+  showpiece?: boolean;
+  /** Pop-up cards: the event's pop-up kit (events.config.popupKit), if any. */
+  popupKit?: unknown;
 }
 
 export interface CardPreviewData {
@@ -89,6 +97,8 @@ export function buildCardPreview(input: CardPreviewInput): CardPreviewData {
       // The film is a published-card artefact the host already has in the
       // studio; the preview is about the arrival, so it is left out.
       filmUrl: null,
+      ...(card.template === 'popup' ? { showpiece: input.showpiece === true } : {}),
+      ...(card.template === 'popup' && input.popupKit != null ? { popupKit: input.popupKit } : {}),
     },
     contributions: visibleContributions(rows).map((r) => ({
       id: r.id,
@@ -98,6 +108,14 @@ export function buildCardPreview(input: CardPreviewInput): CardPreviewData {
       durationSeconds: r.duration_seconds,
       url: r.media_path ? (urls.get(r.media_path) ?? null) : null,
       sortOrder: r.sort_order,
+      ...(r.style || r.ink_path || r.voice_path
+        ? {
+            style: r.style ?? null,
+            inkUrl: r.ink_path ? (urls.get(r.ink_path) ?? null) : null,
+            voiceUrl: r.voice_path ? (urls.get(r.voice_path) ?? null) : null,
+            voiceSeconds: r.voice_seconds ?? null,
+          }
+        : {}),
     })),
   };
 }

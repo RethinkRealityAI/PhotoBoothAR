@@ -10,16 +10,20 @@
  *   { action: 'meta', token }  (or { action: 'meta', publicId } for read-only)
  *     -> public metadata for the contribute page:
  *        { card: { title, recipientName, eventName, deadline, status, template, theme } }
- *   { action: 'init', token, sessionId, mediaType: 'photo'|'video', contentType, ext }
+ *   { action: 'init', token, sessionId, mediaType: 'photo'|'video'|'voice'|'ink', contentType, ext }
  *     -> validates the card is collecting (status + deadline), the ext /
  *        content type, and the per-session quota (10 contributions per hour
  *        per card), then returns a signed upload URL: { path, token }.
  *   { action: 'finalize', token, sessionId, path?, contributorName?, message?,
- *     mediaType, durationSeconds?, textOnly? }
+ *     mediaType, durationSeconds?, textOnly?,
+ *     style?, inkPath?, voicePath?, voiceSeconds? }      (pop-up cards, 064)
  *     -> media: verifies the uploaded object (card-scoped path, size cap:
  *        photo 8MB / video 60MB) and inserts the card_contributions row.
- *        text-only (textOnly: true or mediaType 'text'): message required
- *        (≤600 chars), no media object.
+ *        text-only (textOnly: true or mediaType 'text'): a message (≤600
+ *        chars) OR a drawn signature (inkPath) is required, no media object.
+ *        Pop-up signatures may add a drawn signature (inkPath, PNG ≤1MB) and
+ *        a voice note (voicePath, audio ≤4MB, ≤60s), each uploaded through
+ *        its own init ('ink' / 'voice') and verified like the media object.
  *        -> { contribution: { id, contributorName, mediaType } }  (no paths)
  *
  * Errors: 400 invalid_json/unknown_action/invalid_body/invalid_session_id/
@@ -51,8 +55,38 @@ const CARD_MAX_CONTRIBUTIONS = 500;
 const MESSAGE_MAX = 600;
 const NAME_MAX = 80;
 
+const MAX_INK_BYTES = 1024 * 1024; // a drawn signature (transparent PNG)
+const MAX_VOICE_BYTES = 4 * 1024 * 1024; // a voice note (<= 60 s)
+const VOICE_MAX_SEC = 60;
+
 const PHOTO_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
 const VIDEO_EXTS = ['webm', 'mp4'];
+const VOICE_EXTS = ['webm', 'mp4', 'm4a', 'ogg'];
+const INK_EXTS = ['png'];
+
+/** Upload kinds init can sign, with their extensions and content-type prefix. */
+const UPLOAD_KINDS: Record<string, { exts: string[]; prefix: string }> = {
+  photo: { exts: PHOTO_EXTS, prefix: 'image/' },
+  video: { exts: VIDEO_EXTS, prefix: 'video/' },
+  voice: { exts: VOICE_EXTS, prefix: 'audio/' },
+  ink: { exts: INK_EXTS, prefix: 'image/png' },
+};
+
+/** Signature style keys + allowed values (lib/popupCard.ts mirror). Anything
+ *  else is dropped; the client normalises again on read. */
+const STYLE_KINDS = ['type', 'ink'];
+const STYLE_INKS = ['midnight', 'black', 'crimson', 'berry', 'forest', 'ocean', 'violet', 'gold', 'silver', 'rose-gold'];
+const STYLE_FONTS = ['caveat', 'kalam', 'patrick-hand', 'permanent-marker', 'homemade-apple', 'sacramento'];
+
+function cleanStyle(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = { v: 1 };
+  if (typeof o.kind === 'string' && STYLE_KINDS.includes(o.kind)) out.kind = o.kind;
+  if (typeof o.ink === 'string' && STYLE_INKS.includes(o.ink)) out.ink = o.ink;
+  if (typeof o.font === 'string' && STYLE_FONTS.includes(o.font)) out.font = o.font;
+  return out;
+}
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -156,6 +190,33 @@ function trimmedOrNull(value: unknown, maxLen: number): string | null {
   return t.length > 0 ? t : null;
 }
 
+/** The object must live directly under this card's prefix: prevents
+ *  cross-card path injection via a forged path. */
+function validCardPath(card: CardRow, path: unknown): boolean {
+  const prefix = `${card.event_id}/${card.id}/`;
+  if (typeof path !== 'string' || !path.startsWith(prefix) || path.includes('..')) return false;
+  const fileName = path.slice(prefix.length);
+  return Boolean(fileName) && !fileName.includes('/');
+}
+
+/** Verify an uploaded object exists and respects its size cap (submit-post pattern). */
+async function verifyObject(
+  sb: Client,
+  card: CardRow,
+  path: string,
+  maxBytes: number,
+): Promise<'ok' | 'object_not_found' | 'object_too_large'> {
+  const fileName = path.slice(`${card.event_id}/${card.id}/`.length);
+  const { data: objects, error: listErr } = await sb.storage
+    .from(CARDS_BUCKET)
+    .list(`${card.event_id}/${card.id}`, { search: fileName, limit: 100 });
+  if (listErr) throw listErr;
+  const object = objects?.find((o) => o.name === fileName);
+  if (!object) return 'object_not_found';
+  const size = (object.metadata as { size?: number } | null)?.size ?? 0;
+  return size > maxBytes ? 'object_too_large' : 'ok';
+}
+
 // ---------------------------------------------------------------------------
 // meta
 // ---------------------------------------------------------------------------
@@ -178,8 +239,22 @@ async function handleMeta(sb: Client, body: Record<string, unknown>): Promise<Re
       // wear the event's colours instead of neutral platform styling. Clients
       // treat it as optional, so an older deployment simply stays neutral.
       theme: card.theme ?? {},
+      // Pop-up cards: whether the host unlocked the showpiece designs + foil
+      // inks, so the signing page offers the foil inks (064).
+      showpiece: await cardUnlocked(sb, card.id),
     },
   });
+}
+
+/** True once card-publish recorded a showpiece unlock for the card. A read
+ *  failure (e.g. a database without 064) is "not unlocked", never an error. */
+async function cardUnlocked(sb: Client, cardId: string): Promise<boolean> {
+  const { data, error } = await sb.from('card_unlocks').select('card_id').eq('card_id', cardId).maybeSingle();
+  if (error) {
+    console.warn('[card-contribute] card_unlocks read failed', error.message);
+    return false;
+  }
+  return Boolean(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,15 +276,14 @@ async function handleInit(sb: Client, body: Record<string, unknown>): Promise<Re
   if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) {
     return json(400, { error: 'invalid_session_id' });
   }
-  if (mediaType !== 'photo' && mediaType !== 'video') {
+  const kind = typeof mediaType === 'string' ? UPLOAD_KINDS[mediaType] : undefined;
+  if (!kind) {
     return json(400, { error: 'invalid_media_type' });
   }
-  const allowedExts = mediaType === 'photo' ? PHOTO_EXTS : VIDEO_EXTS;
-  if (typeof ext !== 'string' || !allowedExts.includes(ext.toLowerCase())) {
+  if (typeof ext !== 'string' || !kind.exts.includes(ext.toLowerCase())) {
     return json(400, { error: 'invalid_ext' });
   }
-  const wantPrefix = mediaType === 'photo' ? 'image/' : 'video/';
-  if (typeof contentType !== 'string' || !contentType.startsWith(wantPrefix)) {
+  if (typeof contentType !== 'string' || !contentType.startsWith(kind.prefix)) {
     return json(400, { error: 'invalid_content_type' });
   }
 
@@ -232,7 +306,7 @@ async function handleInit(sb: Client, body: Record<string, unknown>): Promise<Re
 // finalize
 // ---------------------------------------------------------------------------
 async function handleFinalize(sb: Client, body: Record<string, unknown>): Promise<Response> {
-  const { token, sessionId, path, contributorName, message, durationSeconds } = body;
+  const { token, sessionId, path, contributorName, message, durationSeconds, inkPath, voicePath, voiceSeconds } = body;
   const textOnly = body.textOnly === true || body.mediaType === 'text';
   const mediaType = textOnly ? 'text' : body.mediaType;
 
@@ -255,7 +329,8 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
   }
 
   const cleanMessage = trimmedOrNull(message, MESSAGE_MAX);
-  if (mediaType === 'text' && !cleanMessage) {
+  const hasInk = typeof inkPath === 'string' && inkPath.length > 0;
+  if (mediaType === 'text' && !cleanMessage && !hasInk) {
     return json(400, { error: 'message_required' });
   }
 
@@ -264,41 +339,40 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
   const overQuota =
     (await recentContributionCount(sb, card.id, sessionId)) >= QUOTA_MAX_CONTRIBUTIONS;
 
-  let mediaPath: string | null = null;
+  // Every uploaded object of this contribution (media, drawn signature,
+  // voice note), each with its own size cap.
+  const uploads: { path: unknown; maxBytes: number }[] = [];
   if (mediaType !== 'text') {
-    // Tenancy: the object must live under this card's prefix — prevents
-    // cross-card path injection via a forged `path`.
-    const prefix = `${card.event_id}/${card.id}/`;
-    if (typeof path !== 'string' || !path.startsWith(prefix) || path.includes('..')) {
-      return json(400, { error: 'invalid_path' });
-    }
-    const fileName = path.slice(prefix.length);
-    if (!fileName || fileName.includes('/')) {
-      return json(400, { error: 'invalid_path' });
-    }
+    uploads.push({ path, maxBytes: mediaType === 'photo' ? MAX_PHOTO_BYTES : MAX_VIDEO_BYTES });
+  }
+  if (hasInk) uploads.push({ path: inkPath, maxBytes: MAX_INK_BYTES });
+  const hasVoice = typeof voicePath === 'string' && voicePath.length > 0;
+  if (hasVoice) uploads.push({ path: voicePath, maxBytes: MAX_VOICE_BYTES });
 
-    if (overQuota) {
-      await sb.storage.from(CARDS_BUCKET).remove([path]); // best-effort cleanup
-      return json(429, { error: 'quota_exceeded' });
-    }
+  // Tenancy first, for every path: an object outside this card's prefix is
+  // rejected before anything is read or removed.
+  for (const u of uploads) {
+    if (!validCardPath(card, u.path)) return json(400, { error: 'invalid_path' });
+  }
+  const allPaths = uploads.map((u) => u.path as string);
 
-    // Verify the object exists and respects the size cap (submit-post pattern).
-    const { data: objects, error: listErr } = await sb.storage
-      .from(CARDS_BUCKET)
-      .list(`${card.event_id}/${card.id}`, { search: fileName, limit: 100 });
-    if (listErr) throw listErr;
-    const object = objects?.find((o) => o.name === fileName);
-    if (!object) return json(400, { error: 'object_not_found' });
-
-    const size = (object.metadata as { size?: number } | null)?.size ?? 0;
-    const maxBytes = mediaType === 'photo' ? MAX_PHOTO_BYTES : MAX_VIDEO_BYTES;
-    if (size > maxBytes) {
-      await sb.storage.from(CARDS_BUCKET).remove([path]); // best-effort cleanup
-      return json(400, { error: 'object_too_large' });
-    }
-    mediaPath = path;
-  } else if (overQuota) {
+  if (overQuota) {
+    if (allPaths.length > 0) await sb.storage.from(CARDS_BUCKET).remove(allPaths); // best-effort cleanup
     return json(429, { error: 'quota_exceeded' });
+  }
+
+  for (const u of uploads) {
+    const verdict = await verifyObject(sb, card, u.path as string, u.maxBytes);
+    if (verdict !== 'ok') {
+      if (verdict === 'object_too_large') await sb.storage.from(CARDS_BUCKET).remove(allPaths); // best-effort cleanup
+      return json(400, { error: verdict });
+    }
+  }
+  const mediaPath: string | null = mediaType !== 'text' ? (path as string) : null;
+
+  let voiceDuration: number | null = null;
+  if (hasVoice && typeof voiceSeconds === 'number' && Number.isFinite(voiceSeconds)) {
+    voiceDuration = Math.max(0, Math.min(VOICE_MAX_SEC, Math.round(voiceSeconds * 10) / 10));
   }
 
   let duration: number | null = null;
@@ -322,6 +396,11 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
       media_type: mediaType,
       media_path: mediaPath,
       duration_seconds: duration,
+      // Pop-up signature extras (064). Omitted entirely when absent, so a
+      // database without 064 still accepts every other contribution.
+      ...(body.style !== undefined ? { style: cleanStyle(body.style) } : {}),
+      ...(hasInk ? { ink_path: inkPath } : {}),
+      ...(hasVoice ? { voice_path: voicePath, voice_seconds: voiceDuration } : {}),
       sort_order: sortOrder,
       approved: true,
       hidden: false,

@@ -46,7 +46,7 @@ import {
 
 describe('the closed set of card templates', () => {
   it('ships exactly the shipped templates, in host-facing order', () => {
-    expect(CARD_TEMPLATE_IDS).toEqual(['storybook', 'filmstrip', 'polaroid', 'carousel', 'constellation']);
+    expect(CARD_TEMPLATE_IDS).toEqual(['storybook', 'filmstrip', 'polaroid', 'carousel', 'constellation', 'popup']);
   });
 
   it('has one option per id, in the same order, each with a one-line description', () => {

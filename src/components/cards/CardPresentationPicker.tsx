@@ -20,7 +20,7 @@
  * same options live (PresentationChips).
  */
 import { useId, type ReactNode } from 'react';
-import { Eye, Loader2 } from 'lucide-react';
+import { Eye, Loader2, Lock, Sparkles } from 'lucide-react';
 import {
   CARD_EMAIL_STYLE_OPTIONS,
   CARD_LOOK_OPTIONS,
@@ -32,6 +32,12 @@ import {
 } from '../../lib/cardPresentation';
 import { CARD_DESIGNS, cardDesign, designAssets, type CardDesignChoice } from '../../lib/cardDesigns';
 import type { CardUnlock } from '../../lib/cardPresentation';
+import {
+  POPUP_OCCASIONS,
+  POPUP_SHOWPIECE_DESIGNS,
+  SHOWPIECE_UNLOCK_CREDITS,
+  popupDesignFor,
+} from '../../lib/popupCard';
 import TemplatePicker from './TemplatePicker';
 import { CARD_TEMPLATES } from './templates/registry';
 
@@ -279,6 +285,107 @@ export function DesignPicker({
   );
 }
 
+/** Pop-up cards: the host's showpiece unlock, owned by the page. */
+export interface ShowpieceControl {
+  /** null while the unlock state is still loading. */
+  unlocked: boolean | null;
+  busy: boolean;
+  onUnlock: () => void;
+}
+
+/**
+ * The Pop-up card's design gallery: one included design per occasion, then
+ * the showpieces. A host may pick a locked showpiece to see it in the
+ * preview; until it is unlocked, guests see its occasion's included design
+ * (popupDesignFor), and the note says so plainly.
+ */
+export function PopupDesignPicker({
+  value,
+  onChange,
+  showpiece,
+  disabled = false,
+}: {
+  value: CardDesignChoice;
+  onChange: (id: CardDesignChoice) => void;
+  showpiece: ShowpieceControl;
+  disabled?: boolean;
+}) {
+  const headingId = useId();
+  const unlocked = showpiece.unlocked === true;
+  const current = value === 'none' ? POPUP_OCCASIONS[0].design : value;
+  const shown = popupDesignFor(value, unlocked);
+  const locked = shown !== current;
+
+  const tile = (id: (typeof POPUP_SHOWPIECE_DESIGNS)[number], caption: string, isShowpiece: boolean) => {
+    const d = cardDesign(id);
+    const on = id === current;
+    return (
+      <button
+        key={id}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        disabled={disabled}
+        onClick={() => !on && onChange(id)}
+        className={`pressable liquid-glass flex w-[7.5rem] shrink-0 snap-start flex-col gap-1.5 rounded-2xl p-2 text-left transition disabled:opacity-50 sm:w-auto ${on ? 'is-selected' : ''}`}
+      >
+        <span className="relative block aspect-[3/5] w-full overflow-hidden rounded-xl" style={{ backgroundColor: d.palette.bg }}>
+          <img src={designAssets(id).thumb} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" />
+          {isShowpiece && (
+            <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 font-sans text-[10px] font-semibold text-white backdrop-blur-sm">
+              {unlocked ? <Sparkles className="h-3 w-3" aria-hidden /> : <Lock className="h-3 w-3" aria-hidden />}
+              Showpiece
+            </span>
+          )}
+        </span>
+        <span className="font-sans text-[13px] font-semibold leading-tight text-brand-fg">{d.label}</span>
+        <span className="line-clamp-2 font-sans text-[12px] leading-snug text-brand-muted/75">{caption}</span>
+      </button>
+    );
+  };
+
+  return (
+    <div>
+      <GroupHeading id={headingId} title="Pop-up design" hint="One for each occasion is included" />
+      <div
+        role="radiogroup"
+        aria-labelledby={headingId}
+        className="-mx-1 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-1 pb-1.5 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-6"
+      >
+        {POPUP_OCCASIONS.map((o) => tile(o.design, o.label, false))}
+        {POPUP_SHOWPIECE_DESIGNS.map((id) => tile(id, cardDesign(id).goodFor, true))}
+      </div>
+      <SelectedNote>
+        {locked
+          ? `${cardDesign(current).label} is a showpiece. Until you unlock it, guests see ${cardDesign(shown).label} instead.`
+          : `${cardDesign(current).label}: ${cardDesign(current).description}`}
+      </SelectedNote>
+      <div
+        className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
+        style={{ background: 'rgba(var(--accent-rgb),0.1)', boxShadow: 'inset 0 0 0 1px rgba(var(--accent-rgb),0.3)' }}
+      >
+        <Sparkles className="h-4 w-4 shrink-0 text-[color:var(--color-accent)]" aria-hidden />
+        <p className="min-w-0 flex-1 font-sans text-[13px] leading-snug text-brand-fg">
+          {unlocked
+            ? 'Showpieces unlocked for this card: every design, plus gold, silver and rose gold foil inks for signers.'
+            : `Unlock every showpiece design and foil inks for signers on this card. Signers never pay.`}
+        </p>
+        {!unlocked && (
+          <button
+            type="button"
+            onClick={showpiece.onUnlock}
+            disabled={showpiece.busy || showpiece.unlocked === null}
+            className="pressable inline-flex min-h-11 items-center gap-2 rounded-full bg-foil px-5 font-sans text-[13px] font-semibold text-[color:var(--on-accent)] disabled:opacity-50"
+          >
+            {showpiece.busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />}
+            Unlock · {SHOWPIECE_UNLOCK_CREDITS} credits
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function RevealPicker({
   value, onChange, disabled = false, design = 'none', unlock = 'design', onDesignOpening,
 }: {
@@ -463,12 +570,18 @@ export interface CardPresentationSectionProps {
   eventAccent: string | null;
   eventBg: string | null;
   idPrefix: string;
+  /** Pop-up cards: showpiece unlock state + action. */
+  showpiece?: ShowpieceControl;
 }
 
 export default function CardPresentationSection({
   presentation, template, defaultTemplate, onChange, onTemplateChange, onPreview, saving, templateBusy,
-  published, eventAccent, eventBg, idPrefix,
+  published, eventAccent, eventBg, idPrefix, showpiece,
 }: CardPresentationSectionProps) {
+  // A pop-up card carries its design inside the card (no design gateway), so
+  // its reveal works like a Classic card's.
+  const isPopup = template === 'popup';
+  const gatewayDesign: CardDesignChoice = isPopup ? 'none' : presentation.design;
   return (
     <section className="liquid-glass rounded-3xl p-4 sm:p-5" aria-labelledby={`${idPrefix}-title`}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -491,10 +604,18 @@ export default function CardPresentationSection({
       </div>
 
       <div className="flex flex-col gap-6">
-        <DesignPicker value={presentation.design} onChange={(design) => onChange({ design })} />
+        {isPopup ? (
+          <PopupDesignPicker
+            value={presentation.design}
+            onChange={(design) => onChange({ design })}
+            showpiece={showpiece ?? { unlocked: null, busy: false, onUnlock: () => undefined }}
+          />
+        ) : (
+          <DesignPicker value={presentation.design} onChange={(design) => onChange({ design })} />
+        )}
         <RevealPicker
           value={presentation.reveal}
-          design={presentation.design}
+          design={gatewayDesign}
           unlock={presentation.unlock}
           onDesignOpening={(patch) => onChange(patch)}
           onChange={(reveal) => onChange({ reveal })}

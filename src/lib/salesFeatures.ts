@@ -383,6 +383,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'card-designs',
         demo: { label: 'Browse card designs', path: '/card-designs' },
       },
+      {
+        id: 'popup-cards',
+        title: 'Pop-up signing card',
+        line: 'A real-feeling 3D card that opens with a pop-up scene. Everyone signs inside in their own hand, with a photo, video or voice note.',
+        detail: 'One design per occasion is included; showpieces and foil inks are 40 credits a card. Signers never pay. Events we build get a card painted for them.',
+        icon: 'gift',
+        added: '2026-12-17',
+      },
     ],
   },
   {

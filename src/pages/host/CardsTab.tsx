@@ -38,6 +38,8 @@ import {
   listCardsResult, listContributionsResult, publishCard, renderCard, renderDownloadUrl, scheduleCardDelivery,
   sendCardEmail, signContributionUrls, unpublishCard, unscheduleCardDelivery, updateCard, updateContribution,
   viewerPath,
+  fetchShowpieceUnlocked,
+  unlockShowpiece,
   type CardRenderRow, type CardRow, type CardsError, type ContributionRow,
 } from '../../lib/cards';
 import {
@@ -47,6 +49,7 @@ import {
 import { buildCardTheme, normalizeCardTheme } from '../../lib/cardTheme';
 import { DEFAULT_CARD_PRESENTATION, normalizeCardPresentation, type CardPresentation } from '../../lib/cardPresentation';
 import { normalizeCardDesign } from '../../lib/cardDesigns';
+import { DEFAULT_POPUP_DESIGN, SHOWPIECE_UNLOCK_CREDITS } from '../../lib/popupCard';
 import { mergePresentation, type PreviewPicks } from '../../lib/cardPreview';
 import CardPresentationSection from '../../components/cards/CardPresentationPicker';
 import CardPreviewModal from '../../components/cards/CardPreviewModal';
@@ -883,6 +886,9 @@ export default function CardsTab() {
    *  sequence number — so a stale failure never rolls back a newer pick. */
   const confirmedPresentation = useRef(new Map<string, Record<string, unknown>>());
   const presentationSeq = useRef(new Map<string, number>());
+  /** Pop-up cards: showpiece unlocked, per card (absent = not read yet). */
+  const [showpieces, setShowpieces] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [unlockingCard, setUnlockingCard] = useState<string | null>(null);
 
   const isDb = source === 'db';
   /** The card list read failed — distinct from an event with no cards. */
@@ -1018,7 +1024,13 @@ export default function CardsTab() {
   const setCardTemplate = async (card: CardRow, template: string) => {
     if (card.template === template) return;
     setBusyCard(card.id);
-    const updated = await updateCard(card.id, { template, theme: themeSnapshot });
+    // A pop-up card always wears a design; give one that had none the
+    // birthday marquee so the colours and email match what guests see.
+    const presentation =
+      template === 'popup' && normalizeCardPresentation(card.presentation).design === 'none'
+        ? { presentation: { ...mergePresentation(card.presentation, { design: DEFAULT_POPUP_DESIGN }) } }
+        : {};
+    const updated = await updateCard(card.id, { template, theme: themeSnapshot, ...presentation });
     setBusyCard(null);
     if (!updated) {
       setNotice("Couldn't change the keepsake style — please try again.");
@@ -1027,9 +1039,57 @@ export default function CardsTab() {
     setCards((prev) =>
       prev?.map((c) =>
         c.id === card.id
-          ? { ...c, template: updated.template, theme: updated.theme, contribution_count: c.contribution_count }
+          ? {
+              ...c,
+              template: updated.template,
+              theme: updated.theme,
+              presentation: updated.presentation ?? c.presentation,
+              contribution_count: c.contribution_count,
+            }
           : c,
       ) ?? null,
+    );
+  };
+
+  /** Pop-up cards: read whether showpieces are unlocked, once per card. */
+  const popupIds = (cards ?? []).filter((c) => c.template === 'popup').map((c) => c.id).join(',');
+  useEffect(() => {
+    if (!popupIds) return;
+    let alive = true;
+    for (const id of popupIds.split(',')) {
+      if (showpieces.has(id)) continue;
+      void fetchShowpieceUnlocked(id).then((on) => {
+        if (alive) setShowpieces((prev) => new Map(prev).set(id, on));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+    // showpieces is read, not followed: each id is fetched once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popupIds]);
+
+  /** Spend credits to unlock showpiece designs + foil inks on one card. */
+  const unlockCardShowpiece = async (card: CardRow) => {
+    setUnlockingCard(card.id);
+    const { data, error } = await unlockShowpiece(card.id);
+    setUnlockingCard(null);
+    if (error || !data) {
+      toast.push(
+        error === 'insufficient_credits'
+          ? `Unlocking needs ${SHOWPIECE_UNLOCK_CREDITS} credits. Top up in Billing, then try again.`
+          : error === 'upgrade_required'
+            ? 'Keepsake cards need a paid plan for this event.'
+            : "Couldn't unlock the showpieces. Nothing was charged. Please try again.",
+        'error',
+      );
+      if (error === 'upgrade_required') setUpgradeOpen(true);
+      return;
+    }
+    setShowpieces((prev) => new Map(prev).set(card.id, true));
+    toast.push(
+      data.credits > 0 ? `Showpieces unlocked (${data.credits} credits).` : 'Showpieces are unlocked on this card.',
+      'success',
     );
   };
 
@@ -1362,6 +1422,15 @@ export default function CardsTab() {
                       eventAccent={normalizeCardTheme(card.theme)?.vars['--color-accent'] ?? null}
                       eventBg={normalizeCardTheme(card.theme)?.vars['--color-brand-bg'] ?? null}
                       idPrefix={`card-arrive-${card.id}`}
+                      showpiece={
+                        card.template === 'popup'
+                          ? {
+                              unlocked: showpieces.get(card.id) ?? null,
+                              busy: unlockingCard === card.id,
+                              onUnlock: () => void unlockCardShowpiece(card),
+                            }
+                          : undefined
+                      }
                     />
 
                     {/* Keepsake film (deluxe MP4 render) — published cards only */}
@@ -1385,6 +1454,7 @@ export default function CardsTab() {
           <CardPreviewModal
             card={previewCard}
             eventName={config.copy.fullName ?? null}
+            popupKit={config.popupKit}
             onClose={closePreview}
             onUse={(picks) => applyPreviewPicks(previewCard, picks)}
           />

@@ -8,6 +8,7 @@
 import type { ComponentType } from 'react';
 import type { BoothIntroConfig } from '../lib/boothIntro';
 import type { EventBrief } from '../lib/eventBrief';
+import type { PopupKit } from '../lib/popupKit';
 import type { EventScene } from '../lib/sceneThemes';
 import type { EventTheme } from '../lib/themePacks';
 import type { TriggerConfig } from '../lib/studio/triggers';
@@ -156,6 +157,10 @@ export interface EventConfig {
    *  the stand-in guest. DB events only; absent = scenePage.boothScreen's default.
    *  Validated like a scene image (root-relative or public storage only). */
   boothScreen?: string;
+  /** The event's own pop-up card kit (events.config.popupKit, lib/popupKit):
+   *  a kit id shipped with the site, or the kit itself. DB events only;
+   *  absent = pop-up cards open in their stock designs. */
+  popupKit?: string | PopupKit;
   /** The honouree's photos pinned as polaroids around the welcome page's
    *  phone (events.config.splashPhotos, lib/splashPhotos). DB events only;
    *  absent = no collage. Validated like a scene image. */
