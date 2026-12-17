@@ -14,7 +14,12 @@
  *  - 'legacy'   — one of the three original single-event sites frozen on the
  *                 `legacy-events` branch, each on its own Netlify domain.
  *
- * Never list test events here (salesShowcase.test.ts enforces it).
+ * 'client' events are case studies: real clients' booths we built. Reps show
+ * them in a meeting freely; sending the link on needs Dapo's OK (the hub says
+ * so on the card). `proof` is the hub-only story a rep can tell.
+ *
+ * Never list test events here (salesShowcase.test.ts enforces it). Upkeep:
+ * docs/HUB-UPKEEP.md (add a client event once it is live and worth showing).
  */
 
 export const PLATFORM_ORIGIN = 'https://beamwall.app';
@@ -28,8 +33,10 @@ export interface ShowcaseEvent {
   kind: string;
   /** One line on why this event sells. */
   pitch: string;
-  /** 'flagship' | 'legacy' | 'demo' — drives the badge. */
-  tier: 'flagship' | 'legacy' | 'demo';
+  /** Drives the badge. 'client' = a real client's event (a case study). */
+  tier: 'flagship' | 'client' | 'legacy' | 'demo';
+  /** Hub-only case-study line: what we built and how it went. Honest numbers only. */
+  proof?: string;
   /** salesImages key for the card art. */
   image: string;
   /** Accent glow as "r, g, b". */
@@ -67,6 +74,54 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     rgb: '255, 70, 90',
     realGuests: true,
     links: platformLinks('lynxxx-birthday'),
+  },
+  {
+    id: 'foreverwedo',
+    name: 'Mariba & Philip',
+    kind: 'Destination wedding',
+    pitch: 'A three-day wedding in Jamaica: island theme, couple-branded Frames, masks in both flags and “Be the Bride” face cut-outs.',
+    tier: 'client',
+    image: 'event-foreverwedo',
+    rgb: '255, 150, 90',
+    realGuests: true,
+    proof: '178 photos and videos on the wall over the weekend, 41% of them video. Most came from one booth phone the couple’s team passed round, so a staffed phone works.',
+    links: platformLinks('foreverwedo'),
+  },
+  {
+    id: 'ollachi-40th',
+    name: 'Ollachi’s 40th',
+    kind: 'Birthday · magazine cover',
+    pitch: 'Built from the client’s own cover designs: magazine Frames, her book quotes as 3D Props and a pink-and-gold theme.',
+    tier: 'client',
+    image: 'event-ollachi',
+    rgb: '255, 20, 147',
+    realGuests: false,
+    proof: 'Turned around from her artwork in a few rounds of feedback. The party is in 2027, so show the booth, not the wall.',
+    links: platformLinks('ollachi-40th'),
+  },
+  {
+    id: 'eden-christmas',
+    name: 'Eden Christmas Beach Party',
+    kind: 'Christmas party',
+    pitch: 'A 70s Riviera Christmas built from the host’s poster: five Frames, a sun hat and leopard Santa hat, and shades printed EDEN / XMAS.',
+    tier: 'client',
+    image: 'event-eden',
+    rgb: '255, 170, 140',
+    realGuests: false,
+    proof: 'Party is Sun Dec 20 in Lagos, with a printed QR flyer in the same art. Check the wall after for real numbers.',
+    links: platformLinks('eden-christmas'),
+  },
+  {
+    id: 'solstice-voyage',
+    name: 'Holiday Voyage (cruise concept)',
+    kind: 'Cruise and travel',
+    pitch: 'A 15-night Asia cruise as one booth: animated Frames per port and per ship venue, Christmas and New Year at sea, HD Props, travel Paints, sky effects, passport-stamp challenges.',
+    tier: 'demo',
+    image: 'event-voyage',
+    rgb: '233, 199, 123',
+    realGuests: false,
+    proof: 'A concept we built to pitch a cruise line. Ship-venue Frames name the ship and use no logo. Singapore to Hong Kong, Dec 18 2026 to Jan 2 2027.',
+    links: platformLinks('solstice-voyage'),
   },
   {
     id: 'the-winter-gala',

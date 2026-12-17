@@ -22,6 +22,10 @@ export const supabase = createClient(url, anonKey, {
   realtime: { params: { eventsPerSecond: 10 } },
 });
 
+/** For calls supabase-js has no helper for (resumable signed uploads). */
+export const SUPABASE_URL = url;
+export const SUPABASE_ANON_KEY = anonKey;
+
 export const POSTS_BUCKET = 'posts';
 export const ASSETS_BUCKET = 'assets';
 

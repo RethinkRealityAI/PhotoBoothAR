@@ -89,6 +89,17 @@ const DELETE_IP_QUOTA_MAX = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60MB
+/** Ceiling for an event's own events.config.uploadMaxMb (mirrors
+ *  src/lib/uploadLimits.ts UPLOAD_MAX_MB; the posts bucket's file_size_limit
+ *  must be at least this). */
+const UPLOAD_MAX_MB = 1024;
+
+/** Video cap for an event: its config.uploadMaxMb when larger than the default. */
+function maxVideoBytesFor(config: unknown): number {
+  const v = (config && typeof config === 'object') ? (config as Record<string, unknown>).uploadMaxMb : undefined;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 1) return MAX_VIDEO_BYTES;
+  return Math.max(MAX_VIDEO_BYTES, Math.min(UPLOAD_MAX_MB, Math.floor(v)) * 1024 * 1024);
+}
 /** Floors (Dec 2026 audit): production accepted two 0-byte MP4s from
  *  53 ms / 94 ms taps and showed them on the wall as blank tiles. A real
  *  booth photo is tens of KB and a real clip far more than 2 KB. */
@@ -475,7 +486,7 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
   if (!object) return json(400, { error: 'object_not_found' });
 
   const size = (object.metadata as { size?: number } | null)?.size ?? 0;
-  const maxBytes = mediaType === 'image' ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
+  const maxBytes = mediaType === 'image' ? MAX_IMAGE_BYTES : maxVideoBytesFor(event.config);
   if (size > maxBytes) {
     // Don't leave oversized uploads lying around (best-effort).
     await sb.storage.from(POSTS_BUCKET).remove([path]);

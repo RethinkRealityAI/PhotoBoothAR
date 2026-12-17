@@ -56,6 +56,14 @@ describe('previewAllowed', () => {
     expect(previewAllowed('deploy-preview-1--evil.netlify.app')).toBe(false);
     expect(previewAllowed('main--beamwall.netlify.app')).toBe(false);
   });
+
+  it('runs on the branded preview address too', () => {
+    expect(previewAllowed('deploy-preview-214.preview.beamwall.app')).toBe(true);
+    expect(previewAllowed('preview.beamwall.app')).toBe(false);
+    expect(previewAllowed('deploy-preview-214.preview.beamwall.app.evil.com')).toBe(false);
+    expect(previewAllowed('deploy-preview-x.preview.beamwall.app')).toBe(false);
+    expect(previewAllowed('')).toBe(false);
+  });
 });
 
 describe('wallSamples', () => {

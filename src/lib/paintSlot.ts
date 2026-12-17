@@ -32,7 +32,8 @@ export function singlePropLayer(exp: Experience): ExperienceLayer | null {
     asset_url: exp.asset_url ?? null,
     anchor,
     ...(procedural ? { procedural } : {}),
-    ...(exp.config?.occlusion === true ? { occlusion: true } : {}),
+    // Occlusion is ON unless switched off, so only an explicit OFF carries over.
+    ...(exp.config?.occlusion === false ? { occlusion: false } : {}),
   };
 }
 
