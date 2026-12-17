@@ -16,7 +16,7 @@
  *        per card), then returns a signed upload URL: { path, token }.
  *   { action: 'finalize', token, sessionId, path?, contributorName?, message?,
  *     mediaType, durationSeconds?, textOnly?,
- *     style?, inkPath?, voicePath?, voiceSeconds? }      (pop-up cards, 063)
+ *     style?, inkPath?, voicePath?, voiceSeconds? }      (pop-up cards, 064)
  *     -> media: verifies the uploaded object (card-scoped path, size cap:
  *        photo 8MB / video 60MB) and inserts the card_contributions row.
  *        text-only (textOnly: true or mediaType 'text'): a message (≤600
@@ -240,14 +240,14 @@ async function handleMeta(sb: Client, body: Record<string, unknown>): Promise<Re
       // treat it as optional, so an older deployment simply stays neutral.
       theme: card.theme ?? {},
       // Pop-up cards: whether the host unlocked the showpiece designs + foil
-      // inks, so the signing page offers the foil inks (063).
+      // inks, so the signing page offers the foil inks (064).
       showpiece: await cardUnlocked(sb, card.id),
     },
   });
 }
 
 /** True once card-publish recorded a showpiece unlock for the card. A read
- *  failure (e.g. a database without 063) is "not unlocked", never an error. */
+ *  failure (e.g. a database without 064) is "not unlocked", never an error. */
 async function cardUnlocked(sb: Client, cardId: string): Promise<boolean> {
   const { data, error } = await sb.from('card_unlocks').select('card_id').eq('card_id', cardId).maybeSingle();
   if (error) {
@@ -396,8 +396,8 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
       media_type: mediaType,
       media_path: mediaPath,
       duration_seconds: duration,
-      // Pop-up signature extras (063). Omitted entirely when absent, so a
-      // database without 063 still accepts every other contribution.
+      // Pop-up signature extras (064). Omitted entirely when absent, so a
+      // database without 064 still accepts every other contribution.
       ...(body.style !== undefined ? { style: cleanStyle(body.style) } : {}),
       ...(hasInk ? { ink_path: inkPath } : {}),
       ...(hasVoice ? { voice_path: voicePath, voice_seconds: voiceDuration } : {}),

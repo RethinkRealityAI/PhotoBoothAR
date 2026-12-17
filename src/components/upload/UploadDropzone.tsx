@@ -8,9 +8,11 @@
  */
 import { useCallback, useRef, useState, ChangeEvent, DragEvent } from 'react';
 import { UploadCloud, ImagePlus, AlertCircle, Plus } from 'lucide-react';
+import { useEvent } from '../../events/EventContext';
+import { UPLOAD_DEFAULT_MB, uploadMaxMbFor } from '../../lib/uploadLimits';
 
 export const MAX_FILES = 30;
-export const MAX_FILE_MB = 50;
+export const MAX_FILE_MB = UPLOAD_DEFAULT_MB;
 const ACCEPT = 'image/*,video/*';
 
 interface Props {
@@ -27,6 +29,7 @@ interface Props {
 export function triageFiles(
   files: File[],
   alreadyHave: number,
+  maxFileMb: number = MAX_FILE_MB,
 ): { accepted: File[]; rejected: string[] } {
   const accepted: File[] = [];
   const rejected: string[] = [];
@@ -40,8 +43,8 @@ export function triageFiles(
       rejected.push(`${f.name} — not an image or video`);
       continue;
     }
-    if (f.size > MAX_FILE_MB * 1024 * 1024) {
-      rejected.push(`${f.name} — larger than ${MAX_FILE_MB} MB`);
+    if (f.size > maxFileMb * 1024 * 1024) {
+      rejected.push(`${f.name} — larger than ${maxFileMb} MB`);
       continue;
     }
     accepted.push(f);
@@ -53,11 +56,12 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const maxFileMb = uploadMaxMbFor(useEvent().config.uploadMaxMb);
 
   const handle = useCallback(
     (list: FileList | null) => {
       if (!list?.length) return;
-      const { accepted, rejected } = triageFiles(Array.from(list), count);
+      const { accepted, rejected } = triageFiles(Array.from(list), count, maxFileMb);
       if (accepted.length) onAdd(accepted);
 
       const notes: string[] = [];
@@ -75,7 +79,7 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
       }
       setNote(notes.length ? notes.join(' ') : null);
     },
-    [count, onAdd],
+    [count, onAdd, maxFileMb],
   );
 
   const onInput = (e: ChangeEvent<HTMLInputElement>) => {
@@ -166,7 +170,7 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
           upload. Images &amp; videos welcome — add as many as you like.
         </p>
         <p className="mt-4 font-label uppercase tracking-luxe text-[8px] text-champagne/30">
-          Up to {MAX_FILES} files · max {MAX_FILE_MB} MB each
+          Up to {MAX_FILES} files · max {maxFileMb} MB each
         </p>
         {input}
       </div>

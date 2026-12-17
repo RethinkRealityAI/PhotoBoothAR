@@ -63,7 +63,7 @@ export interface ContributionRow {
   media_type: ContributionMediaType | null;
   media_path: string | null;
   duration_seconds: number | null;
-  /** Pop-up signature extras (063). Absent on rows read before it. */
+  /** Pop-up signature extras (064). Absent on rows read before it. */
   style?: Record<string, unknown> | null;
   ink_path?: string | null;
   voice_path?: string | null;
@@ -86,7 +86,7 @@ export interface ContributeMeta {
   /** Event look snapshot (see lib/cardTheme.ts). Optional: an older deployment
    *  of card-contribute omits it, and the page stays platform-neutral. */
   theme?: Record<string, unknown>;
-  /** Pop-up cards: the host unlocked the showpiece designs + foil inks (063).
+  /** Pop-up cards: the host unlocked the showpiece designs + foil inks (064).
    *  Absent from an older deployment = not unlocked. */
   showpiece?: boolean;
 }
@@ -106,7 +106,7 @@ export interface CardViewData {
   /** Host's presentation choice (lib/cardPresentation.ts normalises it).
    *  Absent from a card-view deployment older than migration 049. */
   presentation?: Record<string, unknown>;
-  /** Pop-up cards: showpiece designs + foil inks unlocked (063). */
+  /** Pop-up cards: showpiece designs + foil inks unlocked (064). */
   showpiece?: boolean;
   /** Pop-up cards: the event's own pop-up kit (events.config.popupKit: a kit
    *  id or the kit itself; lib/popupKit.ts validates it). Absent = stock design. */
@@ -122,7 +122,7 @@ export interface CardViewContribution {
   /** 1h signed media URL (null for text contributions). */
   url: string | null;
   sortOrder: number;
-  /** Pop-up signature (063; absent from older deployments): style jsonb
+  /** Pop-up signature (064; absent from older deployments): style jsonb
    *  (lib/popupCard.ts normalizeSignStyle), a drawn signature and a voice
    *  note, both 1h signed URLs. */
   style?: Record<string, unknown> | null;
@@ -552,7 +552,7 @@ export interface FinalizeInput {
   mediaType: ContributionMediaType;
   durationSeconds?: number;
   textOnly?: boolean;
-  /** Pop-up signature (063). */
+  /** Pop-up signature (064). */
   style?: Record<string, unknown>;
   inkPath?: string;
   voicePath?: string;
@@ -686,8 +686,8 @@ export function unlockShowpiece(cardId: string): Promise<CardsResult<{ unlocked:
   return invokeCardsFn('card-publish', { cardId, action: 'unlock_showpiece' });
 }
 
-/** Host: whether a card's showpiece is unlocked (member read, 063). A read
- *  error, e.g. before 063 is applied, reads as not unlocked. */
+/** Host: whether a card's showpiece is unlocked (member read, 064). A read
+ *  error, e.g. before 064 is applied, reads as not unlocked. */
 export async function fetchShowpieceUnlocked(cardId: string): Promise<boolean> {
   const { data, error } = await supabase.from('card_unlocks').select('card_id').eq('card_id', cardId).maybeSingle();
   if (error) return false;

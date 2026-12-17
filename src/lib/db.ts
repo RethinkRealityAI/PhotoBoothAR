@@ -12,7 +12,8 @@
  * eventId (slug) as its FIRST parameter — components obtain it via useEvent().
  */
 import { FunctionsHttpError, type RealtimeChannel } from '@supabase/supabase-js';
-import { supabase, POSTS_BUCKET, ASSETS_BUCKET, publicUrl } from './supabase';
+import { supabase, POSTS_BUCKET, ASSETS_BUCKET, publicUrl, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase';
+import { RESUMABLE_MIN_BYTES, uploadResumableSigned } from './resumableUpload';
 import type { EventCopy } from '../events/types';
 import {
   Experience,
@@ -860,10 +861,24 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
     const { path, token } = (init ?? {}) as { path?: string; token?: string };
     if (!path || !token) throw new Error('submit-post init returned no upload token');
 
-    const { error: upErr } = await supabase.storage
-      .from(POSTS_BUCKET)
-      .uploadToSignedUrl(path, token, input.blob, { contentType });
-    if (upErr) throw upErr;
+    if (input.blob.size >= RESUMABLE_MIN_BYTES) {
+      // Big phone videos (an event can allow up to 1 GB): 6 MB chunks that
+      // pick up where they stopped, instead of one request a Wi-Fi blip kills.
+      await uploadResumableSigned({
+        supabaseUrl: SUPABASE_URL,
+        anonKey: SUPABASE_ANON_KEY,
+        bucket: POSTS_BUCKET,
+        path,
+        token,
+        blob: input.blob,
+        contentType,
+      });
+    } else {
+      const { error: upErr } = await supabase.storage
+        .from(POSTS_BUCKET)
+        .uploadToSignedUrl(path, token, input.blob, { contentType });
+      if (upErr) throw upErr;
+    }
 
     const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
       body: {

@@ -16,11 +16,11 @@
  *         contributions: [{ id, contributorName, message, mediaType,
  *                           durationSeconds, url, sortOrder,
  *                           style, inkUrl, voiceUrl, voiceSeconds }] }
- *       Pop-up card fields (063): `style` (signature style jsonb, verbatim;
+ *       Pop-up card fields (064): `style` (signature style jsonb, verbatim;
  *       the viewer normalises it), `inkUrl` / `voiceUrl` (1h signed drawn
  *       signature / voice note, null when absent) and `card.showpiece`
  *       (the host unlocked the showpiece designs + foil inks). DEPLOY ONLY
- *       AFTER 063 IS APPLIED: the select names its columns.
+ *       AFTER 064 IS APPLIED: the select names its columns.
  *       `card.popupKit` (pop-up cards only, when the event has one):
  *       events.config.popupKit verbatim, a kit id or a kit object of at most
  *       16 KB, which the viewer validates (src/lib/popupKit.ts).
@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
     const filmUrl =
       card.status === 'rendered' ? await latestFilmUrl(sb, card.id as string) : null;
 
-    // Showpiece unlock (063). Only pop-up cards look; a failed read is
+    // Showpiece unlock (064). Only pop-up cards look; a failed read is
     // "not unlocked" (the card still opens, in its included design).
     let showpiece = false;
     if (card.template === 'popup') {

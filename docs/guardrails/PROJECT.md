@@ -98,3 +98,6 @@ Leave the map accurate for the next agent. When you finish a unit of work, updat
    update `src/lib/guidesContent.ts` (real copy + the `GUIDE_COVERAGE` map) and any affected
    screenshot in the same branch — `src/lib/guidesDrift.test.ts` fails the PR otherwise.
    Procedure, voice rules and media pipelines: `.claude/agents/beamwall-guides.md`.
+8. Partnerships hub currency: same trigger as 7, plus retired features and real client
+   events. Update `src/lib/salesFeatures.ts` (card with `added` date, bump `HUB_UPDATED`)
+   and `src/lib/salesShowcase.ts` in the same branch. Procedure: `docs/HUB-UPKEEP.md`.

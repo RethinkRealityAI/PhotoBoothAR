@@ -25,6 +25,7 @@ import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot
 import { normalizeBoothIntro } from '../lib/boothIntro';
 import { normalizeSplashPhotos } from '../lib/splashPhotos';
 import { eventPopupKit } from '../lib/popupKit';
+import { normalizeUploadMaxMb } from '../lib/uploadLimits';
 import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
 
 export interface RuntimeEvent {
@@ -168,6 +169,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const popupKit = eventPopupKit(cfg.popupKit);
   // The honouree's photos around the welcome page's phone; none = no collage.
   const splashPhotos = normalizeSplashPhotos(cfg.splashPhotos);
+  // Per-file cap on the guest upload page; absent = the default 50 MB.
+  const uploadMaxMb = normalizeUploadMaxMb(cfg.uploadMaxMb);
   // Event-wide power-ups (setup wizard): preset ids → booth triggers.
   const powerUps = powerUpTriggers(cfg.powerUps);
   // Beamy's booth intro (setup wizard): only stored when the host touched it.
@@ -207,6 +210,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothScreen ? { boothScreen } : {}),
     ...(popupKit ? { popupKit } : {}),
     ...(splashPhotos.length > 0 ? { splashPhotos } : {}),
+    ...(uploadMaxMb !== undefined ? { uploadMaxMb } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),
     ...(hashtags.length > 0 ? { hashtags } : {}),

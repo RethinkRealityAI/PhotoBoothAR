@@ -126,4 +126,4 @@ of the piece's height; `maxW` shrinks a long line to fit.
 3. Attach it (section 1) and open a real card of the event.
 
 At merge of the change that added kits: deploy `card-view` (after migration
-063) and `beamwall-mcp` (it must know the `popupKit` config key).
+064) and `beamwall-mcp` (it must know the `popupKit` config key).

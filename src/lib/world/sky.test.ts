@@ -66,6 +66,14 @@ describe('sky effects: the registry and the Effects slot', () => {
     expect(skyWords('vows', '', '#OnlyTag')).toBe('#OnlyTag');
     expect(skyWords('vows', null, null)).toBeNull();
   });
+  it('gives the voyage pack its own three, and writes the year whatever the event is called', () => {
+    const ids = (pack: string | null) => skyExperiences([], pack).map((e) => e.id.replace('builtin:shader:sky:', ''));
+    expect(ids('voyage-horizon')).toEqual(['dragon', 'harbourshow', 'newyear', ...ids(null)]);
+    expect(ids('island-golden-hour')).not.toContain('dragon');
+    expect(skyWords('newyear', null, null)).toBe('HELLO 2027');
+    expect(skyWords('newyear', 'Solstice Voyage', '#Solstice')).toBe('HELLO 2027');
+    expect(skyWords('dragon', 'Solstice Voyage', '#Solstice')).toBeNull();
+  });
 });
 
 describe('sky effects: the AR page URL', () => {

@@ -84,6 +84,12 @@ const IMG: Record<string, SalesImage> = {
   'beamy-asoebi': { src: v2AsoEbi, width: 546, height: 760, cutout: true, alt: 'Beamy in a silver crown inside an owanbe arch frame' },
   'beamy-wedding': { src: v2Wedding, width: 548, height: 760, cutout: true, alt: 'Beamy inside a wedding magazine-cover frame' },
   'beamy-gala': { src: v2Gala, width: 542, height: 760, cutout: true, alt: 'Beamy in a top hat inside a gala magazine-cover frame' },
+  // Client case studies (Showcase tab): each event's own Frame art, served from
+  // public/events (no faces in these thumbs). Hub only, never on a prospect deck.
+  'event-foreverwedo': { src: '/events/foreverwedo/frames/island-sunset-thumb.webp', width: 540, height: 960, cutout: false, alt: 'The Island Welcome Frame from Mariba and Philip’s wedding' },
+  'event-ollachi': { src: '/events/ollachi/frames/cover-star-v4-thumb.webp', width: 540, height: 960, cutout: false, alt: 'The Cover Star magazine Frame from Ollachi’s 40th' },
+  'event-eden': { src: '/events/eden/frames/eden-thumb.webp', width: 540, height: 960, cutout: true, alt: 'The Eden Christmas Beach Party Frame' },
+  'event-voyage': { src: '/events/voyage/frames/halong-thumb.webp', width: 540, height: 960, cutout: true, alt: 'The Ha Long Bay Frame from the Holiday Voyage cruise concept' },
 };
 
 /** Key → URL, the plain map the brief asked for. */

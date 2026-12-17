@@ -161,6 +161,9 @@ export interface EventConfig {
    *  phone (events.config.splashPhotos, lib/splashPhotos). DB events only;
    *  absent = no collage. Validated like a scene image. */
   splashPhotos?: string[];
+  /** Per-file cap in MB on the guest upload page (events.config.uploadMaxMb,
+   *  lib/uploadLimits). DB events only; absent = UPLOAD_DEFAULT_MB. */
+  uploadMaxMb?: number;
   /** The shared event brief (events.config.brief) the concierge captures and
    *  the Platform Copilot / Scene Director read. DB events only — undefined
    *  when the row carries none, and always undefined for legacy coded events. */

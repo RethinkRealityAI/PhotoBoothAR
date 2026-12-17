@@ -17,7 +17,7 @@
 import { SKY_PROBE_H, SKY_PROBE_W, type SkyEffectId } from './skyFx';
 
 const FX_INDEX: Record<SkyEffectId, number> = {
-  golden: 0, stars: 1, aurora: 2, fireworks: 3, lanterns: 4, hearts: 5, names: 6, petals: 7, heartbursts: 8, vows: 9,
+  golden: 0, stars: 1, aurora: 2, fireworks: 3, lanterns: 4, hearts: 5, names: 6, petals: 7, heartbursts: 8, vows: 9, dragon: 10, harbourshow: 11, newyear: 12,
 };
 
 const VERT = `
@@ -122,6 +122,52 @@ float sdHeart(vec2 p) {
   vec2 a = p - vec2(0.0, 1.0);
   vec2 b = p - 0.5 * max(p.x + p.y, 0.0);
   return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+
+/**
+ * One firework that launches, bursts and fades on its own clock (slot fi,
+ * every period seconds), somewhere in area = (half width, lowest, height
+ * range) above the skyline. Returns its light; adds its glow on the scene to spill.
+ */
+vec3 skyBurst(float az, float el, float t, float fi, float period, vec3 area, vec3 c1, vec3 c2, vec3 c3, inout vec3 spill) {
+  float tt = t / period + fi * 0.37;
+  float k = floor(tt), lt = fract(tt);
+  float seed = k * 6.31 + fi * 27.3;
+  vec2 c0 = vec2((hash11(seed) - 0.5) * 2.0 * area.x, area.y + area.z * hash11(seed + 1.7));
+  vec2 q = vec2((az - c0.x) * cos(el), el - c0.y);
+  float hsel = hash11(seed + 4.2);
+  vec3 col = hsel < 0.4 ? c1 : hsel < 0.75 ? c2 : c3;
+  float launch = 0.16;
+  if (lt < launch) {
+    float u = lt / launch;
+    vec2 r = q - vec2(0.0, -(1.0 - u) * 0.2);
+    float tr = smoothstep(-0.07, 0.0, r.y) * step(r.y, 0.0);
+    return vec3(1.0, 0.85, 0.6) * (exp(-dot(r, r) * 30000.0) + 0.5 * tr * exp(-r.x * r.x * 90000.0));
+  }
+  float u = (lt - launch) / (1.0 - launch);
+  float R = (0.09 + 0.06 * hash11(seed + 2.9)) * (1.0 - exp(-4.2 * u));
+  vec2 qq = q + vec2(0.0, 0.05 * u * u);
+  float rad = length(qq), ang = atan(qq.y, qq.x);
+  float glow = 0.0;
+  for (int ring = 0; ring < 2; ring++) {
+    float n = ring == 0 ? 26.0 : 13.0;
+    float rr = ring == 0 ? 1.0 : 0.56;
+    float j0 = floor(ang / TAU * n);
+    for (int dj = -1; dj <= 1; dj++) {
+      float j = j0 + float(dj);
+      float hj = hash11(mod(j, n) + seed * 1.3 + float(ring) * 50.0);
+      float a = (j + 0.2 + 0.6 * hj) / n * TAU;
+      float len = R * rr * (0.82 + 0.3 * hj);
+      vec2 dirj = vec2(cos(a), sin(a));
+      float al = dot(qq, dirj), ac = length(qq - dirj * al);
+      vec2 tip = qq - dirj * len;
+      float tw = 0.6 + 0.4 * sin(t * 22.0 + hj * 40.0);
+      glow += exp(-dot(tip, tip) * 42000.0) * (u > 0.55 ? tw : 1.0);
+      glow += 0.45 * smoothstep(len * 0.45, len, al) * step(al, len) * exp(-ac * ac * 120000.0);
+    }
+  }
+  spill += col * pow(1.0 - u, 3.0) * 0.10;
+  return (col * 1.35 + vec3(0.35)) * glow * pow(1.0 - u, 1.6) + col * exp(-rad * rad * 55.0) * pow(1.0 - u, 3.0) * 0.5;
 }
 `;
 
@@ -429,6 +475,147 @@ const EFFECTS: string[] = [
   keep = 0.0;
   float l = lum(cam);
   scene = mix(cam, cam * vec3(1.14, 0.95, 0.76) + vec3(0.05, 0.02, 0.0) * l, 0.75);
+  `,
+  // 10 Dragon Lights
+  `
+  sky = nightSky(d, az, el, uTime) * 0.7 + vec3(0.10, 0.045, 0.0) * smoothstep(0.5, 0.0, el);
+  // The dragon flies a slow figure of eight, head first, its body following the same path behind it.
+  float lead = uTime * 0.2 + 0.9;
+  vec3 gold = vec3(1.0, 0.74, 0.22), red = vec3(1.0, 0.30, 0.12), white = vec3(1.0, 0.95, 0.78);
+  vec3 lights = vec3(0.0);
+  float near = 9.0;
+  float halo = 0.0;
+  vec2 headAt = vec2(0.0);
+  vec2 headDir = vec2(1.0, 0.0);
+  for (int i = 0; i < 34; i++) {
+    float s = float(i) / 33.0;
+    float th = lead - s * 2.5;
+    vec2 pt = vec2(0.20 * sin(th), 0.235 + 0.060 * sin(2.0 * th) + 0.016 * sin(5.0 * th + 1.0));
+    if (i == 0) { headAt = pt; headDir = normalize(vec2(0.20 * cos(th), 0.12 * cos(2.0 * th) + 0.08 * cos(5.0 * th + 1.0))); }
+    vec2 q = vec2((az - pt.x) * cos(el), el - pt.y);
+    float dd = length(q);
+    near = min(near, dd);
+    // Lantern bulbs, fat at the shoulders and thin at the tail; every third one is red.
+    float sz = mix(0.0100, 0.0052, smoothstep(0.05, 1.0, s));
+    float flick = 0.82 + 0.18 * sin(uTime * 3.0 - s * 26.0);
+    vec3 col = mod(float(i), 3.0) < 0.5 ? red : gold;
+    float core = smoothstep(sz, sz * 0.45, dd);
+    halo = max(halo, exp(-dd * dd / (sz * sz * 9.0)) * flick);
+    lights += col * 0.5 * exp(-dd * dd / (sz * sz * 2.2)) * flick + mix(col, white, 0.42) * core * 1.25 * flick;
+    // Back fins: a small gold flame above each bulb.
+    vec2 f = q - vec2(0.0, sz * 1.9);
+    lights += gold * 0.32 * exp(-(f.x * f.x * 14.0 + f.y * f.y * 2.2) / (sz * sz * 0.9)) * step(0.5, mod(float(i), 2.0)) * flick;
+  }
+  // The head: a bright mane, two horns swept back, whiskers ahead, a white-hot eye.
+  vec2 hq = vec2((az - headAt.x) * cos(el), el - headAt.y);
+  vec2 hn = vec2(-headDir.y, headDir.x) * (headDir.x < 0.0 ? -1.0 : 1.0);
+  float ha = dot(hq, headDir), hb = dot(hq, hn);
+  float mane = exp(-(ha * ha * 1.0 + hb * hb * 2.4) / 0.00062);
+  lights += mix(gold, white, 0.35) * mane * 1.0 + gold * 0.30 * halo;
+  for (int j = 0; j < 2; j++) {
+    float sg = j == 0 ? 1.0 : -1.0;
+    // Horns: from the crown, back and up.
+    float hx = -ha - 0.008, hy = hb - 0.014 - hx * (0.55 + 0.25 * sg) ;
+    lights += gold * 0.9 * exp(-hy * hy / 0.000012) * smoothstep(0.0, 0.006, hx) * smoothstep(0.048, 0.02, hx);
+    // Whiskers: ahead of the snout, curling with the swim.
+    float wx = ha - 0.020, wy = hb + 0.004 - sg * (0.012 + wx * 0.5) - 0.006 * sin(wx * 90.0 - uTime * 2.0);
+    lights += red * 0.8 * exp(-wy * wy / 0.000006) * smoothstep(0.0, 0.006, wx) * smoothstep(0.062, 0.02, wx);
+  }
+  vec2 eye = vec2(ha - 0.010, hb - 0.008);
+  lights += white * 1.6 * exp(-dot(eye, eye) / 0.000010);
+  // Embers shaken off the body, drifting up and winking out.
+  vec2 ep = vec2(az * 46.0, (el - uTime * 0.012) * 46.0);
+  vec2 ec = floor(ep);
+  vec2 eh = hash22(ec);
+  vec2 ef = fract(ep) - 0.15 - 0.7 * eh;
+  float ember = smoothstep(0.16, 0.0, length(ef)) * step(0.45, eh.x) * (0.5 + 0.5 * sin(uTime * (2.0 + 5.0 * eh.y) + eh.x * 40.0));
+  float aura = exp(-near * 14.0) * smoothstep(-0.02, 0.10, el - 0.16 + near);
+  lights += mix(red, gold, eh.y) * ember * aura * 1.6;
+  lights += gold * 0.10 * exp(-near * 22.0);
+  sky += lights;
+  keep = 0.0;
+  scene = nightGrade(cam) * (1.0 + 0.25 * exp(-abs(az - headAt.x) * 2.0)) + gold * 0.035 * (0.3 + lum(cam));
+  `,
+  // 11 Harbour Lights
+  `
+  sky = nightSky(d, az, el, uTime) * 0.6;
+  // The city's own glow along the skyline.
+  sky += mix(vec3(0.05, 0.22, 0.30), vec3(0.30, 0.06, 0.26), 0.5 + 0.5 * sin(az * 3.0 + uTime * 0.1)) * exp(-max(el, 0.0) * 7.0) * 0.9;
+  vec3 beams = vec3(0.0);
+  float haze = 0.55 + 0.45 * fbm(vec2(az * 5.0 + uTime * 0.03, el * 7.0 - uTime * 0.02));
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float h = hash11(fi * 3.7 + 1.0);
+    vec2 o = vec2((fi - 3.0) * 0.105 + (h - 0.5) * 0.05, -0.02);
+    float swing = (0.16 + 0.34 * h) * sin(uTime * (0.22 + 0.21 * hash11(fi + 9.0)) + fi * 2.1) + (fi - 3.0) * 0.07;
+    vec2 dir = vec2(sin(swing), cos(swing));
+    vec2 v = vec2((az - o.x) * cos(el), el - o.y);
+    float al = dot(v, dir), ac = abs(dot(v, vec2(dir.y, -dir.x)));
+    float w = 0.0035 + 0.030 * max(al, 0.0);
+    float beam = exp(-ac * ac / (w * w)) * smoothstep(0.0, 0.03, al) * exp(-al * 2.4) * 0.011 / w;
+    float sel = mod(fi, 5.0);
+    vec3 col = sel < 0.5 ? uA : sel < 1.5 ? vec3(0.15, 0.85, 1.0) : sel < 2.5 ? vec3(1.0, 0.22, 0.72) : sel < 3.5 ? uB : vec3(0.45, 1.0, 0.55);
+    beams += mix(col, vec3(1.0), 0.18) * beam * (0.7 + 0.3 * sin(uTime * 0.9 + fi * 1.7));
+  }
+  sky += beams * haze * 1.15;
+  vec3 spill = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    sky += skyBurst(az, el, uTime, fi, 3.0 + 0.55 * fi, vec3(0.26, 0.20, 0.20), uA, vec3(1.0, 0.30, 0.70), vec3(0.35, 0.90, 1.0), spill);
+  }
+  keep = 0.0;
+  scene = nightGrade(cam) * (1.0 + 0.5 * lum(spill)) + spill * (0.25 + lum(cam)) + vec3(0.02, 0.03, 0.05) * lum(cam);
+  `,
+  // 12 Hello 2027
+  `
+  sky = nightSky(d, az, el, uTime) * 0.7 + vec3(0.16, 0.10, 0.03) * exp(-max(el, 0.0) * 5.0);
+  vec3 goldC = vec3(1.0, 0.76, 0.30), champ = vec3(1.0, 0.90, 0.70);
+  vec3 spill = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    // Bursts keep above the words, so the year always reads.
+    sky += skyBurst(az, el, uTime, fi, 2.8 + 0.5 * fi, vec3(0.27, 0.30, 0.16), goldC, champ, vec3(1.0, 0.97, 0.90), spill);
+  }
+  if (uHasText > 0.5) {
+    float W = 0.56, H = W / uTextAspect;
+    vec2 tuv = vec2(az / W + 0.5, (el - uTextEl) / H + 0.5);
+    if (tuv.x > -0.1 && tuv.x < 1.1 && tuv.y > -0.6 && tuv.y < 1.3) {
+      vec2 tc = vec2(tuv.x, 1.0 - tuv.y);
+      float inb = step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
+      float ink = texture2D(uText, tc).a * inb;
+      vec2 e = smoothstep(vec2(0.0), vec2(0.04, 0.16), tc) * smoothstep(vec2(0.0), vec2(0.04, 0.16), 1.0 - tc);
+      float soft = texture2D(uText, clamp(tc, 0.0, 1.0), 3.0).a * e.x * e.y;
+      // Written from the left like a sparkler, then it keeps fizzing.
+      float pen = uTime * 0.35 - tuv.x + 0.1;
+      float reveal = smoothstep(0.0, 0.10, pen);
+      float tip = smoothstep(0.16, 0.0, abs(pen - 0.05)) * step(uTime, 4.5);
+      vec2 gp = tuv * vec2(170.0, 170.0 / uTextAspect);
+      vec2 gc = floor(gp);
+      float gh = hash21(gc);
+      float fizz = pow(0.5 + 0.5 * sin(uTime * (5.0 + 9.0 * gh) + gh * 60.0), 3.0);
+      float grain = 0.42 + 1.2 * fizz * smoothstep(0.5, 0.1, length(fract(gp) - 0.5));
+      sky += (mix(goldC, vec3(1.0, 0.98, 0.92), 0.55) * ink * grain * 1.5 + goldC * soft * 0.6) * reveal;
+      sky += vec3(1.0, 0.95, 0.8) * soft * tip * 2.2;
+      // Star glints that wink on and off along the letters.
+      vec2 kp = tuv * vec2(22.0, 22.0 / uTextAspect);
+      vec2 kc = floor(kp);
+      vec2 kh = hash22(kc + 7.0);
+      vec2 kf = (fract(kp) - 0.2 - 0.6 * kh) * vec2(1.0, 1.0);
+      float on = texture2D(uText, clamp(vec2((kc.x + 0.2 + 0.6 * kh.x) / 22.0, 1.0 - (kc.y + 0.2 + 0.6 * kh.y) * uTextAspect / 22.0), 0.0, 1.0), 1.5).a;
+      float wink = pow(0.5 + 0.5 * sin(uTime * (1.6 + 2.6 * kh.y) + kh.x * 40.0), 3.0);
+      float star = smoothstep(0.10, 0.0, length(kf)) + 0.6 * smoothstep(0.42, 0.0, abs(kf.x) + abs(kf.y) * 9.0) + 0.6 * smoothstep(0.42, 0.0, abs(kf.y) + abs(kf.x) * 9.0);
+      sky += vec3(1.0, 0.97, 0.88) * star * wink * smoothstep(0.15, 0.6, on) * reveal * 2.2;
+      // Sparks falling off the letters.
+      vec2 sp = vec2(tuv.x * 60.0, (tuv.y + uTime * 0.10) * 60.0 / uTextAspect);
+      vec2 sc = floor(sp);
+      vec2 sh = hash22(sc);
+      float below = texture2D(uText, clamp(vec2(tc.x, tc.y - 0.30 * sh.y), 0.0, 1.0), 4.0).a;
+      float fall = smoothstep(0.22, 0.0, length(fract(sp) - 0.2 - 0.6 * sh)) * step(0.55, sh.x) * (0.5 + 0.5 * sin(uTime * 6.0 + sh.x * 50.0));
+      sky += champ * fall * below * reveal * 1.3 * smoothstep(-0.6, -0.1, tuv.y);
+    }
+  }
+  keep = 0.0;
+  scene = nightGrade(cam) * (1.0 + 0.5 * lum(spill)) + spill * (0.25 + lum(cam)) + goldC * 0.02 * lum(cam);
   `,
 ];
 

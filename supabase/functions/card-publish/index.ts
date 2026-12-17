@@ -5,7 +5,7 @@
  * POST { cardId, action: 'publish' | 'unpublish' | 'send_email' }
  * POST { cardId, action: 'schedule', sendAt: ISO, timeZone?: IANA }
  * POST { cardId, action: 'unschedule' }
- * POST { cardId, action: 'unlock_showpiece' }                (063)
+ * POST { cardId, action: 'unlock_showpiece' }                (064)
  *   Host actions require a real USER JWT in Authorization (resolved with
  *   auth.getUser below); membership is verified server-side via the card's
  *   org, never trusted from the body.
@@ -36,7 +36,7 @@
  *             a card_unlocks row (service role only; members cannot write it).
  *             Idempotent: an unlocked card answers 200 with credits 0 and
  *             spends nothing. A failed insert after the spend is refunded.
- *             NEEDS migration 063 (card_unlocks) live first.
+ *             NEEDS migration 064 (card_unlocks) live first.
  *
  * publish   → server-side cardsStandard entitlement (event tier premium/deluxe,
  *             active org Pro subscription, or grandfathered legacy slug) else
