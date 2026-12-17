@@ -112,6 +112,18 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     links: platformLinks('eden-christmas'),
   },
   {
+    id: 'solstice-voyage',
+    name: 'Holiday Voyage (cruise concept)',
+    kind: 'Cruise and travel',
+    pitch: 'A 15-night Asia cruise as one booth: animated Frames per port and per ship venue, Christmas and New Year at sea, HD Props, travel Paints, sky effects, passport-stamp challenges.',
+    tier: 'demo',
+    image: 'event-voyage',
+    rgb: '233, 199, 123',
+    realGuests: false,
+    proof: 'A concept we built to pitch a cruise line. Ship-venue Frames name the ship and use no logo. Singapore to Hong Kong, Dec 18 2026 to Jan 2 2027.',
+    links: platformLinks('solstice-voyage'),
+  },
+  {
     id: 'the-winter-gala',
     name: 'The Winter Gala',
     kind: 'Gala',

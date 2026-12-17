@@ -122,11 +122,14 @@ const EFFECT_META: Record<string, { group: string; tags: LookTag[] }> = {
   'aureate-god-rays': { group: 'Glow & light', tags: ELEGANT },
   'celestial-lens-flare': { group: 'Glow & light', tags: ['wedding', 'gala', 'party'] },
   'aurora-lumina': { group: 'Glow & light', tags: FUN },
+  'lantern-glow': { group: 'Glow & light', tags: ['wedding', 'gala', 'party'] },
+  'tropic-sunset': { group: 'Glow & light', tags: ['wedding', 'party', 'birthday'] },
   'prismatic-holo': { group: 'Colour & film', tags: FUN },
   'holo-bloom': { group: 'Colour & film', tags: FUN },
   'velvet-film': { group: 'Colour & film', tags: ELEGANT },
   'crystalline-kaleidoscope': { group: 'Colour & film', tags: ['gala', 'party'] },
   'neon-pulse': { group: 'Neon', tags: ['party', 'birthday', 'halloween'] },
+  'harbour-neon': { group: 'Neon', tags: ['party', 'gala'] },
 };
 
 const CLASSIC_TAGS: Record<string, LookTag[]> = {

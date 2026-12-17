@@ -105,7 +105,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'paint',
         title: 'Paint',
-        line: 'Face paint that moves with every smile: tigers, butterflies, full-face or cheek flags, wedding designs, or a logo on a cheek.',
+        line: 'Face paint that moves with every smile: tigers, butterflies, flags, wedding and travel designs, or a logo on a cheek.',
+        detail: 'Travel designs include lotus garlands, lantern festivals, orchid vines, a golden dragon and a neon harbour skyline.',
         icon: 'paint',
         image: 'guest-paint',
       },
@@ -152,7 +153,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'sky',
         title: 'Sky effects for outdoor events',
         line: 'Point the back camera up and the sky becomes fireworks, a sunset, northern lights or the couple’s names in stars.',
-        detail: 'Seven effects in the Effects tab, in the event colours. The sky is repainted; people and buildings stay in front.',
+        detail: 'In the Effects tab, in the event colours, with themed sets like dragon lights for a cruise. The sky is repainted; people and buildings stay in front.',
         icon: 'sparkles',
         added: '2026-11-27',
       },
