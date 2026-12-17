@@ -44,6 +44,9 @@ interface Props {
    *  (magic/moments/guestWall WallWaiting), softened rather than frozen under
    *  reduced motion. Absent (legacy) = the scene below, unchanged. */
   magic?: { kit: KitMagic; particles: boolean };
+  /** Platform walls only: px at the top (header) and bottom (footer, phone
+   *  tab bar, challenge pill) the scene's content must stay clear of. */
+  clear?: { top: number; bottom: number };
 }
 
 /** Three waiting frames, hand-placed so the group reads as a composition. */
@@ -53,7 +56,7 @@ const FRAMES = [
   { x: 30, y: -2, rot: 8, w: 15, delay: 4.8 },
 ];
 
-export default function EmptyWall({ origin, joinUrl, showOwnQR = true, boothHref, magic }: Props) {
+export default function EmptyWall({ origin, joinUrl, showOwnQR = true, boothHref, magic, clear }: Props) {
   if (magic !== undefined) {
     return (
       <WallWaiting
@@ -62,6 +65,7 @@ export default function EmptyWall({ origin, joinUrl, showOwnQR = true, boothHref
         joinUrl={joinUrl ?? `${origin}/`}
         showOwnQR={showOwnQR}
         boothHref={boothHref}
+        clear={clear}
       />
     );
   }

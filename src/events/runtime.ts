@@ -215,6 +215,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothIntro ? { boothIntro } : {}),
     ...(hashtags.length > 0 ? { hashtags } : {}),
     ...(decorSets.length > 0 ? { decorSets } : {}),
+    ...((cfg.map as { enabled?: unknown } | null | undefined)?.enabled === true ? { mapEnabled: true } : {}),
   };
 }
 

@@ -4,6 +4,7 @@ import path from 'path';
 import {defineConfig, loadEnv, type Plugin, type Rollup} from 'vite';
 import {bootScript, bootStyle, type BootRoute} from './src/lib/eventBoot';
 import {beamwallPwa} from './scripts/vitePwa';
+import {beamwallPrerender} from './scripts/vitePrerender';
 
 /**
  * index.html carries the PLATFORM head (brand v2 font preloads, dusk
@@ -132,7 +133,8 @@ export default defineConfig(({mode}) => {
   const legacy = (process.env.VITE_EVENT ?? viteEnv.VITE_EVENT ?? '').trim() !== '';
   return {
     // beamwallPwa: service worker + cache versioning (scripts/vitePwa.ts), platform builds only.
-    plugins: [react(), tailwindcss(), legacyFrozenHead(legacy), eventBoot(legacy, viteEnv), beamwallPwa(legacy, viteEnv)],
+    // beamwallPrerender: crawler-readable copies of the public pages (src/lib/seoPages.ts), platform builds only.
+    plugins: [react(), tailwindcss(), legacyFrozenHead(legacy), eventBoot(legacy, viteEnv), beamwallPwa(legacy, viteEnv), beamwallPrerender(legacy)],
     // Workers are created as `{ type: 'module' }` (frameKey, mp4Export), and
     // the MP4 one loads its converter on demand, which IIFE cannot split.
     worker: { format: 'es' },

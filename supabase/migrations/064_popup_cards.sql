@@ -1,4 +1,4 @@
--- 063_popup_cards — the Pop-up card keepsake (lib/popupCard.ts).
+-- 064_popup_cards — the Pop-up card keepsake (lib/popupCard.ts).
 --
 -- 1. card_contributions gains what a SIGNER leaves on a pop-up card:
 --      style          jsonb  how their signature is written (kind type|ink,
