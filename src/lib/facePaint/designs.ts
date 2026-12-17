@@ -56,6 +56,13 @@ export const FACE_PAINT_DESIGN_IDS = [
   'fairy-lights',
   'nutcracker',
   'north-star',
+  // Travel (ports of call)
+  'lotus-garland',
+  'lantern-festival',
+  'orchid-vine',
+  'golden-dragon',
+  'harbour-neon',
+  'thai-gold',
 ] as const;
 export type FacePaintDesignId = (typeof FACE_PAINT_DESIGN_IDS)[number];
 
@@ -103,6 +110,7 @@ export const FACE_PAINT_CATEGORIES = [
   { id: 'holiday', label: 'Holiday' },
   { id: 'flags', label: 'Flags' },
   { id: 'celebration', label: 'Celebration' },
+  { id: 'travel', label: 'Travel' },
 ] as const;
 export type FacePaintCategory = (typeof FACE_PAINT_CATEGORIES)[number]['id'];
 export const DEFAULT_FACE_PAINT_CATEGORY: FacePaintCategory = 'everyday';
@@ -2561,6 +2569,1143 @@ function northStar(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
   small.forEach(([p, r], i) => glint(ctx, p, E * r, i * 0.3));
 }
 
+/* ── Travel (ports of call) ────────────────────────────────────────────
+ * Six destination looks, painted in layers: a base fill, a lit heart, a dark
+ * rim, fine veins and a catch-light. Fixed colours (a lotus is pink whatever
+ * the event's accent is); every slot stays recolourable. None is a full-face
+ * mask: eyes, nose and mouth stay clear. */
+
+/** A smooth open curve through every control point (Catmull-Rom), `per` samples a span. */
+function flowPts(ctrl: Pt[], per = 12): Pt[] {
+  const out: Pt[] = [];
+  const at = (i: number): Pt => ctrl[Math.max(0, Math.min(ctrl.length - 1, i))];
+  const cr = (a: number, b: number, d: number, e: number, t: number): number =>
+    0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t);
+  for (let i = 0; i < ctrl.length - 1; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    for (let j = i === 0 ? 0 : 1; j <= per; j++) {
+      const t = j / per;
+      out.push({ x: cr(p0.x, p1.x, p2.x, p3.x, t), y: cr(p0.y, p1.y, p2.y, p3.y, t) });
+    }
+  }
+  return out;
+}
+
+/** `base` shifted by (dx, dy) eye-spans. */
+function shift(f: FaceFrame, base: Pt, dx: number, dy: number): Pt {
+  return { x: base.x + dx * f.eyeSpan, y: base.y + dy * f.eyeSpan };
+}
+
+/** +1 when a polyline's left-of-travel normal points away from `from` at its middle, else −1. */
+function awaySign(pts: Pt[], from: Pt): 1 | -1 {
+  const i = Math.floor(pts.length / 2);
+  const n = polyNormals(pts)[i];
+  return n.x * (pts[i].x - from.x) + n.y * (pts[i].y - from.y) >= 0 ? 1 : -1;
+}
+
+/** A petal from (0,0) pointing UP, `len` long, half-width `wid`: `round` 0 = pointed, 1 = paddle. */
+function petalPath(ctx: PaintContext, len: number, wid: number, round = 0): void {
+  const sx = wid * (0.72 + round * 0.5);
+  const sy = len * (0.7 + round * 0.3);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-wid, -len * 0.2, -sx, -sy, 0, -len);
+  ctx.bezierCurveTo(sx, -sy, wid, -len * 0.2, 0, 0);
+  ctx.closePath();
+}
+
+interface PetalLook { fill: string; heart: string; heartAlpha: number; rim: string; vein: string }
+
+/** One hand-painted petal: pigment, a lit heart at its base, a dark rim and three fine veins. */
+function paintedPetal(ctx: PaintContext, f: FaceFrame, len: number, wid: number, round: number, look: PetalLook): void {
+  soft(ctx, look.fill, edge(f, 0.35));
+  ctx.fillStyle = look.fill;
+  petalPath(ctx, len, wid, round);
+  ctx.fill();
+  hard(ctx);
+  ctx.save();
+  petalPath(ctx, len, wid, round);
+  ctx.clip();
+  softBlob(ctx, { x: 0, y: -len * 0.05 }, wid * 1.5, len * 0.62, look.heart, look.heartAlpha, 6);
+  ctx.restore();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = look.rim;
+  ctx.lineWidth = len * 0.03;
+  petalPath(ctx, len, wid, round);
+  ctx.stroke();
+  ctx.strokeStyle = look.vein;
+  ctx.lineWidth = len * 0.018;
+  ctx.beginPath();
+  ctx.moveTo(0, -len * 0.12);
+  ctx.lineTo(0, -len * 0.82);
+  for (const s of [-1, 1]) {
+    ctx.moveTo(0, -len * 0.14);
+    ctx.quadraticCurveTo(s * wid * 0.5, -len * 0.4, s * wid * 0.3, -len * 0.72);
+  }
+  ctx.stroke();
+}
+
+/** A bead of dew: a faint cast shadow, the drop, a rim and a catch-light. */
+function dewDrop(ctx: PaintContext, p: Pt, r: number): void {
+  ctx.fillStyle = 'rgba(20,10,30,0.22)';
+  dot(ctx, { x: p.x + r * 0.25, y: p.y + r * 0.35 }, r);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(236,250,255,0.6)';
+  dot(ctx, p, r);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = r * 0.22;
+  dot(ctx, p, r);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  dot(ctx, { x: p.x - r * 0.32, y: p.y - r * 0.34 }, r * 0.34);
+  ctx.fill();
+}
+
+/** A lotus in profile, rooted at `at`, opening UP along `rot`: three fanned rows and a cupped heart. */
+function lotusBloom(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, pink: string, gold: string): void {
+  const look: PetalLook = { fill: pink, heart: '#fff6f9', heartAlpha: 0.85, rim: 'rgba(150,24,84,0.6)', vein: 'rgba(255,255,255,0.5)' };
+  withTransform(ctx, at, rot, () => {
+    softBlob(ctx, { x: 0, y: -r * 0.4 }, r * 1.4, r * 1.2, pink, 0.24, 6);
+    const rows: [number, number, number, number][] = [[1.42, 0.82, 0.3, 0.3], [0.98, 0.98, 0.33, 0.18], [0.52, 1.1, 0.35, 0.08]];
+    for (const [a, len, wid, shade] of rows) {
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.rotate(a * s);
+        paintedPetal(ctx, f, r * len, r * wid, 0, look);
+        // Back rows sit in the bloom's own shadow.
+        ctx.globalAlpha = shade;
+        ctx.fillStyle = '#8a1350';
+        petalPath(ctx, r * len, r * wid, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    paintedPetal(ctx, f, r * 1.12, r * 0.38, 0, look);
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(s * 0.3);
+      paintedPetal(ctx, f, r * 0.72, r * 0.3, 0.15, look);
+      ctx.restore();
+    }
+    // Gold stamens peeping over the cup.
+    ctx.fillStyle = gold;
+    for (let i = -2; i <= 2; i++) {
+      dot(ctx, { x: i * r * 0.1, y: -r * (0.06 + (2 - Math.abs(i)) * 0.035) }, r * 0.04);
+      ctx.fill();
+    }
+  });
+}
+
+/** A lotus bud: three closed petals on a green calyx. */
+function lotusBud(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, pink: string, green: string): void {
+  const look: PetalLook = { fill: pink, heart: '#fff6f9', heartAlpha: 0.7, rim: 'rgba(150,24,84,0.6)', vein: 'rgba(255,255,255,0.45)' };
+  withTransform(ctx, at, rot, () => {
+    for (const a of [-0.28, 0.28, 0]) {
+      ctx.save();
+      ctx.rotate(a);
+      paintedPetal(ctx, f, r, r * 0.3, 0, look);
+      ctx.restore();
+    }
+    ctx.fillStyle = green;
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(s * 0.75);
+      petalPath(ctx, r * 0.34, r * 0.14, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
+/** A lily pad seen at a slant: a notched disc, a shaded half, radial veins. */
+function lotusPad(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, green: string): void {
+  withTransform(ctx, at, rot, () => {
+    ctx.scale(1, 0.62);
+    const disc = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, -Math.PI / 2 + 0.24, Math.PI * 1.5 - 0.24);
+      ctx.closePath();
+    };
+    soft(ctx, green, edge(f, 0.5));
+    ctx.fillStyle = green;
+    disc();
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    disc();
+    ctx.clip();
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#06301a';
+    ctx.fillRect(-r, 0, r * 2, r);
+    ctx.restore();
+    softBlob(ctx, { x: -r * 0.3, y: -r * 0.38 }, r * 0.5, r * 0.34, '#dcffc8', 0.42, 5);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(224,255,204,0.6)';
+    ctx.lineWidth = r * 0.035;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + 0.55 + (i * (Math.PI * 2 - 1.1)) / 7;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(10,60,30,0.6)';
+    ctx.lineWidth = r * 0.045;
+    disc();
+    ctx.stroke();
+  });
+}
+
+function lotusGarland(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const pink = c(colors, 0, '#f48fb1');
+  const green = c(colors, 1, '#3f8f5a');
+  const gold = c(colors, 2, '#e2b65a');
+  const L = sided(f, 'L');
+  const R = sided(f, 'R');
+  const rand = rng(0x10705);
+  const top = lerpPt(L.temple, L.browOuter, 0.45);
+  const bigAt = shift(f, L.cheekbone, 0.01, -0.02);
+  const smallAt = shift(f, lerpPt(L.cheek, L.cheekLow, 0.5), 0.08, 0.01);
+  const budAt = shift(f, L.eyeOuter, -0.3, 0.04);
+  const stem = flowPts([shift(f, top, 0.05, -0.12), top, budAt, bigAt, shift(f, L.cheek, -0.04, 0.11), smallAt, shift(f, smallAt, 0.1, -0.03)], 10);
+  const echoAt = shift(f, R.cheekbone, -0.02, -0.1);
+  const echoStem = flowPts([shift(f, echoAt, 0.08, -0.2), shift(f, echoAt, 0.1, -0.08), echoAt, shift(f, echoAt, -0.1, 0.07)], 10);
+
+  // Pads first: everything else floats over them.
+  const pads: [Pt, number, number][] = [
+    [shift(f, bigAt, -0.09, 0.1), 0.085, -0.3],
+    [shift(f, top, -0.07, 0.1), 0.06, 0.2],
+    [shift(f, smallAt, -0.03, 0.075), 0.055, 0.4],
+    [shift(f, budAt, -0.02, 0.1), 0.045, -0.5],
+    [shift(f, echoAt, 0.07, 0.07), 0.06, 0.3],
+  ];
+  for (const [p, r, rot] of pads) lotusPad(ctx, f, p, E * r, rot, green);
+
+  // The stem, with a light edge and a curl at each end.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [line, curlDir] of [[stem, 1], [echoStem, -1]] as const) {
+    ctx.strokeStyle = green;
+    ctx.lineWidth = E * 0.013;
+    polylinePath(ctx, line);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(214,255,196,0.55)';
+    ctx.lineWidth = E * 0.004;
+    polylinePath(ctx, offsetPts(line, E * 0.003));
+    ctx.stroke();
+    ctx.strokeStyle = green;
+    ctx.lineWidth = E * 0.009;
+    const tip = line[line.length - 1];
+    polylinePath(ctx, spiralPts({ x: tip.x, y: tip.y - E * 0.03 }, E * 0.03, E * 0.006, Math.PI / 2, 1.2, curlDir, 22));
+    ctx.stroke();
+  }
+
+  lotusBud(ctx, f, budAt, E * 0.075, -1.05, pink, green);
+  lotusBud(ctx, f, shift(f, smallAt, 0.1, -0.03), E * 0.05, 1.2, pink, green);
+  lotusBud(ctx, f, shift(f, echoAt, 0.08, -0.2), E * 0.055, 0.5, pink, green);
+  lotusBloom(ctx, f, top, E * 0.11, -0.2, pink, gold);
+  lotusBloom(ctx, f, smallAt, E * 0.088, 0.5, pink, gold);
+  lotusBloom(ctx, f, bigAt, E * 0.16, -0.32, pink, gold);
+  lotusBloom(ctx, f, echoAt, E * 0.095, 0.3, pink, gold);
+
+  // Gold leaf drifting along the garland, then dew.
+  const LS = arcLengths(stem);
+  for (let i = 0; i < 13; i++) {
+    const { p } = along(stem, LS, 0.04 + (i / 12) * 0.92);
+    const q = { x: p.x - E * (0.05 + rand() * 0.1), y: p.y + (rand() - 0.5) * E * 0.14 };
+    goldLeaf(ctx, f, q, E * (0.012 + rand() * 0.012), rand() * Math.PI, gold, rand);
+  }
+  for (let i = 0; i < 4; i++) {
+    const q = { x: echoAt.x + E * (0.04 + rand() * 0.12), y: echoAt.y + (rand() - 0.6) * E * 0.2 };
+    goldLeaf(ctx, f, q, E * (0.01 + rand() * 0.01), rand() * Math.PI, gold, rand);
+  }
+  for (const [base, dx, dy] of [[bigAt, 0.12, -0.02], [bigAt, -0.13, 0.02], [top, 0.1, 0.01], [smallAt, -0.07, -0.05], [echoAt, -0.09, -0.02]] as const) {
+    dewDrop(ctx, shift(f, base, dx, dy), E * 0.011);
+  }
+  hard(ctx);
+}
+
+type LanternShape = 'round' | 'oval' | 'drop';
+
+/** One lit silk lantern hanging from (0,0) of the current transform, half-width `s`. */
+function silkLantern(ctx: PaintContext, f: FaceFrame, s: number, col: string, shape: LanternShape, gold: string, tassel: boolean): void {
+  const top = s * 0.45;
+  const rx = shape === 'oval' ? s * 0.72 : s;
+  const h = shape === 'round' ? s * 1.75 : s * 2.3;
+  const y0 = top + s * 0.22;
+  const cy = y0 + h / 2;
+  const body = (k = 1): void => {
+    if (shape === 'drop') {
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.3 * k, y0);
+      ctx.bezierCurveTo(-s * 1.3 * k, y0 + h * 0.22, -s * 1.0 * k, y0 + h * 0.78, -s * 0.22 * k, y0 + h);
+      ctx.lineTo(s * 0.22 * k, y0 + h);
+      ctx.bezierCurveTo(s * 1.0 * k, y0 + h * 0.78, s * 1.3 * k, y0 + h * 0.22, s * 0.3 * k, y0);
+      ctx.closePath();
+    } else {
+      ellipseAt(ctx, { x: 0, y: cy }, rx * k, h / 2);
+    }
+  };
+  softBlob(ctx, { x: 0, y: cy }, s * 2.5, s * 2.5, col, 0.5, 8);
+  softBlob(ctx, { x: 0, y: cy }, s * 1.5, s * 1.5, '#ffe9a8', 0.3, 5);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = s * 0.08;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, top);
+  ctx.stroke();
+  soft(ctx, col, edge(f, 1.2));
+  ctx.fillStyle = col;
+  body();
+  ctx.fill();
+  hard(ctx);
+  // The candle inside: a warm core, a shaded foot, then the bamboo ribs.
+  ctx.save();
+  body();
+  ctx.clip();
+  softBlob(ctx, { x: 0, y: cy + h * 0.06 }, rx * 0.8, h * 0.42, '#fff3c2', 0.75, 6);
+  ctx.globalAlpha = 0.26;
+  ctx.fillStyle = '#3a0612';
+  ctx.fillRect(-s * 1.4, cy + h * 0.28, s * 2.8, h * 0.3);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(70,8,20,0.42)';
+  ctx.lineWidth = s * 0.05;
+  for (const k of [0.36, 0.7]) {
+    body(k);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, y0);
+  ctx.lineTo(0, y0 + h);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(60,6,16,0.55)';
+  ctx.lineWidth = s * 0.06;
+  body();
+  ctx.stroke();
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  ctx.fillStyle = '#ffffff';
+  ellipseAt(ctx, { x: -rx * 0.46, y: cy - h * 0.14 }, rx * 0.11, h * 0.2, 0.16);
+  ctx.fill();
+  ctx.restore();
+  // Brass caps and a silk tassel.
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  ctx.rect(-s * 0.34, top, s * 0.68, s * 0.26);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.rect(-s * 0.27, y0 + h - s * 0.05, s * 0.54, s * 0.2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,250,220,0.7)';
+  ctx.beginPath();
+  ctx.rect(-s * 0.34, top, s * 0.68, s * 0.07);
+  ctx.fill();
+  if (!tassel) return;
+  const b = y0 + h + s * 0.15;
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = s * 0.07;
+  ctx.beginPath();
+  ctx.moveTo(0, b);
+  ctx.lineTo(0, b + s * 0.3);
+  ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.1, b + s * 0.3);
+  ctx.lineTo(s * 0.1, b + s * 0.3);
+  ctx.lineTo(s * 0.2, b + s * 0.95);
+  ctx.lineTo(-s * 0.2, b + s * 0.95);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = gold;
+  dot(ctx, { x: 0, y: b + s * 0.3 }, s * 0.11);
+  ctx.fill();
+}
+
+function lanternFestival(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const cols = [c(colors, 0, '#e23a2e'), c(colors, 1, '#ffb347'), c(colors, 2, '#2ec4c6')];
+  const gold = '#f0cf7a';
+  const L = sided(f, 'L');
+  const R = sided(f, 'R');
+  const browTop = Math.min(L.brow.y, R.brow.y);
+  const low = browTop - E * 0.24;
+  const pinY = low - E * 0.07;
+  const pins: Pt[] = [
+    lerpPt(L.temple, L.browOuter, 0.3),
+    { x: lerpPt(L.browOuter, f.browMid, 0.42).x, y: pinY },
+    { x: f.browMid.x, y: pinY - E * 0.02 },
+    { x: lerpPt(R.browOuter, f.browMid, 0.42).x, y: pinY },
+    lerpPt(R.temple, R.browOuter, 0.3),
+  ];
+  const swags = pins.slice(0, -1).map((a, i) => {
+    const b = pins[i + 1];
+    const end = i === 0 || i === pins.length - 2;
+    const dip = end ? (a.y + b.y) / 2 + E * 0.03 : low;
+    return { a, b, ctrl: { x: (a.x + b.x) / 2, y: 2 * dip - (a.y + b.y) / 2 }, end };
+  });
+  // The strand runs on down the right temple to the cheekbone.
+  const drop = flowPts([pins[4], shift(f, R.browOuter, 0.25, 0.02), shift(f, R.eyeOuter, 0.34, 0.06), shift(f, R.eyeOuter, 0.28, 0.24), shift(f, R.cheekbone, -0.03, 0.02)], 12);
+  const wire = swags.flatMap((sw, i) => quadPts(sw.a, sw.ctrl, sw.b, 18).slice(i === 0 ? 0 : 1));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const line of [wire, drop]) {
+    ctx.strokeStyle = '#5a3418';
+    ctx.lineWidth = E * 0.011;
+    polylinePath(ctx, line);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,226,160,0.65)';
+    ctx.lineWidth = E * 0.0035;
+    polylinePath(ctx, offsetPts(line, -E * 0.002));
+    ctx.stroke();
+  }
+  ctx.fillStyle = gold;
+  for (const p of pins) {
+    dot(ctx, p, E * 0.011);
+    ctx.fill();
+  }
+  const rand = rng(0x1a47e2);
+  const shapes: LanternShape[] = ['drop', 'round', 'oval'];
+  let n = 0;
+  swags.forEach((sw) => {
+    const stops: [number, number][] = sw.end ? [[0.42, 0.045], [0.78, 0.04]] : [[0.2, 0.041], [0.52, 0.051], [0.83, 0.043]];
+    for (const [t, s] of stops) {
+      const p = quadPt(sw.a, sw.ctrl, sw.b, t);
+      const i = n++;
+      withTransform(ctx, p, (rand() - 0.5) * 0.22, () => silkLantern(ctx, f, E * s, cols[i % 3], shapes[(i * 2) % 3], gold, true));
+    }
+  });
+  // Three lanterns threaded on the temple strand, like beads.
+  const DL = arcLengths(drop);
+  [0.2, 0.5, 0.8].forEach((t, j) => {
+    const { p, i } = along(drop, DL, t);
+    const rot = angleOf(drop[i - 1], drop[i]) - Math.PI / 2;
+    const s = E * (0.056 - j * 0.004);
+    withTransform(ctx, p, rot, () => {
+      ctx.translate(0, -s * 1.6);
+      silkLantern(ctx, f, s, cols[(j + 1) % 3], shapes[j % 3], gold, false);
+    });
+  });
+  // The strand's own tassel, and embers drifting up from the lights.
+  const tip = drop[drop.length - 1];
+  ctx.fillStyle = cols[0];
+  taperPath(ctx, { x: tip.x, y: tip.y + E * 0.07 }, tip, E * 0.04, 0);
+  ctx.fill();
+  ctx.fillStyle = gold;
+  dot(ctx, tip, E * 0.011);
+  ctx.fill();
+  ctx.fillStyle = '#fff1c4';
+  for (let i = 0; i < 9; i++) {
+    const { p } = along(wire, arcLengths(wire), 0.08 + rand() * 0.84);
+    glint(ctx, { x: p.x + (rand() - 0.5) * E * 0.1, y: p.y - E * (0.03 + rand() * 0.07) }, E * (0.008 + rand() * 0.008), rand());
+  }
+  hard(ctx);
+}
+
+/** A moth orchid face-on: three sepals, two broad petals, a deep lip and a gold throat. */
+function orchid(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, petal: string, lip: string, pale: boolean): void {
+  const look: PetalLook = pale
+    ? { fill: petal, heart: lip, heartAlpha: 0.34, rim: 'rgba(110,60,150,0.5)', vein: 'rgba(140,80,180,0.32)' }
+    : { fill: petal, heart: '#ffffff', heartAlpha: 0.5, rim: 'rgba(60,10,90,0.6)', vein: 'rgba(255,255,255,0.42)' };
+  withTransform(ctx, at, rot, () => {
+    softBlob(ctx, { x: 0, y: 0 }, r * 1.25, r * 1.25, petal, pale ? 0.1 : 0.2, 5);
+    for (const a of [0, 2.15, -2.15]) {
+      ctx.save();
+      ctx.rotate(a);
+      paintedPetal(ctx, f, r, r * 0.3, 0.3, look);
+      ctx.restore();
+    }
+    for (const a of [-1.2, 1.2]) {
+      ctx.save();
+      ctx.rotate(a);
+      paintedPetal(ctx, f, r * 0.96, r * 0.54, 1, look);
+      ctx.restore();
+    }
+    // The lip points down: two side lobes, a long middle lobe, then the throat.
+    ctx.save();
+    ctx.rotate(Math.PI);
+    soft(ctx, lip, edge(f, 0.3));
+    ctx.fillStyle = lip;
+    for (const [a, len, wid] of [[-0.95, 0.3, 0.15], [0.95, 0.3, 0.15], [0, 0.52, 0.2]] as const) {
+      ctx.save();
+      ctx.rotate(a);
+      petalPath(ctx, r * len, r * wid, 0.7);
+      ctx.fill();
+      if (!pale) {
+        ctx.globalAlpha = 0.38;
+        ctx.fillStyle = '#35004d';
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.fillStyle = lip;
+    }
+    hard(ctx);
+    ctx.fillStyle = '#ffd54a';
+    ellipseAt(ctx, { x: 0, y: -r * 0.16 }, r * 0.07, r * 0.11);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(160,20,60,0.85)';
+    for (const [dx, dy] of [[-0.03, -0.14], [0.03, -0.19], [0, -0.24], [-0.04, -0.3], [0.04, -0.33]]) {
+      dot(ctx, { x: dx * r, y: dy * r }, r * 0.014);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(40,10,60,0.3)';
+    dot(ctx, { x: r * 0.015, y: r * 0.03 }, r * 0.1);
+    ctx.fill();
+    ctx.fillStyle = '#fffaf0';
+    dot(ctx, { x: 0, y: 0 }, r * 0.085);
+    ctx.fill();
+  });
+}
+
+function orchidVine(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const purple = c(colors, 0, '#9b4fd1');
+  const white = c(colors, 1, '#fbf4ff');
+  const green = c(colors, 2, '#3d8b5f');
+  const L = sided(f, 'L');
+  const R = sided(f, 'R');
+  const bigAt = shift(f, R.eyeOuter, 0.3, -0.13);
+  const whiteAt = shift(f, R.cheekbone, -0.01, -0.04);
+  const smallAt = shift(f, R.cheek, 0.02, 0.07);
+  const vine = flowPts([shift(f, R.browOuter, -0.04, -0.21), shift(f, R.browOuter, 0.12, -0.13), bigAt, shift(f, R.eyeOuter, 0.36, 0.1), whiteAt, shift(f, R.cheek, 0.1, 0.09), smallAt, shift(f, R.cheek, -0.1, 0.1)], 10);
+  const curl = curlFrom(vine, E * 0.04, shift(f, R.cheek, -0.1, -0.1), 0.85);
+  const echoAt = shift(f, L.cheekbone, 0.03, -0.1);
+  const echo = flowPts([shift(f, echoAt, -0.1, -0.2), shift(f, echoAt, -0.12, -0.08), echoAt, shift(f, echoAt, 0.09, 0.09)], 10);
+  const echoCurl = curlFrom(echo, E * 0.032, shift(f, echoAt, 0.2, 0), 0.8);
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Leaves first, then the vine over their stalks.
+  const leaves: [Pt, number, number][] = [
+    [shift(f, R.eyeOuter, 0.36, 0.1), 0.16, 0.9],
+    [shift(f, R.cheek, 0.1, 0.09), 0.13, 1.9],
+    [shift(f, R.browOuter, 0.12, -0.13), 0.1, -0.9],
+    [shift(f, echoAt, -0.12, -0.08), 0.1, 2.4],
+  ];
+  for (const [p, len, ang] of leaves) {
+    const tip = { x: p.x + Math.cos(ang) * E * len, y: p.y + Math.sin(ang) * E * len };
+    soft(ctx, green, edge(f, 0.4));
+    ctx.fillStyle = green;
+    taperPath(ctx, p, tip, E * len * 0.34, 0.22);
+    ctx.fill();
+    hard(ctx);
+    ctx.strokeStyle = 'rgba(214,255,206,0.6)';
+    ctx.lineWidth = E * 0.004;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(lerpPt(p, tip, 0.85).x, lerpPt(p, tip, 0.85).y);
+    ctx.stroke();
+  }
+  for (const line of [[...vine, ...curl.pts], [...echo, ...echoCurl.pts]]) {
+    ctx.strokeStyle = green;
+    ctx.lineWidth = E * 0.012;
+    polylinePath(ctx, line);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(214,255,206,0.5)';
+    ctx.lineWidth = E * 0.0035;
+    polylinePath(ctx, offsetPts(line, E * 0.003));
+    ctx.stroke();
+  }
+  // Fine tendrils spiralling off the vine.
+  ctx.strokeStyle = green;
+  ctx.lineWidth = E * 0.006;
+  const VL = arcLengths(vine);
+  for (const [t, dir] of [[0.3, 1], [0.6, -1], [0.82, 1]] as const) {
+    const { p } = along(vine, VL, t);
+    polylinePath(ctx, spiralPts({ x: p.x + E * 0.03, y: p.y + dir * E * 0.02 }, E * 0.035, E * 0.004, Math.PI, 1.3, dir, 22));
+    ctx.stroke();
+  }
+  // Buds at the growing tip, smallest last.
+  const budLook: PetalLook = { fill: purple, heart: '#ffffff', heartAlpha: 0.45, rim: 'rgba(60,10,90,0.6)', vein: 'rgba(255,255,255,0.35)' };
+  for (const [t, r, rot] of [[0, 0.04, -0.9], [0.07, 0.05, -0.2], [0.14, 0.06, 0.5]] as const) {
+    const { p } = along(vine, VL, t);
+    withTransform(ctx, p, rot, () => {
+      paintedPetal(ctx, f, E * r, E * r * 0.42, 0.8, budLook);
+      ctx.fillStyle = green;
+      dot(ctx, { x: 0, y: 0 }, E * r * 0.2);
+      ctx.fill();
+    });
+  }
+  orchid(ctx, f, smallAt, E * 0.078, 0.5, purple, purple, false);
+  orchid(ctx, f, whiteAt, E * 0.105, 0.25, white, purple, true);
+  orchid(ctx, f, bigAt, E * 0.125, -0.2, purple, purple, false);
+  orchid(ctx, f, echoAt, E * 0.07, -0.3, white, purple, true);
+  const rand = rng(0x0c41d);
+  const dewAt: Pt[] = [
+    shift(f, bigAt, -0.07, 0.15), shift(f, bigAt, 0.1, 0.13), shift(f, whiteAt, 0.12, 0.05), shift(f, whiteAt, -0.12, 0.08),
+    shift(f, smallAt, 0.08, -0.07), shift(f, smallAt, -0.02, 0.1), shift(f, R.browOuter, 0.02, -0.12), shift(f, echoAt, 0.08, -0.03), shift(f, echoAt, -0.06, 0.1),
+  ];
+  for (const p of dewAt) dewDrop(ctx, p, E * (0.008 + rand() * 0.007));
+  hard(ctx);
+}
+
+/** A flaming pearl: a glow, three licks of flame, the pearl and its catch-light. */
+function flamePearl(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, lean: number, pearl: string, red: string): void {
+  softBlob(ctx, at, r * 2.6, r * 2.6, '#ffb347', 0.5, 7);
+  for (const [a, len, col] of [[-1.9 + lean, 2.6, red], [-1.3 + lean, 3.1, red], [-0.8 + lean, 2.2, red], [-1.45 + lean, 2.0, '#ffb347']] as const) {
+    const tip = { x: at.x + Math.cos(a) * r * len, y: at.y + Math.sin(a) * r * len };
+    soft(ctx, col, edge(f, 0.5));
+    ctx.fillStyle = col;
+    taperPath(ctx, at, tip, r * 1.3, 0.28);
+    ctx.fill();
+  }
+  soft(ctx, pearl, edge(f, 0.6));
+  ctx.fillStyle = pearl;
+  dot(ctx, at, r);
+  ctx.fill();
+  hard(ctx);
+  ctx.strokeStyle = 'rgba(150,90,10,0.55)';
+  ctx.lineWidth = r * 0.12;
+  polylinePath(ctx, spiralPts(at, r * 0.7, r * 0.1, 0.4, 1.1, 1, 18));
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  dot(ctx, { x: at.x - r * 0.34, y: at.y - r * 0.36 }, r * 0.26);
+  ctx.fill();
+}
+
+function goldenDragon(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const gold = c(colors, 0, '#e3a72f');
+  const red = c(colors, 1, '#d6282f');
+  const pearl = c(colors, 2, '#fff3c4');
+  const ink = 'rgba(104,52,4,0.8)';
+  const L = sided(f, 'L');
+  const eye = eyeCentre(f, 'L');
+  // Tail under the eye, round the outer corner, over the brow; the head looks to the forehead's centre.
+  const spine = flowPts([
+    shift(f, L.eyeInner, -0.12, 0.21), shift(f, L.eyeBot, -0.08, 0.23), shift(f, L.eyeOuter, -0.2, 0.2),
+    shift(f, L.eyeOuter, -0.36, 0.02), shift(f, L.browOuter, -0.2, -0.11), shift(f, L.browOuter, 0.0, -0.25),
+    shift(f, L.brow, -0.02, -0.21), shift(f, L.brow, 0.14, -0.19),
+  ], 14);
+  const SL = arcLengths(spine);
+  const total = SL[SL.length - 1] || 1;
+  const N = polyNormals(spine);
+  const out = awaySign(spine, eye);
+  const widthAt = (t: number): number => E * (0.014 + 0.086 * Math.min(1, t / 0.55) ** 0.8) * (t > 0.9 ? 1 - (t - 0.9) * 1.5 : 1);
+  const body = (): void => ribbonPath(ctx, spine, (t) => widthAt(t));
+  const station = (t: number): { p: Pt; n: Pt; h: number; hw: number } => {
+    const { p, i } = along(spine, SL, t);
+    return { p, n: { x: N[i].x * out, y: N[i].y * out }, h: angleOf(spine[i - 1], spine[i]), hw: widthAt(t) / 2 };
+  };
+
+  // A warm haze under the whole beast.
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  soft(ctx, gold, edge(f, 3));
+  ctx.fillStyle = gold;
+  body();
+  ctx.fill();
+  ctx.restore();
+  hard(ctx);
+
+  // Dorsal fins, raked back toward the tail.
+  soft(ctx, red, edge(f, 0.3));
+  ctx.fillStyle = red;
+  for (let t = 0.08; t < 0.9; t += (E * 0.042) / total) {
+    const { p, n, h, hw } = station(t);
+    const k = Math.min(1, t / 0.3);
+    const base = { x: p.x + n.x * hw * 0.7, y: p.y + n.y * hw * 0.7 };
+    const fwd = { x: Math.cos(h), y: Math.sin(h) };
+    ctx.beginPath();
+    ctx.moveTo(base.x + fwd.x * E * 0.02, base.y + fwd.y * E * 0.02);
+    ctx.lineTo(base.x + n.x * (hw * 0.3 + E * 0.036 * k) - fwd.x * E * 0.018, base.y + n.y * (hw * 0.3 + E * 0.036 * k) - fwd.y * E * 0.018);
+    ctx.lineTo(base.x - fwd.x * E * 0.016, base.y - fwd.y * E * 0.016);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // The tail's flame tuft.
+  const tail = station(0.001);
+  for (const a of [-0.5, 0, 0.5]) {
+    const ang = tail.h + Math.PI + a;
+    taperPath(ctx, tail.p, { x: tail.p.x + Math.cos(ang) * E * 0.07, y: tail.p.y + Math.sin(ang) * E * 0.07 }, E * 0.03, 0.3 * (a || 0.4));
+    ctx.fill();
+  }
+  hard(ctx);
+
+  // Two legs on the inside of the curl, each with three claws.
+  for (const t of [0.34, 0.7]) {
+    const { p, n, h, hw } = station(t);
+    const knee = { x: p.x - n.x * (hw + E * 0.03) + Math.cos(h) * E * 0.02, y: p.y - n.y * (hw + E * 0.03) + Math.sin(h) * E * 0.02 };
+    const foot = { x: knee.x - n.x * E * 0.012 + Math.cos(h) * E * 0.035, y: knee.y - n.y * E * 0.012 + Math.sin(h) * E * 0.035 };
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = E * 0.03;
+    polylinePath(ctx, [p, knee, foot]);
+    ctx.stroke();
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = E * 0.022;
+    polylinePath(ctx, [p, knee, foot]);
+    ctx.stroke();
+    ctx.fillStyle = pearl;
+    for (const a of [-0.6, 0, 0.6]) {
+      const ang = h + a - out * 0.5;
+      taperPath(ctx, foot, { x: foot.x + Math.cos(ang) * E * 0.03, y: foot.y + Math.sin(ang) * E * 0.03 }, E * 0.012, 0.3);
+      ctx.fill();
+    }
+  }
+
+  // The body: gold, a pale belly, a shaded back, then the scales.
+  soft(ctx, gold, edge(f, 0.4));
+  ctx.fillStyle = gold;
+  body();
+  ctx.fill();
+  hard(ctx);
+  ctx.save();
+  body();
+  ctx.clip();
+  ctx.globalAlpha = 0.6;
+  ctx.fillStyle = '#fff0b8';
+  ribbonPath(ctx, offsetPts(spine, (t) => -out * widthAt(t) * 0.36), (t) => widthAt(t) * 0.3);
+  ctx.fill();
+  ctx.globalAlpha = 0.32;
+  ctx.fillStyle = '#7a3a00';
+  ribbonPath(ctx, offsetPts(spine, (t) => out * widthAt(t) * 0.4), (t) => widthAt(t) * 0.24);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  let row = 0;
+  for (let t = 0.05; t < 0.95; t += (E * 0.026) / total) {
+    const { p, h, hw } = station(t);
+    const lanes = hw < E * 0.014 ? [0] : row % 2 === 0 ? [-0.62, 0, 0.62] : [-0.31, 0.31];
+    const rr = Math.max(hw * 0.36, E * 0.006);
+    withTransform(ctx, p, h, () => {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = E * 0.0055;
+      for (const k of lanes) {
+        ctx.beginPath();
+        ctx.arc(0, k * hw, rr, Math.PI / 2, Math.PI * 1.5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,246,205,0.7)';
+      for (const k of lanes) {
+        dot(ctx, { x: -rr * 0.35, y: k * hw - rr * 0.25 }, rr * 0.2);
+        ctx.fill();
+      }
+    });
+    row++;
+  }
+  ctx.restore();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = E * 0.006;
+  ctx.lineJoin = 'round';
+  body();
+  ctx.stroke();
+
+  // The head.
+  const n = spine.length;
+  const headAt = spine[n - 1];
+  const u = E * 0.085;
+  withTransform(ctx, headAt, angleOf(spine[n - 5], headAt), () => {
+    ctx.translate(-u * 0.2, 0);
+    const q = (x: number, y: number): Pt => ({ x: x * u, y: y * u });
+    // Mane and beard behind the skull.
+    soft(ctx, red, edge(f, 0.3));
+    ctx.fillStyle = red;
+    for (const [fx, fy, tx, ty] of [[-0.3, -0.5, -1.9, -1.15], [-0.5, -0.1, -2.1, -0.35], [-0.5, 0.3, -1.8, 0.55], [0.1, 0.5, -0.5, 1.25], [0.5, 0.45, 0.35, 1.1]]) {
+      taperPath(ctx, q(fx, fy), q(tx, ty), u * 0.55, 0.22);
+      ctx.fill();
+    }
+    hard(ctx);
+    // Antlers.
+    ctx.fillStyle = pearl;
+    for (const [fx, fy, tx, ty, w] of [[-0.2, -0.6, -1.3, -1.65, 0.24], [-0.75, -1.15, -0.55, -1.75, 0.14], [0.1, -0.65, -0.35, -1.6, 0.2]]) {
+      taperPath(ctx, q(fx, fy), q(tx, ty), u * w, -0.14);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = u * 0.035;
+      ctx.stroke();
+    }
+    // Open mouth, lower jaw, skull.
+    ctx.fillStyle = '#8f0f1c';
+    ctx.beginPath();
+    ctx.moveTo(q(0.35, 0.25).x, q(0.35, 0.25).y);
+    ctx.lineTo(q(1.7, 0.0).x, q(1.7, 0.0).y);
+    ctx.lineTo(q(1.45, 0.5).x, q(1.45, 0.5).y);
+    ctx.closePath();
+    ctx.fill();
+    const jaw = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(q(0.3, 0.3).x, q(0.3, 0.3).y);
+      ctx.bezierCurveTo(q(0.8, 0.42).x, q(0.8, 0.42).y, q(1.2, 0.5).x, q(1.2, 0.5).y, q(1.5, 0.4).x, q(1.5, 0.4).y);
+      ctx.bezierCurveTo(q(1.35, 0.68).x, q(1.35, 0.68).y, q(0.6, 0.8).x, q(0.6, 0.8).y, q(-0.3, 0.62).x, q(-0.3, 0.62).y);
+      ctx.closePath();
+    };
+    const skull = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(q(-0.85, -0.5).x, q(-0.85, -0.5).y);
+      ctx.bezierCurveTo(q(-0.3, -0.9).x, q(-0.3, -0.9).y, q(0.3, -0.85).x, q(0.3, -0.85).y, q(0.6, -0.52).x, q(0.6, -0.52).y);
+      ctx.bezierCurveTo(q(0.95, -0.42).x, q(0.95, -0.42).y, q(1.25, -0.55).x, q(1.25, -0.55).y, q(1.55, -0.45).x, q(1.55, -0.45).y);
+      ctx.bezierCurveTo(q(1.85, -0.4).x, q(1.85, -0.4).y, q(1.9, -0.05).x, q(1.9, -0.05).y, q(1.65, 0.03).x, q(1.65, 0.03).y);
+      ctx.bezierCurveTo(q(1.2, 0.08).x, q(1.2, 0.08).y, q(0.8, 0.1).x, q(0.8, 0.1).y, q(0.4, 0.3).x, q(0.4, 0.3).y);
+      ctx.bezierCurveTo(q(0.1, 0.55).x, q(0.1, 0.55).y, q(-0.5, 0.65).x, q(-0.5, 0.65).y, q(-0.9, 0.45).x, q(-0.9, 0.45).y);
+      ctx.closePath();
+    };
+    for (const shape of [jaw, skull]) {
+      soft(ctx, gold, edge(f, 0.3));
+      ctx.fillStyle = gold;
+      shape();
+      ctx.fill();
+      hard(ctx);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = u * 0.06;
+      shape();
+      ctx.stroke();
+    }
+    ctx.save();
+    skull();
+    ctx.clip();
+    softBlob(ctx, q(0.2, -0.6), u * 0.8, u * 0.3, '#fff0b8', 0.6, 5);
+    softBlob(ctx, q(-0.3, 0.4), u * 0.8, u * 0.35, '#7a3a00', 0.35, 5);
+    ctx.restore();
+    // Teeth, nostril, the eye under a red brow.
+    ctx.fillStyle = '#ffffff';
+    for (const x of [0.75, 1.05, 1.35]) {
+      ctx.beginPath();
+      ctx.moveTo(q(x - 0.08, 0.08).x, q(x - 0.08, 0.08).y);
+      ctx.lineTo(q(x + 0.08, 0.06).x, q(x + 0.08, 0.06).y);
+      ctx.lineTo(q(x + 0.02, 0.26).x, q(x + 0.02, 0.26).y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(70,30,0,0.85)';
+    ellipseAt(ctx, q(1.62, -0.22), u * 0.07, u * 0.045, -0.4);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ellipseAt(ctx, q(0.42, -0.36), u * 0.2, u * 0.15, 0.2);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = u * 0.04;
+    ctx.stroke();
+    ctx.fillStyle = '#1a0d00';
+    dot(ctx, q(0.47, -0.35), u * 0.09);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    dot(ctx, q(0.44, -0.39), u * 0.03);
+    ctx.fill();
+    ctx.fillStyle = red;
+    taperPath(ctx, q(0.85, -0.52), q(-0.25, -0.9), u * 0.26, -0.2);
+    ctx.fill();
+    // Whiskers: one swept up and forward, one trailing down.
+    ctx.lineCap = 'round';
+    for (const [cx, cy, ex, ey] of [[2.6, 0.2, 2.9, -1.0], [2.3, 0.35, 2.2, 1.05]]) {
+      for (const [col, w] of [[ink, 0.13], [gold, 0.08]] as const) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = u * w;
+        ctx.beginPath();
+        ctx.moveTo(q(1.6, -0.12).x, q(1.6, -0.12).y);
+        ctx.quadraticCurveTo(q(cx, cy).x, q(cx, cy).y, q(ex, ey).x, q(ex, ey).y);
+        ctx.stroke();
+      }
+    }
+  });
+
+  // The pearl it chases, two smaller ones, and gold dust in its wake.
+  const headDir = angleOf(spine[n - 5], headAt);
+  const pearlAt = { x: headAt.x + Math.cos(headDir) * u * 2.9 + Math.sin(headDir) * u * 0.9, y: headAt.y + Math.sin(headDir) * u * 2.9 - Math.cos(headDir) * u * 0.9 };
+  flamePearl(ctx, f, pearlAt, E * 0.03, 0, pearl, red);
+  flamePearl(ctx, f, shift(f, L.cheekbone, 0.04, 0.09), E * 0.016, -0.3, pearl, red);
+  flamePearl(ctx, f, shift(f, L.temple, 0.08, -0.02), E * 0.014, 0.2, pearl, red);
+  const rand = rng(0xd7a60);
+  ctx.fillStyle = '#ffe9a8';
+  for (let i = 0; i < 12; i++) {
+    const { p, n: nn } = station(0.05 + rand() * 0.85);
+    const d = E * (0.07 + rand() * 0.06);
+    glint(ctx, { x: p.x + nn.x * d, y: p.y + nn.y * d }, E * (0.007 + rand() * 0.008), rand());
+  }
+  hard(ctx);
+}
+
+type Roof = 'flat' | 'step' | 'spire' | 'slant' | 'mast';
+/** [width, height, roof] of each tower, inner cheek to outer; heights in eye-spans. */
+const HARBOUR_SKYLINE: [number, number, Roof][] = [
+  [0.05, 0.022, 'flat'], [0.07, 0.05, 'flat'], [0.05, 0.038, 'step'], [0.08, 0.08, 'mast'], [0.06, 0.05, 'flat'],
+  [0.09, 0.108, 'slant'], [0.05, 0.066, 'flat'], [0.1, 0.118, 'spire'], [0.07, 0.058, 'step'], [0.08, 0.086, 'mast'],
+  [0.06, 0.04, 'flat'], [0.07, 0.06, 'slant'], [0.06, 0.024, 'flat'],
+];
+
+/** A tube of neon along a polyline: a wide haze, the coloured glass, a white-hot core. */
+function neonLine(ctx: PaintContext, f: FaceFrame, pts: Pt[], col: string, w: number): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = w * 3.2;
+  polylinePath(ctx, pts);
+  ctx.stroke();
+  ctx.restore();
+  soft(ctx, col, edge(f, 1.6));
+  ctx.strokeStyle = col;
+  ctx.lineWidth = w;
+  polylinePath(ctx, pts);
+  ctx.stroke();
+  hard(ctx);
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = w * 0.34;
+  polylinePath(ctx, pts);
+  ctx.stroke();
+}
+
+function harbourNeon(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const magenta = c(colors, 0, '#ff2bd6');
+  const cyan = c(colors, 1, '#18e8ff');
+  const lights = c(colors, 2, '#ffd166');
+  const sum = HARBOUR_SKYLINE.reduce((a, [w]) => a + w, 0);
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const col = s === 'L' ? magenta : cyan;
+    const other = s === 'L' ? cyan : magenta;
+    const rand = rng(s === 'L' ? 0x4a7b01 : 0x4a7b02);
+    const a = { x: k.eyeInner.x + k.out * E * 0.01, y: k.eyeBot.y + E * 0.205 };
+    const b = { x: k.eyeOuter.x + k.out * E * 0.2, y: k.eyeBot.y + E * 0.14 };
+    const ctrl = { x: (a.x + b.x) / 2, y: a.y + E * 0.03 };
+    const at = (u: number, h: number): Pt => {
+      const q = quadPt(a, ctrl, b, u);
+      return { x: q.x, y: q.y - h * E };
+    };
+    // City glow behind the skyline.
+    softBlob(ctx, at(0.55, 0.03), E * 0.3, E * 0.1, col, 0.3, 8);
+    softBlob(ctx, at(0.55, -0.1), E * 0.26, E * 0.1, other, 0.14, 6);
+
+    // Walk the towers once: the outline, their windows, masts and reflections.
+    const line: Pt[] = [at(-0.04, 0), at(0, 0)];
+    const masts: [Pt, Pt][] = [];
+    const towers: { u0: number; u1: number; h: number }[] = [];
+    let u = 0;
+    for (const [w, h, roof] of HARBOUR_SKYLINE) {
+      const u0 = u;
+      const u1 = u + w / sum;
+      const um = (u0 + u1) / 2;
+      const d = (u1 - u0) * 0.25;
+      if (roof === 'step') line.push(at(u0, h * 0.78), at(u0 + d, h * 0.78), at(u0 + d, h), at(u1 - d, h), at(u1 - d, h * 0.78), at(u1, h * 0.78));
+      else if (roof === 'spire') line.push(at(u0, h * 0.86), at(u0 + d, h), at(um, h + 0.03), at(u1 - d, h), at(u1, h * 0.86));
+      else if (roof === 'slant') line.push(at(u0, h), at(u1, h * 0.72));
+      else line.push(at(u0, h), at(u1, h));
+      if (roof === 'mast') masts.push([at(um, h), at(um, h + 0.035)]);
+      if (roof === 'spire') masts.push([at(um, h + 0.03), at(um, h + 0.045)]);
+      towers.push({ u0, u1, h });
+      u = u1;
+    }
+    line.push(at(1, 0), at(1.05, 0));
+
+    // Lit windows, drawn under the tubes.
+    soft(ctx, lights, edge(f, 0.5));
+    ctx.fillStyle = lights;
+    const ww = E * 0.0065;
+    for (const t of towers) {
+      const colsN = Math.max(1, Math.round(((t.u1 - t.u0) * Math.hypot(b.x - a.x, b.y - a.y)) / (E * 0.02)) - 1);
+      const rowsN = Math.floor((t.h * 0.72) / 0.017);
+      for (let r = 0; r < rowsN; r++) {
+        for (let i = 0; i < colsN; i++) {
+          if (rand() > 0.55) continue;
+          const p = at(t.u0 + ((i + 1) / (colsN + 1)) * (t.u1 - t.u0), 0.012 + r * 0.017);
+          ctx.beginPath();
+          ctx.rect(p.x - ww / 2, p.y - ww * 0.7, ww, ww * 1.4);
+          ctx.fill();
+        }
+      }
+    }
+    hard(ctx);
+
+    neonLine(ctx, f, quadPts(at(-0.06, -0.012), { x: ctrl.x, y: ctrl.y + E * 0.012 }, at(1.07, -0.012), 20), other, E * 0.006);
+    neonLine(ctx, f, line, col, E * 0.0095);
+    for (const [p0, p1] of masts) {
+      neonLine(ctx, f, [p0, p1], col, E * 0.006);
+      softBlob(ctx, p1, E * 0.02, E * 0.02, lights, 0.7, 5);
+      ctx.fillStyle = '#ffffff';
+      dot(ctx, p1, E * 0.005);
+      ctx.fill();
+    }
+
+    // Reflections: broken dashes on the water, fading down the cheek.
+    ctx.lineCap = 'round';
+    towers.forEach((t, i) => {
+      const rows = 1 + Math.round(t.h / 0.024);
+      const tint = i % 4 === 3 ? lights : i % 5 === 2 ? other : col;
+      const half = ((t.u1 - t.u0) * Math.hypot(b.x - a.x, b.y - a.y)) / 2;
+      for (let r = 0; r < rows; r++) {
+        const p = at((t.u0 + t.u1) / 2, -(0.034 + r * 0.023));
+        const len = half * (0.85 - r * 0.1) * (0.6 + rand() * 0.5);
+        const dx = (rand() - 0.5) * half * 0.4;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.12, 0.78 - r * 0.12);
+        soft(ctx, tint, edge(f, 0.8));
+        ctx.strokeStyle = tint;
+        ctx.lineWidth = E * 0.0075;
+        ctx.beginPath();
+        ctx.moveTo(p.x + dx - len, p.y);
+        ctx.lineTo(p.x + dx + len, p.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+    hard(ctx);
+
+    // Harbour lights out of focus, low on the cheek.
+    for (let i = 0; i < 7; i++) {
+      const p = at(0.08 + rand() * 0.86, -(0.2 + rand() * 0.1));
+      const tint = [col, other, lights][i % 3];
+      const r = E * (0.014 + rand() * 0.014);
+      softBlob(ctx, p, r * 1.8, r * 1.8, tint, 0.55, 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      dot(ctx, p, r * 0.22);
+      ctx.fill();
+    }
+  }
+  hard(ctx);
+}
+
+/** A kranok, the flame leaf of Thai ornament: base at (0,0), tip UP at about (0.2h, −h). `flip` mirrors it. */
+function kranokPath(ctx: PaintContext, h: number, flip: 1 | -1): void {
+  const q = (x: number, y: number): [number, number] => [x * h * flip, y * h];
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(...q(-0.36, -0.04), ...q(-0.5, -0.42), ...q(-0.2, -0.66));
+  ctx.bezierCurveTo(...q(-0.06, -0.78), ...q(0.02, -0.9), ...q(0.2, -1.0));
+  ctx.bezierCurveTo(...q(0.12, -0.86), ...q(0.2, -0.74), ...q(0.26, -0.6));
+  ctx.bezierCurveTo(...q(0.3, -0.52), ...q(0.42, -0.56), ...q(0.5, -0.7));
+  ctx.bezierCurveTo(...q(0.48, -0.5), ...q(0.4, -0.36), ...q(0.28, -0.3));
+  ctx.bezierCurveTo(...q(0.36, -0.16), ...q(0.22, -0.02), 0, 0);
+  ctx.closePath();
+}
+
+const GILT_INK = 'rgba(104,58,6,0.82)';
+
+/** One gilded kranok: leaf, a lit shoulder and shaded heel, an ink outline, the inner scroll and a highlight. */
+function kranok(ctx: PaintContext, f: FaceFrame, at: Pt, h: number, rot: number, flip: 1 | -1, gold: string): void {
+  withTransform(ctx, at, rot, () => {
+    const q = (x: number, y: number): [number, number] => [x * h * flip, y * h];
+    soft(ctx, gold, edge(f, 0.5));
+    ctx.fillStyle = gold;
+    kranokPath(ctx, h, flip);
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    kranokPath(ctx, h, flip);
+    ctx.clip();
+    softBlob(ctx, { x: -0.22 * h * flip, y: -0.5 * h }, h * 0.2, h * 0.3, '#fff3c0', 0.65, 5);
+    softBlob(ctx, { x: 0.22 * h * flip, y: -0.18 * h }, h * 0.25, h * 0.25, '#7a4a08', 0.38, 5);
+    ctx.restore();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = GILT_INK;
+    ctx.lineWidth = h * 0.028;
+    kranokPath(ctx, h, flip);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(...q(-0.04, -0.1));
+    ctx.bezierCurveTo(...q(-0.3, -0.2), ...q(-0.3, -0.5), ...q(-0.08, -0.66));
+    ctx.quadraticCurveTo(...q(0.02, -0.74), ...q(0.1, -0.86));
+    ctx.stroke();
+    polylinePath(ctx, spiralPts({ x: 0.07 * h * flip, y: -0.32 * h }, h * 0.13, h * 0.02, Math.PI / 2, 1.15, flip === 1 ? 1 : -1, 20));
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,248,214,0.9)';
+    ctx.lineWidth = h * 0.02;
+    ctx.beginPath();
+    ctx.moveTo(...q(-0.3, -0.28));
+    ctx.quadraticCurveTo(...q(-0.35, -0.48), ...q(-0.17, -0.63));
+    ctx.stroke();
+  });
+}
+
+/** A gilt scroll line: ink underneath, gold, then a hairline of light. */
+function giltLine(ctx: PaintContext, pts: Pt[], w: number, gold: string): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [col, k] of [[GILT_INK, 1.7], [gold, 1], ['rgba(255,248,214,0.85)', 0.28]] as const) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w * k;
+    polylinePath(ctx, pts);
+    ctx.stroke();
+  }
+}
+
+function siamGold(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const gold = c(colors, 0, '#e6b422');
+  const ruby = c(colors, 1, '#c8102e');
+  const emerald = c(colors, 2, '#1fa37a');
+  const leaf: PetalLook = { fill: gold, heart: '#fff3c0', heartAlpha: 0.6, rim: GILT_INK, vein: 'rgba(104,58,6,0.55)' };
+  const jewel = (p: Pt, r: number, col: string): void => {
+    ctx.fillStyle = gold;
+    dot(ctx, p, r * 1.5);
+    ctx.fill();
+    ctx.strokeStyle = GILT_INK;
+    ctx.lineWidth = r * 0.16;
+    ctx.stroke();
+    rhinestone(ctx, f, p, r, col, 'rgba(255,255,255,0.55)');
+  };
+  const bead = (p: Pt, r: number): void => {
+    ctx.fillStyle = gold;
+    dot(ctx, p, r);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,248,214,0.9)';
+    dot(ctx, { x: p.x - r * 0.3, y: p.y - r * 0.3 }, r * 0.35);
+    ctx.fill();
+  };
+
+  // Centre forehead: a crest of flames fanned from one jewel.
+  const B = shift(f, f.browMid, 0, -0.075);
+  softBlob(ctx, shift(f, B, 0, -0.1), E * 0.26, E * 0.2, gold, 0.22, 7);
+  for (const s of [-1, 1] as const) {
+    const arm = flowPts([B, shift(f, B, s * 0.08, 0.012), shift(f, B, s * 0.16, -0.012), shift(f, B, s * 0.2, -0.05)], 8);
+    giltLine(ctx, arm, E * 0.011, gold);
+    giltLine(ctx, spiralPts(shift(f, B, s * 0.2, -0.078), E * 0.028, E * 0.005, Math.PI / 2, 1.2, s === 1 ? -1 : 1, 20), E * 0.008, gold);
+    kranok(ctx, f, shift(f, B, s * 0.13, -0.005), E * 0.12, s * 1.05, s, gold);
+    kranok(ctx, f, shift(f, B, s * 0.045, -0.02), E * 0.19, s * 0.5, s, gold);
+  }
+  withTransform(ctx, shift(f, B, 0, -0.02), 0, () => {
+    paintedPetal(ctx, f, E * 0.27, E * 0.062, 0, leaf);
+    paintedPetal(ctx, f, E * 0.15, E * 0.036, 0, leaf);
+  });
+  jewel(B, E * 0.022, ruby);
+  for (const s of [-1, 1]) jewel(shift(f, B, s * 0.105, 0.004), E * 0.012, emerald);
+  [0.3, 0.34, 0.372].forEach((dy, i) => bead(shift(f, B, 0, -dy - 0.02), E * (0.011 - i * 0.003)));
+  [0.045, 0.078, 0.104].forEach((dy, i) => bead(shift(f, B, 0, dy), E * (0.01 - i * 0.0025)));
+
+  // Each temple: a scroll round the outer eye, flames licking outward along it.
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const o = k.out;
+    const scroll = flowPts([
+      shift(f, k.browOuter, o * -0.03, -0.17), shift(f, k.browOuter, o * 0.13, -0.07), shift(f, k.eyeOuter, o * 0.3, 0.0),
+      shift(f, k.eyeOuter, o * 0.28, 0.2), shift(f, k.cheekbone, o * -0.03, 0.0),
+    ], 12);
+    const SL = arcLengths(scroll);
+    const N = polyNormals(scroll);
+    const out = awaySign(scroll, eyeCentre(f, s));
+    softBlob(ctx, shift(f, k.eyeOuter, o * 0.32, 0.06), E * 0.16, E * 0.24, gold, 0.2, 7);
+    const flames: [number, number][] = [[0.08, 0.085], [0.27, 0.13], [0.48, 0.155], [0.69, 0.125], [0.88, 0.085]];
+    flames.forEach(([t, h], j) => {
+      const { p, i } = along(scroll, SL, t);
+      const tan = angleOf(scroll[i - 1], scroll[i]);
+      const d = { x: N[i].x * out * 0.85 + Math.cos(tan) * 0.5, y: N[i].y * out * 0.85 + Math.sin(tan) * 0.5 };
+      kranok(ctx, f, p, E * h, Math.atan2(d.y, d.x) + Math.PI / 2, (out * (j % 2 === 0 ? 1 : -1)) as 1 | -1, gold);
+    });
+    giltLine(ctx, scroll, E * 0.012, gold);
+    for (const end of [scroll[0], scroll[scroll.length - 1]]) {
+      const cx = { x: end.x - o * E * 0.03, y: end.y };
+      giltLine(ctx, spiralPts(cx, E * 0.03, E * 0.005, o === 1 ? 0 : Math.PI, 1.25, end === scroll[0] ? (o === 1 ? -1 : 1) : (o === 1 ? 1 : -1), 20), E * 0.008, gold);
+    }
+    for (const [t, r, col] of [[0.27, 0.013, emerald], [0.48, 0.018, ruby], [0.69, 0.013, emerald]] as const) {
+      const { p, i } = along(scroll, SL, t);
+      jewel({ x: p.x - N[i].x * out * E * 0.035, y: p.y - N[i].y * out * E * 0.035 }, E * r, col);
+    }
+    for (const t of [0.17, 0.375, 0.585, 0.79]) {
+      const { p, i } = along(scroll, SL, t);
+      bead({ x: p.x - N[i].x * out * E * 0.028, y: p.y - N[i].y * out * E * 0.028 }, E * 0.007);
+    }
+  }
+  hard(ctx);
+}
+
 const draw = { gameDay, flagCheeks, eyeBlack, glitterFreckles, hearts, stars, tiger, sugarSkull, candyCane, rudolph, snowflakes, frostQueen, gingerbread };
 
 export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
@@ -2598,6 +3743,13 @@ export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'fairy-lights', name: 'Fairy Lights', blurb: 'A string of glowing Christmas bulbs draped across the brow', slots: [{ label: 'Bulb 1', source: '#ffc94d' }, { label: 'Bulb 2', source: '#ff4f6a' }, { label: 'Bulb 3', source: '#47c8ff' }], draw: fairyLights, category: 'holiday', shimmer: true },
   { id: 'nutcracker', name: 'Nutcracker', blurb: 'Toy-soldier rosy cheeks, painted brows and a curled moustache', slots: [{ label: 'Cheeks', source: '#d3263a' }, { label: 'Paint', source: '#1a1414' }, { label: 'Trim', source: '#d9a93a' }], draw: nutcracker, category: 'holiday' },
   { id: 'north-star', name: 'North Star', blurb: 'A radiant gold star by the eye with a glitter comet tail', slots: [{ label: 'Star', source: '#e3a72f' }, { label: 'Glitter', source: '#ffe9a8' }, { label: 'Sparkle', source: '#ffffff' }], draw: northStar, category: 'holiday', shimmer: true },
+  // Travel (ports of call) — fixed colours, like the holiday sets.
+  { id: 'lotus-garland', name: 'Lotus Garland', blurb: 'Pink lotus blooms on green pads sweeping from the temple along the cheekbone, flecked with gold leaf', slots: [{ label: 'Petals', source: '#f48fb1' }, { label: 'Pads', source: '#3f8f5a' }, { label: 'Gold leaf', source: '#e2b65a' }], draw: lotusGarland, category: 'travel', shimmer: true },
+  { id: 'lantern-festival', name: 'Lantern Festival', blurb: 'A string of glowing silk lanterns across the brow and down one temple', slots: [{ label: 'Lantern 1', source: '#e23a2e' }, { label: 'Lantern 2', source: '#ffb347' }, { label: 'Lantern 3', source: '#2ec4c6' }], draw: lanternFestival, category: 'travel', shimmer: true },
+  { id: 'orchid-vine', name: 'Orchid Vine', blurb: 'Purple and white orchids on a fine vine curling round the eye, beaded with dew', slots: [{ label: 'Orchids', source: '#9b4fd1' }, { label: 'White orchids', source: '#fbf4ff' }, { label: 'Vine', source: '#3d8b5f' }], draw: orchidVine, category: 'travel' },
+  { id: 'golden-dragon', name: 'Golden Dragon', blurb: 'A scaled gold dragon curling round one eye and over the brow, chasing a flaming pearl', slots: [{ label: 'Dragon', source: '#e3a72f' }, { label: 'Flames', source: '#d6282f' }, { label: 'Pearls', source: '#fff3c4' }], draw: goldenDragon, category: 'travel', shimmer: true },
+  { id: 'harbour-neon', name: 'Harbour Neon', blurb: 'A glowing neon skyline under each eye with lights reflected down the cheeks', slots: [{ label: 'Neon 1', source: '#ff2bd6' }, { label: 'Neon 2', source: '#18e8ff' }, { label: 'Lights', source: '#ffd166' }], draw: harbourNeon, category: 'travel', shimmer: true },
+  { id: 'thai-gold', name: 'Siam Gold', blurb: 'Gold flame filigree on the forehead and temples, set with small jewels', slots: [{ label: 'Gold', source: '#e6b422' }, { label: 'Rubies', source: '#c8102e' }, { label: 'Emeralds', source: '#1fa37a' }], draw: siamGold, category: 'travel', shimmer: true },
 ];
 
 export const FACE_PAINT_DESIGN_MAP: Record<string, FacePaintDesign> = Object.fromEntries(

@@ -221,6 +221,49 @@ export const THEME_PACKS: readonly ThemePack[] = [
     swatches: ['#14282C', '#7FB7C9', '#F6A889', '#F6D98B', '#D2414A'],
     textFields: ['#304D53', '#39555F', '#2C4D57'],
   },
+  /* A holiday voyage through South East Asia (the cruise showcase): a white
+     ship between limestone karsts at dusk, sky lanterns rising. Midnight navy
+     and gold foil with lantern coral. textFields are sampled from the
+     painting's upper sky, where the welcome title sits. */
+  {
+    id: 'voyage-horizon',
+    name: 'Voyage Horizon',
+    blurb: 'A travel-poster voyage at dusk: a white ship among emerald karsts, sky lanterns and gold foil on midnight navy.',
+    tone: 'dark',
+    colors: {
+      accent: '#E9C77B', // gold foil
+      accent2: '#F7E3AE', // champagne
+      accent3: '#F08A5D', // lantern coral
+      brandBg: '#0B1730', // midnight sea
+      brandSurface: '#14274A', // deep navy
+      brandFg: '#FBF3E0', // sailcloth cream
+      brandMuted: '#D9D2C0', // sea mist
+    },
+    chrome: {
+      glass: 'rgba(11, 23, 48, 0.55)',
+      glassStrong: 'rgba(8, 17, 38, 0.82)',
+      hair: 'rgba(233, 199, 123, 0.28)',
+      rim: 'rgba(255, 243, 214, 0.45)',
+      shadow: 'rgba(3, 8, 20, 0.55)',
+      scrim: 'rgba(7, 14, 32, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FFF3C9 0%, #F1D389 36%, #D3A552 68%, #F6E2A8 100%)',
+      ctaSolid: '#D3A552',
+      ctaInk: '#1B1405',
+      ctaGlow: 'rgba(233, 199, 123, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF6DC 0%, #E9C77B 40%, #B5843A 72%, #4E3610 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(240, 138, 93, 0.28), transparent 62%), linear-gradient(180deg, #1A2F57 0%, #070F22 100%)',
+    },
+    fonts: {
+      display: '"Bodoni Moda", "Cormorant Garamond", Georgia, serif',
+      displayWeight: 500,
+      displayTracking: '0.03em',
+      accent: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'voyage-horizon',
+    swatches: ['#0B1730', '#1F6F6B', '#F08A5D', '#E9C77B', '#FBF3E0'],
+    textFields: ['#121F38', '#1B2B45', '#2E3752'],
+  },
   {
     id: 'garden-romance',
     name: 'Garden Romance',

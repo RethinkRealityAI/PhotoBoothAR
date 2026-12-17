@@ -1827,7 +1827,7 @@ export default function Booth() {
   const occlusionActive =
     source === 'db' &&
     // Occlusion is ON for any 3D piece unless the host explicitly turned it off.
-    ((is3D && attachExp!.config?.occlusion !== false) || (overlayPieces?.some((p) => p.occlude === true) ?? false));
+    ((is3D && pieceExp!.config?.occlusion !== false) || (overlayPieces?.some((p) => p.occlude === true) ?? false));
   const autoFitEnabled =
     occlusionActive && studioCfg.baselineFit != null && studioCfg.autoHeadScale !== false;
 
