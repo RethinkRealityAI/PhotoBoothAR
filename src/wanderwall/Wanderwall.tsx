@@ -679,6 +679,10 @@ export default function Wanderwall() {
           <span>Wanderwall<br /><small>by Beamwall</small></span>
         </Link>
         <div className="ww-top-right">
+          {/* Always in reach: the dock's Snap button hides behind cards and sheets. */}
+          <Link className="ww-icon ww-icon-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'top' }); }} aria-label="Take a photo" title="Take a photo">
+            <Camera size={18} />
+          </Link>
           <button type="button" className="ww-icon" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
@@ -782,6 +786,9 @@ export default function Wanderwall() {
                 <button type="button" className="ww-btn ww-btn-sm" onClick={() => { sfx.tap(); setPicker({ shotId: media.id }); }}><MapPin size={16} />Move</button>
               )}
             </div>
+            <Link className="ww-btn ww-card-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'card' }); }}>
+              <Camera size={17} />{shots.length > 0 ? 'Take another photo' : 'Add your photo'}
+            </Link>
           </div>
           {prevPlace && nextPlace && tour === null && (
             <div className="ww-card-nav">
@@ -849,7 +856,10 @@ export default function Wanderwall() {
                     </li>
                   ))}
                 </ol>
-                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 14 }} onClick={makePostcard}>
+                <Link className="ww-btn ww-btn-primary" style={{ width: '100%', marginTop: 14 }} to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}>
+                  <Camera size={18} />Snap a photo
+                </Link>
+                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 10 }} onClick={makePostcard}>
                   <Sparkles size={17} />Make a trip postcard
                 </button>
                 </>

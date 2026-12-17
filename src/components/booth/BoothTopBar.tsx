@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, Eye, EyeOff, MoreHorizontal, ScrollText, Sparkles, SwitchCamera, UploadCloud, Zap, ZapOff } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, Globe2, MoreHorizontal, ScrollText, Sparkles, SwitchCamera, UploadCloud, Zap, ZapOff } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import ShareButton from '../ui/ShareButton';
 import ReportIssueButton from '../support/ReportIssueButton';
@@ -78,7 +78,9 @@ export interface BoothTopBarProps {
    * "Hide controls" tucked into the more menu. Absent ⇒ exactly today's bar,
    * which is what the legacy single-event sites keep.
    */
-  compact?: { backTo: string; extra?: ReactNode };
+  compact?: { backTo: string; backLabel?: string; extra?: ReactNode };
+  /** Map events (Wanderwall): the event's map leads the menu. Absent on every other event. */
+  mapTo?: string;
   /** World mode (8th Wall world engine): a "Licences" item in the menu, as its licence asks. */
   licencesHref?: string;
   /**
@@ -173,7 +175,7 @@ function GestureSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) 
 }
 
 export default function BoothTopBar({
-  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures, flash,
+  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures, flash, mapTo,
 }: BoothTopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -196,6 +198,7 @@ export default function BoothTopBar({
   }, [menuOpen]);
 
   const DESTS = [
+    ...(mapTo ? [{ to: mapTo, label: 'The map', Icon: Globe2 }] : []),
     { to: `${basePath}/wall`, label: 'Live wall', Icon: GalleryIcon },
     { to: `${basePath}/me`, label: 'My photos', Icon: MediaStackIcon },
     { to: `${basePath}/upload`, label: 'Upload', Icon: UploadCloud },
@@ -207,8 +210,8 @@ export default function BoothTopBar({
         {compact && !recording && (
           <Link
             to={compact.backTo}
-            aria-label="Back to the event"
-            title="Back to the event"
+            aria-label={compact.backLabel ?? 'Back to the event'}
+            title={compact.backLabel ?? 'Back to the event'}
             onClick={() => haptic('tap')}
             className="pressable liquid-glass-raised flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
           >

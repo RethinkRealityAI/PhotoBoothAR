@@ -9,6 +9,14 @@
  * legacy events keep their splash, five-step intro and footer exactly.
  */
 
+/**
+ * Where a map event's guest pages point back to: its Wanderwall map. The
+ * event with the slug `wanderwall` owns the bare `/wanderwall` address.
+ */
+export function mapHref(eventId: string): string {
+  return eventId === 'wanderwall' ? '/wanderwall' : `/wanderwall/${encodeURIComponent(eventId)}`;
+}
+
 /** Router state the welcome page's booth CTA navigates with. */
 export const FROM_WELCOME_STATE = Object.freeze({ fromWelcome: true as const });
 

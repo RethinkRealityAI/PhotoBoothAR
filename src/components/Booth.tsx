@@ -82,7 +82,7 @@ import SendOff from './booth/SendOff';
 import SendFailed from './booth/SendFailed';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
-  CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
+  CAMERA_HINT_COPY, cameraHintSeen, mapHref, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
   boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
   challengeFromRouterState,
 } from '../lib/guestFlow';
@@ -3137,8 +3137,11 @@ export default function Booth() {
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
                   flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
+                  // Map events: back leads to the map the guest came from.
+                  mapTo={source === 'db' && eventConfig.mapEnabled ? mapHref(eventId) : undefined}
                   compact={lookDeckUi ? {
-                    backTo: `${basePath}/welcome`,
+                    backTo: eventConfig.mapEnabled ? mapHref(eventId) : `${basePath}/welcome`,
+                    backLabel: eventConfig.mapEnabled ? 'Back to the map' : undefined,
                     // The timer moves up here on platform booths, camera-app
                     // style, so the shutter row has room for "More looks".
                     extra: mediaMode === 'photo' && !recording ? (

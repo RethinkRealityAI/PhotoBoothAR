@@ -7,6 +7,7 @@ import {
   sendOffFooterLines,
   sentMessage,
   skipBoothSplash,
+  mapHref,
   BOOTH_ENTERED_KEY,
   boothEnteredThisVisit,
   markBoothEntered,
@@ -32,6 +33,13 @@ const throwing = {
   getItem: () => { throw new Error('blocked'); },
   setItem: () => { throw new Error('blocked'); },
 };
+
+describe('mapHref', () => {
+  it('gives the wanderwall event the bare address and every other event its own', () => {
+    expect(mapHref('wanderwall')).toBe('/wanderwall');
+    expect(mapHref('solstice-voyage')).toBe('/wanderwall/solstice-voyage');
+  });
+});
 
 describe('skipBoothSplash', () => {
   it('skips only for a platform event reached from the welcome CTA', () => {
