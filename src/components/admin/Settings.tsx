@@ -30,6 +30,7 @@ import { copyText } from '../../lib/clipboard';
 import { fetchEventDetails, saveEventDetails, setOpeningLook, type EventDetails, type EventDetailsResult } from '../../lib/host';
 import { effectiveOpeningLookId, openingLookErrorCopy } from '../../lib/openingLook';
 import { tabIndexForKey } from '../../lib/wizard/tabKeys';
+import PhotoDestinationSetting from './PhotoDestinationSetting';
 
 /** Platform-only: tuck expert controls behind one disclosure. Legacy events
  *  (the frozen sites) render the children exactly as before. */
@@ -591,6 +592,9 @@ export default function Settings() {
             )}
           </section>
         )}
+
+        {/* Where photos go: live wall, Wanderwall map, or both (admins only for now) */}
+        {show('screen') && <PhotoDestinationSetting />}
 
         {/* Wall feature toggles */}
         {show('screen') && (

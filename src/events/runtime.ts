@@ -27,6 +27,7 @@ import { normalizeSplashPhotos } from '../lib/splashPhotos';
 import { eventPopupKit } from '../lib/popupKit';
 import { normalizeUploadMaxMb } from '../lib/uploadLimits';
 import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
+import { readDestination, readMapWall } from '../lib/photoDestination';
 
 export interface RuntimeEvent {
   /** slug — doubles as the posts/experiences/app_settings event_id. */
@@ -184,6 +185,9 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const themeVars = theme ? themePackVars(theme) : null;
   // Decorate mode (lib/decor/library): only sets that exist; none = no Decor tab.
   const decorSets = normalizeDecorSets(cfg.decor);
+  // Where photos go: the live wall, a Wanderwall map, or both.
+  const destination = readDestination(cfg.map);
+  const mapWall = readMapWall(cfg.map, row.slug);
   const brandLook = !theme && (cfg.look === 'beamwall' || (cfg.look === undefined && isUntouchedTemplateTheme(rawThemeVars)));
 
   return {
@@ -215,7 +219,9 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothIntro ? { boothIntro } : {}),
     ...(hashtags.length > 0 ? { hashtags } : {}),
     ...(decorSets.length > 0 ? { decorSets } : {}),
-    ...((cfg.map as { enabled?: unknown } | null | undefined)?.enabled === true ? { mapEnabled: true } : {}),
+    ...(destination !== 'wall' ? { mapEnabled: true } : {}),
+    ...(destination === 'map' ? { mapOnly: true } : {}),
+    ...(destination !== 'wall' && mapWall !== null ? { mapWall } : {}),
   };
 }
 

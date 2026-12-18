@@ -22,7 +22,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Download, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Aperture, X } from 'lucide-react';
+import { Download, MapPin, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Aperture, X } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import { getGuestName } from '../../lib/session';
 import { haptic } from '../../lib/haptics';
@@ -269,11 +269,11 @@ export default function ReviewPanel({
           <button
             onClick={handleSendPress}
             disabled={submitted}
-            aria-label={`Send your ${noun} to the live wall`}
+            aria-label={config.mapOnly ? `Send your ${noun} and pin it on the map` : `Send your ${noun} to the live wall`}
             className="flex-1 bg-foil glow-accent text-[color:var(--on-accent)] font-label uppercase tracking-luxe text-sm rounded-2xl px-5 min-h-[56px] flex items-center justify-center gap-2.5 hover:brightness-110 transition-all active:scale-[0.97] disabled:opacity-70 disabled:pointer-events-none"
           >
-            <Send className="w-4 h-4" />
-            {submitted ? 'Beaming…' : 'Send to the wall'}
+            {config.mapOnly ? <MapPin className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+            {submitted ? 'Beaming…' : config.mapOnly ? 'Pin it on the map' : 'Send to the wall'}
           </button>
         </div>
 
@@ -284,7 +284,9 @@ export default function ReviewPanel({
             ? 'Add your name below to send your challenge entry'
             : isPrivateTry(eventId)
               ? 'It lands on your own private wall. Only you can see it.'
-              : `Everyone at ${copy.eventName} will see it on the live wall.`}
+              : config.mapOnly
+                ? 'Next you pick the place, and it lands on the map for everyone.'
+                : `Everyone at ${copy.eventName} will see it on the live wall.`}
         </p>
 
         {/* Keep it: Download and Share, side by side, never one forced into

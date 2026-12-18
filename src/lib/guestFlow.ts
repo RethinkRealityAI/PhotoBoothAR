@@ -13,8 +13,30 @@
  * Where a map event's guest pages point back to: its Wanderwall map. The
  * event with the slug `wanderwall` owns the bare `/wanderwall` address.
  */
-export function mapHref(eventId: string): string {
-  return eventId === 'wanderwall' ? '/wanderwall' : `/wanderwall/${encodeURIComponent(eventId)}`;
+export function mapHref(eventId: string, wall?: string | null): string {
+  const map = wall ?? eventId;
+  const path = map === 'wanderwall' ? '/wanderwall' : `/wanderwall/${encodeURIComponent(map)}`;
+  // A shared map is told which event the guest came from, so its camera
+  // button leads back to THAT booth and it finds the photos they took there.
+  return map === eventId ? path : `${path}?from=${encodeURIComponent(eventId)}`;
+}
+
+/** The map with its place picker open on one just-sent photo. */
+export function pinHref(eventId: string, postId: string, wall?: string | null): string {
+  const href = mapHref(eventId, wall);
+  return `${href}${href.includes('?') ? '&' : '?'}pin=${encodeURIComponent(postId)}`;
+}
+
+/** The first-run camera hint, for an event whose photos go only to the map. */
+export const CAMERA_HINT_COPY_MAP =
+  'Tap a look below, then the big button. Then pick the place and your photo lands on the map.';
+
+/**
+ * The line under "Sent!" while a map-only event's hosts review the photo
+ * (nothing can be pinned until they approve it).
+ */
+export function mapPendingMessage(isVideo: boolean): string {
+  return `Thanks! Your ${isVideo ? 'video' : 'photo'} goes on the map once the hosts approve it.`;
 }
 
 /** Router state the welcome page's booth CTA navigates with. */

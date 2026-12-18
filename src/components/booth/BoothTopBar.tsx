@@ -81,6 +81,8 @@ export interface BoothTopBarProps {
   compact?: { backTo: string; backLabel?: string; extra?: ReactNode };
   /** Map events (Wanderwall): the event's map leads the menu. Absent on every other event. */
   mapTo?: string;
+  /** Map-only events: photos never reach the live wall, so it is not in the menu. */
+  hideWall?: boolean;
   /** World mode (8th Wall world engine): a "Licences" item in the menu, as its licence asks. */
   licencesHref?: string;
   /**
@@ -175,7 +177,7 @@ function GestureSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) 
 }
 
 export default function BoothTopBar({
-  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures, flash, mapTo,
+  basePath, uiHidden, onToggleUi, leading, recording, recordingMs, canFlip, onFlip, compact, licencesHref, gestures, flash, mapTo, hideWall = false,
 }: BoothTopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -199,7 +201,7 @@ export default function BoothTopBar({
 
   const DESTS = [
     ...(mapTo ? [{ to: mapTo, label: 'The map', Icon: Globe2 }] : []),
-    { to: `${basePath}/wall`, label: 'Live wall', Icon: GalleryIcon },
+    ...(hideWall ? [] : [{ to: `${basePath}/wall`, label: 'Live wall', Icon: GalleryIcon }]),
     { to: `${basePath}/me`, label: 'My photos', Icon: MediaStackIcon },
     { to: `${basePath}/upload`, label: 'Upload', Icon: UploadCloud },
   ];

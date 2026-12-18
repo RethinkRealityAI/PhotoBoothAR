@@ -11,7 +11,10 @@ import { LANDMARKS, type Landmark } from './landmarkData';
 
 export interface MapPin {
   post_id: string;
+  /** The event the photo was taken at. */
   event_id: string;
+  /** The event whose map shows the pin (migration 065; absent on rows read before it). */
+  map_id?: string;
   lat: number;
   lng: number;
   /** The landmark or venue the guest picked; '' for a city-only pin. */

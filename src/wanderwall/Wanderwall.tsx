@@ -14,18 +14,19 @@
  * Bobo?"); this file is the UI around it. Pure logic: ./geo. Data: ./mapData.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Camera, ChevronLeft, ChevronRight, Download, List, LocateFixed, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
+import { mapHref } from '../lib/guestFlow';
 import { LANDMARKS, type Landmark } from './landmarkData';
 import {
   agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, subscribeMapPins,
+  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
 import { postcardPlan, renderPostcard } from './postcard';
@@ -297,6 +298,10 @@ export default function Wanderwall() {
   const params = useParams();
   const slug = params.slug ?? DEFAULT_MAP_EVENT;
   const [search, setSearch] = useSearchParams();
+  const navigate = useNavigate();
+  /** The linked event this guest came from (`?from=`, kept for this tab's
+   *  visit): its booth is where "Snap a photo" leads back to. */
+  const [source, setSource] = useState<string | null>(() => sourceSlug(search.get('from'), slug) ?? visitSource(slug) ?? null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -359,13 +364,23 @@ export default function Wanderwall() {
       if (off) return;
       if (!res.event) setEventError(res.error);
       else if (!res.event.enabled) setEventError('off');
-      else setEvent(res.event);
+      // This event's photos land on another event's map: that is its map.
+      else if (res.event.wall !== null) {
+        const pin = new URLSearchParams(window.location.search).get('pin');
+        const to = mapHref(slug, res.event.wall);
+        navigate(pin ? `${to}&pin=${encodeURIComponent(pin)}` : to, { replace: true });
+      } else setEvent(res.event);
     });
+    // Remember the event the guest came from BEFORE reading their shots, so
+    // a photo taken in a linked event's booth can be pinned here.
+    const from = sourceSlug(new URLSearchParams(window.location.search).get('from'), slug);
+    if (from !== null) rememberSource(slug, from);
+    setSource(from ?? visitSource(slug) ?? null);
     setShots(myShots(slug));
     const onGallery = () => setShots(myShots(slug));
     window.addEventListener('gallery:changed', onGallery);
     return () => { off = true; window.removeEventListener('gallery:changed', onGallery); };
-  }, [slug]);
+  }, [slug, navigate]);
 
   /* pins: first read, live changes, and a slow poll as the safety net */
   const refresh = useCallback(async () => {
@@ -504,6 +519,7 @@ export default function Wanderwall() {
     else if (loaded) say('That photo was taken on another device.');
     const next = new URLSearchParams(search);
     next.delete('pin');
+    next.delete('from');
     setSearch(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinParam, event, shots.length, loaded]);
@@ -536,10 +552,11 @@ export default function Wanderwall() {
             sfx.fanfare();
           }, 1500);
         } else select(key);
-        say(`Pinned to ${where} ${flagEmoji(pin.cc)}`, 4200);
+        // A photo from an event that is not linked to this map lands on its own.
+        say(pin.map_id !== undefined && pin.map_id !== slug ? `Pinned to ${where}, on that event's own map.` : `Pinned to ${where} ${flagEmoji(pin.cc)}`, 4200);
       }, 350);
     });
-  }, [refresh, select, say]);
+  }, [refresh, select, say, slug]);
 
   /* replay the trip: oldest place first */
   useEffect(() => {
@@ -628,7 +645,7 @@ export default function Wanderwall() {
     return () => window.removeEventListener('keydown', onKey);
   }, [viewer, postcard, closePostcard, picker, listOpen, selected, select]);
 
-  const boothHref = `/e/${slug}/booth`;
+  const boothHref = `/e/${source ?? slug}/booth`;
   const placeIdx = place ? mediaPlaces.findIndex((p) => p.key === place.key) : -1;
   const prevPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx - 1 + mediaPlaces.length) % mediaPlaces.length] : null;
   const nextPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx + 1) % mediaPlaces.length] : null;

@@ -8,6 +8,8 @@ import {
   sentMessage,
   skipBoothSplash,
   mapHref,
+  pinHref,
+  mapPendingMessage,
   BOOTH_ENTERED_KEY,
   boothEnteredThisVisit,
   markBoothEntered,
@@ -38,6 +40,20 @@ describe('mapHref', () => {
   it('gives the wanderwall event the bare address and every other event its own', () => {
     expect(mapHref('wanderwall')).toBe('/wanderwall');
     expect(mapHref('solstice-voyage')).toBe('/wanderwall/solstice-voyage');
+  });
+  it('sends a linked event to the shared map and says where the guest came from', () => {
+    expect(mapHref('solstice-voyage', 'wanderwall')).toBe('/wanderwall?from=solstice-voyage');
+    expect(mapHref('city-break', 'asia-trip')).toBe('/wanderwall/asia-trip?from=city-break');
+    expect(mapHref('wanderwall', 'wanderwall')).toBe('/wanderwall');
+    expect(mapHref('wanderwall', null)).toBe('/wanderwall');
+  });
+  it('opens the place picker on a photo', () => {
+    expect(pinHref('wanderwall', 'abc')).toBe('/wanderwall?pin=abc');
+    expect(pinHref('solstice-voyage', 'abc', 'wanderwall')).toBe('/wanderwall?from=solstice-voyage&pin=abc');
+  });
+  it('names the photo or video while hosts review a map-only send', () => {
+    expect(mapPendingMessage(false)).toContain('photo goes on the map');
+    expect(mapPendingMessage(true)).toContain('video goes on the map');
   });
 });
 

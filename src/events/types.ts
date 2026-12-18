@@ -104,6 +104,13 @@ export interface EventConfig {
    *  migration 063). When true, the Sent! screen offers "Pin it on the map"
    *  and /wanderwall/<slug> draws the event's pinned photos on the globe. */
   mapEnabled?: boolean;
+  /** Map events whose photos go ONLY to the map (config.map.mode = 'map';
+   *  lib/photoDestination): a send goes straight to the place picker, and
+   *  the live wall is not offered anywhere. */
+  mapOnly?: boolean;
+  /** Slug of the map this event posts to when it is another event's map
+   *  (config.map.wall; migration 065 checks the link). Absent = its own. */
+  mapWall?: string;
   /** When set (DB events; events.config.primary_card = { publicId }), the
    *  guest "/" redirect goes to the published greeting card at /c/:publicId
    *  instead of landingRoute — the remote-event card landing. */

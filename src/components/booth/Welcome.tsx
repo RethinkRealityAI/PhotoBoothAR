@@ -213,7 +213,7 @@ function SplashLinks({ basePath }: { basePath: string }) {
   return (
     <>
       <Link
-        to={map ? mapHref(eventId) : `${basePath}/wall`}
+        to={map ? mapHref(eventId, config.mapWall) : `${basePath}/wall`}
         className="sc-link-chip pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-sans text-[13px] font-medium sc-muted hover:underline"
       >
         {map ? <Globe2 className="h-4 w-4" aria-hidden /> : <Images className="h-4 w-4" aria-hidden />}

@@ -22,6 +22,7 @@ import { useAiAccess } from './lib/aiAccess';
 // the eager entry.
 import EventProvider, { useEvent } from './events/EventContext';
 import { isPlatformBooth, useZoomLock } from './lib/boothViewport';
+import { mapHref } from './lib/guestFlow';
 import { EVENT_ID } from './events/active';
 import ErrorBoundary, { RouteLoading } from './components/ui/ErrorBoundary';
 import { lazyRoute } from './lib/lazyRoute';
@@ -323,6 +324,14 @@ function ClassicLanding() {
   return <Landing />;
 }
 
+/** A map-only event (lib/photoDestination) has no live wall: every link to
+ *  it, on any guest page, lands on the event's Wanderwall instead. */
+function WallOrMap() {
+  const { eventId, config } = useEvent();
+  if (config.mapOnly) return <Navigate to={mapHref(eventId, config.mapWall)} replace />;
+  return <Wall />;
+}
+
 /** The guest routes, rendered inside an EventProvider. */
 function guestRoutes() {
   return (
@@ -331,7 +340,7 @@ function guestRoutes() {
       <Route path="welcome" element={<GuestWelcome />} />
       <Route path="booth" element={<Booth />} />
       <Route path="experience/:id" element={<Booth />} />
-      <Route path="wall" element={<Wall />} />
+      <Route path="wall" element={<WallOrMap />} />
       <Route path="upload" element={<UploadToWall />} />
       <Route path="challenges" element={<ChallengesPage />} />
       <Route path="me" element={<MyPhotos />} />
