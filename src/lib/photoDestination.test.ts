@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { destinationPatch, readDestination, readMapWall, PHOTO_DESTINATIONS, parseMapTarget } from './photoDestination';
+import { destinationPatch, readDestination, readMapBooth, readMapWall, PHOTO_DESTINATIONS, parseMapTarget } from './photoDestination';
 
 describe('readDestination', () => {
   it('is the live wall unless the map is switched on', () => {
@@ -12,6 +12,19 @@ describe('readDestination', () => {
     expect(readDestination({ enabled: true, mode: 'both' })).toBe('both');
     expect(readDestination({ enabled: true, mode: 'nonsense' })).toBe('both');
     expect(readDestination({ enabled: true, mode: 'map' })).toBe('map');
+  });
+});
+
+describe('readMapBooth', () => {
+  it('reads another event as the map\'s booth, and nothing else', () => {
+    expect(readMapBooth({ booth: ' Solstice-Voyage ' }, 'wanderwall')).toBe('solstice-voyage');
+    expect(readMapBooth({ booth: 'wanderwall' }, 'wanderwall')).toBeNull();
+    expect(readMapBooth({ booth: '../x' }, 'wanderwall')).toBeNull();
+    expect(readMapBooth({}, 'wanderwall')).toBeNull();
+    expect(readMapBooth(null, 'wanderwall')).toBeNull();
+  });
+  it('survives a change of destination', () => {
+    expect(destinationPatch({ enabled: true, booth: 'solstice-voyage' }, 'map').booth).toBe('solstice-voyage');
   });
 });
 

@@ -662,7 +662,8 @@ export default function Wanderwall() {
     return () => window.removeEventListener('keydown', onKey);
   }, [viewer, postcard, closePostcard, picker, listOpen, selected, select]);
 
-  const boothHref = `/e/${source ?? slug}/booth`;
+  // the booth the visitor came from, else the one the map leads with, else its own
+  const boothHref = `/e/${source ?? event?.booth ?? slug}/booth`;
   const placeIdx = place ? mediaPlaces.findIndex((p) => p.key === place.key) : -1;
   const prevPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx - 1 + mediaPlaces.length) % mediaPlaces.length] : null;
   const nextPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx + 1) % mediaPlaces.length] : null;
