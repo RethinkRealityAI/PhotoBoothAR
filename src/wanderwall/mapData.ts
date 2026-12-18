@@ -5,7 +5,7 @@
 import { supabase } from '../lib/supabase';
 import { getSavedPhotos } from '../lib/session';
 import { isValidPlace, normalizeRoute, type MapPin, type MapPost, type PickedPlace, type RouteStop } from './geo';
-import { readMapWall } from '../lib/photoDestination';
+import { readMapBooth, readMapWall } from '../lib/photoDestination';
 
 /** The map opens on this event when the URL names none. */
 export const DEFAULT_MAP_EVENT = 'wanderwall';
@@ -17,6 +17,8 @@ export interface MapEvent {
   enabled: boolean;
   /** Slug of the map this event's photos land on, when it is another event's (config.map.wall). */
   wall: string | null;
+  /** Slug of the event whose booth this map opens by default (config.map.booth). */
+  booth: string | null;
   live: boolean;
   route: RouteStop[];
   accents: string[];
@@ -42,6 +44,7 @@ export async function fetchMapEvent(slug: string): Promise<MapEventLoad> {
       tagline: str(map.tagline),
       enabled: map.enabled === true,
       wall: readMapWall(map, data.slug as string),
+      booth: readMapBooth(map, data.slug as string),
       live: data.status === 'live',
       route: normalizeRoute(map.route),
       accents: Array.isArray(cfg.accentHexes) ? (cfg.accentHexes as unknown[]).filter((h): h is string => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h)) : [],

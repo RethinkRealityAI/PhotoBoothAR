@@ -49,6 +49,18 @@ export function readMapWall(mapCfg: unknown, ownSlug: string): string | null {
 }
 
 /**
+ * The event whose booth a map opens when the visitor did not arrive from a
+ * booth (`config.map.booth`): a map fed by a branded event can lead with that
+ * event's booth. Null = the map's own booth.
+ */
+export function readMapBooth(mapCfg: unknown, ownSlug: string): string | null {
+  const booth = asRecord(mapCfg).booth;
+  if (typeof booth !== 'string') return null;
+  const slug = booth.trim().toLowerCase();
+  return SLUG.test(slug) && slug !== ownSlug ? slug : null;
+}
+
+/**
  * The `config.map` to save for a destination. Everything else the map holds
  * (route, title, tagline, the link to another map) is kept, so switching the
  * map off and on again loses nothing.
