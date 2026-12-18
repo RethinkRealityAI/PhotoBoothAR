@@ -58,3 +58,19 @@ export function destinationPatch(mapCfg: unknown, destination: PhotoDestination)
   if (destination === 'wall') return { ...rest, enabled: false };
   return { ...rest, enabled: true, ...(destination === 'map' ? { mode: 'map' } : {}) };
 }
+
+/**
+ * The map a host means when they paste a link or type a name into "another
+ * organisation's map": a Wanderwall link (`…/wanderwall`, `…/wanderwall/<slug>`),
+ * an event link (`…/e/<slug>/…`) or the bare slug. Null when it is none of those.
+ */
+export function parseMapTarget(input: string): string | null {
+  const raw = input.trim().toLowerCase();
+  if (raw === '') return null;
+  const path = raw.replace(/^(?:[a-z]+:\/\/[^/]+|[^/]+\.[^/]+(?=\/))/, '').split(/[?#]/)[0].replace(/\/+$/, '');
+  const viaMap = /^\/?wanderwall(?:\/([^/]+))?$/.exec(path);
+  if (viaMap) return viaMap[1] === undefined ? 'wanderwall' : SLUG.test(viaMap[1]) ? viaMap[1] : null;
+  const viaEvent = /^\/?e\/([^/]+)(?:\/.*)?$/.exec(path);
+  if (viaEvent) return SLUG.test(viaEvent[1]) ? viaEvent[1] : null;
+  return SLUG.test(path) ? path : null;
+}

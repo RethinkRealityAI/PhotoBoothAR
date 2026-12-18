@@ -53,6 +53,9 @@ interface Props {
   blob?: Blob | null;
   /** The new post's id, for the hand-off QR on a shared booth phone. */
   postId?: string | null;
+  /** Name of the Frame the guest shot with: a map event's place picker offers
+   *  the places it names first (guestFlow.pinHref). */
+  placeHint?: string | null;
 }
 
 // Celebration colors come from the active event (canvas-confetti needs hex);
@@ -252,7 +255,7 @@ function GoldMotes({ play }: { play: boolean }) {
 
 export default function SendOff({
   dataUrl, mediaType = 'image', uploading, success, pendingApproval = false, onTakeAnother,
-  blob = null, postId = null,
+  blob = null, postId = null, placeHint = null,
 }: Props) {
   const { config, basePath, eventId, source } = useEvent();
   const reduced = useReducedMotion() ?? false;
@@ -423,7 +426,7 @@ export default function SendOff({
   // picker open on it. A photo waiting for the hosts cannot be pinned yet, so
   // that one case stays here and says so. After every hook, on purpose.
   if (platform && config.mapOnly && success && postId !== null && !pendingApproval) {
-    return <Navigate to={pinHref(eventId, postId, config.mapWall)} replace />;
+    return <Navigate to={pinHref(eventId, postId, config.mapWall, placeHint)} replace />;
   }
 
   return (
@@ -656,7 +659,7 @@ export default function SendOff({
                         if (config.mapEnabled && postId !== null && !pendingApproval) return (
                   <Link
                     key="wall"
-                    to={pinHref(eventId, postId, config.mapWall)}
+                    to={pinHref(eventId, postId, config.mapWall, placeHint)}
                     className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
                     style={{
                       background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { destinationPatch, readDestination, readMapWall, PHOTO_DESTINATIONS } from './photoDestination';
+import { destinationPatch, readDestination, readMapWall, PHOTO_DESTINATIONS, parseMapTarget } from './photoDestination';
 
 describe('readDestination', () => {
   it('is the live wall unless the map is switched on', () => {
@@ -37,5 +37,21 @@ describe('destinationPatch', () => {
     const off = destinationPatch(saved, 'wall');
     expect(off).toEqual({ enabled: false, wall: 'wanderwall', route: saved.route, tagline: 'Seven ports' });
     expect(destinationPatch(off, 'both')).toEqual({ enabled: true, wall: 'wanderwall', route: saved.route, tagline: 'Seven ports' });
+  });
+});
+
+describe('parseMapTarget', () => {
+  it('reads a map link, an event link or a bare name', () => {
+    expect(parseMapTarget('https://beamwall.app/wanderwall')).toBe('wanderwall');
+    expect(parseMapTarget('https://beamwall.app/wanderwall/solstice-voyage?from=x')).toBe('solstice-voyage');
+    expect(parseMapTarget('beamwall.app/wanderwall/ash-35')).toBe('ash-35');
+    expect(parseMapTarget('https://beamwall.app/e/ash-35/booth')).toBe('ash-35');
+    expect(parseMapTarget('  Solstice-Voyage ')).toBe('solstice-voyage');
+    expect(parseMapTarget('/wanderwall/')).toBe('wanderwall');
+  });
+  it('refuses what is not a map', () => {
+    expect(parseMapTarget('')).toBeNull();
+    expect(parseMapTarget('two words')).toBeNull();
+    expect(parseMapTarget('https://beamwall.app/wanderwall/Bad_Slug')).toBeNull();
   });
 });

@@ -3890,6 +3890,7 @@ export default function Booth() {
           onTakeAnother={handleTakeAnother}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
           postId={sentPostId}
+          placeHint={frameExp?.name ?? null}
         />
       )}
 

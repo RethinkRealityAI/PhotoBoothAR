@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LANDMARKS } from './landmarkData';
 import {
   agoLabel, buildFeed, distanceKm, flagEmoji, isValidPlace, landmarkPlace, nearestCity,
-  nearestLandmarks, normalizeRoute, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
+  nearestLandmarks, normalizeRoute, passportStamps, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type MapPin, type MapPost,
 } from './geo';
 
@@ -178,5 +178,21 @@ describe('passportStamps', () => {
     expect(stampDate('2026-12-17T12:00:00Z')).toBe('17 Dec');
     expect(stampDate(null)).toBe('');
     expect(stampDate('nonsense')).toBe('');
+  });
+});
+
+describe('placeHintLandmarks', () => {
+  it('finds the places a Frame is named for', () => {
+    expect(placeHintLandmarks('Ha Long Bay')[0].id).toBe('ha-long-bay');
+    expect(placeHintLandmarks('Singapore').every((l) => l.city === 'Singapore')).toBe(true);
+    expect(placeHintLandmarks('Singapore')).toHaveLength(3);
+    expect(placeHintLandmarks('Saigon Nights').every((l) => l.cc === 'VN')).toBe(true);
+    expect(placeHintLandmarks('Saigon Nights').length).toBeGreaterThan(0);
+  });
+  it('guesses nothing for a Frame named for no place', () => {
+    expect(placeHintLandmarks('Voyage')).toEqual([]);
+    expect(placeHintLandmarks('Neon Harbour')).toEqual([]);
+    expect(placeHintLandmarks('')).toEqual([]);
+    expect(placeHintLandmarks(null)).toEqual([]);
   });
 });

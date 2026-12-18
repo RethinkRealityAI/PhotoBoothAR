@@ -182,3 +182,11 @@ describe('sentMessage', () => {
     expect(sentMessage('Thanks for coming.', false, true)).toBe('Thanks for coming! Your photo joins the live wall once the hosts approve it.');
   });
 });
+
+describe('pinHref with a Frame hint', () => {
+  it('carries the Frame name to the picker, and nothing when there is none', () => {
+    expect(pinHref('solstice-voyage', 'p1', 'wanderwall', 'Ha Long Bay')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
+    expect(pinHref('wanderwall', 'p1', null, '  ')).toBe('/wanderwall?pin=p1');
+    expect(pinHref('wanderwall', 'p1')).toBe('/wanderwall?pin=p1');
+  });
+});

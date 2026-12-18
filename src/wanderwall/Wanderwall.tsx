@@ -22,7 +22,7 @@ import { track } from '../lib/telemetry';
 import { mapHref } from '../lib/guestFlow';
 import { LANDMARKS, type Landmark } from './landmarkData';
 import {
-  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
+  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
@@ -67,16 +67,20 @@ const samePlace = (a: PickedPlace | null, b: PickedPlace) => !!a && a.place === 
 /* ── "Where was this?" ─────────────────────────────────────────────────────── */
 
 function PlacePicker({
-  shots, initialShotId, onClose, onPinned,
+  shots, initialShotId, hint, onClose, onPinned,
 }: {
   shots: MyShot[];
   initialShotId: string | null;
+  /** Name of the Frame the photo was shot with; places it names lead the list. */
+  hint: string | null;
   onClose: () => void;
   onPinned: (shot: MyShot, pin: Pin) => void;
 }) {
   const [shotId, setShotId] = useState(initialShotId ?? shots[0]?.id ?? null);
   const shot = shots.find((s) => s.id === shotId) ?? shots[0] ?? null;
-  const [picked, setPicked] = useState<PickedPlace | null>(() => readLastPlace());
+  const hinted = useMemo(() => placeHintLandmarks(hint), [hint]);
+  // The Frame names where the photo was taken, so it beats "same as last time".
+  const [picked, setPicked] = useState<PickedPlace | null>(() => (hinted[0] ? landmarkPlace(hinted[0]) : readLastPlace()));
   const [query, setQuery] = useState('');
   const [country, setCountry] = useState<string | null>(null);
   const [near, setNear] = useState<{ landmark: Landmark; km: number }[] | null>(null);
@@ -222,6 +226,13 @@ function PlacePicker({
               <p className="ww-note" style={{ marginTop: 8 }}>Your exact position stays on this phone. Only the place you pick is saved.</p>
               {locError && <p className="ww-err">{locError}</p>}
 
+              {hinted.length > 0 && !q && (
+                <>
+                  <h3 className="ww-h">From your Frame</h3>
+                  <div className="ww-places">{hinted.map((l) => <LandmarkRow key={l.id} l={l} />)}</div>
+                </>
+              )}
+
               {last && !q && (
                 <>
                   <h3 className="ww-h">Same as last time</h3>
@@ -319,7 +330,7 @@ export default function Wanderwall() {
   const [selected, setSelected] = useState<string | null>(null);
   const [mediaIdx, setMediaIdx] = useState(0);
   const [listOpen, setListOpen] = useState(false);
-  const [picker, setPicker] = useState<{ shotId: string | null } | null>(null);
+  const [picker, setPicker] = useState<{ shotId: string | null; hint?: string | null } | null>(null);
   const [viewer, setViewer] = useState<FeedMedia | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -366,9 +377,14 @@ export default function Wanderwall() {
       else if (!res.event.enabled) setEventError('off');
       // This event's photos land on another event's map: that is its map.
       else if (res.event.wall !== null) {
-        const pin = new URLSearchParams(window.location.search).get('pin');
+        const here = new URLSearchParams(window.location.search);
+        const pin = here.get('pin');
+        const near = here.get('near');
         const to = mapHref(slug, res.event.wall);
-        navigate(pin ? `${to}&pin=${encodeURIComponent(pin)}` : to, { replace: true });
+        navigate(
+          pin ? `${to}&pin=${encodeURIComponent(pin)}${near ? `&near=${encodeURIComponent(near)}` : ''}` : to,
+          { replace: true },
+        );
       } else setEvent(res.event);
     });
     // Remember the event the guest came from BEFORE reading their shots, so
@@ -515,11 +531,12 @@ export default function Wanderwall() {
   const pinParam = search.get('pin');
   useEffect(() => {
     if (!pinParam || !event) return;
-    if (shots.some((s) => s.id === pinParam)) setPicker({ shotId: pinParam });
+    if (shots.some((s) => s.id === pinParam)) setPicker({ shotId: pinParam, hint: search.get('near') });
     else if (loaded) say('That photo was taken on another device.');
     const next = new URLSearchParams(search);
     next.delete('pin');
     next.delete('from');
+    next.delete('near');
     setSearch(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinParam, event, shots.length, loaded]);
@@ -891,7 +908,7 @@ export default function Wanderwall() {
       )}
 
       {picker && shots.length > 0 && (
-        <PlacePicker shots={shots} initialShotId={picker.shotId} onClose={() => setPicker(null)} onPinned={onPinned} />
+        <PlacePicker shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} onClose={() => setPicker(null)} onPinned={onPinned} />
       )}
 
       {postcard && (

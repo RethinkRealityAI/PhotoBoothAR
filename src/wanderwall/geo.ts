@@ -200,6 +200,24 @@ export function searchLandmarks(query: string, limit = 12, list: readonly Landma
   return scored.sort((a, b) => a.s - b.s).slice(0, limit).map((x) => x.l);
 }
 
+/** Names a Frame may use for a place the landmark list knows by another. */
+const HINT_ALIASES: Readonly<Record<string, string>> = { saigon: 'ho chi minh city', 'ha long bay': 'ha long', 'koh samui': 'ko samui' };
+
+/**
+ * Landmarks a Frame's NAME points at ("Hong Kong", "Saigon Nights"): those
+ * whose city or own name appears in it as whole words. A Frame named for
+ * nothing on the map ("Voyage") gives none, so the picker shows no guess.
+ */
+export function placeHintLandmarks(hint: string | null | undefined, limit = 3, list: readonly Landmark[] = LANDMARKS): Landmark[] {
+  let h = ` ${fold(hint ?? '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  if (h.trim().length < 4) return [];
+  for (const [from, to] of Object.entries(HINT_ALIASES)) h = h.replace(` ${from} `, ` ${to} `);
+  const words = (s: string) => ` ${fold(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const byName = list.filter((l) => words(l.name).trim().length >= 4 && h.includes(words(l.name)));
+  const byCity = list.filter((l) => !byName.includes(l) && words(l.city).trim().length >= 4 && h.includes(words(l.city)));
+  return [...byName, ...byCity].slice(0, limit);
+}
+
 /** Cities matching a typed query, biggest first among equal matches. */
 export function searchCities(query: string, cities: readonly CityRow[], limit = 8): CityRow[] {
   const q = fold(query);

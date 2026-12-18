@@ -21,10 +21,15 @@ export function mapHref(eventId: string, wall?: string | null): string {
   return map === eventId ? path : `${path}?from=${encodeURIComponent(eventId)}`;
 }
 
-/** The map with its place picker open on one just-sent photo. */
-export function pinHref(eventId: string, postId: string, wall?: string | null): string {
+/**
+ * The map with its place picker open on one just-sent photo. `hint` is the
+ * name of the Frame the guest shot with ("Ha Long Bay"): the picker offers
+ * the places it names first, so a port Frame is one tap from pinned.
+ */
+export function pinHref(eventId: string, postId: string, wall?: string | null, hint?: string | null): string {
   const href = mapHref(eventId, wall);
-  return `${href}${href.includes('?') ? '&' : '?'}pin=${encodeURIComponent(postId)}`;
+  const near = hint !== undefined && hint !== null && hint.trim() !== '' ? `&near=${encodeURIComponent(hint.trim().slice(0, 60))}` : '';
+  return `${href}${href.includes('?') ? '&' : '?'}pin=${encodeURIComponent(postId)}${near}`;
 }
 
 /** The first-run camera hint, for an event whose photos go only to the map. */

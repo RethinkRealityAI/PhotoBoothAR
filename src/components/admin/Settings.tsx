@@ -593,7 +593,7 @@ export default function Settings() {
           </section>
         )}
 
-        {/* Where photos go: live wall, Wanderwall map, or both (admins only for now) */}
+        {/* Where photos go: live wall, Wanderwall map, or both, and which map */}
         {show('screen') && <PhotoDestinationSetting />}
 
         {/* Wall feature toggles */}
