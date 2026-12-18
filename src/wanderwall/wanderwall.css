@@ -298,6 +298,8 @@
 .ww-thumb .ww-play { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(26, 23, 64, 0.7); }
 .ww-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ww-card-actions .ww-btn { flex: 1; }
+.ww-card-snap { width: 100%; margin-top: 8px; min-height: 46px; font-size: 14px; }
+.ww-icon-snap, .ww-icon-snap:hover { color: var(--ww-ink); background-color: rgba(255, 255, 255, 0.86); }
 .ww-card-nav { display: flex; border-top: 1px solid var(--ww-line); }
 .ww-card-nav button { flex: 1; min-width: 0; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 0; background: none; font-size: 13px; color: var(--ww-fg2); }
 .ww-card-nav button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

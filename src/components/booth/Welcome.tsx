@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Camera, Images } from 'lucide-react';
+import { Camera, Globe2, Images } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Emblem, Wordmark } from '../ui/EventLogo';
 import GoldFrameCard from '../ui/GoldFrameCard';
@@ -28,6 +28,7 @@ import PostImage from '../ui/PostImage';
 import { recentWallPhotos, wallFieldPhotos } from '../../lib/scenePage';
 import { BOOTH_KIND } from '../../lib/boothPitch';
 import { isPrivateTry } from '../../lib/privateTry';
+import { mapHref } from '../../lib/guestFlow';
 
 /** Platform legal routes (/privacy, /terms) only exist in runtime multi-tenant
  *  builds — legacy single-event builds (VITE_EVENT set) keep their microcopy
@@ -206,14 +207,17 @@ function SplashFrame() {
 
 /** Ways out before the camera, so this gate is never a dead end. */
 function SplashLinks({ basePath }: { basePath: string }) {
+  const { eventId, config } = useEvent();
+  // Map events (Wanderwall): the map is this event's wall.
+  const map = config.mapEnabled === true;
   return (
     <>
       <Link
-        to={`${basePath}/wall`}
+        to={map ? mapHref(eventId, config.mapWall) : `${basePath}/wall`}
         className="sc-link-chip pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-sans text-[13px] font-medium sc-muted hover:underline"
       >
-        <Images className="h-4 w-4" aria-hidden />
-        See the live wall
+        {map ? <Globe2 className="h-4 w-4" aria-hidden /> : <Images className="h-4 w-4" aria-hidden />}
+        {map ? 'See the map' : 'See the live wall'}
       </Link>
       <Link
         to={`${basePath}/me`}

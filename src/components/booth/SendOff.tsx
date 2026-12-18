@@ -17,7 +17,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { LayoutGrid, Film, Camera, Globe2 } from 'lucide-react';
 import { ShaderRunner, defaultParams } from '../../lib/shaders';
@@ -27,7 +27,7 @@ import { useStore } from '../../store';
 import { hasKeepsakeOptIn } from '../../lib/keepsakeContacts';
 import { getSavedPhotos } from '../../lib/session';
 import { handoffUrl, isSharedBoothDevice, sentScreenBlocks } from '../../lib/postHandoff';
-import { sendOffFooterLines, sentMessage } from '../../lib/guestFlow';
+import { mapHref, mapPendingMessage, pinHref, sendOffFooterLines, sentMessage } from '../../lib/guestFlow';
 import { wallCtaColors } from '../../lib/wallCta';
 import { isPlatformBooth } from '../../lib/boothViewport';
 import KeepShotActions from './KeepShotActions';
@@ -53,6 +53,9 @@ interface Props {
   blob?: Blob | null;
   /** The new post's id, for the hand-off QR on a shared booth phone. */
   postId?: string | null;
+  /** Name of the Frame the guest shot with: a map event's place picker offers
+   *  the places it names first (guestFlow.pinHref). */
+  placeHint?: string | null;
 }
 
 // Celebration colors come from the active event (canvas-confetti needs hex);
@@ -252,7 +255,7 @@ function GoldMotes({ play }: { play: boolean }) {
 
 export default function SendOff({
   dataUrl, mediaType = 'image', uploading, success, pendingApproval = false, onTakeAnother,
-  blob = null, postId = null,
+  blob = null, postId = null, placeHint = null,
 }: Props) {
   const { config, basePath, eventId, source } = useEvent();
   const reduced = useReducedMotion() ?? false;
@@ -417,6 +420,14 @@ export default function SendOff({
   };
   // Radial gold bloom that blooms during dissolve and fades as it completes.
   const bloomOpacity = Math.sin(Math.min(progress, 1) * Math.PI) * 0.9;
+
+  // Map-only events (lib/photoDestination): there is no "Sent to the wall"
+  // stop. The moment the photo is in, the guest is on the map with the place
+  // picker open on it. A photo waiting for the hosts cannot be pinned yet, so
+  // that one case stays here and says so. After every hook, on purpose.
+  if (platform && config.mapOnly && success && postId !== null && !pendingApproval) {
+    return <Navigate to={pinHref(eventId, postId, config.mapWall, placeHint)} replace />;
+  }
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-noir-900/95 vignette">
@@ -600,7 +611,7 @@ export default function SendOff({
                     textShadow: '0 1px 6px rgba(0,0,0,0.5)',
                   }}
                 >
-                  {sentMessage(copy.thankYou, isVideo, pendingApproval)}
+                  {config.mapOnly && pendingApproval ? mapPendingMessage(isVideo) : sentMessage(copy.thankYou, isVideo, pendingApproval)}
                 </motion.p>
               ) : (
               <motion.p
@@ -648,7 +659,7 @@ export default function SendOff({
                         if (config.mapEnabled && postId !== null && !pendingApproval) return (
                   <Link
                     key="wall"
-                    to={`/wanderwall/${eventId}?pin=${postId}`}
+                    to={pinHref(eventId, postId, config.mapWall, placeHint)}
                     className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
                     style={{
                       background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,
@@ -668,7 +679,7 @@ export default function SendOff({
                     // The whole wall, not their own photo opened over it:
                     // theirs is already first, and a lightbox hid the fact
                     // that there is a wall of everyone else's to explore.
-                    to={`${basePath}/wall`}
+                    to={config.mapOnly ? mapHref(eventId, config.mapWall) : `${basePath}/wall`}
                     className="pressable relative flex min-h-14 items-center justify-center gap-2.5 overflow-hidden rounded-xl px-4 font-label text-[13px] font-semibold uppercase tracking-wide transition-all hover:brightness-110 active:scale-95"
                     style={{
                       background: `linear-gradient(135deg, ${wallCta.from}, ${wallCta.to})`,
@@ -686,8 +697,10 @@ export default function SendOff({
                         style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent)' }}
                       />
                     )}
-                    <LayoutGrid className="relative h-5 w-5 shrink-0" aria-hidden />
-                    <span className="relative">See the live wall</span>
+                    {config.mapOnly
+                      ? <Globe2 className="relative h-5 w-5 shrink-0" aria-hidden />
+                      : <LayoutGrid className="relative h-5 w-5 shrink-0" aria-hidden />}
+                    <span className="relative">{config.mapOnly ? 'See the map' : 'See the live wall'}</span>
                   </Link>
                         );
                       case 'more':

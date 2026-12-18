@@ -82,7 +82,7 @@ import SendOff from './booth/SendOff';
 import SendFailed from './booth/SendFailed';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
-  CAMERA_HINT_COPY, cameraHintSeen, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
+  CAMERA_HINT_COPY, CAMERA_HINT_COPY_MAP, cameraHintSeen, mapHref, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
   boothEnteredThisVisit, markBoothEntered, safeSessionStorage,
   challengeFromRouterState,
 } from '../lib/guestFlow';
@@ -3137,8 +3137,12 @@ export default function Booth() {
                   onFlip={() => { if (!recording) flipOrLeave(); }}
                   licencesHref={arFrameId !== null && worldSession !== null ? '/licences' : undefined}
                   flash={flashKind ? { mode: flashMode, onCycle: cycleFlash } : undefined}
+                  // Map events: back leads to the map the guest came from.
+                  mapTo={source === 'db' && eventConfig.mapEnabled ? mapHref(eventId, eventConfig.mapWall) : undefined}
+                  hideWall={eventConfig.mapOnly === true}
                   compact={lookDeckUi ? {
-                    backTo: `${basePath}/welcome`,
+                    backTo: eventConfig.mapEnabled ? mapHref(eventId, eventConfig.mapWall) : `${basePath}/welcome`,
+                    backLabel: eventConfig.mapEnabled ? 'Back to the map' : undefined,
                     // The timer moves up here on platform booths, camera-app
                     // style, so the shutter row has room for "More looks".
                     extra: mediaMode === 'photo' && !recording ? (
@@ -3448,7 +3452,7 @@ export default function Booth() {
                       transition={{ duration: 0.25 }}
                       className="pointer-events-auto mx-3 flex max-w-[22rem] items-center gap-1 rounded-2xl glass-strong border border-gold-400/25 py-1 pl-4 pr-1"
                     >
-                      <span className="font-sans text-[13px] leading-snug text-ivory">{CAMERA_HINT_COPY}</span>
+                      <span className="font-sans text-[13px] leading-snug text-ivory">{eventConfig.mapOnly ? CAMERA_HINT_COPY_MAP : CAMERA_HINT_COPY}</span>
                       <button
                         type="button"
                         onClick={dismissCameraHint}
@@ -3886,6 +3890,7 @@ export default function Booth() {
           onTakeAnother={handleTakeAnother}
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
           postId={sentPostId}
+          placeHint={frameExp?.name ?? null}
         />
       )}
 

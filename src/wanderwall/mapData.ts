@@ -5,6 +5,7 @@
 import { supabase } from '../lib/supabase';
 import { getSavedPhotos } from '../lib/session';
 import { isValidPlace, normalizeRoute, type MapPin, type MapPost, type PickedPlace, type RouteStop } from './geo';
+import { readMapWall } from '../lib/photoDestination';
 
 /** The map opens on this event when the URL names none. */
 export const DEFAULT_MAP_EVENT = 'wanderwall';
@@ -14,6 +15,8 @@ export interface MapEvent {
   name: string;
   tagline: string;
   enabled: boolean;
+  /** Slug of the map this event's photos land on, when it is another event's (config.map.wall). */
+  wall: string | null;
   live: boolean;
   route: RouteStop[];
   accents: string[];
@@ -38,6 +41,7 @@ export async function fetchMapEvent(slug: string): Promise<MapEventLoad> {
       name: str(map.title) || str(copy.eventName) || str(data.name) || 'Wanderwall',
       tagline: str(map.tagline),
       enabled: map.enabled === true,
+      wall: readMapWall(map, data.slug as string),
       live: data.status === 'live',
       route: normalizeRoute(map.route),
       accents: Array.isArray(cfg.accentHexes) ? (cfg.accentHexes as unknown[]).filter((h): h is string => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h)) : [],
@@ -54,12 +58,12 @@ export interface MapRows {
 
 const POST_COLS = 'id, created_at, image_url, media_type, duration_ms, message, guest_name, width, height, tags';
 
-/** Every pin of the event with its post. Posts RLS decides what a visitor may see. */
+/** Every pin on this map (its own event's and every linked event's) with its post. Posts RLS decides what a visitor may see. */
 export async function fetchMapRows(slug: string): Promise<MapRows> {
   const { data: pins, error } = await supabase
     .from('map_pins')
-    .select('post_id, event_id, lat, lng, place, city, country, cc, created_at')
-    .eq('event_id', slug)
+    .select('post_id, event_id, map_id, lat, lng, place, city, country, cc, created_at')
+    .eq('map_id', slug)
     .order('created_at', { ascending: false })
     .limit(1000);
   if (error) {
@@ -91,7 +95,7 @@ export function subscribeMapPins(slug: string, onChange: (pin: MapPin) => void):
     .channel(`wanderwall:${slug}`)
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'map_pins', filter: `event_id=eq.${slug}` },
+      { event: '*', schema: 'public', table: 'map_pins', filter: `map_id=eq.${slug}` },
       (payload) => {
         const row = payload.new as Partial<MapPin> | null;
         if (row && typeof row.post_id === 'string') onChange(row as MapPin);
@@ -112,10 +116,61 @@ export interface MyShot {
   createdAt: number;
 }
 
+/** This device's shots at the map's own event and at every event it came to the map from, newest first. */
 export function myShots(slug: string): MyShot[] {
-  return getSavedPhotos(slug)
-    .filter((p) => typeof p.deleteToken === 'string' && p.deleteToken !== '')
-    .map((p) => ({ id: p.id, imageUrl: p.image_url, isVideo: p.media_type === 'video', token: p.deleteToken as string, createdAt: p.createdAt }));
+  const seen = new Set<string>();
+  return [slug, ...knownSources(slug)]
+    .flatMap((s) => getSavedPhotos(s))
+    .filter((p) => typeof p.deleteToken === 'string' && p.deleteToken !== '' && !seen.has(p.id) && seen.add(p.id))
+    .map((p) => ({ id: p.id, imageUrl: p.image_url, isVideo: p.media_type === 'video', token: p.deleteToken as string, createdAt: p.createdAt }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/* ── Shared maps: the events this device has come to a map from ─────────
+   A linked event (config.map.wall) sends its guests to another event's map
+   with `?from=<its slug>`. The map remembers that on the device, so it can
+   find the photos taken there (to pin them) and lead back to THAT booth. */
+const SOURCE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const sourcesKey = (map: string) => `pbar.wanderwall.sources.${map}`;
+
+/** A `?from=` value worth trusting as an event slug, or null. */
+export function sourceSlug(raw: string | null, map: string): string | null {
+  return raw !== null && SOURCE_SLUG.test(raw) && raw !== map ? raw : null;
+}
+
+/** Most recent first, at most 8. Unreadable storage = none. */
+export function knownSources(map: string): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(sourcesKey(map)) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((s): s is string => typeof s === 'string' && SOURCE_SLUG.test(s) && s !== map).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The event this VISIT came from (this tab only), or null. The booth link
+ *  follows it; a fresh visit to the map leads to the map's own booth again,
+ *  so one trip through a linked event does not re-point the map for good. */
+export function visitSource(map: string): string | null {
+  try {
+    return sourceSlug(sessionStorage.getItem(`pbar.wanderwall.from.${map}`), map);
+  } catch {
+    return null;
+  }
+}
+
+/** Best effort: a failed write only means the map forgets where the guest came from. */
+export function rememberSource(map: string, source: string): void {
+  try {
+    sessionStorage.setItem(`pbar.wanderwall.from.${map}`, source);
+  } catch {
+    /* non-fatal */
+  }
+  try {
+    localStorage.setItem(sourcesKey(map), JSON.stringify([source, ...knownSources(map).filter((s) => s !== source)].slice(0, 8)));
+  } catch {
+    /* non-fatal */
+  }
 }
 
 export type PinResult = { ok: true; pin: MapPin } | { ok: false; error: 'not_yours' | 'map_off' | 'bad_place' | 'network' };

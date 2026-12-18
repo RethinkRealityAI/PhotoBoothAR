@@ -7,6 +7,9 @@ import {
   sendOffFooterLines,
   sentMessage,
   skipBoothSplash,
+  mapHref,
+  pinHref,
+  mapPendingMessage,
   BOOTH_ENTERED_KEY,
   boothEnteredThisVisit,
   markBoothEntered,
@@ -32,6 +35,27 @@ const throwing = {
   getItem: () => { throw new Error('blocked'); },
   setItem: () => { throw new Error('blocked'); },
 };
+
+describe('mapHref', () => {
+  it('gives the wanderwall event the bare address and every other event its own', () => {
+    expect(mapHref('wanderwall')).toBe('/wanderwall');
+    expect(mapHref('solstice-voyage')).toBe('/wanderwall/solstice-voyage');
+  });
+  it('sends a linked event to the shared map and says where the guest came from', () => {
+    expect(mapHref('solstice-voyage', 'wanderwall')).toBe('/wanderwall?from=solstice-voyage');
+    expect(mapHref('city-break', 'asia-trip')).toBe('/wanderwall/asia-trip?from=city-break');
+    expect(mapHref('wanderwall', 'wanderwall')).toBe('/wanderwall');
+    expect(mapHref('wanderwall', null)).toBe('/wanderwall');
+  });
+  it('opens the place picker on a photo', () => {
+    expect(pinHref('wanderwall', 'abc')).toBe('/wanderwall?pin=abc');
+    expect(pinHref('solstice-voyage', 'abc', 'wanderwall')).toBe('/wanderwall?from=solstice-voyage&pin=abc');
+  });
+  it('names the photo or video while hosts review a map-only send', () => {
+    expect(mapPendingMessage(false)).toContain('photo goes on the map');
+    expect(mapPendingMessage(true)).toContain('video goes on the map');
+  });
+});
 
 describe('skipBoothSplash', () => {
   it('skips only for a platform event reached from the welcome CTA', () => {
@@ -156,5 +180,13 @@ describe('sentMessage', () => {
   });
   it('never promises the wall before approval', () => {
     expect(sentMessage('Thanks for coming.', false, true)).toBe('Thanks for coming! Your photo joins the live wall once the hosts approve it.');
+  });
+});
+
+describe('pinHref with a Frame hint', () => {
+  it('carries the Frame name to the picker, and nothing when there is none', () => {
+    expect(pinHref('solstice-voyage', 'p1', 'wanderwall', 'Ha Long Bay')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
+    expect(pinHref('wanderwall', 'p1', null, '  ')).toBe('/wanderwall?pin=p1');
+    expect(pinHref('wanderwall', 'p1')).toBe('/wanderwall?pin=p1');
   });
 });

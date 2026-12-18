@@ -14,18 +14,19 @@
  * Bobo?"); this file is the UI around it. Pure logic: ./geo. Data: ./mapData.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Camera, ChevronLeft, ChevronRight, Download, List, LocateFixed, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
+import { mapHref } from '../lib/guestFlow';
 import { LANDMARKS, type Landmark } from './landmarkData';
 import {
-  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
+  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, subscribeMapPins,
+  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
 import { postcardPlan, renderPostcard } from './postcard';
@@ -66,16 +67,20 @@ const samePlace = (a: PickedPlace | null, b: PickedPlace) => !!a && a.place === 
 /* ── "Where was this?" ─────────────────────────────────────────────────────── */
 
 function PlacePicker({
-  shots, initialShotId, onClose, onPinned,
+  shots, initialShotId, hint, onClose, onPinned,
 }: {
   shots: MyShot[];
   initialShotId: string | null;
+  /** Name of the Frame the photo was shot with; places it names lead the list. */
+  hint: string | null;
   onClose: () => void;
   onPinned: (shot: MyShot, pin: Pin) => void;
 }) {
   const [shotId, setShotId] = useState(initialShotId ?? shots[0]?.id ?? null);
   const shot = shots.find((s) => s.id === shotId) ?? shots[0] ?? null;
-  const [picked, setPicked] = useState<PickedPlace | null>(() => readLastPlace());
+  const hinted = useMemo(() => placeHintLandmarks(hint), [hint]);
+  // The Frame names where the photo was taken, so it beats "same as last time".
+  const [picked, setPicked] = useState<PickedPlace | null>(() => (hinted[0] ? landmarkPlace(hinted[0]) : readLastPlace()));
   const [query, setQuery] = useState('');
   const [country, setCountry] = useState<string | null>(null);
   const [near, setNear] = useState<{ landmark: Landmark; km: number }[] | null>(null);
@@ -221,6 +226,13 @@ function PlacePicker({
               <p className="ww-note" style={{ marginTop: 8 }}>Your exact position stays on this phone. Only the place you pick is saved.</p>
               {locError && <p className="ww-err">{locError}</p>}
 
+              {hinted.length > 0 && !q && (
+                <>
+                  <h3 className="ww-h">From your Frame</h3>
+                  <div className="ww-places">{hinted.map((l) => <LandmarkRow key={l.id} l={l} />)}</div>
+                </>
+              )}
+
               {last && !q && (
                 <>
                   <h3 className="ww-h">Same as last time</h3>
@@ -297,6 +309,10 @@ export default function Wanderwall() {
   const params = useParams();
   const slug = params.slug ?? DEFAULT_MAP_EVENT;
   const [search, setSearch] = useSearchParams();
+  const navigate = useNavigate();
+  /** The linked event this guest came from (`?from=`, kept for this tab's
+   *  visit): its booth is where "Snap a photo" leads back to. */
+  const [source, setSource] = useState<string | null>(() => sourceSlug(search.get('from'), slug) ?? visitSource(slug) ?? null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -314,7 +330,7 @@ export default function Wanderwall() {
   const [selected, setSelected] = useState<string | null>(null);
   const [mediaIdx, setMediaIdx] = useState(0);
   const [listOpen, setListOpen] = useState(false);
-  const [picker, setPicker] = useState<{ shotId: string | null } | null>(null);
+  const [picker, setPicker] = useState<{ shotId: string | null; hint?: string | null } | null>(null);
   const [viewer, setViewer] = useState<FeedMedia | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -359,13 +375,28 @@ export default function Wanderwall() {
       if (off) return;
       if (!res.event) setEventError(res.error);
       else if (!res.event.enabled) setEventError('off');
-      else setEvent(res.event);
+      // This event's photos land on another event's map: that is its map.
+      else if (res.event.wall !== null) {
+        const here = new URLSearchParams(window.location.search);
+        const pin = here.get('pin');
+        const near = here.get('near');
+        const to = mapHref(slug, res.event.wall);
+        navigate(
+          pin ? `${to}&pin=${encodeURIComponent(pin)}${near ? `&near=${encodeURIComponent(near)}` : ''}` : to,
+          { replace: true },
+        );
+      } else setEvent(res.event);
     });
+    // Remember the event the guest came from BEFORE reading their shots, so
+    // a photo taken in a linked event's booth can be pinned here.
+    const from = sourceSlug(new URLSearchParams(window.location.search).get('from'), slug);
+    if (from !== null) rememberSource(slug, from);
+    setSource(from ?? visitSource(slug) ?? null);
     setShots(myShots(slug));
     const onGallery = () => setShots(myShots(slug));
     window.addEventListener('gallery:changed', onGallery);
     return () => { off = true; window.removeEventListener('gallery:changed', onGallery); };
-  }, [slug]);
+  }, [slug, navigate]);
 
   /* pins: first read, live changes, and a slow poll as the safety net */
   const refresh = useCallback(async () => {
@@ -500,10 +531,12 @@ export default function Wanderwall() {
   const pinParam = search.get('pin');
   useEffect(() => {
     if (!pinParam || !event) return;
-    if (shots.some((s) => s.id === pinParam)) setPicker({ shotId: pinParam });
+    if (shots.some((s) => s.id === pinParam)) setPicker({ shotId: pinParam, hint: search.get('near') });
     else if (loaded) say('That photo was taken on another device.');
     const next = new URLSearchParams(search);
     next.delete('pin');
+    next.delete('from');
+    next.delete('near');
     setSearch(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinParam, event, shots.length, loaded]);
@@ -536,10 +569,11 @@ export default function Wanderwall() {
             sfx.fanfare();
           }, 1500);
         } else select(key);
-        say(`Pinned to ${where} ${flagEmoji(pin.cc)}`, 4200);
+        // A photo from an event that is not linked to this map lands on its own.
+        say(pin.map_id !== undefined && pin.map_id !== slug ? `Pinned to ${where}, on that event's own map.` : `Pinned to ${where} ${flagEmoji(pin.cc)}`, 4200);
       }, 350);
     });
-  }, [refresh, select, say]);
+  }, [refresh, select, say, slug]);
 
   /* replay the trip: oldest place first */
   useEffect(() => {
@@ -628,7 +662,7 @@ export default function Wanderwall() {
     return () => window.removeEventListener('keydown', onKey);
   }, [viewer, postcard, closePostcard, picker, listOpen, selected, select]);
 
-  const boothHref = `/e/${slug}/booth`;
+  const boothHref = `/e/${source ?? slug}/booth`;
   const placeIdx = place ? mediaPlaces.findIndex((p) => p.key === place.key) : -1;
   const prevPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx - 1 + mediaPlaces.length) % mediaPlaces.length] : null;
   const nextPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx + 1) % mediaPlaces.length] : null;
@@ -679,6 +713,10 @@ export default function Wanderwall() {
           <span>Wanderwall<br /><small>by Beamwall</small></span>
         </Link>
         <div className="ww-top-right">
+          {/* Always in reach: the dock's Snap button hides behind cards and sheets. */}
+          <Link className="ww-icon ww-icon-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'top' }); }} aria-label="Take a photo" title="Take a photo">
+            <Camera size={18} />
+          </Link>
           <button type="button" className="ww-icon" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
@@ -782,6 +820,9 @@ export default function Wanderwall() {
                 <button type="button" className="ww-btn ww-btn-sm" onClick={() => { sfx.tap(); setPicker({ shotId: media.id }); }}><MapPin size={16} />Move</button>
               )}
             </div>
+            <Link className="ww-btn ww-card-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'card' }); }}>
+              <Camera size={17} />{shots.length > 0 ? 'Take another photo' : 'Add your photo'}
+            </Link>
           </div>
           {prevPlace && nextPlace && tour === null && (
             <div className="ww-card-nav">
@@ -849,7 +890,10 @@ export default function Wanderwall() {
                     </li>
                   ))}
                 </ol>
-                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 14 }} onClick={makePostcard}>
+                <Link className="ww-btn ww-btn-primary" style={{ width: '100%', marginTop: 14 }} to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}>
+                  <Camera size={18} />Snap a photo
+                </Link>
+                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 10 }} onClick={makePostcard}>
                   <Sparkles size={17} />Make a trip postcard
                 </button>
                 </>
@@ -864,7 +908,7 @@ export default function Wanderwall() {
       )}
 
       {picker && shots.length > 0 && (
-        <PlacePicker shots={shots} initialShotId={picker.shotId} onClose={() => setPicker(null)} onPinned={onPinned} />
+        <PlacePicker shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} onClose={() => setPicker(null)} onPinned={onPinned} />
       )}
 
       {postcard && (
