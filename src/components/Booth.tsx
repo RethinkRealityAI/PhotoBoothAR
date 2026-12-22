@@ -24,6 +24,9 @@ import { Emblem } from './ui/EventLogo';
 // Booth sub-components
 import { useCameraStream } from './booth/useCameraStream';
 import { useBoothTelemetry } from './booth/useBoothTelemetry';
+import { useBoothPicture } from './booth/useBoothPicture';
+import { BrightnessButton, ZoomButton } from './booth/PictureControls';
+import { zoomLabel } from '../lib/boothPicture';
 import Welcome from './booth/Welcome';
 import CameraErrorScreen from './booth/CameraError';
 import StageCanvas, {
@@ -868,6 +871,14 @@ export default function Booth() {
       paint: paintExp?.id ?? null, effect: effectId === 'none' ? null : effectId,
       scene: sceneExp?.id ?? null,
     },
+  });
+  // Zoom, brightness and the automatic protection of bright backgrounds.
+  // Our own camera on platform booths only: 8th Wall owns the AR page's.
+  const pictureOn = source === 'db' && arFrameId === null && worldSession === null;
+  const picture = useBoothPicture({
+    enabled: pictureOn, stream, ready, videoRef, facing: facingMode,
+    live: phase === 'camera' || phase === 'countdown',
+    auto: cameraTuning === null || (cameraTuning.ev === null && cameraTuning.shutter === null && cameraTuning.iso === null),
   });
   const [capturedDataUrl, setCapturedDataUrl] = useState<string | null>(null);
   const [capturedBlobRef, setCapturedBlobRef] = useState<Blob | null>(null);
@@ -2867,10 +2878,13 @@ export default function Booth() {
 
   const onStagePointerDown = useCallback((e: React.PointerEvent) => {
     if (phase !== 'camera' || arStage) return;
+    // A second finger is a pinch (zoom), never half of a tap or a swipe.
+    if (picture.onPointerDown(e)) { gestureStartRef.current = null; lastTapRef.current = null; return; }
     gestureStartRef.current = { x: e.clientX, y: e.clientY, t: performance.now() };
-  }, [phase, arStage]);
+  }, [phase, arStage, picture.onPointerDown]);
 
   const onStagePointerUp = useCallback((e: React.PointerEvent) => {
+    if (picture.onPointerEnd(e)) { gestureStartRef.current = null; return; }
     const start = gestureStartRef.current;
     gestureStartRef.current = null;
     if (!start || phase !== 'camera') return;
@@ -2888,7 +2902,7 @@ export default function Booth() {
       return;
     }
     lastTapRef.current = end;
-  }, [phase, stepFilter, canFlip, recording, flipOrLeave]);
+  }, [phase, stepFilter, canFlip, recording, flipOrLeave, picture.onPointerEnd]);
 
   // ── Orientation ───────────────────────────────────────────────────────
   // The stage is a fixed 9:16 box and the capture buffer is 1080x1920 by
@@ -3337,7 +3351,7 @@ export default function Booth() {
           >
             <div
               className={platformBooth
-                ? `relative shrink-0 overflow-hidden bg-noir-900 touch-pan-y ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-[1.4rem] sm:ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)]'}`
+                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-[1.4rem] sm:ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)]'}`
                 : 'relative h-full aspect-[9/16] max-w-full rounded-[1.4rem] overflow-hidden ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)] bg-noir-900 touch-pan-y'}
               style={
                 platformBooth && fillStage !== null
@@ -3356,7 +3370,8 @@ export default function Booth() {
               // horizontal scroll and drag behaviour untouched.
               onPointerDown={onStagePointerDown}
               onPointerUp={onStagePointerUp}
-              onPointerCancel={() => { gestureStartRef.current = null; }}
+              onPointerMove={pictureOn ? picture.onPointerMove : undefined}
+              onPointerCancel={(e) => { picture.onPointerEnd(e); gestureStartRef.current = null; }}
             >
               <video
                 id="booth-video"
@@ -3398,6 +3413,7 @@ export default function Booth() {
                   overlayOpacity={frameExp?.config?.opacity}
                   overlays={worldLayer ? null : stageOverlays}
                   introKey={introKey}
+                  adjustRef={pictureOn ? picture.adjustRef : null}
                   // powerFxActive (db-only): a frame/filter-only scene's beam
                   // renders in that same canvas, so it must reach photos too.
                   threeCanvasId={worldLayer ? 'booth-world-layer' : (is3D || powerFxActive ? 'booth-3d-layer' : null)}
@@ -3695,7 +3711,7 @@ export default function Booth() {
                   gestures={gestureButton ? { on: gesturesOn, onToggle: toggleGestures } : undefined}
                 />
               )}
-              {phase === 'camera' && ready && !uiHidden && !placingFrame && (frameHasIntro || (gestureButton && !coachOpen)) && (
+              {phase === 'camera' && ready && !uiHidden && !placingFrame && (pictureOn || frameHasIntro || (gestureButton && !coachOpen)) && (
                 <div
                   className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
                   data-booth-rail
@@ -3703,6 +3719,12 @@ export default function Booth() {
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
                 >
+                  {pictureOn && (
+                    <>
+                      <ZoomButton zoom={picture.zoom} onStep={picture.stepZoom} />
+                      <BrightnessButton value={picture.brightness} onChange={picture.setBrightness} />
+                    </>
+                  )}
                   {frameHasIntro && (
                     <button
                       type="button"
@@ -3714,6 +3736,14 @@ export default function Booth() {
                     </button>
                   )}
                   {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
+                </div>
+              )}
+              {/* The zoom in large while two fingers are on the picture. */}
+              {picture.pinching && phase === 'camera' && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" aria-hidden>
+                  <span className="rounded-full bg-black/45 px-5 py-2 font-sans text-[22px] font-semibold tabular-nums text-white">
+                    {zoomLabel(picture.zoom)}
+                  </span>
                 </div>
               )}
               {activeScene !== null && phase === 'camera' && ready && !uiHidden && (

@@ -75,6 +75,14 @@ export interface StageOverlaySpec {
   pivot?: { x: number; y: number };
 }
 
+/** Zoom and brightness drawn on the picture, for a camera that has neither (useBoothPicture). */
+export interface StageAdjust {
+  /** 1 = the whole picture; more crops in about the middle. */
+  zoom: number;
+  /** -1 (darker) to 1 (lighter); black stays black and white stays white. */
+  tone: number;
+}
+
 interface Props {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   effectId: string;           // shader id from FILTER_SHADERS or 'none'
@@ -99,6 +107,12 @@ interface Props {
    * time it is drawn. Absent ⇒ entrances play once, from first draw.
    */
   introKey?: string | number | null;
+  /**
+   * Zoom and brightness of the camera picture (steps 1-3), read on every draw.
+   * Props are zoomed with the camera, so they stay on the face; the Frame and
+   * lettering are not touched. Absent (legacy, demos) = drawn exactly as before.
+   */
+  adjustRef?: React.RefObject<StageAdjust> | null;
   /** If present, drawn between shader and 2D overlay */
   threeCanvasId?: string | null; // DOM id of R3F canvas (inside #booth-3d-layer)
   active?: boolean;
@@ -374,7 +388,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     overlayUrl, overlayTransform, overlayOpacity, overlays,
     threeCanvasId, active = true, watermark = true, effectsCanvas, lettering,
     burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null, backdrop = null,
-    introKey = null,
+    introKey = null, adjustRef = null,
   },
   ref,
 ) {
@@ -608,7 +622,15 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const isMirror = mirrorRef.current;
 
     if (!topOnly) {
+    const zoom = adjustRef?.current?.zoom ?? 1;
+    const tone = adjustRef?.current?.tone ?? 0;
+    const zoomIn = () => {
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-w / 2, -h / 2);
+    };
     // Step 1: Mirrored (or not) video
+    if (zoom !== 1) { ctx.save(); zoomIn(); }
     ctx.save();
     if (isMirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
     coverFit(ctx, camera, vw, vh, w, h);
@@ -648,6 +670,19 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       }
     }
 
+    if (zoom !== 1) ctx.restore();
+
+    // Step 2b: Brightness. The picture blended with itself: a curve, not a
+    // veil, so blacks and whites hold while the middle gets darker or lighter.
+    // Before the Props: only the camera picture was too bright or too dark.
+    if (tone !== 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = tone < 0 ? 'multiply' : 'screen';
+      ctx.globalAlpha = Math.abs(tone);
+      ctx.drawImage(ctx.canvas, 0, 0);
+      ctx.restore();
+    }
+
     // Step 3: Three.js canvas
     const threeId = threeCanvasIdRef.current;
     if (threeId) {
@@ -660,7 +695,9 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       }
       const threeEl = cached.el;
       if (threeEl && threeEl.width > 0) {
+        if (zoom !== 1) { ctx.save(); zoomIn(); }
         try { ctx.drawImage(threeEl, 0, 0, w, h); } catch { /* tainted */ }
+        if (zoom !== 1) ctx.restore();
       }
     }
     afterBase?.();
@@ -766,7 +803,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     if (withSignature && watermarkRef.current && signatureConfig) {
       drawSignature(ctx, w, h, signatureConfig);
     }
-  }, [videoRef]);
+  }, [videoRef, adjustRef]);
 
   useEffect(() => {
     const runner = new ShaderRunner(PREVIEW_W, PREVIEW_H);
