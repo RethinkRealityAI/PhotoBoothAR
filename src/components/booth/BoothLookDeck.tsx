@@ -32,6 +32,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowLeftRight, Ban, Circle, Dices, EyeOff, Film, LayoutGrid, Sparkles, SwitchCamera } from 'lucide-react';
 import LookThumb from './LookThumb';
+import { LookTileLoading } from './LookLoading';
 import type { DeckSection, DeckSelection } from '../../lib/boothDeck';
 import {
   activeLookIds,
@@ -60,6 +61,7 @@ import { deckLabels } from '../../lib/lookLabels';
 import { canSurprise, pickSurprise, surpriseAnnouncement } from '../../lib/lookSurprise';
 import { haptic } from '../../lib/haptics';
 import type { GuestColorSlot } from '../../lib/guestPalette';
+import type { Experience } from '../../types';
 
 const HOLD_TIP_KEY = 'bw.booth.holdTip.v1';
 const HOLD_TIP_DELAY_MS = 1800;
@@ -82,13 +84,14 @@ function safeStorage(): Storage | null {
 /* ── Tile ─────────────────────────────────────────────────────────────── */
 
 function Tile({
-  active, label, ariaLabel, onClick, pending = false, badge, children, tileRef,
+  active, label, ariaLabel, onClick, pending = null, badge, children, tileRef,
 }: {
   active: boolean;
   label: string;
   ariaLabel: string;
   onClick: () => void;
-  pending?: boolean;
+  /** The Look this tile put on, while it is still loading. */
+  pending?: Experience | null;
   badge?: ReactNode;
   children: ReactNode;
   tileRef?: (el: HTMLButtonElement | null) => void;
@@ -100,7 +103,7 @@ function Tile({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      aria-busy={pending || undefined}
+      aria-busy={pending !== null || undefined}
       aria-label={ariaLabel}
       // snap-CENTER, matching `centre()` below: with snap-start a centred
       // selection was immediately re-snapped to the left edge.
@@ -125,17 +128,7 @@ function Tile({
           }}
         >
           {children}
-          {pending && (
-            <span
-              className={reduced ? 'pointer-events-none absolute inset-0 rounded-full' : 'pointer-events-none absolute inset-0 animate-spin rounded-full'}
-              style={{
-                border: '2px solid transparent',
-                borderTopColor: 'var(--color-accent)',
-                borderRightColor: 'rgba(var(--accent-rgb),0.35)',
-                background: 'rgba(5,6,11,0.35)',
-              }}
-            />
-          )}
+          {pending !== null && <LookTileLoading exp={pending} size={56} />}
         </motion.span>
         {badge}
       </span>
@@ -624,7 +617,7 @@ export default function BoothLookDeck({
                 active={on}
                 label={labels.get(item.exp.id) ?? item.label}
                 ariaLabel={`${item.title} (${LOOK_TAB_SHORT[item.tab]})`}
-                pending={on && (pendingIds?.has(item.exp.id) ?? false)}
+                pending={on && (pendingIds?.has(item.exp.id) ?? false) ? item.exp : null}
                 onClick={() => {
                   haptic('select');
                   setHint(false);

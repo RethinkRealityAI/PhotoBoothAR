@@ -76,6 +76,26 @@ export function gltfLoader(): GLTFLoader {
 /** url -> the master scene. Never resolved twice for one url. */
 const _cache = new Map<string, Promise<THREE.Group>>();
 
+/** Bytes of each model asked for this visit. `total` is 0 until the server has said the size. */
+export interface ModelProgress { loaded: number; total: number }
+const _progress = new Map<string, ModelProgress>();
+const _progressListeners = new Set<() => void>();
+
+function setProgress(url: string, p: ModelProgress | null): void {
+  if (p === null) _progress.delete(url); else _progress.set(url, p);
+  for (const l of [..._progressListeners]) l();
+}
+
+/** How far `url` has downloaded, or null when it was never asked for (or failed). */
+export function modelProgress(url: string): ModelProgress | null {
+  return _progress.get(url) ?? null;
+}
+
+export function subscribeModelProgress(cb: () => void): () => void {
+  _progressListeners.add(cb);
+  return () => { _progressListeners.delete(cb); };
+}
+
 /**
  * Load `url` once and hand back the CACHE-OWNED master scene.
  *
@@ -87,12 +107,17 @@ export function loadModel(url: string): Promise<THREE.Group> {
   let hit = _cache.get(url);
   if (!hit) {
     hit = new Promise<THREE.Group>((resolve, reject) => {
-      gltfLoader().load(url, (g) => resolve(g.scene), undefined, reject);
+      gltfLoader().load(
+        url,
+        (g) => resolve(g.scene),
+        (e) => setProgress(url, { loaded: e.loaded, total: e.lengthComputable ? e.total : 0 }),
+        reject,
+      );
     });
     // A failed load must not poison the cache forever: a guest who lost the
     // radio for one second would otherwise never see that crown again this
     // session, however many times they re-picked it.
-    void hit.catch(() => { if (_cache.get(url) === hit) _cache.delete(url); });
+    void hit.catch(() => { if (_cache.get(url) === hit) { _cache.delete(url); setProgress(url, null); } });
     _cache.set(url, hit);
   }
   return hit;
@@ -118,6 +143,27 @@ export function preloadModel(url: string): Promise<void> {
     () => undefined,
     () => undefined,
   );
+}
+
+/**
+ * Resolves when `url` is parsed, has failed, or has received nothing for
+ * `stallMs` while the page is visible. A slow download that keeps arriving is
+ * waited for however long it takes; a dead one does not leave a spinner behind.
+ */
+export function modelSettled(url: string, stallMs = 20_000): Promise<void> {
+  return new Promise((resolve) => {
+    let seen = -1;
+    let quietMs = 0;
+    const tick = setInterval(() => {
+      const now = _progress.get(url)?.loaded ?? 0;
+      if (now !== seen) { seen = now; quietMs = 0; return; }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      quietMs += 1_000;
+      if (quietMs >= stallMs) finish();
+    }, 1_000);
+    const finish = () => { clearInterval(tick); resolve(); };
+    void preloadModel(url).then(finish);
+  });
 }
 
 /** True once `url`'s bytes are parsed and a scene is in the cache. */
@@ -158,6 +204,7 @@ export function evictModel(url: string): void {
   const hit = _cache.get(url);
   if (!hit) return;
   _cache.delete(url);
+  setProgress(url, null);
   void hit.then((scene) => disposeSceneResources(scene), () => {});
 }
 

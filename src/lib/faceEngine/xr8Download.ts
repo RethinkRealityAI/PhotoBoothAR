@@ -36,12 +36,15 @@ export const XR8_FILE_BYTES: Readonly<Record<string, number>> = {
   'resources/face-ear-model.tflite': 1_173_520,
 };
 
+/** Decoded size of the whole engine: its weight in a Look's own percentage (lib/lookProgress.ts). */
+export const XR8_TOTAL_BYTES = Object.values(XR8_FILE_BYTES).reduce((n, b) => n + b, 0);
+
 /** No new byte for this long while the guest is looking = the link is dead. */
 export const STALL_MS = 10_000;
 /** A file that fails is asked for once more before the engine is given up. */
 export const ATTEMPTS_PER_FILE = 2;
 /** Progress is only published after this: on good Wi-Fi nobody needs a percentage. */
-export const SLOW_AFTER_MS = 5_000;
+export const SLOW_AFTER_MS = 1_000;
 const TICK_MS = 1_000;
 
 export interface FileLoad {
