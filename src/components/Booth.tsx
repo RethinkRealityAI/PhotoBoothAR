@@ -3317,8 +3317,11 @@ export default function Booth() {
             // the screen (camera-app style) and the space left over gathers at
             // the bottom, under the deck, instead of two dead bands top and
             // bottom. From `sm` up it is centred and inset as before.
+            // Clip, not hidden: the stage is wider than a tall phone, and a
+            // hidden box still scrolls sideways (for good) when a button in it
+            // takes focus.
             className={platformBooth
-              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden sm:px-2 sm:pb-1'
+              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden supports-[overflow:clip]:overflow-clip sm:px-2 sm:pb-1'
               : 'flex-1 relative min-h-0 flex items-center justify-center px-2 pb-1'}
             style={{ containerType: 'size' }}
           >
