@@ -1,0 +1,118 @@
+/**
+ * A front/back switch must open THAT camera or say it could not. On Dec 22
+ * 2026 a phone whose back camera was busy got its selfie camera back from the
+ * "any camera will do" request, and the booth only un-mirrored it.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cameraBusyCopy, facingOf, facingOfLabel, openFacingCamera, type Facing } from './camera';
+
+const named = (name: string) => Object.assign(new Error(name), { name });
+
+/** A phone with a selfie camera and two back lenses; `held(call)` names the lenses that are busy. */
+function phone(opts: { held?: (call: number) => string[]; silent?: boolean; reject?: string } = {}) {
+  const lenses = [
+    { id: 'f', label: 'camera2 1, facing front', facing: 'user' as Facing },
+    { id: 'b0', label: 'camera2 0, facing back', facing: 'environment' as Facing },
+    { id: 'b2', label: 'camera2 2, facing back', facing: 'environment' as Facing },
+  ];
+  const opened: Array<{ id: string; stopped: boolean }> = [];
+  const calls: MediaTrackConstraints[] = [];
+  const getUserMedia = vi.fn(async (c: MediaStreamConstraints) => {
+    const v = c.video as MediaTrackConstraints | true;
+    calls.push(v === true ? {} : v);
+    if (opts.reject) throw named(opts.reject);
+    const busy = opts.held?.(calls.length) ?? [];
+    const f = v === true ? undefined : (v.facingMode as { exact?: Facing; ideal?: Facing } | undefined);
+    const dev = v === true ? undefined : (v.deviceId as { exact?: string } | undefined)?.exact;
+    const fits = lenses.filter((l) => (dev === undefined || l.id === dev) && (f?.exact === undefined || l.facing === f.exact));
+    // Like Android: `exact` opens the main lens or fails; anything looser takes what is free.
+    const pick = f?.exact !== undefined || dev !== undefined ? fits.slice(0, 1) : fits;
+    const lens = pick.find((l) => !busy.includes(l.id));
+    if (!lens) throw named('NotReadableError');
+    const track = { id: lens.id, label: opts.silent ? '' : lens.label, stopped: false, stop() { this.stopped = true; }, getSettings: () => (opts.silent ? {} : { facingMode: lens.facing }) };
+    opened.push(track);
+    return { getTracks: () => [track], getVideoTracks: () => [track] };
+  });
+  vi.stubGlobal('navigator', { mediaDevices: {
+    getUserMedia,
+    enumerateDevices: async () => lenses.map((l) => ({ kind: 'videoinput', deviceId: l.id, label: l.label })),
+  } });
+  return { opened, calls };
+}
+const noWait = async () => {};
+const idOf = (s: MediaStream) => (s.getVideoTracks()[0] as unknown as { id: string }).id;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('openFacingCamera', () => {
+  it('opens the back camera with one request when it is free', async () => {
+    const { calls } = phone();
+    const r = await openFacingCamera('environment', { wait: noWait });
+    expect([idOf(r.stream), r.via, r.firstError, calls.length]).toEqual(['b0', 'first', null, 1]);
+  });
+
+  it('waits and asks again while the phone still holds the back camera', async () => {
+    phone({ held: (n) => (n <= 3 ? ['b0'] : []) });
+    const waits: number[] = [];
+    const r = await openFacingCamera('environment', { wait: async (ms) => { waits.push(ms); } });
+    expect([idOf(r.stream), r.via, r.firstError]).toEqual(['b0', 'retry', 'NotReadableError']);
+    expect(waits).toEqual([800]);
+  });
+
+  it('takes another back lens when the main one stays busy', async () => {
+    phone({ held: () => ['b0'] });
+    const r = await openFacingCamera('environment', { wait: noWait });
+    expect([idOf(r.stream), r.via]).toEqual(['b2', 'lens']);
+  });
+
+  it('NEVER hands back the selfie camera for the back one: it throws, and releases what it was given', async () => {
+    const { opened, calls } = phone({ held: () => ['b0', 'b2'] });
+    await expect(openFacingCamera('environment', { wait: noWait })).rejects.toMatchObject({ name: 'NotReadableError' });
+    expect(opened.map((t) => [t.id, t.stopped])).toEqual([['f', true]]);
+    expect(calls.every((c) => c.facingMode !== undefined || c.deviceId !== undefined)).toBe(true);
+  });
+
+  it('holds the selfie camera to the same rule', async () => {
+    phone({ held: () => ['f'] });
+    await expect(openFacingCamera('user', { wait: noWait })).rejects.toMatchObject({ name: 'NotReadableError' });
+  });
+
+  it('accepts a camera that does not say which way it faces (laptops)', async () => {
+    phone({ silent: true });
+    expect(idOf((await openFacingCamera('user', { wait: noWait })).stream)).toBe('f');
+  });
+
+  it('a refusal is not asked again', async () => {
+    const { calls } = phone({ reject: 'NotAllowedError' });
+    await expect(openFacingCamera('environment', { wait: noWait })).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a camera that does not exist is not waited for', async () => {
+    phone({ reject: 'OverconstrainedError' });
+    const wait = vi.fn(noWait);
+    await expect(openFacingCamera('environment', { wait })).rejects.toMatchObject({ name: 'OverconstrainedError' });
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it('stops asking once the guest has moved on', async () => {
+    const { calls } = phone({ held: () => ['b0'] });
+    let gone = false;
+    await expect(openFacingCamera('environment', { wait: async () => { gone = true; }, isCancelled: () => gone })).rejects.toThrow('cancelled');
+    expect(calls).toHaveLength(3);
+  });
+});
+
+describe('facingOf', () => {
+  it('trusts the settings, then the label, else says nothing', () => {
+    expect(facingOf({ label: 'camera2 1, facing front', getSettings: () => ({ facingMode: 'environment' }) })).toBe('environment');
+    expect(facingOf({ label: 'camera2 1, facing front', getSettings: () => ({}) })).toBe('user');
+    expect(facingOfLabel('Back Ultra Wide Camera')).toBe('environment');
+    expect(facingOfLabel('Logitech HD Webcam')).toBeNull();
+    expect(facingOf(null)).toBeNull();
+  });
+  it('names the busy camera in the guest note', () => {
+    expect(cameraBusyCopy('environment').title).toContain('back');
+    expect(cameraBusyCopy('user').title).toContain('selfie');
+  });
+});
