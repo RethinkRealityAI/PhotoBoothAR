@@ -192,21 +192,21 @@ function PlacePicker({
   return (
     <>
       <div className="ww-scrim" onClick={onClose} />
-      <section className="ww-sheet ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwPickTitle">
+      <section className="ww-sheet is-pick ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwPickTitle">
         <div className="ww-sheet-head">
           <h2 id="wwPickTitle" className="ww-display">Where was this?</h2>
           <button type="button" className="ww-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="ww-sheet-body">
           <div className="ww-pick">
-            <div>
-              {shot && (
-                <div className="ww-pick-shot">
-                  {shot.isVideo
-                    ? <video src={shot.imageUrl} muted loop autoPlay playsInline />
-                    : <img src={shot.imageUrl} alt="Your photo" />}
-                </div>
-              )}
+            {shot && (
+              <div className="ww-pick-shot">
+                {shot.isVideo
+                  ? <video src={shot.imageUrl} muted loop autoPlay playsInline />
+                  : <img src={shot.imageUrl} alt="Your photo" />}
+              </div>
+            )}
+            <div className="ww-pick-side">
               {shots.length > 1 && (
                 <div className="ww-shots">
                   {shots.slice(0, 12).map((s) => (
@@ -216,14 +216,12 @@ function PlacePicker({
                   ))}
                 </div>
               )}
+              <button type="button" className="ww-btn ww-btn-primary ww-pick-locate" onClick={locate} disabled={locating}>
+                <LocateFixed size={18} />{locating ? 'Finding you…' : near ? 'Find me again' : 'Use my location'}
+              </button>
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="ww-btn ww-btn-primary" onClick={locate} disabled={locating} style={{ flex: '1 1 200px' }}>
-                  <LocateFixed size={18} />{locating ? 'Finding you…' : near ? 'Find me again' : 'Use my location'}
-                </button>
-              </div>
-              <p className="ww-note" style={{ marginTop: 8 }}>Your exact position stays on this phone. Only the place you pick is saved.</p>
+            <div className="ww-pick-rest">
+              <p className="ww-note">Your exact position stays on this phone. Only the place you pick is saved.</p>
               {locError && <p className="ww-err">{locError}</p>}
 
               {hinted.length > 0 && !q && (
