@@ -22,6 +22,8 @@
  * Remembered per event for the tab (sessionStorage), like the gesture switch.
  */
 
+import { setCameraControls } from './cameraControls';
+
 export type FlashMode = 'off' | 'auto' | 'on';
 export type FlashKind = 'screen' | 'torch';
 
@@ -119,7 +121,6 @@ export function flashHint(mode: FlashMode, kind: FlashKind): string {
 // ── Browser calls (fail safe: any error = no torch / no reading) ─────────
 
 type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
-type TorchConstraintSet = MediaTrackConstraintSet & { torch?: boolean };
 
 /** Does this camera track offer the phone's light? */
 export function torchAvailable(track: MediaStreamTrack | null | undefined): boolean {
@@ -132,21 +133,12 @@ export function torchAvailable(track: MediaStreamTrack | null | undefined): bool
 }
 
 /**
- * Turn the phone's light on or off on the RUNNING camera. applyConstraints
- * replaces the track's whole constraint set, so the constraints the camera was
- * opened with are passed back unchanged: dropping them would let the browser
- * reopen the camera at its default (low) resolution. Resolves false on failure.
+ * Turn the phone's light on or off on the RUNNING camera, through the one
+ * place that sends camera controls (lib/cameraControls.ts): the camera keeps
+ * its resolution, zoom and brightness. Resolves false on failure.
  */
-export async function setTorch(track: MediaStreamTrack | null | undefined, on: boolean): Promise<boolean> {
-  if (!track || track.readyState !== 'live' || typeof track.applyConstraints !== 'function') return false;
-  try {
-    const current = typeof track.getConstraints === 'function' ? track.getConstraints() : {};
-    const advanced: TorchConstraintSet[] = [{ torch: on }];
-    await track.applyConstraints({ ...current, advanced });
-    return true;
-  } catch {
-    return false;
-  }
+export function setTorch(track: MediaStreamTrack | null | undefined, on: boolean): Promise<boolean> {
+  return setCameraControls(track, { torch: on });
 }
 
 let probe: HTMLCanvasElement | null = null;

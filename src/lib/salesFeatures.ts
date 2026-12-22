@@ -218,6 +218,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-12-05',
       },
       {
+        id: 'zoom-brightness',
+        title: 'Zoom and brightness',
+        line: 'Pinch to zoom and slide to brighten or darken, like the camera guests already know, with Props staying on the face.',
+        detail: 'Auto brightness keeps a bright sky or window from washing out, on phones whose browser allows it (mainly Android).',
+        icon: 'camera',
+        added: '2026-12-22',
+      },
+      {
         id: 'challenges',
         title: 'Challenges and a leaderboard',
         line: 'Photo missions with points and a leaderboard keep guests shooting all night, and AI checks each shot fits.',
