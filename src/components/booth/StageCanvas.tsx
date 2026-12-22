@@ -39,6 +39,7 @@ import {
   createLockedPictureCheck, lockedPictureDue, lockedPictureNoteStream, lockedPictureSample, meanLuma,
 } from '../../lib/faceEngine/lockedPictureCheck';
 import { reportIncident } from '../../lib/telemetry';
+import type { SceneStage } from '../../lib/scenes/sceneStage';
 import {
   boothFrameCounters, boothPicture, createFrameGate, frameGateShouldDraw, runPreCompositeRender, type BoothPictureKind,
 } from '../../lib/frameBudget';
@@ -161,6 +162,12 @@ interface Props {
    * Returns null until the first tracked picture. Absent ⇒ unchanged.
    */
   frameSource?: (() => { source: CanvasImageSource; width: number; height: number; key: number; frameMs: number } | null) | null;
+  /**
+   * Scenes (lib/scenes/sceneStage): given the camera picture, hands back the
+   * guest standing somewhere else, or null (draw the camera). Not used with
+   * `frameSource`. Absent/null ⇒ unchanged.
+   */
+  backdrop?: SceneStage | null;
   /**
    * Cap the live composite at this many frames a second (lib/frameBudget.ts),
    * and render the composited 3D canvas synchronously just before each one.
@@ -366,7 +373,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     videoRef, effectId, mirror, sparkles = false,
     overlayUrl, overlayTransform, overlayOpacity, overlays,
     threeCanvasId, active = true, watermark = true, effectsCanvas, lettering,
-    burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null,
+    burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null, backdrop = null,
     introKey = null,
   },
   ref,
@@ -449,6 +456,8 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const frameLockRef = useRef(frameLock);
   const frameSourceRef = useRef(frameSource);
   frameSourceRef.current = frameSource;
+  const backdropRef = useRef(backdrop);
+  backdropRef.current = backdrop;
   /** Is the frame-locked picture a real picture? (lib/faceEngine/lockedPictureCheck.ts) */
   const lockCheckRef = useRef(createLockedPictureCheck());
   /** 8x8 sampler for that check (undefined = not built yet, null = no 2D context). */
@@ -566,6 +575,20 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     // A locked frame that came out black while the camera shows a picture
     // (Samsung, Dec 13 2026): draw the live camera instead.
     if (world === null && frameLockRef.current && !lockedPictureUsable(video, tracked)) tracked = null;
+    // Scenes: the finished picture (guest + place) stands in for the camera's.
+    const scene = world === null && !topOnly ? backdropRef.current : null;
+    if (scene) {
+      const src = tracked !== null ? tracked.source : video;
+      const sw = tracked !== null ? tracked.width : video.videoWidth;
+      const sh = tracked !== null ? tracked.height : video.videoHeight;
+      const key = tracked !== null
+        ? tracked.key
+        : boothPictureClock.cameraSamples > 0 ? boothPictureClock.cameraSamples : video.currentTime;
+      const picture = w === CAPTURE_W
+        ? scene.capture(src, sw, sh, mirrorRef.current)
+        : scene.frame(src, sw, sh, key, tracked !== null ? tracked.frameMs : Number.NaN, mirrorRef.current, threeCanvasIdRef.current !== null);
+      if (picture) tracked = picture;
+    }
     // For the picture clock: which frame this draw shows (NaN = the live camera).
     // A locked frame without a reported time is aged from its sample's time.
     drawnFrameMsRef.current = tracked === null ? Number.NaN : (Number.isFinite(tracked.frameMs) ? tracked.frameMs : tracked.key);
