@@ -106,7 +106,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'paint',
         title: 'Paint',
         line: 'Face paint that moves with every smile: tigers, butterflies, flags, wedding and travel designs, or a logo on a cheek.',
-        detail: 'Travel designs include lotus garlands, lantern festivals, orchid vines, a golden dragon and a neon harbour skyline.',
+        detail: 'Travel designs include blue-and-white porcelain, a coral reef, midnight fireworks, lotus garlands and a golden dragon.',
         icon: 'paint',
         image: 'guest-paint',
       },
@@ -153,7 +153,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'sky',
         title: 'Sky effects for outdoor events',
         line: 'Point the back camera up and the sky becomes fireworks, a sunset, northern lights or the couple’s names in stars.',
-        detail: 'In the Effects tab, in the event colours, with themed sets like dragon lights for a cruise. The sky is repainted; people and buildings stay in front.',
+        detail: 'In the Effects tab, in the event colours, with themed sets: Santa’s sleigh or a whale of stars for a cruise. People and buildings stay in front.',
         icon: 'sparkles',
         added: '2026-11-27',
       },
@@ -562,7 +562,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-18';
+export const HUB_UPDATED = '2026-12-22';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

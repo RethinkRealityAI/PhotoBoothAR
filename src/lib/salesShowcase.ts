@@ -115,7 +115,7 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     id: 'solstice-voyage',
     name: 'Holiday Voyage (cruise concept)',
     kind: 'Cruise and travel',
-    pitch: 'A 15-night Asia cruise as one booth: animated Frames per port and per ship venue, Christmas and New Year at sea, HD Props, travel Paints, sky effects, passport-stamp challenges.',
+    pitch: 'A 15-night Asia cruise as one booth: 34 Frames for ports and ship venues, HD Props, travel Paints, Santa’s sleigh in the sky, a boarding pass with each guest’s name.',
     tier: 'demo',
     image: 'event-voyage',
     rgb: '233, 199, 123',

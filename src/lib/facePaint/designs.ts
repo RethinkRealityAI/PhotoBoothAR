@@ -63,6 +63,9 @@ export const FACE_PAINT_DESIGN_IDS = [
   'golden-dragon',
   'harbour-neon',
   'thai-gold',
+  'blue-porcelain',
+  'coral-reef',
+  'midnight-fireworks',
 ] as const;
 export type FacePaintDesignId = (typeof FACE_PAINT_DESIGN_IDS)[number];
 
@@ -3706,6 +3709,322 @@ function siamGold(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
   hard(ctx);
 }
 
+/* ── voyage, second wave: porcelain, the reef, midnight ───────────────── */
+
+/** A cobalt peony painted on glaze: two rings of round petals round a stippled heart. */
+function cobaltPeony(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, blue: string, pale: string): void {
+  const outer: PetalLook = { fill: blue, heart: pale, heartAlpha: 0.75, rim: 'rgba(10,28,92,0.85)', vein: 'rgba(10,28,92,0.6)' };
+  const inner: PetalLook = { fill: pale, heart: blue, heartAlpha: 0.7, rim: 'rgba(10,28,92,0.8)', vein: 'rgba(24,60,160,0.6)' };
+  for (let i = 0; i < 7; i++) withTransform(ctx, at, rot + (i / 7) * Math.PI * 2, () => paintedPetal(ctx, f, r, r * 0.42, 1, outer));
+  for (let i = 0; i < 5; i++) withTransform(ctx, at, rot + 0.4 + (i / 5) * Math.PI * 2, () => paintedPetal(ctx, f, r * 0.62, r * 0.28, 1, inner));
+  ctx.fillStyle = 'rgba(10,28,92,0.9)';
+  for (let i = 0; i < 6; i++) {
+    const a = rot + (i / 6) * Math.PI * 2;
+    dot(ctx, { x: at.x + Math.cos(a) * r * 0.13, y: at.y + Math.sin(a) * r * 0.13 }, r * 0.045);
+    ctx.fill();
+  }
+}
+
+/** Blue-and-white porcelain sweeping round each eye, mended with seams of gold. */
+function bluePorcelain(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const blue = c(colors, 0, '#1f4fb0');
+  const glaze = c(colors, 1, '#f6f8ff');
+  const gold = c(colors, 2, '#d9a83a');
+  const rand = rng(0xb1e0);
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const o = k.out;
+    const full = s === 'L';
+    // The glaze: one sweep from over the brow, round the outer eye, onto the cheek.
+    const spine = flowPts([
+      shift(f, k.browOuter, -o * 0.3, -0.22), shift(f, k.browOuter, o * 0.04, -0.17), shift(f, k.eyeOuter, o * 0.27, -0.03),
+      shift(f, k.cheekbone, o * 0.04, 0.08), shift(f, k.cheek, o * 0.05, full ? 0.3 : 0.2), shift(f, k.cheekLow, -o * (full ? 0.12 : 0.05), full ? 0.1 : -0.04),
+    ], 14);
+    const wide = (t: number): number => E * (full ? 0.34 : 0.27) * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.72);
+    soft(ctx, glaze, edge(f, 0.5));
+    ctx.fillStyle = glaze;
+    ribbonPath(ctx, spine, wide);
+    ctx.fill();
+    hard(ctx);
+    ctx.save();
+    ribbonPath(ctx, spine, wide);
+    ctx.clip();
+    const L = arcLengths(spine);
+    const N = polyNormals(spine);
+    // Fired glaze pools a little blue at its rim.
+    ctx.strokeStyle = blue;
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = E * 0.06;
+    ribbonPath(ctx, spine, wide);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // Scrolling vines, curling to alternate sides.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = blue;
+    ctx.lineWidth = E * 0.012;
+    polylinePath(ctx, offsetPts(spine, (t) => Math.sin(t * Math.PI * 5) * E * 0.05));
+    ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      const { p, i: j } = along(spine, L, 0.1 + i * 0.1);
+      const side = i % 2 === 0 ? 1 : -1;
+      const q = { x: p.x + N[j].x * side * E * 0.085, y: p.y + N[j].y * side * E * 0.085 };
+      ctx.lineWidth = E * 0.0085;
+      polylinePath(ctx, spiralPts(q, E * 0.045, E * 0.006, rand() * 6, 1.35, side as 1 | -1, 24));
+      ctx.stroke();
+      ctx.fillStyle = blue;
+      withTransform(ctx, { x: q.x + N[j].x * side * E * 0.03, y: q.y + N[j].y * side * E * 0.03 }, rand() * Math.PI * 2, () => {
+        petalPath(ctx, E * 0.055, E * 0.017, 0);
+        ctx.fill();
+      });
+    }
+    ctx.restore();
+    const peonies: [number, number][] = full ? [[0.27, 0.08], [0.54, 0.135], [0.79, 0.085]] : [[0.28, 0.07], [0.6, 0.11], [0.82, 0.06]];
+    for (const [t, r] of peonies) cobaltPeony(ctx, f, along(spine, L, t).p, E * r, rand() * 2, blue, glaze);
+    // A double line round the glaze, the way a plate's edge is banded.
+    ctx.strokeStyle = blue;
+    ctx.lineWidth = E * 0.012;
+    ribbonPath(ctx, spine, wide);
+    ctx.stroke();
+    ctx.lineWidth = E * 0.005;
+    ribbonPath(ctx, spine, (t) => Math.max(0, wide(t) - E * 0.035));
+    ctx.stroke();
+    // Kintsugi: a seam of gold where the plate once cracked, with two hairline forks.
+    const seam = (t: number, dir: 1 | -1): void => {
+      const { p, i } = along(spine, L, t);
+      const w = wide(t) * 0.49;
+      const n = N[i];
+      const pts: Pt[] = [];
+      for (let m = 0; m <= 6; m++) {
+        const u = -1 + (m / 6) * 2;
+        const jit = m === 0 || m === 6 ? 0 : (rand() - 0.5) * E * 0.055;
+        pts.push({ x: p.x + n.x * u * w - n.y * jit * dir, y: p.y + n.y * u * w + n.x * jit * dir });
+      }
+      giltLine(ctx, pts, E * 0.013, gold);
+      const fork = pts[3];
+      giltLine(ctx, [fork, { x: fork.x - n.y * dir * E * 0.06, y: fork.y + n.x * dir * E * 0.06 }, { x: fork.x - n.y * dir * E * 0.1 + n.x * E * 0.03, y: fork.y + n.x * dir * E * 0.1 + n.y * E * 0.03 }], E * 0.008, gold);
+    };
+    seam(0.41, 1);
+    seam(full ? 0.68 : 0.73, -1);
+    // Three gold beads under the inner eye.
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = gold;
+      dot(ctx, shift(f, k.eyeInner, o * (0.03 + i * 0.075), 0.105 + i * 0.022), E * (0.014 - i * 0.0025));
+      ctx.fill();
+    }
+  }
+  hard(ctx);
+}
+
+/** One fan of branching coral growing from `at`, tips lit. */
+function coralFan(ctx: PaintContext, f: FaceFrame, at: Pt, len: number, rot: number, col: string, rand: () => number): void {
+  const E = f.eyeSpan;
+  const tips: Pt[] = [];
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const grow = (p: Pt, a: number, l: number, w: number, depth: number): void => {
+    const bend = a + (rand() - 0.5) * 0.35;
+    const m = { x: p.x + Math.cos(a) * l * 0.55, y: p.y + Math.sin(a) * l * 0.55 };
+    const q = { x: m.x + Math.cos(bend) * l * 0.5, y: m.y + Math.sin(bend) * l * 0.5 };
+    for (const [stroke, k] of [['rgba(92,16,30,0.45)', 1.45], [col, 1], ['rgba(255,226,206,0.5)', 0.28]] as const) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = w * k;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.quadraticCurveTo(m.x, m.y, q.x, q.y);
+      ctx.stroke();
+    }
+    if (depth === 0) { tips.push(q); return; }
+    const n = depth > 1 ? 3 : 2;
+    for (let i = 0; i < n; i++) grow(q, bend + (i - (n - 1) / 2) * (0.62 + rand() * 0.2), l * (0.68 + rand() * 0.12), w * 0.68, depth - 1);
+  };
+  grow(at, rot, len, E * 0.03, 3);
+  ctx.fillStyle = 'rgba(255,240,226,0.95)';
+  for (const t of tips) { dot(ctx, t, E * 0.0095); ctx.fill(); }
+}
+
+/** A little reef fish swimming toward `rot`: body, two white bands, fins and an eye. */
+function reefFish(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, rot: number, flip: 1 | -1, col: string): void {
+  withTransform(ctx, at, rot, () => {
+    ctx.save();
+    ctx.scale(flip, 1);
+    const ink = 'rgba(34,18,12,0.85)';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = r * 0.075;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.8, 0);
+    ctx.quadraticCurveTo(-r * 1.25, -r * 0.2, -r * 1.5, -r * 0.55);
+    ctx.quadraticCurveTo(-r * 1.3, 0, -r * 1.5, r * 0.55);
+    ctx.quadraticCurveTo(-r * 1.25, r * 0.2, -r * 0.8, 0);
+    ctx.moveTo(-r * 0.45, -r * 0.45);
+    ctx.quadraticCurveTo(0, -r * 1.12, r * 0.5, -r * 0.42);
+    ctx.moveTo(-r * 0.35, r * 0.45);
+    ctx.quadraticCurveTo(-r * 0.1, r * 0.95, r * 0.25, r * 0.46);
+    ctx.fill();
+    ctx.stroke();
+    const body = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(r * 1.05, 0);
+      ctx.bezierCurveTo(r * 0.7, -r * 0.72, -r * 0.45, -r * 0.7, -r * 0.92, 0);
+      ctx.bezierCurveTo(-r * 0.45, r * 0.7, r * 0.7, r * 0.72, r * 1.05, 0);
+      ctx.closePath();
+    };
+    body();
+    ctx.fill();
+    ctx.save();
+    body();
+    ctx.clip();
+    softBlob(ctx, { x: 0, y: -r * 0.5 }, r * 0.9, r * 0.4, '#fff4c8', 0.55, 5);
+    for (const [x, w] of [[r * 0.34, r * 0.22], [-r * 0.3, r * 0.2]] as const) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = w * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, -r);
+      ctx.quadraticCurveTo(x + r * 0.16, 0, x, r);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = r * 0.075;
+    body();
+    ctx.stroke();
+    ctx.fillStyle = '#161016';
+    dot(ctx, { x: r * 0.72, y: -r * 0.12 }, r * 0.11);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    dot(ctx, { x: r * 0.75, y: -r * 0.16 }, r * 0.04);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+/** Mermaid scales at the temples, coral growing over the cheekbones and a few fish among the bubbles. */
+function coralReef(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const coral = c(colors, 0, '#ff6f5e');
+  const fish = c(colors, 1, '#ffa62b');
+  const sea = c(colors, 2, '#14b8c8');
+  const rand = rng(0xc0a1);
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const o = k.out;
+    const eye = eyeCentre(f, s);
+    // Water light, then rows of overlapping scales fading out toward the cheek.
+    softBlob(ctx, shift(f, k.eyeOuter, o * 0.2, 0.06), E * 0.32, E * 0.44, sea, 0.34, 18);
+    const at = shift(f, k.eyeOuter, o * 0.24, 0.02);
+    const r = E * 0.058;
+    for (let row = -7; row <= 8; row++) {
+      for (let col = -5; col <= 5; col++) {
+        const p = { x: at.x + (col + (row & 1 ? 0.5 : 0)) * r * 1.5, y: at.y + row * r * 0.92 };
+        const d = Math.hypot((p.x - at.x) / (E * 0.3), (p.y - at.y) / (E * 0.44));
+        const nearEye = Math.hypot(p.x - eye.x, (p.y - eye.y) * 1.25);
+        if (d > 1 || nearEye < E * 0.32) continue;
+        ctx.globalAlpha = Math.min(1, (1 - d) * 1.9);
+        ctx.fillStyle = (row + col) % 3 === 0 ? '#6fe6d8' : (row + col) % 3 === 1 ? sea : '#5f8df0';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0.06 * Math.PI, 0.94 * Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(226,255,250,0.85)';
+        ctx.lineWidth = r * 0.12;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // Coral from the edge of the cheek, reaching up and in.
+    const root = shift(f, lerpPt(k.cheekbone, k.side, 0.55), 0, 0.34);
+    const up = o === 1 ? Math.PI : 0;
+    coralFan(ctx, f, root, E * 0.16, up + o * 0.95, coral, rand);
+    if (s === 'L') coralFan(ctx, f, shift(f, root, -o * 0.05, 0.12), E * 0.1, up + o * 0.3, '#c55bd6', rand);
+    else coralFan(ctx, f, shift(f, root, -o * 0.02, 0.1), E * 0.085, up + o * 0.35, '#ffb35c', rand);
+  }
+  // Fish swimming across the cheeks, bubbles rising from them.
+  const L = sided(f, 'L');
+  const R = sided(f, 'R');
+  reefFish(ctx, f, shift(f, L.cheek, 0.1, -0.08), E * 0.085, -0.25, 1, fish);
+  reefFish(ctx, f, shift(f, L.cheek, 0.29, 0.05), E * 0.05, -0.15, 1, fish);
+  reefFish(ctx, f, shift(f, R.cheek, -0.1, -0.03), E * 0.07, 0.25, -1, '#3f6df2');
+  for (const [base, dx, dy] of [[L.underEye, 0.12, 0.1], [L.underEye, 0.2, 0.02], [L.underEye, 0.15, -0.0], [R.underEye, -0.12, 0.12], [R.underEye, -0.19, 0.04], [f.browMid, -0.06, -0.2], [f.browMid, 0.05, -0.3], [f.browMid, 0.0, -0.42], [L.browOuter, 0.0, -0.24], [R.browOuter, -0.02, -0.26]] as const) {
+    dewDrop(ctx, shift(f, base, dx, dy), E * (0.012 + rand() * 0.014));
+  }
+  hard(ctx);
+}
+
+/** One painted firework: tapered rays from a dark heart, a spark at each tip and a second, finer ring. */
+function fireworkBurst(ctx: PaintContext, f: FaceFrame, at: Pt, r: number, n: number, col: string, tip: string, rand: () => number): void {
+  softBlob(ctx, at, r * 0.85, r * 0.85, col, 0.26, 14);
+  for (const [ring, m, w] of [[1, n, 0.05], [0.6, Math.round(n * 0.7), 0.035]] as const) {
+    for (let i = 0; i < m; i++) {
+      const a = (i / m) * Math.PI * 2 + ring * 0.7;
+      const len = r * ring * (0.84 + rand() * 0.26);
+      const p0 = { x: at.x + Math.cos(a) * len * 0.2, y: at.y + Math.sin(a) * len * 0.2 };
+      // Every ray droops a little, the way a real burst falls.
+      const p1 = { x: at.x + Math.cos(a) * len, y: at.y + Math.sin(a) * len + len * 0.07 };
+      ctx.fillStyle = ring === 1 ? col : tip;
+      taperPath(ctx, p1, p0, r * w, 0.06);
+      ctx.fill();
+      ctx.fillStyle = tip;
+      dot(ctx, p1, r * (ring === 1 ? 0.036 : 0.024));
+      ctx.fill();
+    }
+  }
+  glint(ctx, at, r * 0.2, 0.2);
+}
+
+/** Fireworks bursting at the temples, their sparks falling over the cheekbones like gold dust. */
+function midnightFireworks(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
+  const E = f.eyeSpan;
+  const gold = c(colors, 0, '#f6c453');
+  const silver = c(colors, 1, '#fdf6e6');
+  const violet = c(colors, 2, '#8f6bff');
+  const rand = rng(0x2027);
+  for (const s of SIDES) {
+    const k = sided(f, s);
+    const o = k.out;
+    const eye = eyeCentre(f, s);
+    // A smoky midnight wing behind the lights.
+    softBlob(ctx, shift(f, k.eyeOuter, o * 0.2, -0.02), E * 0.3, E * 0.25, '#1b1550', 0.42, 20, o * -0.35);
+    // Gold along the lower lash line, flicking out.
+    const wing = flowPts([shift(f, k.eyeInner, o * 0.06, 0.085), shift(f, k.eyeBot, 0, 0.085), shift(f, k.eyeOuter, o * 0.06, 0.05), shift(f, k.eyeOuter, o * 0.24, -0.1)], 10);
+    soft(ctx, gold, edge(f, 0.3));
+    ctx.fillStyle = gold;
+    ribbonPath(ctx, wing, (t) => E * 0.034 * Math.pow(Math.sin(Math.PI * (0.06 + 0.9 * t)), 0.8));
+    ctx.fill();
+    hard(ctx);
+    const main = shift(f, k.eyeOuter, o * 0.22, -0.15);
+    const mini = shift(f, k.cheekbone, o * -0.02, 0.06);
+    fireworkBurst(ctx, f, shift(f, k.browOuter, -o * 0.24, -0.29), E * 0.13, 13, violet, silver, rand);
+    fireworkBurst(ctx, f, mini, E * (s === 'L' ? 0.17 : 0.14), 15, s === 'L' ? violet : gold, silver, rand);
+    fireworkBurst(ctx, f, main, E * (s === 'L' ? 0.23 : 0.25), 20, gold, silver, rand);
+    // Sparks falling from the burst over the cheek, thinning as they go.
+    for (let i = 0; i < 46; i++) {
+      const t = Math.pow(rand(), 0.8);
+      const p = { x: main.x - o * E * (0.02 + t * 0.42 + (rand() - 0.5) * 0.2), y: main.y + E * (0.18 + t * 0.66) };
+      if (Math.hypot(p.x - eye.x, (p.y - eye.y) * 1.3) < E * 0.34) continue;
+      ctx.fillStyle = i % 4 === 0 ? silver : gold;
+      ctx.globalAlpha = 0.95 - t * 0.35;
+      if (i % 5 === 0) withTransform(ctx, p, rand() * 1.2, () => { starPath(ctx, E * 0.016 * (1.2 - t * 0.5), E * 0.006, 4); ctx.fill(); });
+      else { dot(ctx, p, E * (0.004 + rand() * 0.007) * (1.25 - t * 0.5)); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Midnight on the brow: one bright star over three falling lights.
+  const star = shift(f, f.browMid, 0, -0.2);
+  softBlob(ctx, star, E * 0.12, E * 0.12, gold, 0.4, 6);
+  ctx.fillStyle = gold;
+  withTransform(ctx, star, 0, () => { starPath(ctx, E * 0.085, E * 0.017, 4); ctx.fill(); });
+  withTransform(ctx, star, Math.PI / 4, () => { starPath(ctx, E * 0.045, E * 0.013, 4); ctx.fill(); });
+  glint(ctx, star, E * 0.035);
+  ctx.fillStyle = silver;
+  [0.12, 0.165, 0.2].forEach((dy, i) => { dot(ctx, shift(f, star, 0, dy), E * (0.0105 - i * 0.0025)); ctx.fill(); });
+  hard(ctx);
+}
+
 const draw = { gameDay, flagCheeks, eyeBlack, glitterFreckles, hearts, stars, tiger, sugarSkull, candyCane, rudolph, snowflakes, frostQueen, gingerbread };
 
 export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
@@ -3750,6 +4069,9 @@ export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'golden-dragon', name: 'Golden Dragon', blurb: 'A scaled gold dragon curling round one eye and over the brow, chasing a flaming pearl', slots: [{ label: 'Dragon', source: '#e3a72f' }, { label: 'Flames', source: '#d6282f' }, { label: 'Pearls', source: '#fff3c4' }], draw: goldenDragon, category: 'travel', shimmer: true },
   { id: 'harbour-neon', name: 'Harbour Neon', blurb: 'A glowing neon skyline under each eye with lights reflected down the cheeks', slots: [{ label: 'Neon 1', source: '#ff2bd6' }, { label: 'Neon 2', source: '#18e8ff' }, { label: 'Lights', source: '#ffd166' }], draw: harbourNeon, category: 'travel', shimmer: true },
   { id: 'thai-gold', name: 'Siam Gold', blurb: 'Gold flame filigree on the forehead and temples, set with small jewels', slots: [{ label: 'Gold', source: '#e6b422' }, { label: 'Rubies', source: '#c8102e' }, { label: 'Emeralds', source: '#1fa37a' }], draw: siamGold, category: 'travel', shimmer: true },
+  { id: 'blue-porcelain', name: 'Blue Porcelain', blurb: 'White glaze and cobalt peonies sweeping round each eye, mended with seams of gold', slots: [{ label: 'Cobalt', source: '#1f4fb0' }, { label: 'Glaze', source: '#f6f8ff' }, { label: 'Gold seams', source: '#d9a83a' }], draw: bluePorcelain, category: 'travel', shimmer: true },
+  { id: 'coral-reef', name: 'Coral Reef', blurb: 'Mermaid scales at the temples, branching coral and little fish among the bubbles', slots: [{ label: 'Coral', source: '#ff6f5e' }, { label: 'Fish', source: '#ffa62b' }, { label: 'Sea', source: '#14b8c8' }], draw: coralReef, category: 'travel', shimmer: true },
+  { id: 'midnight-fireworks', name: 'Midnight Fireworks', blurb: 'Fireworks at the temples, with gold sparks falling over the cheekbones', slots: [{ label: 'Gold', source: '#f6c453' }, { label: 'Sparks', source: '#fdf6e6' }, { label: 'Second burst', source: '#8f6bff' }], draw: midnightFireworks, category: 'travel', shimmer: true },
 ];
 
 export const FACE_PAINT_DESIGN_MAP: Record<string, FacePaintDesign> = Object.fromEntries(

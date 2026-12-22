@@ -543,6 +543,23 @@ export class WorldSession {
     this.skyDirty = true;
     if (spec === null || was?.id !== spec.id) { this.skyOnMs = Number.NaN; this.skyHeading = null; }
     this.skyText = null;
+    const picture = spec ? skyEffect(spec.id)?.image : undefined;
+    if (spec && picture) {
+      // The effect paints its sky straight away; its picture joins once it is in.
+      const img = new Image();
+      img.onload = () => {
+        if (this.skySpec !== spec) return;
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        c.getContext('2d')?.drawImage(img, 0, 0);
+        this.skyText = c;
+        this.skyDirty = true;
+        // The picture's entrance starts from here, not from a slow download ago.
+        this.skyOnMs = Number.NaN;
+      };
+      img.onerror = () => console.warn('[xr8World] sky picture failed', picture);
+      img.src = picture;
+    }
     if (spec && skyEffect(spec.id)?.text && spec.text) {
       const text = spec.text;
       const build = () => { if (this.skySpec === spec) { this.skyText = skyTextCanvas(text); this.skyDirty = true; } };
@@ -566,7 +583,8 @@ export class WorldSession {
       if (this.skyDirty) {
         this.skyDirty = false;
         pass.use(spec.id, spec.a, spec.b);
-        pass.setText(skyEffect(spec.id)?.text ? this.skyText : null);
+        const fx = skyEffect(spec.id);
+        pass.setText(fx?.text || fx?.image ? this.skyText : null);
       }
       if (!Number.isFinite(this.skyOnMs)) this.skyOnMs = now;
       // The effect is laid out in front of where the guest was looking when it came on.
