@@ -269,6 +269,10 @@ export interface ExperienceConfig {
   /** RUNTIME ONLY, never stored: marks a booth-generated Decor tab tile
    *  (src/lib/decor/library.ts) that places a paintable piece in the room. */
   decor?: { pieceId: string; /** A standing AR Frame in Decorate: its art. */ frameUrl?: string };
+  /** RUNTIME ONLY, never stored: marks a booth-generated Scenes tab tile
+   *  (src/lib/scenes/sceneSpec.ts): the place or mood behind the guest, or
+   *  (`portal`) the AR doorway into that place. */
+  backdrop?: { sceneId: string; portal?: true };
   /** A shader applied to the whole frame when this experience is active. */
   ambientShader?: ShaderConfig;
   /** Scene Director grouping tag — set on every piece accepted from one scene. */

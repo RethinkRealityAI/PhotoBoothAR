@@ -18,8 +18,8 @@
  */
 
 export type LookTab = 'frames' | 'props' | 'paint' | 'effects';
-/** The booth strip's tabs: the four Looks, plus Decor where an event has it. */
-export type BoothTab = LookTab | 'decor';
+/** The booth strip's tabs: the four Looks, Scenes, plus Decor where an event has it. */
+export type BoothTab = LookTab | 'scenes' | 'decor';
 
 export interface LookTabTerm {
   id: LookTab;
@@ -44,9 +44,14 @@ export const LOOK_TABS: readonly LookTabTerm[] = [
  * Look a guest wears: it places pieces in the room and paints them on the AR
  * page, so it is a booth tab only (never in the wizard or the guides' Looks),
  * shown only when an event has a decor set switched on.
+ *
+ * Scenes (lib/scenes) change what is BEHIND the guest: a booth tab only too,
+ * on every platform event that has not switched it off.
  */
 export const BOOTH_TABS: readonly { id: BoothTab; short: string; label: string; noun: string }[] = [
-  ...LOOK_TABS,
+  ...LOOK_TABS.slice(0, 1),
+  { id: 'scenes', short: 'Scenes', label: 'Scenes', noun: 'scene' },
+  ...LOOK_TABS.slice(1),
   { id: 'decor', short: 'Decor', label: 'Decorate', noun: 'piece' },
 ];
 

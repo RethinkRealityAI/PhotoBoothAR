@@ -131,6 +131,7 @@ describe('runLookAction', () => {
       calls,
       h: {
         onSelectEffect: (sid: string, e: Experience | null) => calls.push(`effect:${sid}:${e?.id ?? 'null'}`),
+        onSelectScene: (e: Experience | null) => calls.push(`scene:${e?.id ?? 'null'}`),
         onSelectFrame: (e: Experience | null) => calls.push(`frame:${e?.id ?? 'null'}`),
         onSelectAttachment: (e: Experience | null) => calls.push(`prop:${e?.id ?? 'null'}`),
         onSelectPaint: (e: Experience | null) => calls.push(`paint:${e?.id ?? 'null'}`),
@@ -266,13 +267,14 @@ describe('first-run hint storage', () => {
 
 describe('per-tab None', () => {
   it('names each tab in words a guest reads', () => {
-    expect(LOOK_NONE_LABEL).toEqual({ frames: 'No frame', props: 'No prop', paint: 'No paint', effects: 'No effect', decor: 'No decor' });
+    expect(LOOK_NONE_LABEL).toEqual({ frames: 'No frame', scenes: 'No scene', props: 'No prop', paint: 'No paint', effects: 'No effect', decor: 'No decor' });
   });
 
   it('clears only its own tab', () => {
     const calls: string[] = [];
     const h = {
       onSelectEffect: (s: string, e: Experience | null) => calls.push(`effect:${s}:${e === null ? 'null' : e.id}`),
+      onSelectScene: (e: Experience | null) => calls.push(`scene:${e === null ? 'null' : e.id}`),
       onSelectFrame: (e: Experience | null) => calls.push(`frame:${e === null ? 'null' : e.id}`),
       onSelectAttachment: (e: Experience | null) => calls.push(`prop:${e === null ? 'null' : e.id}`),
       onSelectPaint: (e: Experience | null) => calls.push(`paint:${e === null ? 'null' : e.id}`),
@@ -449,6 +451,7 @@ describe('the paint slot', () => {
     const calls: string[] = [];
     const h = {
       onSelectEffect: () => calls.push('effect'),
+      onSelectScene: () => calls.push('scene'),
       onSelectFrame: () => calls.push('frame'),
       onSelectAttachment: (e: Experience | null) => calls.push(`prop:${e?.id ?? 'null'}`),
       onSelectPaint: (e: Experience | null) => calls.push(`paint:${e?.id ?? 'null'}`),

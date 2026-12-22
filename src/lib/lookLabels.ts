@@ -32,6 +32,7 @@ export function isUntitledName(name: string): boolean {
 /** What an unnamed look is called, by the tab it lives under. */
 const UNTITLED_TITLE: Record<BoothTab, string> = {
   frames: 'Frame',
+  scenes: 'Scene',
   props: 'Prop',
   paint: 'Paint',
   effects: 'Effect',

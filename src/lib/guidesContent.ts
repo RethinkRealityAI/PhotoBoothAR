@@ -195,6 +195,8 @@ export type GuideScreenId =
   | 'guest-crown'
   | 'guest-paint'
   | 'guest-effects'
+  | 'guest-scenes'
+  | 'guest-doorway'
   | 'guest-more-looks'
   | 'guest-send'
   | 'guest-challenges';
@@ -229,6 +231,8 @@ export const GUIDE_SCREENS: Record<GuideScreenId, GuideScreen> = {
   'guest-crown': { id: 'guest-crown', ...PHONE, alt: 'A guest in the booth wearing a 3D gold crown that sits on their head, with confetti falling, inside a gold frame' },
   'guest-paint': { id: 'guest-paint', ...PHONE, alt: 'A guest wearing tiger face paint in the booth, with the Paint tab open and other designs like Butterfly and Frost beside it' },
   'guest-effects': { id: 'guest-effects', ...PHONE, alt: 'A guest wearing a snowflake tiara and frost face paint while snow falls across the whole screen' },
+  'guest-scenes': { id: 'guest-scenes', ...PHONE, alt: 'A guest standing on a sunset shore in the booth, with two copies of the same guest behind and a Clone me button' },
+  'guest-doorway': { id: 'guest-doorway', ...PHONE, alt: 'A glowing arch standing in a room with a rocky beach on the other side, and the Scenes tab open below it' },
   'guest-more-looks': { id: 'guest-more-looks', ...PHONE, alt: 'The More looks sheet: every look at once, filtered by All, Frames, Props and Paint chips, with a Done button' },
   'guest-send': { id: 'guest-send', ...PHONE, alt: 'The photo a guest just took, crown and frame included, with Retake and Send to the wall buttons under it' },
   'guest-challenges': { id: 'guest-challenges', ...PHONE, alt: 'The guest challenges page: six missions like Raise a toast and Royalty for a night, each with its emoji and points, and a progress bar' },
@@ -737,6 +741,26 @@ const MAKE_A_FRAME: GuideDoc = {
     },
     {
       kind: 'prose',
+      title: 'Scenes: put your guests somewhere else entirely',
+      screen: 'guest-scenes',
+      body: [
+        'Every booth has a Scenes tab, with nothing to set up. The booth finds the guest in the camera picture as they move, keeps them, and changes what is behind them. No green screen, no app. Ten of the scenes are real places filmed all the way round, so turning the phone looks around: Fiery Sunset, City Lights, Ballroom, Hidden Cove, Snow Village, Centre Stage, Milky Way, Waterfall, Golden Sea and Winter Walk. The light of the place falls on the guest too, so a sunset warms them and a night sky dims them a little.',
+        'Six more keep your venue and do something to it: Name in Lights writes your event name in neon behind the guest, Fireworks go off in your event colours, Neon Aura draws a glowing outline round them, Motion Trail lets copies follow every move, Portrait Blur melts the room away, and Colour Pop leaves the guest in colour with the rest in black and white.',
+        'Then there is Clone me. With a scene on, the guest strikes a pose, taps Clone me, moves over and does it again, up to four times, and they are all in the photo together. A scene also goes on with a frame, a prop, a paint and an effect at the same time, and it is saved in photos and videos. Tip: hold the phone a little further away, so there is room for the place.',
+        'Have a place of your own in mind, like the ballroom from last year or the couple’s favourite beach? Send us a wide photo of it and we will add it to the front of your event’s Scenes tab.',
+      ],
+    },
+    {
+      kind: 'prose',
+      title: 'Doorway: a door to another place, standing in your venue',
+      screen: 'guest-doorway',
+      body: [
+        'The first tile in the Scenes tab on a phone is Doorway, marked AR. It switches to the back camera and stands a glowing, life-size arch in the room, with your event name in neon above it and another place on the other side. The guest points at the floor, taps Pick a spot, then Open it here.',
+        'Then they walk through it. Once they step past the arch they are in that place, all around them, and can turn back to see your venue through the door. It is just as good for filming: one friend holds the phone, the other steps into the arch, and people always stay in front. Tapping another place in the Scenes tab changes what the door opens onto. It works best with a few steps of clear floor and some light.',
+      ],
+    },
+    {
+      kind: 'prose',
       title: 'Sky effects: paint the sky behind your guests',
       body: [
         'Outdoor event? The Effects tab has seven sky effects, each marked AR: Sunset Sky, Starry Night, Northern Lights, Firework Sky, Sky Lanterns, Floating Hearts and Names in Stars. A guest picks one, the booth switches to the back camera, and wherever the sky shows in the picture it is repainted, while buildings, trees and people stay in front and are tinted to match (a night sky dims the scene a little, a sunset warms it).',
@@ -1000,7 +1024,7 @@ const USE_THE_STUDIO: GuideDoc = {
       body: [
         'Dashboard — the state of your event at a glance: whether it is live, how many photos have come in, your guest link and the QR code to print.',
         'Studio (add-on) — where you design. Switch the canvas between 2D for flat frames and effects, 3D for face-tracked props, and Preview to see the finished thing exactly as a guest will. It is one scene in all three views.',
-        'Looks — everything guests can pick in the booth, under four tabs: Frames, Props, Paint and Effects. The picker at the top holds ready-made looks from Beamwall (best fit for your event first) and the frames and effects included with every event; below it, a quick AI frame, your own pieces and the booth order — each switched On for guests or Off.',
+        'Looks — everything you choose for guests to pick in the booth: Frames, Props, Paint and Effects. (Scenes come with every booth, so there is nothing to choose.) The picker at the top holds ready-made looks from Beamwall (best fit for your event first) and the frames and effects included with every event; below it, a quick AI frame, your own pieces and the booth order — each switched On for guests or Off.',
         'Assets (add-on) — your uploads and your AI generations. Frames, stickers and 3D files all land here, and the chip you have active decides which kind an upload becomes.',
         'Wall — the big screen. Choose how photos arrive and how they are laid out, and get the link you open on the projector.',
         'Challenges — little missions for guests, worth points, optionally checked by AI from the photo itself, with a running count of how many passed.',
@@ -1223,8 +1247,8 @@ const FIRST_EVENT: GuideDoc = {
       title: 'What guests see in the booth',
       screen: 'guest-more-looks',
       body: [
-        'Inside the booth, every look you left switched on sits above the shutter under four tabs: Frames, Props, Paint and Effects. A tab only shows when your event has something in it, and the booth opens on the tab that holds the look already on. Guests tap a tab, swipe its row and tap a look to try it on; the next one always peeks in from the edge so it is obvious there are more. Looks combine, so a frame, a crown, a face paint and an effect can all go on together. Each tab holds one look at a time: picking another prop swaps the prop, and picking another paint swaps the paint.',
-        'Beside the shutter is a More looks button. It opens everything at once with the same Frames, Props, Paint and Effects chips, which is the quickest way through a big set. The first time a guest opens the booth they get a one-off nudge to swipe, and never again on that phone.',
+        'Inside the booth, every look you left switched on sits above the shutter under its own tab: Frames, Props, Paint and Effects, plus Scenes, which every booth has. A tab only shows when your event has something in it, and the booth opens on the tab that holds the look already on. Guests tap a tab, swipe its row and tap a look to try it on; the next one always peeks in from the edge so it is obvious there are more. Looks combine, so a frame, a scene, a crown, a face paint and an effect can all go on together. Each tab holds one look at a time: picking another prop swaps the prop, and picking another paint swaps the paint.',
+        'Beside the shutter is a More looks button. It opens everything at once with the same chips, which is the quickest way through a big set. The first time a guest opens the booth they get a one-off nudge to swipe, and never again on that phone.',
         'The shutter does both photos and videos: a tap takes a photo, and pressing and holding it records a video until the guest lets go (when your plan includes video). On the other side of the shutter, the film button sets up a photo strip and the eye button hides every control so guests can see the whole frame; one tap brings them back.',
       ],
     },

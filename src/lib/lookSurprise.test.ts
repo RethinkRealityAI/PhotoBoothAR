@@ -52,6 +52,7 @@ function apply(actions: Surprise['actions'], from: DeckSelection): DeckSelection
     onSelectAttachment: (e) => { sel.attachmentId = e?.id ?? null; },
     onSelectPaint: (e) => { sel.paintId = e?.id ?? null; },
     onSelectEffect: (id) => { sel.effectId = id; },
+    onSelectScene: (e) => { if (e === null) delete sel.sceneId; else sel.sceneId = e.id; },
   };
   for (const a of actions) runLookAction(a, h);
   return sel;
