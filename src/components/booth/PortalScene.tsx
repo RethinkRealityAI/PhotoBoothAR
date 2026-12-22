@@ -122,7 +122,9 @@ void main(){
   float ad = abs(d);
   float line = 1. - smoothstep(.010, .022, ad);
   float close = exp(-ad * 34.), wide = exp(-max(d, 0.) * mix(7., 4.2, run)) * step(0., d);
-  vec3 g = vec3(1.) * line + ink * close * 1.15 + ink * wide * (.28 + .5 * run);
+  vec3 g = vec3(1.) * line + ink * close * 1.15 + ink * wide * (.28 + .5 * run) * smoothstep(0., .45, p.y);
+  // The threshold: a thin line of light where the two floors meet.
+  g += mix(ink, vec3(1.), .75) * exp(-p.y * 55.) * (1. - smoothstep(-.03, .0, d)) * .85;
   // Sparks lifting off it.
   vec2 cell = vec2(p.x * 9., p.y * 9. - uTime * .8), id = floor(cell), q = fract(cell) - .5;
   float r = h21(id), tw = pow(.5 + .5 * sin(uTime * (1.5 + r * 3.) + r * 40.), 6.);
@@ -376,7 +378,9 @@ export default function PortalScene({ world, colors, name, engine, open, onReady
     const near = through !== null && Math.abs(local.z) <= PORTAL_FAR;
     if (hole.current) hole.current.visible = inside && !near;
     if (archMesh.current) archMesh.current.visible = !near;
-    findPeople(now);
+    // Not while aiming: on a slow phone its pauses would keep the tracker from settling.
+    if (open) findPeople(now);
+    else u.uPeopleOn.value = 0;
   });
 
   return (

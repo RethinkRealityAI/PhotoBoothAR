@@ -1123,7 +1123,7 @@ export default function WorldStage({
                   className="pressable flex min-h-12 items-center justify-center gap-2 rounded-xl bg-foil glow-accent px-6 font-label text-xs uppercase tracking-luxe text-[color:var(--on-accent)] transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Hand className="w-4 h-4" aria-hidden />
-                  {engine !== null && !eng.loaded ? 'Loading…' : portal ? 'Choose where it opens' : 'Start placing'}
+                  {engine !== null && !eng.loaded ? 'Loading…' : portal ? 'Pick a spot' : 'Start placing'}
                 </button>
                 <button
                   type="button"

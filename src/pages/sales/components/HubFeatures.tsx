@@ -64,6 +64,8 @@ const PICS: Record<FeatureImageKey, Pic> = {
   'guest-paint': guide('guest-paint'),
   'guest-effects': guide('guest-effects'),
   'guest-more-looks': guide('guest-more-looks'),
+  'guest-scenes': guide('guest-scenes'),
+  'guest-doorway': guide('guest-doorway'),
   'guest-challenges': guide('guest-challenges'),
   'guest-send': guide('guest-send'),
   'wall-grid': guide('wall-grid'),

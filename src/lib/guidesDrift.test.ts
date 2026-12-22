@@ -37,6 +37,7 @@ import {
 import { ENTITLEMENTS } from './plans';
 import { ADD_ONS } from './studio/addOns';
 import { CONTACT_STYLES } from './contacts/lens';
+import { SCENE_MOODS, SCENE_WORLDS } from './scenes/sceneSpec';
 import { TRIGGER_SOURCES, type TriggerAction } from './studio/triggers';
 import { MAX_OBJECTS, MAX_TRIGGERS } from './studio/state';
 import { FRAME_LAYOUT_SPEC } from './assetPrompt';
@@ -273,6 +274,14 @@ describe('guides counts — the numbers the copy says out loud', () => {
         `The Coloured Contacts guide does not name the "${s.name}" style (src/lib/contacts/lens.ts). ${FIX}.`,
       ).toBe(true);
     }
+  });
+
+  it('names every booth scene, and the doorway', () => {
+    const text = Object.values(GUIDES).flatMap((g) => g.blocks.flatMap((b) => (b.kind === 'prose' ? [b.title ?? '', ...b.body] : []))).join(' ');
+    for (const s of [...SCENE_WORLDS, ...SCENE_MOODS]) {
+      expect(text.includes(s.name), `No guide names the "${s.name}" scene (src/lib/scenes/sceneSpec.ts). ${FIX}.`).toBe(true);
+    }
+    expect(text).toContain('Doorway');
   });
 
   it('names every keepsake card style, opening, email style and colour choice', () => {

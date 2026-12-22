@@ -39,6 +39,8 @@ const PREVIEW: readonly [number, number] = [720, 1280];
 const CAPTURE: readonly [number, number] = [1080, 1920];
 /** Widest place picture sent to the graphics chip. */
 const MAX_WORLD_PX = 4096;
+/** The guest covers more than this: too close for company. */
+const CLOSE_SHARE = 0.5;
 /** The guest covers less than this: nobody is in the picture. */
 const NOBODY_SHARE = 0.015;
 const NOBODY_AFTER_MS = 2500;
@@ -81,6 +83,8 @@ export class SceneStage {
   get cloneCount(): number { return this.renderer?.cloneCount ?? 0; }
   /** Average cost of finding the guest, ms (NaN before the first). For the tester readout. */
   get cost(): number { return this.costMs; }
+  /** The guest fills the picture: copies of them would mostly be hidden. */
+  get closeUp(): boolean { return (this.mask?.cover ?? 0) > CLOSE_SHARE; }
   /** Ready, and nobody has been in the picture for a while. */
   nobody(now: number): boolean {
     return this.status === 'ready' && this.someoneMs > 0 && now - this.someoneMs > NOBODY_AFTER_MS;

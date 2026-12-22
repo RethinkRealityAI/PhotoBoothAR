@@ -24,7 +24,7 @@ export default function ScenePanel({ stage, onFailed }: { stage: SceneStage | nu
   const gap = useDeckGap(ref);
   useSyncExternalStore(stage?.subscribe ?? noSubscribe, stage?.getVersion ?? zero, zero);
   const [nobody, setNobody] = useState(false);
-  const [poseTip, setPoseTip] = useState(false);
+  const [poseTip, setPoseTip] = useState<'pose' | 'close' | null>(null);
   const [flash, setFlash] = useState(0);
   const status = stage?.status ?? 'loading';
   const clones = stage?.cloneCount ?? 0;
@@ -38,8 +38,8 @@ export default function ScenePanel({ stage, onFailed }: { stage: SceneStage | nu
   failedRef.current = onFailed;
   useEffect(() => { if (status === 'failed') failedRef.current(); }, [status]);
   useEffect(() => {
-    if (!poseTip) return;
-    const t = window.setTimeout(() => setPoseTip(false), POSE_TIP_MS);
+    if (poseTip === null) return;
+    const t = window.setTimeout(() => setPoseTip(null), POSE_TIP_MS);
     return () => window.clearTimeout(t);
   }, [poseTip, clones]);
 
@@ -47,12 +47,13 @@ export default function ScenePanel({ stage, onFailed }: { stage: SceneStage | nu
     if (!stage?.addClone()) return;
     haptic('success');
     setFlash((n) => n + 1);
-    setPoseTip(stage.cloneCount === 1);
+    setPoseTip(stage.closeUp ? 'close' : stage.cloneCount === 1 ? 'pose' : null);
   };
   const full = clones >= MAX_CLONES;
   const tip = status === 'loading' ? 'Getting the scene ready…'
     : nobody ? 'Step into the picture'
-      : poseTip ? 'That’s one of you. Move over and strike a new pose!' : null;
+      : poseTip === 'close' ? 'Hold the phone further away to fit all of you in'
+        : poseTip === 'pose' ? 'That’s one of you. Move over and strike a new pose!' : null;
 
   return (
     <div ref={ref} className="pointer-events-none absolute inset-0 z-20">

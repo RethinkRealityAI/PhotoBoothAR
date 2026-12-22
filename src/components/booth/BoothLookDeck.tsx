@@ -161,6 +161,12 @@ function Tile({
 
 /** A quiet rule between the built-in tiles (None, Sparkle) and the tab's own
  *  looks. Centred on the tile row. */
+/** Five or six tabs still fit side by side on a 360 px phone. */
+function tabPad(count: number): string {
+  if (count > 5) return 'px-1.5 min-[400px]:px-2.5';
+  return count > 4 ? 'px-2.5 min-[400px]:px-3.5' : 'px-3.5';
+}
+
 function Divider() {
   return <span aria-hidden className="mt-[18px] h-6 w-px shrink-0 self-start rounded-full bg-white/25" />;
 }
@@ -460,7 +466,7 @@ export default function BoothLookDeck({
         {/* Tabs: which KIND of look the row below holds. Hidden when there is
             only one kind (an event with nothing but effects). */}
         {tabs.length > 1 && (
-          <div role="tablist" aria-label="Kinds of looks" className="flex items-center justify-center gap-0.5 px-3">
+          <div role="tablist" aria-label="Kinds of looks" className={`flex items-center justify-center ${tabs.length > 4 ? '' : 'gap-0.5 px-3'}`}>
             {tabs.map((t) => {
               const on = t.id === tab;
               const dot = !on && inUse.has(t.id);
@@ -478,10 +484,10 @@ export default function BoothLookDeck({
                     setHint(false);
                     setPickedTab(t.id);
                   }}
-                  className="relative flex min-h-11 items-center px-1 font-sans text-[14px] leading-none"
+                  className={`relative flex min-h-11 items-center font-sans text-[14px] leading-none ${tabs.length > 4 ? 'px-px' : 'px-1'}`}
                 >
                   <span
-                    className="relative flex h-8 items-center rounded-full px-3.5 transition-colors"
+                    className={`relative flex h-8 items-center rounded-full transition-colors ${tabPad(tabs.length)}`}
                     style={{
                       color: on ? 'var(--color-brand-fg)' : 'rgba(232,235,250,0.78)',
                       fontWeight: on ? 650 : 500,

@@ -28,6 +28,7 @@ export type FeatureIcon =
 /** Real product pictures. `phone` = a 9:16-ish phone screen, `wide` = desktop or a landscape still. */
 export type FeatureImageKey =
   | 'guest-welcome' | 'guest-frame' | 'guest-crown' | 'guest-paint' | 'guest-effects' | 'guest-more-looks'
+  | 'guest-scenes' | 'guest-doorway'
   | 'guest-challenges' | 'guest-send' | 'world-place' | 'photo-strips' | 'wall-grid' | 'wall-gallery'
   | 'setup-looks' | 'setup-launch' | 'setup-welcome' | 'setup-powerups' | 'studio-editor' | 'library-try-on'
   | 'ai-frame-maker' | 'card-designs' | 'keepsake-film' | 'beamy-reveals' | 'beamy-wave';
@@ -148,6 +149,32 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         icon: 'box',
         image: 'world-place',
         added: '2026-11-25',
+      },
+      {
+        id: 'scenes',
+        title: 'Scenes: be somewhere else',
+        line: 'The booth cuts guests out live, no green screen, and puts them on a beach, in a ballroom or on stage in an arena.',
+        detail: 'Ten real 360° places that turn with the phone, plus the event name in neon, fireworks and more. We can add the client’s own place.',
+        icon: 'camera',
+        image: 'guest-scenes',
+        added: '2026-12-22',
+      },
+      {
+        id: 'clone-me',
+        title: 'Clone me',
+        line: 'Strike a pose, tap Clone me, move over and do it again: up to five of the same guest in one photo.',
+        detail: 'Works in every scene, in photos and videos, with frames and props on top.',
+        icon: 'users',
+        added: '2026-12-22',
+      },
+      {
+        id: 'doorway',
+        title: 'Doorway: walk into another world',
+        line: 'A glowing, life-size door stands in the venue, and guests walk through it into another place.',
+        detail: 'The event name glows above it. Once through, the place is all around them, and the venue is back through the door. Uses the back camera.',
+        icon: 'box',
+        image: 'guest-doorway',
+        added: '2026-12-22',
       },
       {
         id: 'sky',
@@ -562,7 +589,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-18';
+export const HUB_UPDATED = '2026-12-22';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;
