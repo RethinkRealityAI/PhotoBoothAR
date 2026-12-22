@@ -14,7 +14,9 @@
  *     prop on it, and leaves the effect alone when the scene brings one;
  *   · the standing "3D" Frame tiles (lib/world/worldLooks) are never picked —
  *     each one leaves the selfie booth for the back camera and the room, which
- *     is not something a guest asked for when they tapped "Surprise me".
+ *     is not something a guest asked for when they tapped "Surprise me". The
+ *     doorway tile (lib/scenes) is left out for the same reason;
+ *   · now and then the guest also lands in a scene (a beach, a ballroom).
  *
  * A surprise REPLACES the whole combination: every slot it does not fill is
  * cleared, so the result is exactly what was picked. It never hands back the
@@ -23,12 +25,15 @@
 import type { DeckSelection } from './boothDeck';
 import type { LookAction, LookItem } from './lookStrip';
 import { WORLD_LOOK_PREFIX } from './world/worldLooks';
+import { isPortalLook } from './scenes/sceneSpec';
 
 /** Fewer looks than this is not much of a surprise — the tile hides. */
 export const SURPRISE_MIN_LOOKS = 3;
 
 /** How often a surprise also adds an effect over the frame and face look. */
 const EFFECT_CHANCE = 0.4;
+/** How often it also puts the guest somewhere else. */
+const SCENE_CHANCE = 0.35;
 /** How many draws before concluding nothing new can be made. */
 const MAX_TRIES = 24;
 
@@ -43,7 +48,7 @@ export interface Surprise {
 
 /** The looks a surprise may choose from: everything but the room-mode tiles. */
 export function surprisePool(strip: readonly LookItem[]): LookItem[] {
-  return strip.filter((i) => !i.exp.id.startsWith(WORLD_LOOK_PREFIX));
+  return strip.filter((i) => !i.exp.id.startsWith(WORLD_LOOK_PREFIX) && !isPortalLook(i.exp));
 }
 
 /** Show the tile? Enough looks, and not while the booth is in room mode. */
@@ -61,6 +66,7 @@ function sameSelection(a: DeckSelection, b: DeckSelection): boolean {
   return a.frameId === b.frameId
     && a.attachmentId === b.attachmentId
     && (a.paintId ?? null) === (b.paintId ?? null)
+    && (a.sceneId ?? null) === (b.sceneId ?? null)
     && a.effectId === b.effectId;
 }
 
@@ -69,6 +75,7 @@ function draw(pool: readonly LookItem[], rng: () => number): Surprise | null {
   const props = pool.filter((i) => i.category === 'prop');
   const paints = pool.filter((i) => i.category === 'paint');
   const effects = pool.filter((i) => i.category === 'effect' && i.shaderId !== null);
+  const scenes = pool.filter((i) => i.category === 'scene');
 
   // The frame is the hero of a photo: always one when the event has any.
   const frame = frames.length > 0 ? pick(frames, rng) : null;
@@ -92,11 +99,14 @@ function draw(pool: readonly LookItem[], rng: () => number): Surprise | null {
     if (nothingElse || rng() < EFFECT_CHANCE) effect = pick(effects, rng);
   }
 
-  if (frame === null && prop === null && paint === null && effect === null) return null;
+  const place = scenes.length > 0 && rng() < SCENE_CHANCE ? pick(scenes, rng) : null;
+
+  if (frame === null && prop === null && paint === null && effect === null && place === null) return null;
 
   const actions: LookAction[] = [{ category: 'frame', exp: frame?.exp ?? null }];
   if (!scene) actions.push({ category: 'prop', exp: prop?.exp ?? null });
   actions.push({ category: 'paint', exp: paint?.exp ?? null });
+  if (scenes.length > 0) actions.push({ category: 'scene', exp: place?.exp ?? null });
   if (sceneShader === null) {
     actions.push(effect !== null
       ? { category: 'effect', shaderId: effect.shaderId!, exp: effect.exp }
@@ -105,11 +115,12 @@ function draw(pool: readonly LookItem[], rng: () => number): Surprise | null {
 
   return {
     actions,
-    picks: [frame, prop, paint, effect].filter((i): i is LookItem => i !== null),
+    picks: [frame, place, prop, paint, effect].filter((i): i is LookItem => i !== null),
     result: {
       frameId: frame?.exp.id ?? null,
       attachmentId: scene ? frame!.exp.id : (prop?.exp.id ?? null),
       paintId: paint?.exp.id ?? null,
+      ...(place !== null ? { sceneId: place.exp.id } : {}),
       effectId: sceneShader ?? effect?.shaderId ?? 'none',
     },
   };

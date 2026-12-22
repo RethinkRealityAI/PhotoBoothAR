@@ -20,6 +20,7 @@ import { isUntouchedTemplateTheme } from '../lib/eventTemplates';
 import { normalizeScene, resolveSceneImageUrl } from '../lib/sceneThemes';
 import { normalizeEventTheme, themePackById, themePackVars } from '../lib/themePacks';
 import { normalizeDecorSets } from '../lib/decor/library';
+import { normalizeEventScenes } from '../lib/scenes/sceneSpec';
 import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
@@ -185,6 +186,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const themeVars = theme ? themePackVars(theme) : null;
   // Decorate mode (lib/decor/library): only sets that exist; none = no Decor tab.
   const decorSets = normalizeDecorSets(cfg.decor);
+  // Scenes (lib/scenes/sceneSpec): the event's own places, or fewer of ours.
+  const scenes = normalizeEventScenes(cfg.scenes);
   // Where photos go: the live wall, a Wanderwall map, or both.
   const destination = readDestination(cfg.map);
   const mapWall = readMapWall(cfg.map, row.slug);
@@ -219,6 +222,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothIntro ? { boothIntro } : {}),
     ...(hashtags.length > 0 ? { hashtags } : {}),
     ...(decorSets.length > 0 ? { decorSets } : {}),
+    ...(scenes ? { scenes } : {}),
     ...(destination !== 'wall' ? { mapEnabled: true } : {}),
     ...(destination === 'map' ? { mapOnly: true } : {}),
     ...(destination !== 'wall' && mapWall !== null ? { mapWall } : {}),

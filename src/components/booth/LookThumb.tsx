@@ -12,16 +12,18 @@
  * and stays if it can't be drawn.
  */
 import { useEffect, useState } from 'react';
-import { Box, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
+import { Box, Mountain, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
 import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
+import { isPortalLook } from '../../lib/scenes/sceneSpec';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
 export const TAB_ICON: Record<BoothTab, typeof Square> = {
   frames: Square,
+  scenes: Mountain,
   props: Box,
   paint: Palette,
   effects: Wand2,
@@ -41,6 +43,7 @@ export default function LookThumb({ item }: { item: LookItem }) {
   }
   // A standing Frame (Props' 3D tile, or a Frame in Decorate): its art on a floor grid.
   if (isWorldLook(exp) || typeof exp.config?.decor?.frameUrl === 'string') return <WorldThumb exp={item.exp} />;
+  if (isPortalLook(exp)) return <DoorwayThumb src={exp.thumbnail_url} />;
   const src = exp.thumbnail_url ?? (category === 'frame' ? exp.asset_url : null);
   if (src) {
     return (
@@ -108,6 +111,26 @@ function SkyThumb({ sky }: { sky: SkyEffect }) {
     >
       <span className="mt-[18%] font-sans text-[19px] leading-none text-white" style={{ textShadow: '0 0 8px rgba(255,255,255,0.75)' }} aria-hidden>
         {sky.mark}
+      </span>
+      <span
+        className="absolute left-1/2 top-[9%] -translate-x-1/2 rounded-full px-1.5 py-[1px] font-sans text-[10px] font-bold leading-[1.3] tracking-wide"
+        style={{ background: 'var(--color-accent)', color: 'var(--on-accent)' }}
+      >
+        AR
+      </span>
+    </span>
+  );
+}
+
+/** The doorway's tile: a lit arch with the place glowing through it, and the "AR" badge. */
+function DoorwayThumb({ src }: { src: string | null }) {
+  return (
+    <span className="relative flex h-full w-full items-end justify-center overflow-hidden" style={{ background: 'radial-gradient(circle at 50% 75%, rgba(var(--accent-rgb),0.55), rgba(9,11,20,0.92) 70%)' }}>
+      <span
+        className="mb-[14%] h-[52%] w-[34%] overflow-hidden rounded-t-full"
+        style={{ boxShadow: '0 0 0 1.5px #fff, 0 0 10px 2px var(--color-accent)' }}
+      >
+        {src && <img src={src} alt="" draggable={false} className="h-full w-full object-cover" />}
       </span>
       <span
         className="absolute left-1/2 top-[9%] -translate-x-1/2 rounded-full px-1.5 py-[1px] font-sans text-[10px] font-bold leading-[1.3] tracking-wide"

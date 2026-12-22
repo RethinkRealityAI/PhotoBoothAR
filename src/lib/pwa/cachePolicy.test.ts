@@ -81,7 +81,7 @@ describe('what the worker keeps', () => {
   });
 
   it('standalone art is served from the device and refreshed behind it', () => {
-    for (const path of ['/models/face_landmarker.task', '/models/baseball-cap.glb', '/fonts/geist-var-latin.woff2', '/events/foreverwedo/hero.webp', '/fonts/fonts.css']) {
+    for (const path of ['/models/face_landmarker.task', '/models/selfie_segmenter.tflite', '/models/baseball-cap.glb', '/fonts/geist-var-latin.woff2', '/events/foreverwedo/hero.webp', '/fonts/fonts.css']) {
       expect(get(`https://beamwall.app${path}`)).toEqual({ type: 'refresh', cache: 'static' });
     }
     expect(get('https://p.supabase.co/storage/v1/object/public/assets/ev/u-frame.png')).toEqual({ type: 'refresh', cache: 'media' });

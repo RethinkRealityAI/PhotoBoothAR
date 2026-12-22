@@ -190,8 +190,8 @@ function lookThumb(exp: Experience): string | null {
  */
 export function introLooksFrom(catalog: readonly Experience[]): { looks: IntroLook[]; worldFrames: IntroLook[] } {
   const strip = buildLookStrip(buildDeck([...catalog]));
-  // Decor pieces are not Looks a guest wears: Beamy's intro leaves them out.
-  const looks = strip.flatMap((i) => (isWorldLook(i.exp) || i.tab === 'decor'
+  // Decor pieces and scenes are not Looks a guest wears: Beamy's intro leaves them out.
+  const looks = strip.flatMap((i) => (isWorldLook(i.exp) || i.tab === 'decor' || i.tab === 'scenes'
     ? []
     : [{ id: i.exp.id, name: i.title, tab: i.tab, thumb: lookThumb(i.exp) }]));
   const seen = new Set<string>();

@@ -11,7 +11,7 @@
  * more looks.
  *
  * Now, one decision at a time and nothing hidden that matters:
- *   · four tabs over the circles — Frames · Props · Paint · Effects
+ *   · tabs over the circles — Frames · Scenes · Props · Paint · Effects
  *     (lib/lookTerms) — that open on the tab holding the applied look, so
  *     there is always a row of looks on screen and the guest always knows
  *     which kind they are in (Dapo, 2026-11-23). Empty tabs are hidden; a dot
@@ -200,7 +200,7 @@ export interface BoothLookDeckProps extends LookHandlers {
 
 export default function BoothLookDeck({
   sections, selection, sparkles, onToggleSparkles,
-  onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onOpenAll, sheetOpen,
+  onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene, onOpenAll, sheetOpen,
   holdForVideo, recording, shutter, onHideControls, onFlip, pendingIds,
   stripMode = false, stripShots, onOpenStripPicker,
   colorSlot = null, guestHex = null, onGuestHex, hintEnabled,
@@ -208,7 +208,7 @@ export default function BoothLookDeck({
   const reduced = useReducedMotion() ?? false;
   const strip = useMemo(() => buildLookStrip(sections), [sections]);
   const activeIds = useMemo(() => activeLookIds(strip, selection), [strip, selection]);
-  const handlers: LookHandlers = { onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint };
+  const handlers: LookHandlers = { onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene };
 
   // ── Tabs. Until the guest picks one (or a look goes on elsewhere) the deck
   // follows the applied look, so an event default arriving late still opens

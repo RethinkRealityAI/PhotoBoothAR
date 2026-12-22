@@ -69,6 +69,12 @@ import {
 } from '../lib/boothDeck';
 import { isPaintLook } from '../lib/lookStrip';
 import { mergePaintLayers } from '../lib/paintSlot';
+import {
+  isPortalArId, isPortalLook, isSceneLook, portalWorldOf, sceneExperiences, sceneOf, PORTAL_PREFIX, SCENE_PREFIX, type SceneWorld,
+} from '../lib/scenes/sceneSpec';
+import type { SceneStage } from '../lib/scenes/sceneStage';
+import { askMotionAccess } from '../lib/world/motionAccess';
+import ScenePanel from './booth/ScenePanel';
 import { haptic } from '../lib/haptics';
 import Countdown from './booth/Countdown';
 import FlashLight, { type FlashLightState } from './booth/FlashLight';
@@ -255,6 +261,9 @@ const WORLD_REC_HINT_LEAVE = 'Stop recording to switch to a selfie Look';
 const WORLD_REC_HINT_ENTER = 'Stop recording to stand a Frame up in the room';
 const WORLD_REC_HINT_REMOVE = 'Stop recording to take the Frame away';
 const WORLD_REC_HINT_SKY = 'Stop recording to change the sky';
+const PORTAL_REC_HINT = 'Stop recording to open a doorway';
+const PORTAL_HERE_HINT = 'Pick a place to see it through your doorway';
+const SCENE_FAILED_HINT = 'That scene couldn’t load. Try another one.';
 const DECOR_REC_HINT_ENTER = 'Stop recording to start decorating';
 
 /**
@@ -751,6 +760,10 @@ export default function Booth() {
   /** The face-paint slot (platform only): worn alongside the prop in attachExp. */
   const [paintExp, setPaintExp] = useState<Experience | null>(null);
   const [overlayTransform, setOverlayTransform] = useState<Transform2D>(DEFAULT_TRANSFORM);
+  /** The scene slot (platform only, lib/scenes): what is behind the guest. */
+  const [sceneExp, setSceneExp] = useState<Experience | null>(null);
+  /** The AR page's doorway (`?ar=portal:<world id>`): the place behind it. */
+  const [portalWorld, setPortalWorld] = useState<SceneWorld | null>(() => portalWorldOf(arFrameId, eventConfig.scenes));
 
   // ── Timer ─────────────────────────────────────────────────────────────
   const [timerSec, setTimerSec] = useState<TimerOption>(0);
@@ -848,6 +861,7 @@ export default function Booth() {
     looks: {
       frame: frameExp?.id ?? null, prop: attachExp?.id ?? null,
       paint: paintExp?.id ?? null, effect: effectId === 'none' ? null : effectId,
+      scene: sceneExp?.id ?? null,
     },
   });
   const [capturedDataUrl, setCapturedDataUrl] = useState<string | null>(null);
@@ -1006,7 +1020,9 @@ export default function Booth() {
     const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null) : [];
     // Decorate: pieces to place and paint, only for events whose host switched a set on.
     const decor = source === 'db' ? decorExperiences(eventConfig.decorSets ?? []) : [];
-    const list = [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor];
+    // Scenes: places and moods behind the guest (a doorway needs the AR page, like the sky).
+    const scenes = source === 'db' ? sceneExperiences(eventConfig.scenes, { doorway: skyTiles, hidden: presetOverrides?.hidden }) : [];
+    const list = [...covers, ...(GUEST_HAND_TRACKING || source !== 'db' ? all : all.filter((e) => !isHandOnlyLook(e))), ...sky, ...decor, ...scenes];
     // The look the booth opens on also leads its tab (platform only; legacy order unchanged).
     return source === 'db'
       ? leadWithOpeningLook(list, effectiveOpeningLookId(wallSettings.defaultExperienceId, eventConfig.defaultExperienceId))
@@ -1038,6 +1054,11 @@ export default function Booth() {
         setFrameExp(exp);
         setOverlayTransform(exp.config?.transform ?? DEFAULT_TRANSFORM);
         if (exp.config?.ambientShader?.shaderId) setEffectId(exp.config.ambientShader.shaderId);
+      } else if (isPortalLook(exp)) {
+        // A link to the doorway opens the AR page it lives on.
+        goTo(enterArUrl(basePath, location.search, `${PORTAL_PREFIX}${exp.config.backdrop!.sceneId}`));
+      } else if (isSceneLook(exp)) {
+        setSceneExp(exp);
       } else if (exp.kind === '3d_attachment') {
         if (source === 'db' && isPaintLook(exp)) setPaintExp(exp); else setAttachExp(exp);
         if (exp.config?.ambientShader?.shaderId) setEffectId(exp.config.ambientShader.shaderId);
@@ -1068,6 +1089,9 @@ export default function Booth() {
     if (!exp) return;
     // A sky effect cannot be the opening look: it would send every guest to the back camera.
     if (exp.kind === 'shader' && isSkyShaderId(exp.config?.shader?.shaderId)) { appliedDefaultRef.current = true; return; }
+    // Nor can the doorway; a scene can.
+    if (isPortalLook(exp)) { appliedDefaultRef.current = true; return; }
+    if (isSceneLook(exp)) { setSceneExp(exp); appliedDefaultRef.current = true; return; }
     if (exp.kind === 'shader') {
       setEffectId(exp.config?.shader?.shaderId ?? 'none');
       setEffectExp(exp);
@@ -1152,6 +1176,7 @@ export default function Booth() {
         // Between a standing Frame and Decorate: their stages differ, so a fresh page.
         goTo(enterArUrl(basePath, location.search, isDecorLook(exp) ? exp!.id : exp!.id.slice(WORLD_LOOK_PREFIX.length)));
       } else if (isWorldLook(exp)) {
+        setPortalWorld(null); // the Frame stands where the doorway was
         setAttachExp(exp);
         const id = exp!.id.slice(WORLD_LOOK_PREFIX.length);
         const p = new URLSearchParams(location.search);
@@ -1201,7 +1226,8 @@ export default function Booth() {
     if (sky === null && !wasSky) { applyEffect(shaderId, exp); return; }
     // The AR page, and the sky is changing.
     const standing = isWorldLook(attachExp);
-    const arId = standing ? attachExp!.id.slice(WORLD_LOOK_PREFIX.length) : SKY_ONLY_AR_ID;
+    const arId = standing ? attachExp!.id.slice(WORLD_LOOK_PREFIX.length)
+      : portalWorld !== null ? `${PORTAL_PREFIX}${portalWorld.id}` : SKY_ONLY_AR_ID;
     const query = skyQuery(window.location.search, arId, sky);
     if (query === null) {
       // The sky was all this page showed: back to the selfie booth, with the new Effect if one was picked.
@@ -1217,7 +1243,7 @@ export default function Booth() {
     applyEffect(shaderId, exp);
     window.history.replaceState(window.history.state, '', `${location.pathname}?${query}`);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arFrameId, effectId, attachExp, recording, basePath, goTo, applyEffect, worldSession, showBoothHint]);
+  }, [arFrameId, effectId, attachExp, portalWorld, recording, basePath, goTo, applyEffect, worldSession, showBoothHint]);
   // The effect in the slot is what 8th Wall's canvas paints.
   useEffect(() => {
     if (!worldSession) return;
@@ -1249,6 +1275,79 @@ export default function Booth() {
     setPaintExp(exp);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arFrameId, recording, basePath, goTo, showBoothHint]);
+
+  /**
+   * Picking a scene: its own slot too. The doorway tile opens the AR page with
+   * the place the guest is standing in now (else the first one) behind it; on
+   * that page a place tile changes what is behind the doorway, right there.
+   */
+  const handleSelectScene = useCallback((exp: Experience | null) => {
+    const scene = sceneOf(exp, eventConfig.scenes);
+    const toDoorway = (id: string) => {
+      const current = sceneOf(sceneExp, eventConfig.scenes);
+      goTo(enterArUrl(basePath, location.search, `${PORTAL_PREFIX}${current?.kind === 'world' ? current.id : id}`));
+    };
+    const openHere = (w: SceneWorld) => {
+      setAttachExp(null);
+      setPortalWorld(w);
+      const p = new URLSearchParams(window.location.search);
+      p.set('ar', `${PORTAL_PREFIX}${w.id}`);
+      window.history.replaceState(window.history.state, '', `${location.pathname}?${p.toString()}`);
+    };
+    if (arFrameId !== null) {
+      if (isPortalLook(exp)) {
+        if (portalWorld !== null) showBoothHint(PORTAL_HERE_HINT);
+        else if (recording) showBoothHint(PORTAL_REC_HINT);
+        else if (!decorPage && scene?.kind === 'world') openHere(scene);
+        else if (scene !== null) toDoorway(scene.id);
+        return;
+      }
+      if (portalWorld !== null && scene?.kind === 'world') { openHere(scene); return; }
+      if (recording) { showBoothHint(WORLD_REC_HINT_LEAVE); return; }
+      if (exp !== null || portalWorld !== null) goTo(leaveArUrl(basePath, location.search, exp?.id ?? null));
+      return;
+    }
+    if (isPortalLook(exp)) {
+      if (recording) showBoothHint(PORTAL_REC_HINT);
+      else if (scene !== null) toDoorway(scene.id);
+      return;
+    }
+    // Inside the tap: iPhones only ask for motion access from one, and a place turns with the phone.
+    if (scene?.kind === 'world') askMotionAccess();
+    setSceneExp(exp);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arFrameId, decorPage, portalWorld, sceneExp, recording, basePath, goTo, showBoothHint, eventConfig.scenes]);
+
+  // The scene itself (cut-out, place, copies) is loaded with the first pick.
+  const activeScene = useMemo(
+    () => (source === 'db' && arFrameId === null ? sceneOf(sceneExp, eventConfig.scenes) : null),
+    [source, arFrameId, sceneExp, eventConfig.scenes],
+  );
+  const [sceneStage, setSceneStage] = useState<SceneStage | null>(null);
+  const sceneStageRef = useRef<Promise<SceneStage> | null>(null);
+  useEffect(() => {
+    if (activeScene === null && sceneStageRef.current === null) return;
+    let alive = true;
+    sceneStageRef.current ??= import('../lib/scenes/sceneStage').then((m) => new m.SceneStage());
+    sceneStageRef.current.then((s) => {
+      if (!alive) return;
+      const { fullName, eventName } = eventConfig.copy;
+      s.setLook({ name: fullName || eventName, colors: skyPalette(eventConfig.accentHexes) });
+      setSceneStage(s);
+      void s.setScene(activeScene);
+    }).catch((e) => {
+      console.warn('[Booth] scenes failed to load', e);
+      sceneStageRef.current = null;
+      if (!alive) return;
+      setSceneExp(null);
+      showBoothHint(SCENE_FAILED_HINT);
+    });
+    return () => { alive = false; };
+  }, [activeScene, eventConfig, showBoothHint]);
+  useEffect(() => () => {
+    void sceneStageRef.current?.then((s) => s.dispose()).catch(() => { /* never loaded */ });
+    sceneStageRef.current = null;
+  }, []);
 
   // ── Reveal moment ─────────────────────────────────────────────────────
   // A transient ~600ms "magically appears" entrance whenever the guest's
@@ -1653,9 +1752,11 @@ export default function Booth() {
   // other look goes back to the normal booth. Legacy events never get tiles.
   const worldSelected = arFrameId !== null && isWorldLook(attachExp);
   const worldFrameUrl: string | null = worldSelected ? worldLookFrameUrl(attachExp) : null;
+  /** A doorway stands in the room instead of a Frame (`?ar=portal:<id>`). */
+  const doorway = arFrameId !== null && worldFrameUrl === null ? portalWorld : null;
+  const worldMode = worldFrameUrl !== null || doorway !== null;
   /** Placement mode is on: the booth's own controls step aside (see worldPlacing). */
-  const placingFrame = worldPlacing && worldFrameUrl !== null;
-  const worldMode = worldFrameUrl !== null;
+  const placingFrame = worldPlacing && worldMode;
   /** A sky effect is on, on the AR page (with or without a standing Frame). */
   const skyOn = arFrameId !== null && worldSession !== null && isSkyShaderId(effectId);
   /** Decorate: pieces stand on the floor and get painted (DecorStage). */
@@ -1672,7 +1773,7 @@ export default function Booth() {
   // time while the guest is not recording, so swapping Frames mid-clip only
   // uploads a texture (no pixel read, no outline trace = no stutter).
   useEffect(() => {
-    if (!worldMode || recording || phase !== 'camera') return;
+    if (worldFrameUrl === null || recording || phase !== 'camera') return;
     const queue = withWorldLooks(catalog)
       .map((e) => worldLookFrameUrl(e))
       .filter((u): u is string => u !== null && u !== worldFrameUrl);
@@ -1691,7 +1792,7 @@ export default function Booth() {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [worldMode, worldFrameUrl, recording, phase, catalog]);
+  }, [worldFrameUrl, recording, phase, catalog]);
 
   // The cover in use (a selfie Frame or its standing 3D tile), and the cover
   // that stands up in world mode, printed with this group's names.
@@ -1728,6 +1829,11 @@ export default function Booth() {
   const arAppliedRef = useRef(false);
   useEffect(() => {
     if (arFrameId === null || arAppliedRef.current || !experiencesLoaded) return;
+    if (isPortalArId(arFrameId)) {
+      arAppliedRef.current = true;
+      if (portalWorld === null) goTo(leaveArUrl(basePath, location.search, null)); // a place this event does not have
+      return;
+    }
     // A cover's tile exists once its art is drawn (a moment after load).
     const decorFramePrefix = `${DECOR_PREFIX}${DECOR_FRAME_PREFIX}`;
     const arCover = coverTemplateOfId(arFrameId.startsWith(decorFramePrefix) ? arFrameId.slice(decorFramePrefix.length) : arFrameId);
@@ -2550,7 +2656,7 @@ export default function Booth() {
         ? (capturedBlobRef ?? dataUrlToBlob(capturedDataUrl))
         : dataUrlToBlob(capturedDataUrl);
 
-      const expId = attachExp?.id ?? paintExp?.id ?? frameExp?.id ?? (effectId !== 'none' ? `builtin:shader:${effectId}` : undefined);
+      const expId = attachExp?.id ?? paintExp?.id ?? frameExp?.id ?? sceneExp?.id ?? (doorway ? `${SCENE_PREFIX}${doorway.id}` : undefined) ?? (effectId !== 'none' ? `builtin:shader:${effectId}` : undefined);
       const taggedChallenge = withChallenge ? selectedChallenge : null;
 
       // Bounded wait: a stalled upload resolves as a 'network' failure (the
@@ -2813,6 +2919,7 @@ export default function Booth() {
     handleSelectFrame(null);
     setAttachExp(null);
     setPaintExp(null);
+    setSceneExp(null);
   };
   const deckSections = useMemo(
     () => buildDeck(deckCatalog),
@@ -2839,7 +2946,8 @@ export default function Booth() {
     frameId: frameExp?.id ?? null,
     attachmentId: attachExp?.id ?? null,
     paintId: paintExp?.id ?? null,
-  }), [effectId, frameExp, attachExp, paintExp]);
+    sceneId: doorway ? `${SCENE_PREFIX}${doorway.id}` : sceneExp?.id ?? null,
+  }), [effectId, frameExp, attachExp, paintExp, sceneExp, doorway]);
   const [deckCategory, setDeckCategory] = useState<DeckCategory | null>(null);
   // Open on whatever is already applied (an /experience/:id link or the
   // event's default), else the first category — but only once the catalog has
@@ -3279,6 +3387,7 @@ export default function Booth() {
                   effectsCanvas={triggerFxCanvas}
                   lettering={worldLayer ? null : stageLettering}
                   frameSource={arStage && worldSession ? worldFrameSource : null}
+                  backdrop={activeScene !== null ? sceneStage : null}
                   // The recorded clip IS this canvas (captureStream below), and
                   // the preview pass skips the signature — so every video used
                   // to ship unsigned while every photo shipped signed. On only
@@ -3326,12 +3435,15 @@ export default function Booth() {
                 )}
               </div>
               <Suspense fallback={null}>
-              {worldFrameUrl !== null && phase === 'camera' && (
+              {worldMode && phase === 'camera' && (
                 <WorldStage
-                  frameUrl={worldFrameUrl}
+                  frameUrl={worldFrameUrl ?? ''}
+                  portal={doorway}
                   cover={worldCover}
                   frameName={attachExp?.name.replace(/ 3D$/, '') ?? 'This frame'}
                   accent={eventConfig.accentHexes?.[0] ?? '#d4af37'}
+                  title={copy.fullName || copy.eventName}
+                  accentHexes={eventConfig.accentHexes}
                   videoRef={videoRef}
                   maxFps={boothFpsCap}
                   recording={recording}
@@ -3572,6 +3684,12 @@ export default function Booth() {
                   {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
                 </div>
               )}
+              {activeScene !== null && phase === 'camera' && ready && !uiHidden && (
+                <ScenePanel
+                  stage={sceneStage}
+                  onFailed={() => { setSceneExp(null); showBoothHint(SCENE_FAILED_HINT); }}
+                />
+              )}
               {/* Reveal moment — transient DOM sibling only, never sampled by
                   StageCanvas.drawFrame (which only reads the video/shader/
                   three-canvas/overlay-image sources), so it cannot affect
@@ -3597,6 +3715,7 @@ export default function Booth() {
                 onSelectFrame={handleSelectFrame}
                 onSelectAttachment={handleSelectAttachment}
                 onSelectPaint={handleSelectPaint}
+                onSelectScene={handleSelectScene}
                 onOpenAll={() => setMoreOpen(true)}
                 sheetOpen={moreOpen}
                 holdForVideo={videoAllowed}
@@ -3736,6 +3855,7 @@ export default function Booth() {
           onSelectFrame={handleSelectFrame}
           onSelectAttachment={handleSelectAttachment}
           onSelectPaint={handleSelectPaint}
+          onSelectScene={handleSelectScene}
           onClearAll={clearAllLooks}
           pendingIds={pendingExperienceIds}
         />

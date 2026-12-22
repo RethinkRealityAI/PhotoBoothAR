@@ -30,7 +30,7 @@ export interface BoothTelemetryInput {
   /** The booth is showing the live camera (not review/sending). */
   live: boolean;
   mediaMode: string;
-  looks: { frame: string | null; prop: string | null; paint: string | null; effect: string | null };
+  looks: { frame: string | null; prop: string | null; paint: string | null; effect: string | null; scene: string | null };
 }
 
 export function useBoothTelemetry(input: BoothTelemetryInput): void {
@@ -199,12 +199,12 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
     if (!enabled) return;
     const p = prevLooks.current;
     prevLooks.current = looks;
-    for (const slot of ['frame', 'prop', 'paint', 'effect'] as const) {
+    for (const slot of ['frame', 'prop', 'paint', 'effect', 'scene'] as const) {
       if (p[slot] !== looks[slot]) {
         track('look_switched', {
           slot, from: p[slot], to: looks[slot], camera: watch.current.status,
         });
       }
     }
-  }, [enabled, looks.frame, looks.prop, looks.paint, looks.effect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, looks.frame, looks.prop, looks.paint, looks.effect, looks.scene]); // eslint-disable-line react-hooks/exhaustive-deps
 }
