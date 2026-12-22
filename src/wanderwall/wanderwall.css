@@ -394,11 +394,7 @@
 .ww-place b { display: block; font-size: 14.5px; font-weight: 650; line-height: 1.25; }
 .ww-place small { display: block; font-size: 12.5px; color: var(--ww-muted); }
 .ww-place .ww-km { margin-left: auto; flex: none; font-size: 12px; font-weight: 600; color: var(--ww-fg2); font-variant-numeric: tabular-nums; }
-.ww-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
-.ww-chips::-webkit-scrollbar { display: none; }
-/* a narrow sheet scrolls the country buttons sideways and fades both ends to say so; a wider one shows them all */
-.ww-sheet .ww-chips { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 30px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 30px), transparent 100%); }
-@container (min-width: 520px) { .ww-sheet .ww-chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; } }
+.ww-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ww-chip { flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 0; font-size: 13px; font-weight: 600; color: #fff; background-color: rgba(26, 23, 64, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 1px 1px 0 rgba(255, 255, 255, 0.22); transition: background-color 0.16s, color 0.16s; }
 .ww-chip:hover { background-color: rgba(26, 23, 64, 0.32); }
 .ww-chip.is-on { color: var(--ww-ink); background-color: #fff; box-shadow: 0 8px 20px -12px var(--ww-shadow); }
