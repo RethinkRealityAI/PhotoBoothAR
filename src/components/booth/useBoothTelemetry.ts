@@ -12,6 +12,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import {
   initialCameraWatch, stepCameraWatch, framesAdvanced, type CameraSignal,
 } from '../../lib/cameraWatch';
+import { facingOf } from '../../lib/camera';
 import { reportIncident, track } from '../../lib/telemetry';
 import { getActiveFaceEngineInfo, subscribeFaceEngine } from '../../lib/faceEngine';
 
@@ -73,6 +74,7 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
         height: st.height ?? null,
         fps: st.frameRate ?? null,
         track_state: tr?.readyState ?? null,
+        lens: facingOf(tr), // what really opened; `facing` is what was asked for
       };
     } catch { /* settings are best-effort */ }
     // Expected = the first stream, or a camera flip the guest asked for.

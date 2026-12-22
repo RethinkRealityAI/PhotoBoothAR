@@ -152,7 +152,7 @@ import { resolveFrameText } from '../lib/frameText';
 import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, recordingSupported } from '../lib/recorder';
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
-import { acquireMicTrack } from '../lib/camera';
+import { acquireMicTrack, cameraBusyCopy } from '../lib/camera';
 import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { videoBitsPerSecondFor } from '../lib/plans';
@@ -624,7 +624,7 @@ export default function Booth() {
   }, [source]);
   const {
     videoRef, stream, micTrack, ready, error, retry,
-    facingMode, flipCamera, canFlip,
+    facingMode, flipCamera, canFlip, switchFailed,
   // Platform booths with video ask for camera AND microphone in one prompt at
   // entry (Dapo, Nov 24 2026), so switching to video never asks again.
   } = useCameraStream(
@@ -2216,6 +2216,11 @@ export default function Booth() {
     setCoachOpen(false);
     setGestureToast({ ...gestureToastCopy(on, fullCoach), on, id: Date.now() });
   }, [gesturesOn, eventId, allTriggers]);
+  // The other camera would not open and this one came back: say so, or the
+  // switch button just looks broken.
+  useEffect(() => {
+    if (source === 'db' && switchFailed) setGestureToast({ ...cameraBusyCopy(switchFailed.facing), on: false, id: Date.now() });
+  }, [source, switchFailed]);
 
   // ── Face/hand-tracking hint ───────────────────────────────────────────
   // A 3D piece is invisible until the tracker finds its subject — without

@@ -118,6 +118,16 @@ function assertCameraCapable(): void {
   }
 }
 
+/** Sizes to ask for, best first; the last takes whatever the camera gives. */
+function videoTiers(tuning: CameraTuning | null | undefined): MediaTrackConstraints[] {
+  return [
+    ...(isTuned(tuning) ? [tuningVideoTier(tuning)] : []),
+    { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+    { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    {},
+  ];
+}
+
 /**
  * Acquire a camera stream at the best resolution the device will grant,
  * stepping down through tiers so we never hard-fail on over-constrained specs.
@@ -126,12 +136,7 @@ export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaSt
   assertCameraCapable();
   const { facingMode = 'user', withAudio = false, primeMic = false, keepPrimedMic = false, deviceId, tuning } = opts;
 
-  const tiers: MediaTrackConstraints[] = [
-    ...(isTuned(tuning) ? [tuningVideoTier(tuning)] : []),
-    { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-    { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-    {},
-  ];
+  const tiers = videoTiers(tuning);
 
   // Try `exact` facing first (forces the actual front/back switch on phones),
   // then fall back to `ideal` if the device can't honour the exact request.
@@ -257,6 +262,102 @@ export async function listVideoInputs(): Promise<MediaDeviceInfo[]> {
 /** True when the device has more than one camera (so a flip button is useful). */
 export async function hasMultipleCameras(): Promise<boolean> {
   return (await listVideoInputs()).length > 1;
+}
+
+/** Front or back, from what the camera itself says (settings, else its label); null = it does not say. */
+export function facingOf(track: Pick<MediaStreamTrack, 'label'> & Partial<Pick<MediaStreamTrack, 'getSettings'>> | null | undefined): Facing | null {
+  if (!track) return null;
+  let mode: string | undefined;
+  try { mode = track.getSettings?.().facingMode; } catch { mode = undefined; }
+  if (mode === 'user' || mode === 'environment') return mode;
+  return facingOfLabel(track.label);
+}
+
+/** Android names its cameras "camera2 0, facing back"; iPhones "Back Camera". */
+export function facingOfLabel(label: string | null | undefined): Facing | null {
+  if (/\b(back|rear|environment)\b/i.test(label ?? '')) return 'environment';
+  if (/\b(front|user|selfie)\b/i.test(label ?? '')) return 'user';
+  return null;
+}
+
+/** What the guest reads when a switch could not open that camera. */
+export function cameraBusyCopy(facing: Facing): { title: string; line: string } {
+  const name = facing === 'environment' ? 'back' : 'selfie';
+  return { title: `The ${name} camera is busy`, line: 'Close other apps or tabs that use the camera, then switch again.' };
+}
+
+/** A camera that opened, how, and what went wrong on the way (telemetry). */
+export interface FacingCamera {
+  stream: MediaStream;
+  via: 'first' | 'retry' | 'lens' | 'ideal';
+  firstError: string | null;
+}
+
+/** Waits before asking again for a camera the phone is still holding. */
+const FACING_RETRY_MS = [800, 1500] as const;
+
+/**
+ * Open THIS camera, or throw: for a front/back switch. getCameraStream ends in
+ * "any camera will do", which is right when a booth first opens and wrong for a
+ * switch: with the back camera busy it handed the selfie camera back and the
+ * booth, believing it had switched, only un-mirrored it (Dec 22 2026, six
+ * switches in a row on a Samsung Fold). Order: the camera asked for, the same
+ * after a wait, another lens on the same side, and last a request the browser
+ * may answer loosely, whose answer is refused when it faces the wrong way.
+ */
+export async function openFacingCamera(
+  facing: Facing,
+  opts: { tuning?: CameraTuning | null; isCancelled?: () => boolean; wait?: (ms: number) => Promise<void> } = {},
+): Promise<FacingCamera> {
+  assertCameraCapable();
+  const wait = opts.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const tiers = videoTiers(opts.tuning);
+  let firstError: unknown = null;
+  let lastError: unknown = null;
+
+  /** The first of `requests` that opens facing the right way, else null. A refusal by the guest ends it all. */
+  const attempt = async (requests: MediaTrackConstraints[]): Promise<MediaStream | null> => {
+    for (const video of requests) {
+      if (opts.isCancelled?.()) throw new Error('camera switch cancelled');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+        const got = facingOf(stream.getVideoTracks()[0]);
+        if (got === null || got === facing) return stream;
+        stopStream(stream);
+        lastError = Object.assign(new Error('The phone opened the other camera'), { name: 'NotReadableError' });
+      } catch (e) {
+        lastError = e;
+        if (classifyCameraError(e) === 'NotAllowedError') throw e;
+      }
+      firstError ??= lastError;
+    }
+    return null;
+  };
+  const done = (stream: MediaStream, via: FacingCamera['via']): FacingCamera => ({
+    stream, via, firstError: firstError === null ? null : firstError instanceof Error ? firstError.name : 'unknown',
+  });
+  const exact = tiers.map((t) => ({ facingMode: { exact: facing }, ...t }));
+
+  let stream = await attempt(exact);
+  if (stream) return done(stream, 'first');
+  // "No camera like that" does not change with time; "busy" does.
+  const busy = () => classifyCameraError(lastError) !== 'OverconstrainedError';
+  if (busy()) {
+    await wait(FACING_RETRY_MS[0]);
+    stream = await attempt(exact);
+    if (stream) return done(stream, 'retry');
+  }
+  const lenses = (await listVideoInputs()).filter((d) => d.deviceId !== '' && facingOfLabel(d.label) === facing);
+  stream = await attempt(lenses.map((d) => ({ deviceId: { exact: d.deviceId }, ...tiers[0] })));
+  if (stream) return done(stream, 'lens');
+  if (busy()) {
+    await wait(FACING_RETRY_MS[1]);
+    stream = await attempt(exact);
+    if (stream) return done(stream, 'retry');
+  }
+  stream = await attempt([{ facingMode: { ideal: facing }, ...tiers[0] }]);
+  if (stream) return done(stream, 'ideal');
+  throw lastError;
 }
 
 export function stopStream(stream: MediaStream | null | undefined) {

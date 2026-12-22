@@ -16,7 +16,7 @@
  */
 import { useRef, useEffect, useState, useCallback } from 'react';
 import {
-  acquireMicTrack, applyExposureTuning, getCameraStream, hasMultipleCameras, stopStream, classifyCameraError,
+  acquireMicTrack, applyExposureTuning, facingOf, getCameraStream, openFacingCamera, hasMultipleCameras, stopStream, classifyCameraError,
   type Facing, type CameraFailure,
 } from '../../lib/camera';
 import type { CameraTuning } from '../../lib/cameraTuning';
@@ -41,9 +41,12 @@ const FRESH_WATCH_PERIOD_MS = 400;
 
 /** Something the hook did on its own to bring the camera back (for telemetry). */
 export interface CameraIncident {
-  /** 'reattach' = a frozen picture came back after its stream was put on the <video> again. */
-  kind: 'reacquire' | 'reattach' | 'give-up';
-  reason: CameraReacquireReason;
+  /**
+   * 'reattach' = a frozen picture came back after its stream was put on the <video> again.
+   * 'switch' = the other camera would not open at once ('recovered') or at all ('failed').
+   */
+  kind: 'reacquire' | 'reattach' | 'give-up' | 'switch';
+  reason: CameraReacquireReason | 'recovered' | 'failed';
   /** Re-opens since the picture was last healthy, including this one. */
   attempt: number;
   /** What a stalled camera looked like when the hook acted (telemetry only). */
@@ -66,6 +69,8 @@ interface UseCameraStream {
   facingMode: Facing;
   flipCamera: () => void;
   canFlip: boolean;
+  /** The camera a switch could not open (the previous one is back on); `id` is new each time. */
+  switchFailed: { facing: Facing; id: number } | null;
 }
 
 /**
@@ -169,6 +174,9 @@ export function useCameraStream(
   onIncidentRef.current = opts.onIncident;
   /** The facing of the camera last opened (null = none yet): a change is a flip. */
   const openedFacingRef = useRef<Facing | null>(null);
+  /** The camera now opening is the way back from a switch that failed: no second way back. */
+  const wayBackRef = useRef(false);
+  const [switchFailed, setSwitchFailed] = useState<UseCameraStream['switchFailed']>(null);
   /** Self-healing bookkeeping (lib/cameraHealth.ts): survives the camera effect's re-runs. */
   const healRef = useRef<{ lastReacquireAt: number; inARow: number; lastReason?: CameraReacquireReason }>({
     lastReacquireAt: Number.NEGATIVE_INFINITY, inARow: 0,
@@ -227,6 +235,8 @@ export function useCameraStream(
     setReady(false);
 
     async function start() {
+      /** Only the camera asked for will do: a switch, or the back camera re-opening. */
+      let strict = false;
       try {
         const prime = primeMicRef.current && !micPrimedRef.current;
         micPrimedRef.current = micPrimedRef.current || prime;
@@ -237,16 +247,33 @@ export function useCameraStream(
           await new Promise((r) => setTimeout(r, FLIP_SETTLE_MS));
           if (cancelled) return;
         }
+        strict = !src && (flipping || facingMode === 'environment');
+        const reopening = openedFacingRef.current !== null;
         openedFacingRef.current = src ? null : facingMode;
         // The entry prompt's microphone is the one the visit keeps (keepMic).
         const keepPrimed = !src && prime && keepMicRef.current && withAudioRef.current;
-        localStream = src
+        if (strict && reopening) {
+          const opened = await openFacingCamera(facingMode, { tuning: tuningRef.current, isCancelled: () => cancelled });
+          localStream = opened.stream;
+          if (opened.via !== 'first' && !cancelled) {
+            onIncidentRef.current?.({
+              kind: 'switch', reason: 'recovered', attempt: 1, detail: { facing: facingMode, via: opened.via, first_error: opened.firstError },
+            });
+          }
+        } else localStream = src
           ? await src.acquire()
           : await getCameraStream({ facingMode, primeMic: prime, keepPrimedMic: keepPrimed, tuning: tuningRef.current }); // the microphone itself joins below
         if (cancelled) {
           if (src) src.release(localStream); else stopStream(localStream);
           return;
         }
+        // The first open accepts any camera, so a back camera is checked here.
+        if (strict && facingOf(localStream.getVideoTracks()[0]) === (facingMode === 'user' ? 'environment' : 'user')) {
+          stopStream(localStream);
+          localStream = null;
+          throw Object.assign(new Error('The phone opened the other camera'), { name: 'NotReadableError' });
+        }
+        wayBackRef.current = false;
         if (!src) {
           cameraGrantedThisPage = true;
           if (deniedRetriesRef.current > 0) {
@@ -306,6 +333,19 @@ export function useCameraStream(
           deniedRetryTimer = window.setTimeout(() => { if (!cancelled && nowVisible()) bump(); }, delay);
           return;
         }
+        // The other camera will not open: go back to the one that worked and say
+        // so. `facingMode` always names the camera on screen, or the mirror lies.
+        if (strict && !wayBackRef.current && failure !== 'NotAllowedError' && failure !== 'webview') {
+          wayBackRef.current = true;
+          onIncidentRef.current?.({
+            kind: 'switch', reason: 'failed', attempt: 1,
+            detail: { facing: facingMode, last_error: err instanceof Error ? err.name : 'unknown' },
+          });
+          setSwitchFailed((prev) => ({ facing: facingMode, id: (prev?.id ?? 0) + 1 }));
+          setFacingMode(facingMode === 'user' ? 'environment' : 'user');
+          return;
+        }
+        wayBackRef.current = false;
         // Full taxonomy (lib/camera.classifyCameraError): permission, missing
         // hardware, camera-held-by-another-app (NotReadable), overconstrained,
         // and the typed webview/insecure-context pre-flight throw — each gets
@@ -543,8 +583,9 @@ export function useCameraStream(
   }, [enabled, stream, sourceKey, reacquire, playVideo]);
 
   const flipCamera = useCallback(() => {
+    wayBackRef.current = false;
     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
   }, []);
 
-  return { videoRef, stream, micTrack, ready, error, retry, facingMode, flipCamera, canFlip };
+  return { videoRef, stream, micTrack, ready, error, retry, facingMode, flipCamera, canFlip, switchFailed };
 }
