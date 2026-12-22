@@ -147,7 +147,7 @@ export interface FaceEngineInfo {
   failed: boolean;
   /** Last tracker problem worth surfacing (init failure/timeout, landmarker lost), or null. */
   error: string | null;
-  /** 8th Wall on a slow link: 0-95 % downloaded, 100 while it starts. null otherwise (including the first 5 s). */
+  /** 8th Wall on a slow link: 0-95 % downloaded, 100 while it starts. null otherwise (including the first second). */
   downloadPct: number | null;
   /** The compositor draws the tracked frame (see getTrackedFrame). */
   frameLock: boolean;
