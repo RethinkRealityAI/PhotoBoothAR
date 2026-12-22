@@ -14,7 +14,7 @@
  * (data-event attr, document title) lingers when navigating back to /host —
  * same as leaving /e/:slug today.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Check, Coins, Copy, FolderOpen, Gift, Image as ImageIcon, KeyRound,
@@ -90,6 +90,35 @@ type LoadState =
  *  home on Cards — i.e. the row as it was before tabs were flag-driven. Only
  *  `studio` and `cardsStandard` are read by the selectors. */
 const FAIL_OPEN_TABS: FeatureSet = { ...ENTITLEMENTS.free, studio: true, cardsStandard: true };
+
+/**
+ * Phones fit about four tabs: opening Share or Settings left the strip at its
+ * start, so nothing on screen said where the host was. Centres the current one.
+ */
+function TabStrip({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const stripRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="page"], [data-group-active="true"]');
+    if (!strip || !tab) return;
+    const t = tab.getBoundingClientRect();
+    const s = strip.getBoundingClientRect();
+    strip.scrollLeft += t.left + t.width / 2 - (s.left + s.width / 2);
+  }, [pathname]);
+  return (
+    <div
+      ref={stripRef}
+      className="order-last basis-full lg:order-none lg:basis-auto lg:flex-1 min-w-0 overflow-x-auto hide-scrollbar"
+      style={{
+        maskImage: 'linear-gradient(to right, transparent, black 14px, black calc(100% - 14px), transparent)',
+        WebkitMaskImage: 'linear-gradient(to right, transparent, black 14px, black calc(100% - 14px), transparent)',
+      }}
+    >
+      <div className="flex items-center gap-1 min-w-max px-1">{children}</div>
+    </div>
+  );
+}
 
 function GuestLinkCopy({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -541,14 +570,7 @@ export default function EventStudio() {
               </div>
             </div>
             {/* Tab scroller — horizontal scroll with soft edge fades on overflow. */}
-            <div
-              className="order-last basis-full lg:order-none lg:basis-auto lg:flex-1 min-w-0 overflow-x-auto hide-scrollbar"
-              style={{
-                maskImage: 'linear-gradient(to right, transparent, black 14px, black calc(100% - 14px), transparent)',
-                WebkitMaskImage: 'linear-gradient(to right, transparent, black 14px, black calc(100% - 14px), transparent)',
-              }}
-            >
-              <div className="flex items-center gap-1 min-w-max px-1">
+            <TabStrip>
                 {tabs.map((t) => (
                   <NavLink
                     key={t.to}
@@ -568,6 +590,7 @@ export default function EventStudio() {
                     and /access; the sub-row below exposes the siblings. */}
                 <NavLink
                   to={`${base}/settings`}
+                  data-group-active={inSettingsGroup}
                   className={() =>
                     `flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-full text-[11px] font-label uppercase tracking-widest lg:tracking-wider transition-colors whitespace-nowrap ${
                       inSettingsGroup ? 'bg-accent/15 text-accent-2 ring-1 ring-accent/30' : 'text-brand-muted/60 hover:text-brand-fg'
@@ -577,8 +600,7 @@ export default function EventStudio() {
                   <Settings className="w-3.5 h-3.5 shrink-0" aria-hidden />
                   <span>Settings</span>
                 </NavLink>
-              </div>
-            </div>
+            </TabStrip>
             {/* Credit balance — a link, not a badge, because the only useful
                 thing to do with a low balance is top it up. A real 0 must show
                 (it is the number that explains a failed generation), so this
@@ -680,7 +702,12 @@ export default function EventStudio() {
               <Route path="branding" element={<Branding />} />
               <Route path="settings" element={<SettingsScreen />} />
               <Route path="access" element={<ManagerAccess eventUuid={event.id} />} />
-              <Route path="*" element={<Navigate to="." replace />} />
+              {/* The tab labels as addresses: people type or remember those. */}
+              <Route path="looks" element={<Navigate to={`${base}/library`} replace />} />
+              <Route path="wall" element={<Navigate to={`${base}/moderation`} replace />} />
+              {/* Absolute: "." in a splat route is the address we are already on,
+                  which left this screen empty. */}
+              <Route path="*" element={<Navigate to={base} replace />} />
             </Routes>
           </main>
         </div>

@@ -56,7 +56,8 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const maxFileMb = uploadMaxMbFor(useEvent().config.uploadMaxMb);
+  const { config, source } = useEvent();
+  const maxFileMb = uploadMaxMbFor(config.uploadMaxMb);
 
   const handle = useCallback(
     (list: FileList | null) => {
@@ -153,7 +154,7 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
         role="button"
         tabIndex={0}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
-        className={`relative flex flex-col items-center justify-center text-center rounded-3xl border-2 border-dashed transition-all cursor-pointer px-8 py-16 ${
+        className={`relative flex flex-col items-center justify-center text-center rounded-3xl border-2 border-dashed transition-all cursor-pointer px-8 ${source === 'db' ? 'py-10 sm:py-16' : 'py-16'} ${
           dragging
             ? 'border-gold-400/70 bg-gold-400/10 scale-[1.01]'
             : 'border-gold-400/25 bg-noir-800/30 hover:border-gold-400/45 hover:bg-noir-800/50'
@@ -162,16 +163,34 @@ export default function UploadDropzone({ count, onAdd, compact = false, tile = f
         <div className="w-16 h-16 mb-5 rounded-full bg-foil glow-accent flex items-center justify-center">
           <UploadCloud className="w-7 h-7 text-noir-900" />
         </div>
-        <p className="font-serif italic text-2xl text-foil-static">
-          Drag &amp; drop your photos here
-        </p>
-        <p className="mt-2 font-sans text-sm text-champagne/55 max-w-md">
-          Or <span className="text-gold-300 underline underline-offset-2">choose files</span> to
-          upload. Images &amp; videos welcome — add as many as you like.
-        </p>
-        <p className="mt-4 font-label uppercase tracking-luxe text-[8px] text-champagne/30">
-          Up to {MAX_FILES} files · max {maxFileMb} MB each
-        </p>
+        {source === 'db' ? (
+          <>
+            {/* A phone has nothing to drag: it gets the button, a mouse gets both. */}
+            <p className="font-serif italic text-2xl text-foil-static">
+              <span className="[@media(hover:none)]:hidden">Drop your photos here</span>
+              <span className="hidden [@media(hover:none)]:inline">Pick your favourites</span>
+            </p>
+            <p className="mt-2 font-sans text-sm text-champagne/75 max-w-md text-balance">
+              Photos and videos, up to {MAX_FILES} at a time and {maxFileMb} MB each.
+            </p>
+            <span className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-2xl bg-foil glow-accent px-7 font-label text-[12px] font-bold uppercase tracking-luxe text-[color:var(--on-accent)]">
+              <ImagePlus className="h-4 w-4" aria-hidden /> Choose photos
+            </span>
+          </>
+        ) : (
+          <>
+            <p className="font-serif italic text-2xl text-foil-static">
+              Drag &amp; drop your photos here
+            </p>
+            <p className="mt-2 font-sans text-sm text-champagne/55 max-w-md">
+              Or <span className="text-gold-300 underline underline-offset-2">choose files</span> to
+              upload. Images &amp; videos welcome — add as many as you like.
+            </p>
+            <p className="mt-4 font-label uppercase tracking-luxe text-[8px] text-champagne/30">
+              Up to {MAX_FILES} files · max {maxFileMb} MB each
+            </p>
+          </>
+        )}
         {input}
       </div>
 

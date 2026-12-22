@@ -28,6 +28,7 @@
  */
 import { createDetectGate, markDetected, shouldDetect } from '../faceDetectClock';
 import { decideXr8Page, readXr8Page } from './xr8Preflight';
+import { visibleTimeout } from '../visibleTimeout';
 
 /** Where copy-xr8 puts the engine (served from public/). */
 export const XR8_BASE_URL = '/xr8/';
@@ -81,13 +82,13 @@ export function isRealAsset(status: number, contentType: string | null, kind: 'j
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: () => void = () => {};
   return Promise.race([
     p,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`8th Wall ${what} timed out after ${ms} ms`)), ms);
+      cancel = visibleTimeout(() => reject(new Error(`8th Wall ${what} timed out after ${ms} ms`)), ms);
     }),
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => cancel());
 }
 
 async function checkFile(base: string, path: string): Promise<void> {

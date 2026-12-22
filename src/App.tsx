@@ -523,6 +523,7 @@ export default function App() {
                     the rail, so it adds no nav row. */}
                 <Route path="import" element={<HostImport />} />
               </Route>
+              <Route path="/host/events" element={<Navigate to="/host" replace />} />
               <Route path="/host/events/:id/qr-cards" element={<HostQrCards />} />
               <Route path="/host/events/:id/*" element={<EventStudio />} />
 

@@ -46,6 +46,8 @@ const h = vi.hoisted(() => {
     glProbes: 0,
     /** The bytes-only backup download stalls forever (venue network) instead of failing at once. */
     prefetchHang: false,
+    /** 8th Wall's own files. null = not a browser (no download step); else the test settles it. */
+    dl: null as null | { calls: number; pct: (n: number) => void; resolve: () => void; reject: (e: unknown) => void },
   };
   return { state };
 });
@@ -153,6 +155,18 @@ vi.mock('./backupPrefetch', async (importOriginal) => {
   };
 });
 
+/* 8th Wall's file download (xr8Download.ts has its own tests): skipped unless a test takes control. */
+vi.mock('./xr8Download', () => ({
+  browserDownloadDeps: () => (h.state.dl === null ? null : {}),
+  downloadXr8: (_deps: unknown, onPercent: (n: number) => void) => new Promise((resolve, reject) => {
+    const d = h.state.dl!;
+    d.calls++;
+    d.pct = onPercent;
+    d.resolve = () => resolve({ ms: 40_000, retried: 0 });
+    d.reject = reject;
+  }),
+}));
+
 /* The module runner's dynamic import costs REAL I/O time, not a fixed number
  * of ticks, so waits are condition-based and bounded by wall time (performance
  * .now is never faked here — only setTimeout/clearTimeout are, in one test). */
@@ -188,7 +202,7 @@ beforeEach(async () => {
     mpPlatform: null, mpSnapshot: false, mpOnLost: null,
     mpFrame: { width: 1080, height: 1920, tag: 'mp' }, xr8Frame: { width: 1280, height: 720, tag: 'xr8' },
     xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity,
-    reports: [], reportCtx: [], gl: null, glProbes: 0, prefetchHang: false,
+    reports: [], reportCtx: [], gl: null, glProbes: 0, prefetchHang: false, dl: null,
   });
   setSearch('');
   vi.resetModules();
@@ -765,5 +779,53 @@ describe('isLegacyFaceSurface (the one legacy predicate, shared with the resolve
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('#176: 8th Wall files are judged by progress, not by a clock', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  async function slowBooth() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    stubPhone(UA_IOS_SAFARI);
+    h.state.dl = { calls: 0, pct: () => {}, resolve: () => {}, reject: () => {} };
+    void m.initFaceEngine().catch(() => {});
+    await until(() => h.state.dl!.calls === 1);
+    return h.state.dl;
+  }
+
+  it('40 s of arriving bytes: no fallback, no failure, no second download; then 8th Wall starts', async () => {
+    const dl = await slowBooth();
+    dl.pct(35);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(h.state.xr8Created).toBe(0);
+    expect(h.state.mpInits).toBe(0);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ ready: false, failed: false, fellBack: false, downloadPct: 35 });
+    dl.resolve();
+    await until(() => m.getActiveFaceEngineInfo().active === 'xr8');
+    expect(m.getActiveFaceEngineInfo().downloadPct).toBeNull();
+    expect(h.state.reports).toEqual([]);
+  });
+
+  it('a download that stalls falls back to MediaPipe with the reason', async () => {
+    const dl = await slowBooth();
+    dl.reject(new Error('8th Wall download stalled at 20% (nothing for 10s)'));
+    await until(() => m.getActiveFaceEngineInfo().active === 'mediapipe');
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ fellBack: true, downloadPct: null });
+    expect(m.getActiveFaceEngineInfo().reason).toContain('stalled at 20%');
+    expect(h.state.xr8Created).toBe(0);
+  });
+
+  it('the start-up clock only begins once the files are here', async () => {
+    const dl = await slowBooth();
+    h.state.xr8Init = 'hang';
+    await vi.advanceTimersByTimeAsync(30_000);
+    dl.resolve();
+    await until(() => h.state.xr8Created === 1);
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(m.getActiveFaceEngineInfo().fellBack).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_100);
+    await until(() => m.getActiveFaceEngineInfo().fellBack);
+    expect(m.getActiveFaceEngineInfo().reason).toContain('timed out after 12s');
   });
 });

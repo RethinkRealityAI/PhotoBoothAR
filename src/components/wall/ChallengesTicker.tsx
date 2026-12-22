@@ -54,7 +54,7 @@ function TickerSlide({ challenge, platform }: { challenge: Challenge; platform: 
       <span
         className="font-label uppercase tracking-luxe shrink-0 px-2 py-0.5 rounded-full"
         style={{
-          fontSize: 'calc(9px * var(--wall-scale, 1))',
+          fontSize: platform ? 'max(10px, calc(9px * var(--wall-scale, 1)))' : 'calc(9px * var(--wall-scale, 1))',
           background: 'rgba(var(--accent-rgb),0.12)',
           border: '1px solid rgba(var(--accent-rgb),0.22)',
           color: 'rgba(var(--accent-rgb),0.8)',

@@ -90,8 +90,8 @@ export default function ChallengesPage() {
             aria-label="Challenges completed"
           >
             <div className="flex items-center justify-between mb-1.5">
-              <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/55">Your progress</span>
-              <span className="font-label uppercase tracking-luxe text-[9px] text-[color:var(--color-accent)]">{doneCount}/{active.length}</span>
+              <span className="font-label uppercase tracking-luxe text-[10px] sm:text-[11px] text-brand-muted/55">Your progress</span>
+              <span className="font-label uppercase tracking-luxe text-[10px] sm:text-[11px] text-[color:var(--color-accent)]">{doneCount}/{active.length}</span>
             </div>
             <div className="h-2 w-full rounded-full bg-white/[0.07] overflow-hidden border border-white/10">
               <motion.div

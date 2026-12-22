@@ -362,7 +362,7 @@ export default function WallHeader<Id extends string>({
           the compact menu on the left. */}
       <GuestNav current="wall" inline={false} />
 
-      <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 min-h-11">
+      <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 min-h-11">
         <div className="flex min-w-0 items-center justify-start gap-2">
           <div className="hidden sm:block"><PagesMenu /></div>
           <div className="hidden md:block"><Counter count={count} socket={socket} /></div>
@@ -370,7 +370,7 @@ export default function WallHeader<Id extends string>({
         </div>
 
         <div className="wall-title flex min-w-0 justify-center">
-          <span className="sm:hidden"><Wordmark size="sm" /></span>
+          <span className="sm:hidden flex min-w-0 justify-center"><Wordmark size="sm" /></span>
           <span className="hidden sm:inline"><Wordmark size="md" /></span>
         </div>
 

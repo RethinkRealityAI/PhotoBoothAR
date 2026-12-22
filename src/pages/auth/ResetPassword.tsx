@@ -13,6 +13,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { updatePassword } from '../../lib/auth';
 import { usePageTitle } from '../../lib/usePageTitle';
 import AuthShell from './AuthShell';
+import PasswordInput from './PasswordInput';
 
 const inputClass =
   'w-full rounded-xl bg-white/[0.04] border border-white/10 px-4 py-3 text-sm text-brand-fg ' +
@@ -98,11 +99,10 @@ export default function ResetPassword() {
               </h1>
               <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/70">
+                  <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
                     New password
                   </span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
                     autoComplete="new-password"
                     value={password}
@@ -113,11 +113,10 @@ export default function ResetPassword() {
                 </label>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/70">
+                  <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
                     Confirm password
                   </span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
                     autoComplete="new-password"
                     value={confirm}

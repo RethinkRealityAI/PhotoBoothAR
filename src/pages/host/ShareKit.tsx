@@ -69,7 +69,7 @@ function CopyLink({ url }: { url: string }) {
   return (
     <button
       onClick={() => copyText(url).then((ok) => { if (!ok) return; setCopied(true); setTimeout(() => setCopied(false), 2000); })}
-      className="print:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass text-[10px] font-mono text-brand-muted/60 hover:text-accent-2 transition-colors w-full justify-center"
+      className="print:hidden flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass text-[11px] font-mono text-brand-muted/60 hover:text-accent-2 transition-colors w-full justify-center"
     >
       {copied ? <Check className="w-3 h-3 text-emerald-400 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
       <span className="truncate">{url.replace(/^https?:\/\//, '')}</span>
@@ -256,7 +256,7 @@ export default function ShareKit() {
           </Link>
         )}
 
-        <div id="share-print-root" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pb-10">
+        <div id="share-print-root" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 pb-10">
           {surfaces.map((s) => (
             <div
               key={s.path}

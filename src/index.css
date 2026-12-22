@@ -626,9 +626,11 @@ select option:disabled {
 .wall-menu-item[aria-current="page"] { background-color: rgba(var(--accent-rgb), 0.14); }
 .wall-panel .wall-tab:not([aria-pressed="true"]):hover { background-color: rgba(255, 255, 255, 0.06); }
 /* The event name sits on the bar's centre line; a long one ellipsises
-   instead of shoving the side clusters off screen. */
+   instead of shoving the side clusters off screen. Phones give it the room
+   between the counter and the buttons, over two lines. */
 .wall-title > span > * { max-width: min(46vw, 760px) !important; }
-@media (max-width: 639px) { .wall-title > span > * { max-width: calc(100vw - 150px) !important; } }
+@media (min-width: 640px) { .wall-title > span > span { display: inline-block !important; white-space: nowrap; text-overflow: ellipsis; } }
+@media (max-width: 639px) { .wall-title > span > * { max-width: 100% !important; } }
 .wall-switch {
   position: relative; flex: none; width: 40px; height: 24px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
@@ -922,6 +924,14 @@ select option:disabled {
    `text-sm` utility on those fields. */
 html[data-viewport-lock] :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, select) {
   font-size: 16px;
+}
+/* The same on the platform's own pages (sign-in, the host's forms), where the
+   page stays zoomable: a typing field under 16px makes an iPhone zoom in and
+   stay there. Phones only, and only fields that take text. */
+@media (hover: none) and (pointer: coarse) and (max-width: 767px) {
+  [data-platform] :is(input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], textarea) {
+    font-size: 16px;
+  }
 }
 
 /* ── Next page on its way (components/ui/RouteProgress) ───────────────────

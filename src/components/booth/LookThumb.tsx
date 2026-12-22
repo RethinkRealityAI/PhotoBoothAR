@@ -17,6 +17,7 @@ import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
 import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
+import { transformedUrl } from '../../lib/mediaUrl';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
@@ -27,6 +28,10 @@ export const TAB_ICON: Record<BoothTab, typeof Square> = {
   effects: Wand2,
   decor: SprayCan,
 };
+
+/** Library pictures are 200-350 KB PNGs; a tile is at most ~85 px across, so it asks
+ *  storage for one this wide (~10 KB) and keeps the original for a resize that fails. */
+const TILE_PX = 256;
 
 /** Fills its (relative, overflow-hidden) parent. */
 export default function LookThumb({ item }: { item: LookItem }) {
@@ -45,7 +50,8 @@ export default function LookThumb({ item }: { item: LookItem }) {
   if (src) {
     return (
       <img
-        src={src}
+        src={transformedUrl(src, { width: TILE_PX, quality: 80, resize: 'contain' }) ?? src}
+        onError={(e) => { if (e.currentTarget.src !== src) e.currentTarget.src = src; }}
         alt=""
         draggable={false}
         className={exp.thumbnail_url ? 'h-full w-full object-cover' : 'h-full w-full object-contain p-1'}

@@ -15,7 +15,9 @@
  *
  * 8th Wall is loaded ONLY via a dynamic import, so a session that never asks
  * for it (every legacy site, every 'mediapipe' filter) never downloads it.
- * Its init is raced against XR8_INIT_TIMEOUT_MS; a rejection OR a timeout
+ * Its files are downloaded first, for as long as bytes keep arriving
+ * (xr8Download.ts, issue #176); its init is then raced against
+ * XR8_INIT_TIMEOUT_MS. A stalled download, a rejection OR a timeout
  * falls back to MediaPipe for the rest of the session (sticky: a phone that
  * cannot run 8th Wall must not re-hang for 12s on every filter switch), the
  * reason is recorded for the readout, and reported once via client_errors.
@@ -45,12 +47,14 @@ import {
   backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
 } from './backupPrefetch';
 import { browserGlEnv, decideXr8Gl, decideXr8Page, probeXr8Gl, readXr8Page, type Xr8Verdict } from './xr8Preflight';
+import { browserDownloadDeps, downloadXr8 } from './xr8Download';
+import { visibleTimeout } from '../visibleTimeout';
 import { arFrameIdFrom } from '../world/arSession';
 import { deviceFacts } from '../telemetryCore';
 export { claimFrameInference, FRAME_INFERENCE_TOKEN } from './inferenceToken';
 
-/** Long enough for a cold 8th Wall download + wasm compile on a mid phone over
- *  venue wifi; short enough that a guest is not left untracked for long. */
+/** From files on the device to a running 8th Wall: wasm compile, models and GL on a
+ *  mid phone. Counted after the download, and only while the page is visible. */
 export const XR8_INIT_TIMEOUT_MS = 12_000;
 /**
  * MediaPipe's own init bound. Its wasm/model fetches have no timeout of their
@@ -143,6 +147,8 @@ export interface FaceEngineInfo {
   failed: boolean;
   /** Last tracker problem worth surfacing (init failure/timeout, landmarker lost), or null. */
   error: string | null;
+  /** 8th Wall on a slow link: 0-95 % downloaded, 100 while it starts. null otherwise (including the first 5 s). */
+  downloadPct: number | null;
   /** The compositor draws the tracked frame (see getTrackedFrame). */
   frameLock: boolean;
   frameLockSource: FrameLockSource;
@@ -158,7 +164,10 @@ let mpStatus: Status = 'idle';
 let mpRecoveries = 0;
 let mpError: string | null = null;
 let deadlineHit = false;
-let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+let cancelDeadline: () => void = () => {};
+/** 8th Wall's files are arriving (bytes flowing, not stalled): no deadline may fail the guest meanwhile. */
+let downloading = false;
+let downloadPct: number | null = null;
 /** StageCanvases that composite 3D and so want the tracked frame (ref count). */
 let frameLockHolders = 0;
 /** t of the last POSE sample handed to faceRig — the tracked frame's identity. */
@@ -181,7 +190,7 @@ let warnedUnwanted = false;
 /** MediaPipe's files, downloading while 8th Wall is slow (backupPrefetch.ts); never rejects. */
 let backupPrefetch: Promise<void> | null = null;
 let backupAbort: AbortController | null = null;
-let backupTimer: ReturnType<typeof setTimeout> | undefined;
+let cancelBackupTimer: () => void = () => {};
 /** The backup this session armed for 8th Wall (backupPrefetch.ts BACKUP_START_BY_UA), for reports. */
 let backupKind: BackupStart['kind'] | 'none' = 'none';
 /** When MediaPipe's loading began (backup bytes, standby or boot): its init deadline counts from here. */
@@ -254,6 +263,7 @@ function computeInfo(): FaceEngineInfo {
     ready: active !== null,
     failed: active === null && ((eff === 'mediapipe' && mpStatus === 'failed') || deadlineHit),
     error: active === null && deadlineHit && mpErr === null ? 'face tracker did not start in time' : mpErr,
+    downloadPct: active === null && modeNeedsXr8(eff) ? downloadPct : null,
     frameLock: lock.on && frameLockHolders > 0,
     frameLockSource: lock.source,
   };
@@ -270,7 +280,7 @@ function emit(): void {
   const same =
     next.requested === info.requested && next.active === info.active && next.fellBack === info.fellBack &&
     next.reason === info.reason && next.ready === info.ready && next.failed === info.failed &&
-    next.error === info.error && next.frameLock === info.frameLock && next.frameLockSource === info.frameLockSource;
+    next.error === info.error && next.downloadPct === info.downloadPct && next.frameLock === info.frameLock && next.frameLockSource === info.frameLockSource;
   if (same) return;
   info = next; // a NEW object only on change → a stable useSyncExternalStore snapshot
   if (info.ready) deadlineHit = false; // a late success clears the deadline failure for good
@@ -315,9 +325,9 @@ function startMp(): void {
   const budget = mpInitBudgetMs(MP_INIT_TIMEOUT_MS, now(), mpLoadStartedAt, MP_MIN_INIT_BUDGET_MS);
   mpLoadStartedAt ??= now();
   let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelTimeout: () => void = () => {};
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    cancelTimeout = visibleTimeout(() => {
       timedOut = true;
       reject(new Error(`MediaPipe init timed out after ${Math.round(budget / 1000)}s`));
     }, budget);
@@ -351,7 +361,7 @@ function startMp(): void {
       else reportOnce('mp-init', `face tracker init failed: ${mpError}`);
     })
     .finally(() => {
-      clearTimeout(timer);
+      cancelTimeout();
       mpLoadStartedAt = null; // a later retry (initFaceEngine) gets a full budget
       emit();
     });
@@ -374,8 +384,8 @@ function prewarmPending(): void {
  * BACKUP_PREFETCH_AFTER_MS, download MediaPipe's files behind it (bytes only),
  * so a fallback is not a second download from zero (issue #176).
  */
-function armBackupPrefetch(): void {
-  clearTimeout(backupTimer);
+function armBackupPrefetch(files: Promise<unknown> | null): void {
+  cancelBackupTimer();
   const conn = typeof navigator !== 'undefined'
     ? (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
     : undefined;
@@ -392,12 +402,19 @@ function armBackupPrefetch(): void {
   if (plan.kind === 'standby') {
     // Where 8th Wall usually fails (Chrome Android): build MediaPipe now, beside it,
     // so a fallback is instant. Never polled while 8th Wall is the engine.
-    backupTimer = setTimeout(() => {
+    cancelBackupTimer = visibleTimeout(() => {
       if (xr8Status === 'loading' && wanted) startMp();
     }, plan.afterMs);
     return;
   }
-  backupTimer = setTimeout(() => {
+  // The bytes-only hedge counts from the moment 8th Wall's own files are here: a second
+  // download beside them on a thin link only makes both late (xr8Download.ts).
+  if (files === null) armBackupBytes(plan.afterMs);
+  else void files.then(() => armBackupBytes(plan.afterMs), () => {}); // failed: startMp downloads for itself
+}
+
+function armBackupBytes(afterMs: number): void {
+  cancelBackupTimer = visibleTimeout(() => {
     if (xr8Status !== 'loading' || mpStatus !== 'idle' || backupPrefetch !== null) return;
     const ctl = new AbortController();
     backupAbort = ctl;
@@ -412,12 +429,12 @@ function armBackupPrefetch(): void {
         void import('../telemetry').then((m) => m.track('engine_backup_prefetch', props)).catch(() => {});
       })
       .catch(() => {});
-  }, plan.afterMs);
+  }, afterMs);
 }
 
 /** 8th Wall came up: the backup is not needed, stop downloading it. */
 function cancelBackupPrefetch(): void {
-  clearTimeout(backupTimer);
+  cancelBackupTimer();
   backupAbort?.abort();
   backupAbort = null;
 }
@@ -442,6 +459,37 @@ function xr8PreflightReason(): string | null {
   }
 }
 
+/**
+ * 8th Wall's files, before 8th Wall. null = nothing to do here (not a browser).
+ * `downloading` holds back the deadline and the backup while bytes arrive.
+ */
+function downloadXr8Files(): Promise<unknown> | null {
+  const deps = browserDownloadDeps();
+  if (deps === null) return null;
+  downloading = true;
+  const report = (props: Record<string, unknown>) => {
+    void import('../telemetry').then((m) => m.track('engine_download', props)).catch(() => {});
+  };
+  const t0 = now();
+  return downloadXr8(deps, (pct) => { downloadPct = pct; emit(); })
+    .then(
+      (r) => {
+        if (downloadPct !== null) downloadPct = 100; // the guest was told it is coming: "Almost ready" until it runs
+        if (r.ms > XR8_INIT_TIMEOUT_MS || r.retried > 0) report({ ok: true, ms: Math.round(r.ms), retried: r.retried });
+      },
+      (e) => {
+        downloadPct = null;
+        report({ ok: false, ms: Math.round(now() - t0), error: describe(e).slice(0, 120) });
+        throw e;
+      },
+    )
+    .finally(() => {
+      downloading = false;
+      if (!info.ready && !deadlineHit) armDeadline(TRACKER_INIT_DEADLINE_MS); // what follows gets its own full time
+      emit();
+    });
+}
+
 function startXr8(): void {
   if (xr8Status !== 'idle') return; // loading/ready = never a second engine; failed = sticky
   const refused = xr8PreflightReason();
@@ -453,23 +501,34 @@ function startXr8(): void {
     return;
   }
   xr8Status = 'loading';
-  armBackupPrefetch();
   let engine: FaceEngine | null = null;
   let abandoned = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelTimeout: () => void = () => {};
+  let startClock: () => void = () => {};
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`8th Wall init timed out after ${XR8_INIT_TIMEOUT_MS / 1000}s`)),
-      XR8_INIT_TIMEOUT_MS,
-    );
+    startClock = () => {
+      cancelTimeout = visibleTimeout(
+        () => reject(new Error(`8th Wall init timed out after ${XR8_INIT_TIMEOUT_MS / 1000}s`)),
+        XR8_INIT_TIMEOUT_MS,
+      );
+    };
   });
   // Fixed per engine: 8th Wall reads maxDetections only before it runs.
   const maxFaces = resolveMaxFaces({
     legacy: isLegacyFaceSession(),
     url: typeof window !== 'undefined' ? readMaxFacesOverride(window.location.search) : null,
   });
+  const files = downloadXr8Files();
+  armBackupPrefetch(files);
+  if (files === null) startClock();
+  const code = import('./xr8Engine'); // beside the files, not after them
+  code.catch(() => {}); // awaited below; the files may fail first
   const boot = (async () => {
-    const { createXr8Engine } = await import('./xr8Engine');
+    if (files !== null) {
+      await files;
+      startClock();
+    }
+    const { createXr8Engine } = await code;
     engine = createXr8Engine({ maxFaces });
     xr8MaxFaces = maxFaces;
     pendingXr8 = engine;
@@ -497,7 +556,7 @@ function startXr8(): void {
       xr8 = null;
       xr8Status = 'failed';
       xr8Reason = describe(e);
-      clearTimeout(backupTimer); // a download already running carries on: MediaPipe boots from it next
+      cancelBackupTimer(); // a download already running carries on: MediaPipe boots from it next
       // A failed standby gets one fresh try now that it is the engine. After a reject that
       // is a new boot; after a timeout it rejoins the boot still in flight (faceTracking's
       // initializeFaceLandmarker shares one promise), so nothing downloads twice.
@@ -505,7 +564,7 @@ function startXr8(): void {
       reportFallbackOnce(xr8Reason);
     })
     .finally(() => {
-      clearTimeout(timer);
+      cancelTimeout();
       if (pendingXr8 === engine) pendingXr8 = null;
       if (wanted) ensureEngines();
       emit();
@@ -778,6 +837,20 @@ export function faceStagingMs(): number {
   return mp !== null ? mp.lastStagingMs() : 0;
 }
 
+/** The visible-failure promise (TRACKER_INIT_DEADLINE_MS), held back while files are arriving. */
+function armDeadline(ms: number): void {
+  cancelDeadline();
+  cancelDeadline = visibleTimeout(() => {
+    if (info.ready) return;
+    // Files still arriving: the guest sees the percentage, not a failure. The start-up
+    // that follows gets the usual time.
+    if (downloading) { armDeadline(XR8_INIT_TIMEOUT_MS); return; }
+    deadlineHit = true;
+    reportOnce('deadline', `face tracker not ready after ${TRACKER_INIT_DEADLINE_MS / 1000}s (requested ${requested})`);
+    emit();
+  }, ms);
+}
+
 /**
  * Start face tracking for the current mode (replaces direct
  * initializeFaceLandmarker() calls on face surfaces). Idempotent. Resolves
@@ -791,13 +864,7 @@ export function initFaceEngine(): Promise<void> {
   if (!info.ready) {
     // (Re)arm the visible-failure deadline for this ask.
     deadlineHit = false;
-    clearTimeout(deadlineTimer);
-    deadlineTimer = setTimeout(() => {
-      if (info.ready) return;
-      deadlineHit = true;
-      reportOnce('deadline', `face tracker not ready after ${TRACKER_INIT_DEADLINE_MS / 1000}s (requested ${requested})`);
-      emit();
-    }, TRACKER_INIT_DEADLINE_MS);
+    armDeadline(TRACKER_INIT_DEADLINE_MS);
   }
   emit(); // clear a stale `failed` before the check below, so a retry waits
   scheduleEnsure();
