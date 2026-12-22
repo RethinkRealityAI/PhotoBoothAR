@@ -221,6 +221,8 @@ uniform float uTime, uAspect; uniform int uKind; uniform vec3 uA, uB;
 ${NOISE}
 void main(){
   vec4 s = vec4(0.);
+  // The nearest, biggest pieces keep to the edges: none may cover a face.
+  float edge = smoothstep(.75, 1.15, length((vUv - vec2(.5, .52)) / vec2(.44, .40)));
   for (int i = 0; i < 4; i++) {
     float f = float(i), depth = f / 3.;                 // 0 = far, 1 = close
     float n = uKind == 2 ? mix(9., 4., depth) : mix(8., 2.6, depth);
@@ -230,6 +232,7 @@ void main(){
     vec2 g = p * n + f * 17.3, id = floor(g), q = fract(g) - .5;
     vec2 r = h22(id + f * 41.);
     float here = step(uKind == 2 ? .35 : .42, h21(id * 1.7 + f));
+    if (uKind != 2) here *= mix(1., edge, smoothstep(.2, .6, depth));
     q -= (r - .5) * .5;
     float ph = r.x * 6.28 + uTime * (1. + r.y * 2.);
     if (uKind == 1) {

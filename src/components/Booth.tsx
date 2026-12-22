@@ -73,6 +73,7 @@ import {
   isPortalArId, isPortalLook, isSceneLook, portalWorldOf, sceneExperiences, sceneOf, PORTAL_PREFIX, SCENE_PREFIX, type SceneWorld,
 } from '../lib/scenes/sceneSpec';
 import type { SceneStage } from '../lib/scenes/sceneStage';
+import { isStaleChunkError } from '../lib/staleChunk';
 import { askMotionAccess } from '../lib/world/motionAccess';
 import ScenePanel from './booth/ScenePanel';
 import { haptic } from '../lib/haptics';
@@ -264,6 +265,8 @@ const WORLD_REC_HINT_SKY = 'Stop recording to change the sky';
 const PORTAL_REC_HINT = 'Stop recording to open a doorway';
 const PORTAL_HERE_HINT = 'Pick a place to see it through your doorway';
 const SCENE_FAILED_HINT = 'That scene couldn’t load. Try another one.';
+const SCENE_STALE_HINT = 'The booth was just updated. Refresh the page to use Scenes';
+const loadSceneCode = () => import('../lib/scenes/sceneStage');
 const DECOR_REC_HINT_ENTER = 'Stop recording to start decorating';
 
 /**
@@ -897,10 +900,10 @@ export default function Booth() {
   // bare alert(): auto-dismisses, never blocks the camera.
   const [boothHint, setBoothHint] = useState<string | null>(null);
   const boothHintTimerRef = useRef<number | null>(null);
-  const showBoothHint = useCallback((msg: string) => {
+  const showBoothHint = useCallback((msg: string, ms = 3000) => {
     setBoothHint(msg);
     if (boothHintTimerRef.current) window.clearTimeout(boothHintTimerRef.current);
-    boothHintTimerRef.current = window.setTimeout(() => setBoothHint(null), 3000);
+    boothHintTimerRef.current = window.setTimeout(() => setBoothHint(null), ms);
   }, []);
   useEffect(() => () => {
     if (boothHintTimerRef.current) window.clearTimeout(boothHintTimerRef.current);
@@ -1328,7 +1331,7 @@ export default function Booth() {
   useEffect(() => {
     if (activeScene === null && sceneStageRef.current === null) return;
     let alive = true;
-    sceneStageRef.current ??= import('../lib/scenes/sceneStage').then((m) => new m.SceneStage());
+    sceneStageRef.current ??= loadSceneCode().then((m) => new m.SceneStage());
     sceneStageRef.current.then((s) => {
       if (!alive) return;
       const { fullName, eventName } = eventConfig.copy;
@@ -1340,7 +1343,9 @@ export default function Booth() {
       sceneStageRef.current = null;
       if (!alive) return;
       setSceneExp(null);
-      showBoothHint(SCENE_FAILED_HINT);
+      // Another scene would fail the same way: this page's build is gone.
+      if (isStaleChunkError(e)) showBoothHint(SCENE_STALE_HINT, 8000);
+      else showBoothHint(SCENE_FAILED_HINT);
     });
     return () => { alive = false; };
   }, [activeScene, eventConfig, showBoothHint]);
@@ -1348,6 +1353,15 @@ export default function Booth() {
     void sceneStageRef.current?.then((s) => s.dispose()).catch(() => { /* never loaded */ });
     sceneStageRef.current = null;
   }, []);
+
+  // Fetched ahead of the tap, so a page left open across a deploy already has
+  // it (the old build's files are gone from the server by then).
+  const hasScenes = useMemo(() => catalog.some(isSceneLook), [catalog]);
+  useEffect(() => {
+    if (source !== 'db' || arFrameId !== null || !ready || !hasScenes) return;
+    const t = window.setTimeout(() => { loadSceneCode().catch(() => { /* the tap says so */ }); }, PRELOAD_START_MS);
+    return () => window.clearTimeout(t);
+  }, [source, arFrameId, ready, hasScenes]);
 
   // ── Reveal moment ─────────────────────────────────────────────────────
   // A transient ~600ms "magically appears" entrance whenever the guest's
