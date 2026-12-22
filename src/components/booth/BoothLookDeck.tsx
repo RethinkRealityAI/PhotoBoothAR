@@ -489,9 +489,11 @@ export default function BoothLookDeck({
                   <span
                     className={`relative flex h-8 items-center rounded-full transition-colors ${tabPad(tabs.length)}`}
                     style={{
-                      color: on ? 'var(--color-brand-fg)' : 'rgba(232,235,250,0.78)',
+                      color: on ? 'var(--color-brand-fg)' : 'rgba(240,242,252,0.94)',
                       fontWeight: on ? 650 : 500,
                       textShadow: on ? undefined : '0 1px 3px rgba(0,0,0,0.75)',
+                      // A cream or white Frame sits right behind these words.
+                      background: on ? undefined : 'rgba(8,8,26,0.42)',
                     }}
                   >
                     {on && (

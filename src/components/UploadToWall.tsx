@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Sparkles, Check, Images, WifiOff } from 'lucide-react';
 import EventBackground from './ui/EventBackground';
 import GuestNav from './ui/GuestNav';
+import { Wordmark } from './ui/EventLogo';
 import UploadGate from './upload/UploadGate';
 import UploadDropzone from './upload/UploadDropzone';
 import UploadStack from './upload/UploadStack';
@@ -363,6 +364,7 @@ function UploadInner() {
     { id: 'details', label: 'Name & Post' },
   ];
   const stepIndex = steps.findIndex((s) => s.id === step);
+  const browsing = platform && step === 'upload' && items.length === 0;
 
   return (
     <div className="absolute inset-0 flex flex-col overflow-hidden app-bg">
@@ -372,10 +374,12 @@ function UploadInner() {
       <header className="relative z-20 flex flex-col items-center gap-2 px-3 pb-2 shrink-0 pt-safe-top [--safe-top:0.75rem]"
         style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0) 100%)' }}>
         {/* Task flow: keep nav inline (its own controls live at the bottom) */}
-        <GuestNav current="upload" bottomOnMobile={false} />
+        {/* Nothing picked yet = still browsing: the same tab bar as every other guest
+            page. Once there are photos to frame, the flow's own buttons sit there. */}
+        <GuestNav current="upload" bottomOnMobile={browsing} />
 
         {/* Stepper (centered) */}
-        {step !== 'done' && (
+        {step !== 'done' && !browsing && (
           <div className="flex items-center gap-2">
             {/* dots on phones */}
             <div className="flex sm:hidden items-center gap-1.5">
@@ -425,11 +429,18 @@ function UploadInner() {
               <motion.div key="upload" className="flex-1 min-h-0 flex flex-col"
                 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
                 {items.length === 0 ? (
-                  <div className="flex-1 min-h-0 flex flex-col justify-center gap-6">
+                  <div className={`flex-1 min-h-0 flex flex-col justify-center gap-6 overflow-y-auto hide-scrollbar ${browsing ? 'pb-20 sm:pb-0' : ''}`}>
                     <div className="text-center">
+                      {platform && (
+                        <div className="mb-4 scale-[0.72] sm:scale-100 origin-bottom">
+                          <Wordmark size="md" />
+                        </div>
+                      )}
                       <h1 className="font-serif italic text-4xl text-foil-static">Add to the Wall</h1>
-                      <p className="mt-2 font-sans text-sm text-brand-muted/60">
-                        Upload your favourite shots — frame them beautifully or post them as-is.
+                      <p className={`mt-2 font-sans text-sm ${platform ? 'text-brand-muted text-pretty' : 'text-brand-muted/60'}`}>
+                        {platform
+                          ? 'Already took some great ones? Put them on the wall, with a Frame or just as they are.'
+                          : 'Upload your favourite shots — frame them beautifully or post them as-is.'}
                       </p>
                     </div>
                     <UploadDropzone count={items.length} onAdd={addFiles} />

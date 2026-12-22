@@ -411,14 +411,14 @@ export default function Billing() {
                   disabled={busy !== null || !org}
                   className="flex-1 rounded-full bg-foil px-5 min-h-11 py-2.5 font-label uppercase tracking-luxe text-[10px] font-bold text-white glow-accent transition active:scale-[0.98] disabled:opacity-40"
                 >
-                  {busy === 'pro' ? 'Redirecting…' : 'Monthly'}
+                  {busy === 'pro' ? 'Redirecting…' : `${formatUsd(PLUS.monthlyCents)} a month`}
                 </button>
                 <button
                   onClick={() => checkout('pro-year', { kind: 'pro_subscription', interval: 'year', returnUrl })}
                   disabled={busy !== null || !org}
                   className="flex-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] px-5 min-h-11 py-2.5 font-label uppercase tracking-luxe text-[10px] font-bold text-brand-fg transition active:scale-[0.98] disabled:opacity-40"
                 >
-                  {busy === 'pro-year' ? 'Redirecting…' : 'Yearly'}
+                  {busy === 'pro-year' ? 'Redirecting…' : `${formatUsd(PLUS.yearlyCents)} a year`}
                 </button>
               </>
             )}

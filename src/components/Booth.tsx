@@ -166,6 +166,7 @@ import {
   type GestureToast as GestureToastCopy,
 } from '../lib/gestureToggle';
 import GestureToast from './booth/GestureToast';
+import TrackerDownloadPill from './booth/TrackerDownloadPill';
 import GestureCoach, { GestureButton } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
@@ -3125,6 +3126,7 @@ export default function Booth() {
   // ── Render ─────────────────────────────────────────────────────────────
   return (
     <div
+      data-booth=""
       className={platformBooth
         // `fixed inset-0` tracks iOS's DYNAMIC viewport (toolbars in or out),
         // where the AppShell's 100vh is the large one; pan-only touch-action
@@ -3639,6 +3641,9 @@ export default function Booth() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                {source === 'db' && (
+                  <TrackerDownloadPill percent={is3D && !handOnly3D && phase === 'camera' && ready ? faceEngineInfo.downloadPct : null} />
+                )}
                 <AnimatePresence>
                   {faceHint && (
                     <motion.div

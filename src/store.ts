@@ -102,6 +102,19 @@ interface AppState {
   applyBranding: (b: BrandingOverrides) => void;
 }
 
+/** Guest list reads under way, by event. Several parts of one page ask for the
+ *  same list as they mount (the live wall asked for its challenges four times),
+ *  so a second ask while the first is out joins it. Guest reads only: a host
+ *  screen re-reads after a change and must always get a fresh answer. */
+const inFlight = new Map<string, Promise<void>>();
+function joined(key: string, run: () => Promise<void>): Promise<void> {
+  const going = inFlight.get(key);
+  if (going !== undefined) return going;
+  const p = run().finally(() => { inFlight.delete(key); });
+  inFlight.set(key, p);
+  return p;
+}
+
 export const useStore = create<AppState>((set, get) => ({
   eventId: EVENT_ID,
   eventConfig: activeEvent,
@@ -157,15 +170,19 @@ export const useStore = create<AppState>((set, get) => ({
   posts: [],
   postsLoaded: false,
   postsFailed: false,
-  fetchPosts: async (includeHidden = false) => {
-    const { rows, failed } = await db.fetchPostsResult(get().eventId, { includeHidden });
-    // Keep whatever we already had on a failed refresh — dropping a populated
-    // wall to empty because one poll failed is the same lie in slower motion.
-    if (failed) {
-      set({ postsFailed: true, postsLoaded: true });
-      return;
-    }
-    set({ posts: rows, postsLoaded: true, postsFailed: false });
+  fetchPosts: (includeHidden = false) => {
+    const eventId = get().eventId;
+    const run = async () => {
+      const { rows, failed } = await db.fetchPostsResult(eventId, { includeHidden });
+      // Keep whatever we already had on a failed refresh — dropping a populated
+      // wall to empty because one poll failed is the same lie in slower motion.
+      if (failed) {
+        set({ postsFailed: true, postsLoaded: true });
+        return;
+      }
+      set({ posts: rows, postsLoaded: true, postsFailed: false });
+    };
+    return includeHidden ? run() : joined(`posts:${eventId}`, run);
   },
   // The store's posts back the guest-facing wall, so only wall-visible posts
   // (approved && !hidden) may enter or stay — pre-moderation events must never
@@ -195,13 +212,17 @@ export const useStore = create<AppState>((set, get) => ({
   challenges: [],
   challengesLoaded: false,
   challengesFailed: false,
-  fetchChallenges: async (activeOnly = false) => {
-    const { rows, failed } = await db.fetchChallengesResult(get().eventId, { activeOnly });
-    if (failed) {
-      set({ challengesFailed: true, challengesLoaded: true });
-      return;
-    }
-    set({ challenges: rows, challengesLoaded: true, challengesFailed: false });
+  fetchChallenges: (activeOnly = false) => {
+    const eventId = get().eventId;
+    const run = async () => {
+      const { rows, failed } = await db.fetchChallengesResult(eventId, { activeOnly });
+      if (failed) {
+        set({ challengesFailed: true, challengesLoaded: true });
+        return;
+      }
+      set({ challenges: rows, challengesLoaded: true, challengesFailed: false });
+    };
+    return activeOnly ? joined(`challenges:${eventId}`, run) : run();
   },
 
   wallSettings: { ...DEFAULT_WALL_SETTINGS },

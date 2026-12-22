@@ -173,4 +173,4 @@ export const CACHE_LIMITS: Record<'static' | 'media', number> = { static: 300, m
 export const REFRESH_EVERY_MS = 60 * 60 * 1000;
 
 /** How long a page load waits on the network before the saved shell is used. */
-export const SHELL_TIMEOUT_MS = 6000;
+export const SHELL_TIMEOUT_MS = 3000;

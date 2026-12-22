@@ -32,7 +32,7 @@
  */
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Mic, Play } from 'lucide-react';
-import { hasWebGL } from '../../carousel/PhotoCarousel';
+import { hasWebGL } from '../../carousel/webgl';
 import { clampIndex, pageCount, type CardTemplateProps } from './types';
 import Storybook from './Storybook';
 import SignerModal from './SignerModal';

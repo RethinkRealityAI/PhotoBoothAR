@@ -34,6 +34,12 @@ export interface GenericVisuals {
   Emblem: ComponentType<{ size?: number; className?: string }>;
 }
 
+/** Long names are set smaller, so they fit their lines instead of losing their end. */
+export function longNameScale(name: string): number {
+  const n = name.trim().length;
+  return n > 30 ? 0.72 : n > 18 ? 0.84 : 1;
+}
+
 /** Build a Wordmark/Mark/Emblem trio that renders the event name as text. */
 export function createGenericVisuals(name: string): GenericVisuals {
   const initials = initialsOf(name);
@@ -69,13 +75,18 @@ export function createGenericVisuals(name: string): GenericVisuals {
           fontFamily: 'var(--font-serif)',
           fontStyle: 'italic',
           fontWeight: 600,
-          fontSize: WORDMARK_FONT_PX[size],
-          lineHeight: 1.1,
-          whiteSpace: 'nowrap',
+          fontSize: Math.round(WORDMARK_FONT_PX[size] * longNameScale(name)),
+          lineHeight: 1.12,
           maxWidth: '90vw',
+          // Two balanced lines before anything is cut: a guest checks this name
+          // to know they are at the right party.
+          display: '-webkit-inline-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: 2,
           overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          display: 'inline-block',
+          overflowWrap: 'break-word',
+          textWrap: 'balance',
+          textAlign: 'center',
         }}
       >
         {name}

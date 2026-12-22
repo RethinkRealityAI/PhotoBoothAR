@@ -21,7 +21,8 @@
  * always opens and reads the same.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import PhotoCarousel, { hasWebGL, type CarouselItem } from '../../carousel/PhotoCarousel';
+import PhotoCarousel, { type CarouselItem } from '../../carousel/PhotoCarousel';
+import { hasWebGL } from '../../carousel/webgl';
 import { clampIndex, type CardTemplateProps } from './types';
 import Storybook from './Storybook';
 import { ShimmerRim } from './cardChrome';

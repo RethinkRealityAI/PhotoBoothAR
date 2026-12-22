@@ -241,6 +241,8 @@ export function mosaicTileMaxH(viewportH: number): number {
  * the newest few actually play; the rest show a still first frame.
  */
 export const MOSAIC_VIDEO_CAP = 4;
+/** Photos fetched ahead of everything else: about what a phone shows first. */
+export const FIRST_TILES = 4;
 export const MARQUEE_VIDEO_CAP = 4;
 
 export function autoplayVideoIds(

@@ -11,6 +11,7 @@
  * (Dapo, Nov 28 2026). A quiet brand-tinted icon shows until the still exists,
  * and stays if it can't be drawn.
  */
+import { transformedUrl } from '../../lib/mediaUrl';
 import { useEffect, useState } from 'react';
 import { Box, Mountain, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
@@ -19,6 +20,10 @@ import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
 import { isPortalLook } from '../../lib/scenes/sceneSpec';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
+
+/** Library pictures are 200-350 KB PNGs; a tile is at most ~85 px across, so it asks
+ *  storage for one this wide (~10 KB) and keeps the original for a resize that fails. */
+const TILE_PX = 256;
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
 export const TAB_ICON: Record<BoothTab, typeof Square> = {
@@ -48,7 +53,8 @@ export default function LookThumb({ item }: { item: LookItem }) {
   if (src) {
     return (
       <img
-        src={src}
+        src={transformedUrl(src, { width: TILE_PX, quality: 80, resize: 'contain' }) ?? src}
+        onError={(e) => { if (e.currentTarget.src !== src) e.currentTarget.src = src; }}
         alt=""
         draggable={false}
         className={exp.thumbnail_url ? 'h-full w-full object-cover' : 'h-full w-full object-contain p-1'}

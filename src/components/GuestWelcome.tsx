@@ -36,9 +36,11 @@ import { FROM_WELCOME_STATE } from '../lib/guestFlow';
 import { PrivacyLine } from './booth/Welcome';
 import { isPrivateTry } from '../lib/privateTry';
 import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
-import { fetchWholeFile, shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
+import { shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
+import { loadEngineFile } from '../lib/faceEngine/xr8Download';
 import { readFaceEngineOverride } from '../lib/faceEngine/engineSelect';
 import { track } from '../lib/telemetry';
+import { prefetchRoutesIdle } from '../lib/routePrefetch';
 import AlbumOptIn, { useAlbumOptInEligible } from './booth/AlbumOptIn';
 import ResponsiveSheet from './ui/ResponsiveSheet';
 import type { Post } from '../types';
@@ -68,7 +70,8 @@ function useFaceEngineWarmup(platformEvent: boolean) {
     if (!warm) return;
     const timer = window.setTimeout(() => {
       void warmFaceEngineOnce({
-        fetchFile: fetchWholeFile,
+        // Shared with the booth: walking in while this runs joins it, never restarts it.
+        fetchFile: (url) => loadEngineFile(url).promise,
         importEngine: () => import('../lib/faceEngine/xr8Engine'),
         now: () => performance.now(),
       }).then((r) => {
@@ -100,6 +103,8 @@ function SceneGuestWelcome() {
   // top. Scroll lock here; zoom is locked for every guest page (App.tsx GuestZoomLock).
   useViewportLock(isPlatformBooth(source), false);
   useFaceEngineWarmup(source === 'db');
+  // Then the pages its buttons lead to, once the engine has had its turn.
+  useEffect(() => prefetchRoutesIdle(['booth', 'wall'], 4000), []);
   const {
     wallSettings, fetchWallSettings,
     posts, fetchPosts, prependPost, updatePost, removePost,
@@ -163,6 +168,8 @@ function SceneGuestWelcome() {
   // last row of cards), so its top and bottom line up with them.
   const leftRef = useRef<HTMLDivElement>(null);
   const phoneWidth = useColumnPhoneWidth(leftRef);
+  /** Three lines of the full display size would push the cards under the fold on a laptop. */
+  const longName = config.copy.fullName.trim().length > 20;
   // Phones and tablets: the phone fills the height left between the name
   // and the cards, so the page fits one screen.
   const boxRef = useRef<HTMLDivElement>(null);
@@ -265,7 +272,7 @@ function SceneGuestWelcome() {
             {/* What this is, before anything else: a virtual booth on the
                 guest's own phone, not a physical one (Dapo, 2026-11-25). */}
             <p className="mb-1 font-sans text-[13px] font-semibold tracking-[0.01em] sc-ink [@media(max-height:680px)]:hidden sm:text-[16px] lg:mb-3 lg:text-[17px]">{BOOTH_KIND}</p>
-            <h1 className="sc-display max-w-[16ch] text-balance text-[clamp(34px,10vw,92px)] font-semibold leading-[0.98] sc-ink break-words lg:text-[clamp(44px,min(6vw,9.5vh),92px)]">
+            <h1 className={`sc-display max-w-[16ch] text-balance text-[clamp(34px,10vw,92px)] font-semibold leading-[0.98] sc-ink break-words ${longName ? 'lg:text-[clamp(40px,min(4.8vw,7.6vh),80px)]' : 'lg:text-[clamp(44px,min(6vw,9.5vh),92px)]'}`}>
               {config.copy.fullName}
             </h1>
             {config.copy.tagline && (
@@ -323,7 +330,7 @@ function SceneGuestWelcome() {
               units); on desktop the column's height sets its width. ── */}
           <div
             ref={boxRef}
-            className="relative order-2 min-h-[372px] [@media(max-height:680px)]:min-h-[330px] min-w-0 flex-1 animate-rise-in lg:min-h-0 lg:flex-none lg:shrink-0"
+            className="relative order-2 min-h-[372px] [@media(max-height:680px)]:min-h-[330px] min-w-0 flex-1 animate-rise-in lg:min-h-0 lg:flex-none lg:shrink-0 lg:self-start"
             style={phoneWidth ? { width: phoneWidth } : undefined}
           >
             {/* Out of flow below desktop, so the box's height is the space
@@ -407,6 +414,8 @@ const TILE_COLS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 
  *  desktop only (undefined on narrower screens, where CSS sizes it). The
  *  device's height is VF_HEIGHT_PER_WIDTH times its width. */
 const DESKTOP_MQ = '(min-width: 1024px)';
+/** Page padding above the phone (1.25rem safe top + 1.25rem) plus the same again below. */
+const DESKTOP_PHONE_MARGIN = 72;
 function useColumnPhoneWidth(ref: RefObject<HTMLDivElement | null>): number | undefined {
   const [width, setWidth] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -417,15 +426,20 @@ function useColumnPhoneWidth(ref: RefObject<HTMLDivElement | null>): number | un
       if (!mq.matches) { setWidth(undefined); return; }
       const h = el.getBoundingClientRect().height;
       if (h <= 0) return;
-      setWidth(Math.round(h / VF_HEIGHT_PER_WIDTH));
+      // A long name makes the column taller than the window; the phone never
+      // follows it past the fold, because its last line is the booth button.
+      const room = window.innerHeight - DESKTOP_PHONE_MARGIN;
+      setWidth(Math.round(Math.min(h, Math.max(room, 420)) / VF_HEIGHT_PER_WIDTH));
     };
     measure();
+    window.addEventListener('resize', measure);
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     mq.addEventListener('change', measure);
     return () => {
       ro.disconnect();
       mq.removeEventListener('change', measure);
+      window.removeEventListener('resize', measure);
     };
   }, [ref]);
   return width;

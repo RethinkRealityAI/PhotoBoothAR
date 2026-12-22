@@ -10,6 +10,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { signInWithEmail, signInWithGoogle, resendConfirmation } from '../../lib/auth';
 import { usePageTitle } from '../../lib/usePageTitle';
 import AuthShell from './AuthShell';
+import PasswordInput from './PasswordInput';
 import { safeReturnPath } from '../../lib/authRedirect';
 
 const inputClass =
@@ -115,7 +116,7 @@ export default function Login() {
 
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
-            <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/50">
+            <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/50">
               or
             </span>
             <div className="h-px flex-1 bg-white/10" />
@@ -123,7 +124,7 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
-              <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/70">
+              <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
                 Email
               </span>
               <input
@@ -138,11 +139,10 @@ export default function Login() {
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/70">
+              <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
                 Password
               </span>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 autoComplete="current-password"
                 value={password}

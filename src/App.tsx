@@ -13,21 +13,23 @@
  * Legacy mode (VITE_EVENT set): behaves exactly like the original single-event
  * build — registry event at the top-level routes, studio at /admin/*.
  */
-import { lazy, Suspense, useLayoutEffect, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAiAccess } from './lib/aiAccess';
-// Eager: the auth/legal surfaces a first-time visitor hits. Kept in the
-// initial bundle so first paint doesn't wait on a chunk fetch. The homepage
-// (BeamyPage, below) is lazy: it pulls the 3D stack, which must never reach
-// the eager entry.
+// No page is eager: guests are most of the traffic, and the sign-in and legal
+// pages they never open used to sit in the first file every one of them
+// downloads. The homepage, sign-in and guest pages get their chunk preloaded
+// from index.html instead (lib/eventBoot, vite.config.ts eventBoot plugin).
 import EventProvider, { useEvent } from './events/EventContext';
 import { isPlatformBooth, useZoomLock } from './lib/boothViewport';
 import { mapHref } from './lib/guestFlow';
 import { EVENT_ID } from './events/active';
+import { endFirstLook } from './lib/eventBoot';
 import ErrorBoundary, { RouteLoading } from './components/ui/ErrorBoundary';
 import { lazyRoute } from './lib/lazyRoute';
 import { setRoute } from './lib/telemetry';
 import PwaChrome from './components/pwa/PwaChrome';
+import RouteProgress from './components/ui/RouteProgress';
 import { useNoIndex } from './pages/sales/components/pageMeta';
 
 /** The previous homepage (/classic) keeps its pre-rollout look: brand v2's
@@ -40,18 +42,20 @@ function KeepPreviousLook({ children }: { children: ReactNode }) {
   }, []);
   return <>{children}</>;
 }
-import Login from './pages/auth/Login';
-import Signup from './pages/auth/Signup';
-import ForgotPassword from './pages/auth/ForgotPassword';
-import ResetPassword from './pages/auth/ResetPassword';
-import Legal from './pages/legal/Legal';
-import Licences from './pages/legal/Licences';
+import { useSupportStore } from './lib/supportStore';
+import SupportUnreachable from './components/support/SupportUnreachable';
 
 // Code-split: everything below loads on first navigation behind the Routes
 // Suspense boundary, so the AR/3D (Booth, studio), guest, host and admin
 // bundles never ship to someone who only lands on the marketing page. The
 // other eager path into three (events registry → coded-event Background) is
 // cut too: those configs mark Background as React.lazy (see events/types.ts).
+const Login = lazyRoute(() => import('./pages/auth/Login'));
+const Signup = lazyRoute(() => import('./pages/auth/Signup'));
+const ForgotPassword = lazyRoute(() => import('./pages/auth/ForgotPassword'));
+const ResetPassword = lazyRoute(() => import('./pages/auth/ResetPassword'));
+const Legal = lazyRoute(() => import('./pages/legal/Legal'));
+const Licences = lazyRoute(() => import('./pages/legal/Licences'));
 const Booth = lazyRoute(() => import('./components/Booth'));
 const GuestWelcome = lazyRoute(() => import('./components/GuestWelcome'));
 const Wall = lazyRoute(() => import('./components/Wall'));
@@ -139,7 +143,18 @@ function AiRoute({ children, fallback }: { children: ReactNode; fallback: string
   return <>{children}</>;
 }
 // Lazy too: nothing is loaded until somebody actually reports something.
-const SupportDialog = lazy(() => import('./components/support/SupportDialog'));
+const SupportDialog = lazy(() =>
+  import('./components/support/SupportDialog').catch(() => ({ default: SupportUnreachable })),
+);
+/** Mounting a lazy component is what downloads it, so the dialog mounts on the
+ *  first report, then stays mounted (its close animation and its half-typed
+ *  text need it). It used to mount, closed, on every page load. */
+function SupportDialogHost() {
+  const isOpen = useSupportStore((s) => s.isOpen);
+  const [wanted, setWanted] = useState(isOpen);
+  useEffect(() => { if (isOpen) setWanted(true); }, [isOpen]);
+  return wanted || isOpen ? <SupportDialog /> : null;
+}
 
 /**
  * Public guides. Runtime-mode only, and folded out of legacy builds the same
@@ -288,6 +303,17 @@ function GuestZoomLock() {
   return null;
 }
 
+/** Rendered beside the page, inside the same Suspense boundary, so this only
+ *  runs once the page's own code is here and drawn: the first look (index.html,
+ *  lib/eventBoot) hands over to it. The bare /e/<slug> is only a redirect. */
+function FirstLookHandover() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    if (!/^\/e\/[^/]+\/?$/.test(pathname)) endFirstLook();
+  }, [pathname]);
+  return null;
+}
+
 function EventIndexRedirect() {
   const { config, basePath } = useEvent();
   // The query string rides along to the landing route (as it does in
@@ -417,6 +443,7 @@ export default function App() {
   return (
     <Router>
       <AppShell>
+        {!LEGACY_EVENT && <RouteProgress />}
         <ErrorBoundary label="app" fullScreen>
         <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -439,7 +466,7 @@ export default function App() {
               {import.meta.env.DEV && (
                 <Route path="/dev/reveal-editor" element={<Suspense fallback={null}><DevRevealEditorHarness /></Suspense>} />
               )}
-              <Route path="/e/:slug" element={<EventProvider><GuestZoomLock /><Outlet /></EventProvider>}>
+              <Route path="/e/:slug" element={<EventProvider><GuestZoomLock /><FirstLookHandover /><Outlet /></EventProvider>}>
                 {guestRoutes()}
                 {/* /e/:slug/admin/* falls through here — the studio moved to /host */}
                 <Route path="*" element={<EventIndexRedirect />} />
@@ -496,6 +523,7 @@ export default function App() {
                     the rail, so it adds no nav row. */}
                 <Route path="import" element={<HostImport />} />
               </Route>
+              <Route path="/host/events" element={<Navigate to="/host" replace />} />
               <Route path="/host/events/:id/qr-cards" element={<HostQrCards />} />
               <Route path="/host/events/:id/*" element={<EventStudio />} />
 
@@ -590,7 +618,7 @@ export default function App() {
             case where the database itself is unreachable. */}
         <ErrorBoundary label="report dialog" silent>
           <Suspense fallback={null}>
-            <SupportDialog />
+            <SupportDialogHost />
           </Suspense>
         </ErrorBoundary>
       </AppShell>

@@ -36,6 +36,7 @@ import { xr8Keypoints, xr8LocalToHeadCm, xr8ToFaceMatrix, type Xr8Transform, typ
 import { createXr8ExpressionState, resetXr8ExpressionState, xr8Expressions } from './xr8Expressions';
 import { createEarState, estimateEars, observeEars, resetEarState, type EarEstimate, type EarVec } from './earPoints';
 import { createFaceSlotState, faceSlotsLost, faceSlotsObserve, parseMaxFaces, resetFaceSlots } from './multiFace';
+import { visibleTimeout } from '../visibleTimeout';
 import {
   analysedFrameAfterPass,
   analysedFrameHandOver,
@@ -659,11 +660,11 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
         canvas.addEventListener('webglcontextrestored', onContextRestored);
         sm = createXr8SessionManager(prewarmVideo ?? placeholder, options.detectIntervalMs ?? XR8_DETECT_INTERVAL_MS);
 
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let cancelTimer: () => void = () => {};
         const scanned = new Promise<void>((resolve, reject) => {
           scanResolve = resolve;
           scanReject = reject;
-          timer = setTimeout(() => fail(new Error(`8th Wall face models did not start within ${XR8_SCAN_TIMEOUT_MS / 1000}s`)), XR8_SCAN_TIMEOUT_MS);
+          cancelTimer = visibleTimeout(() => fail(new Error(`8th Wall face models did not start within ${XR8_SCAN_TIMEOUT_MS / 1000}s`)), XR8_SCAN_TIMEOUT_MS);
         });
         try {
           XR8.FaceController.configure({
@@ -682,7 +683,7 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
           startXr8();
           await scanned;
         } finally {
-          clearTimeout(timer);
+          cancelTimer();
         }
         if (disposed) throw new Error('8th Wall engine was disposed');
         ready = true;

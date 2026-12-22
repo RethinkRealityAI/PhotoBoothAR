@@ -11,21 +11,46 @@
  * that used to be hard-wired to the build-time active event.
  */
 import { isWallPreviewFrame } from '../lib/wallPreview';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { CalendarCheck, Clock3, SearchX, WifiOff } from 'lucide-react';
 import type { EventConfig } from './types';
 import { getRegisteredEvent } from './registry';
 import { codeRuntimeEvent, loadEventConfig, peekBootEvent, type EventLoad, type RuntimeEvent } from './runtime';
-import { discardBootRow, endEventBoot, rememberBootLook } from '../lib/eventBoot';
+import { discardBootRow, endEventBoot, endFirstLook, rememberBootLook } from '../lib/eventBoot';
 import { subscribeToBranding } from '../lib/db';
 import { brandingSyncMode, shouldRefreshBranding } from '../lib/brandingSync';
 import { isEventMember } from '../lib/host';
 import { MANAGED_CSS_VARS } from '../lib/branding';
 import { useStore } from '../store';
 import { accessAllowsBooth, guestAccess, needsMemberCheck, type GuestAccess } from '../lib/eventAccess';
-import { themeMagic } from '../components/magic/Magic';
-import { GuestStatusScreen, STATUS_LINES } from '../components/magic/moments/guestBooth';
+import { STATUS_LINES } from '../components/magic/moments/statusLines';
+
+/** Closed, not open yet, not found: rare, and it brings every painted backdrop
+ *  with it, so it is not part of what each guest downloads first. */
+type StatusScreen = typeof import('../components/magic/moments/guestBooth').GuestStatusScreen;
+type StatusProps = Omit<ComponentProps<StatusScreen>, 'magic' | 'theme'> & {
+  /** The event it is about, whose scene it wears; none = Beamwall's own look. */
+  look?: Pick<EventConfig, 'theme' | 'accentHexes'>;
+};
+const LazyGuestStatusScreen = lazy(async () => {
+  const [{ GuestStatusScreen: Screen }, { themeMagic }] = await Promise.all([
+    import('../components/magic/moments/guestBooth'),
+    import('../components/magic/Magic'),
+  ]);
+  return {
+    default: ({ look, ...props }: StatusProps) => (look
+      ? <Screen {...props} theme={look.theme} magic={themeMagic(look.theme, look.accentHexes)} />
+      : <Screen {...props} />),
+  };
+});
+function GuestStatusScreen(props: StatusProps) {
+  return (
+    <Suspense fallback={<div role="status" aria-label="Loading" className="absolute inset-0 app-bg" />}>
+      <LazyGuestStatusScreen {...props} />
+    </Suspense>
+  );
+}
 
 export interface EventContextValue {
   eventId: string;
@@ -437,6 +462,12 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
     return () => cancelAnimationFrame(raf);
   }, [state.phase, settledSlug, settledSource, slugProp]);
 
+  // A screen of our own instead of the page (no such event, can't reach it,
+  // closed): the page will never arrive to fade the first look, so this does.
+  const ownScreen = state.phase === 'unreachable' || state.phase === 'missing'
+    || (state.phase === 'ready' && access !== null && !accessAllowsBooth(access));
+  useLayoutEffect(() => { if (ownScreen) endFirstLook(); }, [ownScreen]);
+
   if (state.phase === 'loading') {
     // Host studio previews keep their own screen; a guest route boots quietly.
     return slugProp === undefined ? <EventBootScreen /> : <CenterScreen eyebrow="Photo Booth" title="Setting the stage…" />;
@@ -482,12 +513,10 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
   if (!accessAllowsBooth(access)) {
     // A platform (db) event's status screens wear its own scene and Beamy
     // (moments/guestBooth); the frozen coded events keep CenterScreen as shipped.
-    const platformMagic = event.source === 'db' ? themeMagic(event.config.theme, event.config.accentHexes) : null;
-    if (platformMagic) {
+    if (event.source === 'db') {
       return access === 'ended' ? (
         <GuestStatusScreen
-          magic={platformMagic}
-          theme={event.config.theme}
+          look={event.config}
           line={STATUS_LINES.ended}
           eyebrow={event.config.copy.eyebrow}
           title="That’s a wrap"
@@ -503,8 +532,7 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
         </GuestStatusScreen>
       ) : (
         <GuestStatusScreen
-          magic={platformMagic}
-          theme={event.config.theme}
+          look={event.config}
           line={STATUS_LINES.notOpen}
           eyebrow={event.config.copy.eyebrow}
           title="Not open just yet"
@@ -518,18 +546,8 @@ export default function EventProvider({ slug: slugProp, basePath, previewBanner 
         title="This event has ended"
         body={event.config.copy.thankYou}
         icon={<CalendarCheck className="h-6 w-6" strokeWidth={1.6} />}
-        // The booth is closed, but the night still exists — /r/:slug is the
-        // album, and it is a sibling route precisely so it keeps working once
-        // this screen is what guests get. Gated on source === 'db': the three
-        // frozen coded sites have no recap route and must stay byte-identical.
-        action={event.source === 'db' ? (
-          <Link
-            to={`/r/${event.eventId}`}
-            className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-foil px-6 font-label uppercase tracking-luxe text-[11px] text-[color:var(--on-accent)]"
-          >
-            See the event album →
-          </Link>
-        ) : undefined}
+        // No album link here: /r/:slug is for platform (db) events, handled
+        // above; the frozen coded sites have no recap route.
       />
     ) : (
       <CenterScreen

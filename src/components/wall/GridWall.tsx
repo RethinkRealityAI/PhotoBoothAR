@@ -22,7 +22,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AnimatePresence, motion, type TargetAndTransition, type Transition } from 'motion/react';
 import type { Post } from '../../types';
 import PostImage from '../ui/PostImage';
-import { MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
+import { wallTileWidth } from '../../lib/mediaUrl';
+import { FIRST_TILES, MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
 import { datedGridPage, gridPageCells, gridPageMs } from '../../lib/wallGrid';
 import { pageCount, wrapIndex } from '../../lib/wallNav';
@@ -103,7 +104,14 @@ function withDelay(t: TargetAndTransition, delay: number): TargetAndTransition {
   return { ...t, transition: { ...(t.transition ?? {}), delay } };
 }
 
-export function TileMedia({ post, canPlay }: { post: Post; canPlay: boolean }) {
+export function TileMedia({ post, canPlay, width = 720, priority = false }: {
+  post: Post;
+  canPlay: boolean;
+  /** CSS px the photo is drawn at (lib/mediaUrl wallTileWidth). */
+  width?: number;
+  /** Among the first photos on screen. */
+  priority?: boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = videoRef.current;
@@ -129,17 +137,20 @@ export function TileMedia({ post, canPlay }: { post: Post; canPlay: boolean }) {
     <PostImage
       src={post.image_url}
       alt={post.guest_name ?? 'Event moment'}
-      displayWidth={720}
+      displayWidth={width}
+      priority={priority}
       className="absolute inset-0 h-full w-full object-cover"
     />
   );
 }
 
 function GridTile({
-  post, cell, isFresh, isBeaming, isMine, canPlay, motionSpec, onTileRect, onSelect, firstEmpty, compact, delay = 0,
+  post, cell, width, isFresh, isBeaming, isMine, canPlay, motionSpec, onTileRect, onSelect, firstEmpty, compact, delay = 0,
 }: {
   post: Post | undefined;
   cell: number;
+  /** CSS px its photo is drawn at. */
+  width: number;
   isFresh: boolean;
   isBeaming: boolean;
   isMine: boolean;
@@ -216,7 +227,7 @@ function GridTile({
               cursor: onSelect ? 'pointer' : 'default',
             }}
           >
-            <TileMedia post={post} canPlay={canPlay} />
+            <TileMedia post={post} canPlay={canPlay} width={width} priority={cell < FIRST_TILES} />
             {glow && !isBeaming && <span className="wall-tile-glint" aria-hidden />}
             {!compact && (glow || isMine) && (
               <span className="wall-tile-chip">{glow ? 'Just in' : 'Yours'}</span>
@@ -338,6 +349,7 @@ export default function GridWall({
   );
   const firstEmptyCell = shownPosts.findIndex((p) => p === undefined);
 
+  const tileWidth = wallTileWidth(window.innerWidth, window.innerHeight, gridSize, gridSize);
   const tiles = (
     <div
       className="wall-grid grid h-full w-full"
@@ -354,6 +366,7 @@ export default function GridWall({
           // photo changing is the transition, not a remount of the tile.
           key={cell}
           cell={cell}
+          width={tileWidth}
           post={post}
           isFresh={post !== undefined && (freshIds?.has(post.id) ?? false)}
           isBeaming={post !== undefined && (beamingIds?.has(post.id) ?? false)}

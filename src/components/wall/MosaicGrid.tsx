@@ -25,7 +25,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Post } from '../../types';
 import PostImage from '../ui/PostImage';
-import { MOSAIC_VIDEO_CAP, autoplayVideoIds, mosaicTileMaxH } from '../../lib/wallRuntime';
+import { wallTileWidth } from '../../lib/mediaUrl';
+import { FIRST_TILES, MOSAIC_VIDEO_CAP, autoplayVideoIds, mosaicTileMaxH } from '../../lib/wallRuntime';
 import type { BeamRect } from '../../lib/wallArrivals';
 import { WallNavArrows, useWallNav } from './WallNav';
 import { masonryColumns, masonryLayout } from '../../lib/wallMasonry';
@@ -76,7 +77,7 @@ function PlayBadge({ fill = '#D4AF37' }: { fill?: string }) {
 }
 
 function PostCard({
-  post, isFresh, isBeaming, isMine, canPlay, maxH, onTileRect, onSelect, brandAccents = false,
+  post, isFresh, isBeaming, isMine, canPlay, maxH, width, priority, onTileRect, onSelect, brandAccents = false,
 }: {
   post: Post;
   isFresh: boolean;
@@ -86,6 +87,9 @@ function PostCard({
   canPlay: boolean;
   /** Height ceiling in px, or 0 for none — see wallRuntime.mosaicTileMaxH. */
   maxH: number;
+  /** CSS px the photo is drawn at. */
+  width: number;
+  priority: boolean;
   onTileRect?: (id: string, rect: BeamRect | null) => void;
   onSelect?: (p: Post) => void;
   brandAccents?: boolean;
@@ -161,7 +165,8 @@ function PostCard({
         <PostImage
           src={post.image_url}
           alt={post.guest_name ?? 'Event moment'}
-          displayWidth={720}
+          displayWidth={width}
+          priority={priority}
           className="w-full block object-cover"
           style={{ aspectRatio: ar }}
         />
@@ -318,6 +323,8 @@ export default function MosaicGrid({ posts, freshIds, beamingIds, savedIds, view
               isMine={savedIds?.has(post.id) ?? false}
               canPlay={playable.has(post.id)}
               maxH={maxH}
+              width={platformPolish ? wallTileWidth(window.innerWidth, window.innerHeight, masonryColumns(window.innerWidth), null) : 720}
+              priority={platformPolish && i < FIRST_TILES}
               onTileRect={onTileRect}
               onSelect={onSelect}
               brandAccents={platformPolish}

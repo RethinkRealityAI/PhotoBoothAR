@@ -18,7 +18,7 @@
  * pressed Replay (`fullMotion`). Thumbnails (`compact`) never move and load
  * the small cut only.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BackdropProps } from './IslandGoldenHour';
 
 export type ParticleKind = 'snow' | 'confetti' | 'sparkle' | 'petals';
@@ -64,11 +64,42 @@ function useIntroPhase(intro: boolean): 'pre' | 'play' | undefined {
   return phase;
 }
 
+type Cut = 'portrait' | 'landscape';
+
+/**
+ * Which cuts to draw. Both used to be in the page with CSS hiding one, and a
+ * hidden <img> still downloads: every phone fetched the wide painting too,
+ * about 300 KB it never showed. The box picks (same rule as the container query
+ * that shows it), and a cut stays once loaded so turning a phone back is instant.
+ */
+function useCuts(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cuts, setCuts] = useState<readonly Cut[]>([]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || el === null) return;
+    const pick = () => {
+      // A box with no size yet (a closed panel) goes by the window.
+      const w = el.clientWidth || window.innerWidth;
+      const h = el.clientHeight || window.innerHeight;
+      const cut: Cut = w >= h ? 'landscape' : 'portrait';
+      setCuts((cur) => (cur.includes(cut) ? cur : [...cur, cut]));
+    };
+    pick();
+    const ro = new ResizeObserver(pick);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled]);
+  return { ref, cuts };
+}
+
 export default function PaintedBackdrop({ id, scene, compact = false, intro = false, fullMotion = false }: BackdropProps & { id: string; scene: PaintedScene }) {
   const phase = useIntroPhase(intro && !compact);
   const base = `/theme-packs/${scene.dir}`;
+  const { ref, cuts } = useCuts(!compact);
   return (
     <div
+      ref={ref}
       data-tp-backdrop={id}
       data-painted=""
       data-particles={scene.particles}
@@ -80,9 +111,12 @@ export default function PaintedBackdrop({ id, scene, compact = false, intro = fa
       {compact ? (
         <img className="pb-art" src={`${base}/thumb.webp`} alt="" decoding="async" draggable={false} />
       ) : (
-        <div className="pb-drift">
-          <img className="pb-art pb-portrait" src={`${base}/portrait.webp`} alt="" decoding="async" draggable={false} />
-          <img className="pb-art pb-landscape" src={`${base}/landscape.webp`} alt="" decoding="async" draggable={false} />
+        // The small copy (already here from the first look, lib/eventBoot) stands
+        // in until the painting has loaded, so the page never sits bare.
+        <div className="pb-drift" style={{ background: `url(${base}/thumb.webp) 50% 100% / cover` }}>
+          {cuts.map((cut) => (
+            <img key={cut} className={`pb-art pb-${cut}`} src={`${base}/${cut}.webp`} alt="" decoding="async" draggable={false} />
+          ))}
         </div>
       )}
       {!compact && (

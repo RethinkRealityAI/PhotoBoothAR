@@ -37,12 +37,14 @@ export interface PostImageProps {
   displayWidth: number;
   /** Above-the-fold tiles should not be lazy — it delays the first paint. */
   eager?: boolean;
+  /** One of the first photos a guest sees: fetched at once, ahead of the rest. */
+  priority?: boolean;
   draggable?: boolean;
   onClick?: () => void;
 }
 
 export default function PostImage({
-  src, alt, className, style, displayWidth, eager = false, draggable, onClick,
+  src, alt, className, style, displayWidth, eager = false, priority = false, draggable, onClick,
 }: PostImageProps) {
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   // `resize=cover` with only a width keeps the ORIGINAL height: a 1080×1920
@@ -66,7 +68,8 @@ export default function PostImage({
     <img
       src={useOriginal ? src : optimized}
       alt={alt}
-      loading={eager ? 'eager' : 'lazy'}
+      loading={eager || priority ? 'eager' : 'lazy'}
+      {...(priority ? { fetchPriority: 'high' as const } : {})}
       decoding="async"
       draggable={draggable}
       onClick={onClick}

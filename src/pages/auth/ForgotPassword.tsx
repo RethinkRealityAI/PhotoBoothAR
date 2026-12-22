@@ -84,7 +84,7 @@ export default function ForgotPassword() {
               </h1>
               <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
                 <label className="flex flex-col gap-1.5">
-                  <span className="font-label uppercase tracking-luxe text-[9px] text-brand-muted/70">Email</span>
+                  <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">Email</span>
                   <input
                     type="email"
                     required

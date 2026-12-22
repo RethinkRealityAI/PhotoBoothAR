@@ -37,7 +37,7 @@ import { CardField, ShimmerRim } from './templates/cardChrome';
 import { clampIndex } from './templates/types';
 import { revealComponent } from './reveals/registry';
 import { REVEAL_HANDOFF_MS } from './reveals/types';
-import { hasWebGL } from '../carousel/PhotoCarousel';
+import { hasWebGL } from '../carousel/webgl';
 import { cardDesign, designAssets, designCssVars } from '../../lib/cardDesigns';
 import SceneBackdrop from './scenes/SceneBackdrop';
 import { MidPair } from './scenes/sceneParts';
