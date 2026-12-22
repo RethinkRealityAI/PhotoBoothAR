@@ -48,7 +48,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import ParticleBeam, { type ParticleVariant } from '../landing/ParticleBeam';
+import type { default as ParticleBeamComponent, ParticleVariant } from '../landing/ParticleBeam';
 import BeamIn from './BeamIn';
 import { transformedUrl } from '../../lib/mediaUrl';
 import {
@@ -68,8 +68,40 @@ import { canUseWebgl, usePrefersReducedMotion } from './wallHooks';
 const MEDIA_TIMEOUT_MS = 2500;
 /** Composite canvas long edge. Big enough to sample 88×156 points from. */
 const COMPOSITE_MAX_PX = 720;
+/** Longest a ceremony waits for its 3D code; past it, the classic beam plays. */
+const CODE_TIMEOUT_MS = 2500;
 /** How long the caption lingers after the photo has landed. */
 const LABEL_MS = 1000;
+
+/* The particle flight is the wall's only use of the 3D library, which weighs
+   more than the rest of the wall put together. It loads on its own, after the
+   photos (warmArrivalBeam), so a guest opening the wall never waits for it. */
+type ParticleBeamType = typeof ParticleBeamComponent;
+let particleBeam: ParticleBeamType | null = null;
+let particleBeamLoad: Promise<ParticleBeamType | null> | null = null;
+
+function loadParticleBeam(): Promise<ParticleBeamType | null> {
+  if (particleBeam !== null) return Promise.resolve(particleBeam);
+  particleBeamLoad ??= import('../landing/ParticleBeam').then(
+    (m) => { particleBeam = m.default; return particleBeam; },
+    // Offline or mid-deploy: this ceremony is the classic one, the next asks again.
+    () => { particleBeamLoad = null; return null; },
+  );
+  return particleBeamLoad;
+}
+
+/** Fetch the flight's code ahead of the first arrival (Wall, once its photos are up). */
+export function warmArrivalBeam(): void {
+  if (canUseWebgl()) void loadParticleBeam();
+}
+
+/** The code within CODE_TIMEOUT_MS, else null (it keeps loading for next time). */
+function particleBeamInTime(): Promise<ParticleBeamType | null> {
+  return Promise.race([
+    loadParticleBeam(),
+    new Promise<null>((resolve) => { setTimeout(() => resolve(null), CODE_TIMEOUT_MS); }),
+  ]);
+}
 
 type Phase = 'preparing' | 'flying' | 'landed' | 'fallback';
 
@@ -284,9 +316,12 @@ export default function ArrivalBeam({
     // A solo flight reassembles into the real tile, so only then do we hide it.
     onCarryRef.current(tile !== null && solo ? new Set([ceremony.arrivals[0].id]) : new Set());
 
-    void composeCeremonyImage(ceremony.arrivals, to.width / to.height, signal).then((url) => {
+    void Promise.all([
+      composeCeremonyImage(ceremony.arrivals, to.width / to.height, signal),
+      particleBeamInTime(),
+    ]).then(([url, beam]) => {
       if (signal.cancelled) return;
-      if (url === null) {
+      if (url === null || beam === null) {
         bail();
         return;
       }
@@ -338,6 +373,7 @@ export default function ArrivalBeam({
   }
 
   const label = ceremonyLabel(ceremony);
+  const ParticleBeam = particleBeam; // set before 'flying' (prepare waits for it)
   const showComposite = phase === 'landed' && ceremony.kind === 'burst' && shot !== null && rects !== null;
 
   return (
@@ -377,7 +413,7 @@ export default function ArrivalBeam({
 
       {/* The photo in flight. Mounted ONLY during 'flying' so the WebGL
           context is released the frame the flight ends. */}
-      {(phase === 'flying' || holdSettled) && shot !== null && rects !== null && (
+      {(phase === 'flying' || holdSettled) && shot !== null && rects !== null && ParticleBeam !== null && (
         <ParticleBeam
           from={rects.from}
           to={rects.to}

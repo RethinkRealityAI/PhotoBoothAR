@@ -174,7 +174,7 @@ export default function BoothViewfinder({
                 </div>
               )}
               {frameUrl && (
-                <img src={frameUrl} alt="" decoding="async" className="absolute inset-0 h-full w-full object-fill" style={{ animation: SCREEN_IN }} />
+                <img src={frameUrl} crossOrigin="anonymous" alt="" decoding="async" className="absolute inset-0 h-full w-full object-fill" style={{ animation: SCREEN_IN }} />
               )}
               {/* Focus brackets (the miniature only: the full phone stays clean). */}
               {compact && (

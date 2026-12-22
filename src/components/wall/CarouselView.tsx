@@ -48,7 +48,8 @@
  * wall must never become a black rectangle at an event.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import PhotoCarousel, { hasWebGL, ringSlotsFor, type CarouselItem } from '../carousel/PhotoCarousel';
+import PhotoCarousel, { ringSlotsFor, type CarouselItem } from '../carousel/PhotoCarousel';
+import { hasWebGL } from '../carousel/webgl';
 import { ringWindow } from '../../lib/carouselRing';
 import type { BeamRect } from '../../lib/wallArrivals';
 import type { Post } from '../../types';

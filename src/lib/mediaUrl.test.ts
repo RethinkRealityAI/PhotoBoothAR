@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pixelWidth, publicObjectPath, transformedUrl } from './mediaUrl';
+import { pixelWidth, publicObjectPath, transformedUrl, wallTileWidth } from './mediaUrl';
 
 const PUBLIC = 'https://zrtftliozslrjomxbfrr.supabase.co/storage/v1/object/public/posts/hope-gala/abc.jpg';
 const ORIGIN = 'https://zrtftliozslrjomxbfrr.supabase.co';
@@ -145,5 +145,22 @@ describe('pixelWidth', () => {
 
   it('rounds to a whole pixel', () => {
     expect(pixelWidth(100.4, 1)).toBe(100);
+  });
+});
+
+describe('wallTileWidth', () => {
+  it('asks for what the tile draws, not one size for every screen', () => {
+    expect(wallTileWidth(390, 844, 2, null)).toBe(240); // a phone's two columns
+    expect(wallTileWidth(1920, 1080, 6, 3)).toBe(320); // a big grid on a venue screen
+    expect(wallTileWidth(1920, 1080, 2, 1)).toBe(720); // two huge tiles
+  });
+
+  it('counts the height a tall tile has to fill', () => {
+    expect(wallTileWidth(1000, 1600, 10, 2)).toBe(480); // 100 wide but 800 tall
+  });
+
+  it('falls back to the old size when it cannot tell', () => {
+    expect(wallTileWidth(0, 0, 3, 3)).toBe(720);
+    expect(wallTileWidth(390, 844, 0, null)).toBe(720);
   });
 });

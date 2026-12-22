@@ -27,6 +27,7 @@ import {
   BrandingOverrides,
   MediaType,
 } from '../types';
+import { takeBootLooks, takeBootPosts, takeBootSetting } from './eventBoot';
 import { getSessionId } from './session';
 import { isDeleteToken } from './postDelete';
 import { isPrivateTry, addPrivatePost, listPrivatePosts, removePrivatePost, subscribePrivatePosts } from './privateTry';
@@ -45,6 +46,10 @@ export async function fetchExperiencesResult(
   eventId: string,
   opts?: { publishedOnly?: boolean },
 ): Promise<ListResult<Experience>> {
+  if (opts?.publishedOnly) {
+    const boot = await takeBootLooks(eventId, 0); // asked for from the HTML (lib/eventBoot)
+    if (boot) return { rows: boot as unknown as Experience[], failed: false };
+  }
   let q = supabase.from('experiences').select('*').eq('event_id', eventId).order('sort_order').order('created_at');
   if (opts?.publishedOnly) q = q.eq('is_published', true);
   const { data, error } = await q;
@@ -203,10 +208,10 @@ export async function unlinkCatalogItem(eventId: string, experienceId: string): 
 
 /** The linked global experiences themselves (for the booth catalog). */
 export async function fetchLinkedGlobalExperiences(eventId: string): Promise<Experience[]> {
-  const { data, error } = await supabase
-    .from('event_catalog_links')
-    .select('experiences(*)')
-    .eq('event_id', eventId);
+  const boot = await takeBootLooks(eventId, 1); // asked for from the HTML (lib/eventBoot)
+  const { data, error } = boot
+    ? { data: boot, error: null }
+    : await supabase.from('event_catalog_links').select('experiences(*)').eq('event_id', eventId);
   if (error) {
     console.error('[db] fetchLinkedGlobalExperiences', error);
     return [];
@@ -239,6 +244,12 @@ export async function fetchPostsResult(
   if (!opts?.includeHidden && isPrivateTry(eventId)) {
     const rows = listPrivatePosts(eventId);
     return { rows: opts?.limit ? rows.slice(0, opts.limit) : rows, failed: false };
+  }
+  // The live wall's first list was already asked for from the HTML
+  // (lib/eventBoot, same query): use that answer instead of asking twice.
+  if (opts?.includeHidden !== true && opts?.limit === undefined) {
+    const boot = await takeBootPosts(eventId);
+    if (boot !== null) return { rows: boot as unknown as Post[], failed: false };
   }
   let q = supabase.from('posts').select('*').eq('event_id', eventId).order('created_at', { ascending: false });
   if (!opts?.includeHidden) q = q.eq('hidden', false).eq('approved', true);
@@ -1048,7 +1059,10 @@ export async function getWallSettingsResult(eventId: string): Promise<{ settings
   return { settings: { ...DEFAULT_WALL_SETTINGS, ...(data.value as Partial<WallSettings>) }, failed: false };
 }
 
+/** For display. (setWallSettings merges into getWallSettingsResult's fresh read.) */
 export async function getWallSettings(eventId: string): Promise<WallSettings> {
+  const boot = await takeBootSetting(eventId, 'wall'); // asked for from the HTML (lib/eventBoot)
+  if (boot !== undefined) return { ...DEFAULT_WALL_SETTINGS, ...(boot as Partial<WallSettings>) };
   return (await getWallSettingsResult(eventId)).settings;
 }
 
@@ -1184,11 +1198,13 @@ export function subscribeToLanding(eventId: string, copy: EventCopy, onChange: (
 export const DEFAULT_BRANDING: BrandingOverrides = {};
 
 export async function getBranding(eventId: string): Promise<BrandingOverrides> {
+  const boot = await takeBootSetting(eventId, 'branding'); // asked for from the HTML (lib/eventBoot)
+  if (boot !== undefined) return { ...DEFAULT_BRANDING, ...(boot as BrandingOverrides) };
   return getSetting<BrandingOverrides>(eventId, 'branding', DEFAULT_BRANDING);
 }
 
 export async function setBranding(eventId: string, patch: BrandingOverrides, opts?: { strict?: boolean }): Promise<BrandingOverrides> {
-  const current = await getBranding(eventId);
+  const current = await getSetting<BrandingOverrides>(eventId, 'branding', DEFAULT_BRANDING); // always a fresh read
   return setSetting(eventId, 'branding', { ...current, ...patch }, opts);
 }
 

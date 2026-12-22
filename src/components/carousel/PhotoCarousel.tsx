@@ -27,6 +27,7 @@
  * corners, and THREE.MathUtils.damp replaces maath's easing.
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { hasWebGL } from './webgl';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Image } from '@react-three/drei';
@@ -189,19 +190,6 @@ export function ringSlotsFor(
     heroFraction: heroFractionFor(aspect, framing),
     ...(framing === 'stage' ? { fill: STAGE_FILL, gap: STAGE_GAP } : {}),
   });
-}
-
-/** WebGL support, probed once — a projector without it must fall back. */
-let webglOk: boolean | null = null;
-export function hasWebGL(): boolean {
-  if (webglOk !== null) return webglOk;
-  try {
-    const c = document.createElement('canvas');
-    webglOk = !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    webglOk = false;
-  }
-  return webglOk;
 }
 
 function Card({

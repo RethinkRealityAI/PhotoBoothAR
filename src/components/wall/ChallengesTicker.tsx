@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useStore } from '../../store';
 import { Challenge } from '../../types';
+import { useEvent } from '../../events/EventContext';
 import { usePageVisible } from './wallHooks';
 
 const ROTATE_INTERVAL = 4200;
@@ -25,11 +26,11 @@ interface Props {
   onHeight?: (px: number) => void;
 }
 
-function TickerSlide({ challenge }: { challenge: Challenge }) {
+function TickerSlide({ challenge, platform }: { challenge: Challenge; platform: boolean }) {
   return (
     <motion.div
       key={challenge.id}
-      className="flex items-center gap-3"
+      className={`flex items-center gap-3 ${platform ? 'min-w-0' : ''}`}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
@@ -37,7 +38,9 @@ function TickerSlide({ challenge }: { challenge: Challenge }) {
     >
       <span style={{ fontSize: 'calc(18px * var(--wall-scale, 1))', lineHeight: 1, flexShrink: 0 }}>{challenge.emoji}</span>
       <span
-        className="font-label uppercase tracking-luxe text-champagne/50 mr-1"
+        // Phones: the emoji and the points already say what this is, and the
+        // word left the challenge itself three letters wide.
+        className={`font-label uppercase tracking-luxe text-champagne/50 mr-1 ${platform ? 'hidden sm:inline' : ''}`}
         style={{ fontSize: 'calc(10px * var(--wall-scale, 1))' }}
       >
         Challenge
@@ -65,6 +68,7 @@ function TickerSlide({ challenge }: { challenge: Challenge }) {
 
 export default function ChallengesTicker({ bottomOffset = 0, onHeight }: Props) {
   const { challenges, fetchChallenges } = useStore();
+  const platform = useEvent().source === 'db';
   const [index, setIndex] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // A hidden tab throttles this interval rather than stopping it, so every
@@ -112,7 +116,7 @@ export default function ChallengesTicker({ bottomOffset = 0, onHeight }: Props) 
     >
       <div
         ref={setPill}
-        className="glass flex items-center gap-2 px-5 py-2.5 rounded-full overflow-hidden"
+        className={`${platform ? 'glass-strong' : 'glass'} flex items-center gap-2 px-5 py-2.5 rounded-full overflow-hidden`}
         style={{
           border: '1px solid rgba(var(--accent-rgb),0.18)',
           boxShadow: '0 0 16px rgba(var(--accent-rgb),0.08)',
@@ -122,11 +126,12 @@ export default function ChallengesTicker({ bottomOffset = 0, onHeight }: Props) 
         }}
       >
         <AnimatePresence mode="wait">
-          <TickerSlide key={current.id} challenge={current} />
+          <TickerSlide key={current.id} challenge={current} platform={platform} />
         </AnimatePresence>
 
         {active.length > 1 && (
-          <div className="flex gap-1 ml-3 shrink-0">
+          // Up to four dots on a phone's pill; a long row pushed the words out.
+          <div className={`gap-1 ml-3 shrink-0 ${platform && active.length > 4 ? 'hidden sm:flex' : 'flex'}`}>
             {active.map((_, i) => (
               <div
                 key={i}

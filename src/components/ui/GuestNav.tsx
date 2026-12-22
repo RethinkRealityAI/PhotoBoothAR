@@ -29,6 +29,8 @@ import { useStore } from '../../store';
 import { CameraIcon, GalleryIcon, MediaStackIcon, IconProps } from './MediaIcons';
 import { keyForPath, type NavKey } from './navRouting';
 import { haptic } from '../../lib/haptics';
+import { useRoutePending } from '../../lib/routePending';
+import { prefetchRoutesIdle } from '../../lib/routePrefetch';
 
 export type { NavKey };
 
@@ -89,13 +91,18 @@ export function useGuestDests(current?: NavKey) {
   }, [challengesLoaded, fetchChallenges]);
   const hasChallenges = showChallengesSetting !== false && challenges.some((c) => c.active);
 
-  const active = current ?? keyForPath(pathname, basePath);
+  // A tapped tab lights up at once, even while its page is still downloading.
+  const to = useRoutePending((s) => s.to);
+  const opening = to === null || !to.startsWith(`${basePath}/`) ? null : keyForPath(to, basePath);
+  const active = opening ?? current ?? keyForPath(pathname, basePath);
   const dests = DESTS.filter((d) => d.key !== 'challenges' || hasChallenges || active === 'challenges');
-  return { dests, active, basePath };
+  return { dests, active, basePath, opening };
 }
 
 export default function GuestNav({ current, extras, bottomOnMobile = true, inline = true, onActiveTap, barLayer = 'z-40', className = '' }: Props) {
-  const { dests, active, basePath } = useGuestDests(current);
+  const { dests, active, basePath, opening } = useGuestDests(current);
+  // The pages these tabs lead to, while this one sits on screen.
+  useEffect(() => prefetchRoutesIdle(['wall', 'me', 'booth', 'upload', 'challenges']), []);
   const onDestClick = (on: boolean) => (e: MouseEvent) => {
     haptic('tap');
     if (on && onActiveTap) {
@@ -118,7 +125,7 @@ export default function GuestNav({ current, extras, bottomOnMobile = true, inlin
             aria-current={on ? 'page' : undefined}
             title={d.label}
             onClick={onDestClick(on)}
-            className={`pressable flex items-center gap-1.5 rounded-full px-3 min-h-11 shrink-0 font-label uppercase tracking-luxe text-[10px] transition-all ${
+            className={`pressable ${opening === d.key ? 'nav-opening ' : ''}flex items-center gap-1.5 rounded-full px-3 min-h-11 shrink-0 font-label uppercase tracking-luxe text-[10px] transition-all ${
               on ? 'is-selected bg-foil text-[color:var(--on-accent)] glow-accent' : 'text-champagne/70 hover:text-gold-300'
             }`}
           >
@@ -159,7 +166,7 @@ export default function GuestNav({ current, extras, bottomOnMobile = true, inlin
                     to={`${basePath}${d.to}`}
                     aria-current={on ? 'page' : undefined}
                     onClick={onDestClick(on)}
-                    className={`pressable flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-[0.9rem] py-2 px-0.5 min-h-11 transition-all ${
+                    className={`pressable ${opening === d.key ? 'nav-opening ' : ''}flex-1 min-w-0 flex flex-col items-center justify-center gap-1 rounded-[0.9rem] py-2 px-0.5 min-h-11 transition-all ${
                       on ? 'is-selected bg-foil text-[color:var(--on-accent)] glow-accent' : 'text-champagne/65 hover:text-gold-300'
                     }`}
                   >

@@ -21,7 +21,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { Post } from '../../types';
 import type { BeamRect } from '../../lib/wallArrivals';
-import { MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
+import { wallTileWidth } from '../../lib/mediaUrl';
+import { FIRST_TILES, MOSAIC_VIDEO_CAP, autoplayVideoIds } from '../../lib/wallRuntime';
 import { gridScrolls, loopHeight, loopIndexes, wrapOffset } from '../../lib/scrollingGrid';
 import { TileMedia } from './GridWall';
 import { usePrefersReducedMotion } from './wallHooks';
@@ -49,7 +50,7 @@ const GLIDE_MS = 900;
 const EDGE_FADE = 'linear-gradient(to bottom, transparent 0, #000 3%, #000 97%, transparent 100%)';
 
 function Tile({
-  post, isFresh, isBeaming, isMine, canPlay, onTileRect, onSelect, offsetRef,
+  post, isFresh, isBeaming, isMine, canPlay, onTileRect, onSelect, width, priority, offsetRef,
 }: {
   post: Post;
   isFresh: boolean;
@@ -58,6 +59,9 @@ function Tile({
   canPlay: boolean;
   onTileRect?: (id: string, rect: BeamRect | null) => void;
   onSelect?: (p: Post) => void;
+  /** CSS px its photo is drawn at. */
+  width: number;
+  priority: boolean;
   offsetRef: MutableRefObject<number>;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -83,7 +87,7 @@ function Tile({
       aria-label={post.guest_name ? `Photo by ${post.guest_name}` : 'Event photo'}
       style={{ opacity: isBeaming ? 0 : 1, transition: 'opacity 0.35s ease', cursor: onSelect ? 'pointer' : 'default' }}
     >
-      <TileMedia post={post} canPlay={canPlay} />
+      <TileMedia post={post} canPlay={canPlay} width={width} priority={priority} />
       {isFresh && !isBeaming && <span className="wall-tile-glint" aria-hidden />}
       {(isFresh || isMine) && <span className="wall-tile-chip">{isFresh ? 'Just in' : 'Yours'}</span>}
       {post.guest_name && (
@@ -210,7 +214,7 @@ export default function ScrollingGridWall({
             gap: box.gap,
           }}
         >
-          {shown.map(({ post, key }) => (
+          {shown.map(({ post, key }, i) => (
             <Tile
               key={key}
               post={post}
@@ -220,6 +224,8 @@ export default function ScrollingGridWall({
               canPlay={playable.has(post.id) && !key.endsWith(':b')}
               onTileRect={onTileRect}
               onSelect={onSelect}
+              width={wallTileWidth(box.width, box.height, cols, cols)}
+              priority={i < FIRST_TILES}
               offsetRef={offset}
             />
           ))}

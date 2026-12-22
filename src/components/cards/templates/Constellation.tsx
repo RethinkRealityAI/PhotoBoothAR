@@ -21,7 +21,7 @@
  */
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import { hasWebGL } from '../../carousel/PhotoCarousel';
+import { hasWebGL } from '../../carousel/webgl';
 import { clampIndex, pageCount, type CardTemplateProps } from './types';
 import Storybook from './Storybook';
 import { ShimmerRim } from './cardChrome';

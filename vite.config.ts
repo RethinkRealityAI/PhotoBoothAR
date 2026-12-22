@@ -1,8 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {existsSync} from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv, type Plugin, type Rollup} from 'vite';
 import {bootScript, bootStyle, type BootRoute} from './src/lib/eventBoot';
+import {firstLookPacks} from './src/lib/firstLook';
 import {beamwallPwa} from './scripts/vitePwa';
 import {beamwallPrerender} from './scripts/vitePrerender';
 
@@ -70,6 +72,8 @@ function legacyFrozenHead(legacy: boolean): Plugin {
  *  stylesheet does) and its theme-color swap finds the tag already parsed. */
 const BOOT_ANCHOR = '<meta name="theme-color" content="#262566" />';
 
+const PLATFORM_FONT_PRELOAD = /[ \t]*<link rel="preload" href="(\/fonts\/[^"]+)" as="font"[^>]*>\n/g;
+
 /** A route chunk plus every chunk it statically imports that the entry has
  *  not already loaded — the set Vite's own preload helper would fetch. */
 function routeChunkUrls(bundle: Rollup.OutputBundle | undefined, source: string): string[] {
@@ -105,6 +109,14 @@ function eventBoot(legacy: boolean, env: Record<string, string>): Plugin {
   const routes: Record<BootRoute, string> = {
     welcome: 'src/components/GuestWelcome.tsx',
     booth: 'src/components/Booth.tsx',
+    wall: 'src/components/Wall.tsx',
+    me: 'src/components/MyPhotos.tsx',
+    upload: 'src/components/UploadToWall.tsx',
+    challenges: 'src/components/ChallengesPage.tsx',
+    home: 'src/pages/beamy/BeamyPage.tsx',
+    login: 'src/pages/auth/Login.tsx',
+    signup: 'src/pages/auth/Signup.tsx',
+    host: 'src/pages/host/HostLayout.tsx',
   };
   return {
     name: 'event-boot',
@@ -113,6 +125,12 @@ function eventBoot(legacy: boolean, env: Record<string, string>): Plugin {
       handler(html, ctx) {
         if (legacy) return html;
         if (!html.includes(BOOT_ANCHOR)) throw new Error('event-boot: index.html no longer has the theme-color meta it anchors on');
+        // The platform's font preloads move into the script, which adds them on
+        // every page EXCEPT an event's: there they are fonts nothing paints
+        // with, downloaded ahead of the page's own code.
+        const platformFonts: string[] = [];
+        const page = html.replace(PLATFORM_FONT_PRELOAD, (_tag, href: string) => { platformFonts.push(href); return ''; });
+        if (platformFonts.length === 0) throw new Error('event-boot: index.html no longer preloads the platform fonts');
         const chunks: Partial<Record<BootRoute, string[]>> = {};
         for (const [k, src] of Object.entries(routes) as [BootRoute, string][]) chunks[k] = routeChunkUrls(ctx.bundle, src);
         const tags =
@@ -121,8 +139,10 @@ function eventBoot(legacy: boolean, env: Record<string, string>): Plugin {
             supabaseUrl: env.VITE_SUPABASE_URL ?? '',
             anonKey: env.VITE_SUPABASE_ANON_KEY ?? '',
             chunks,
+            platformFonts,
+            packs: firstLookPacks((id) => existsSync(path.resolve(process.cwd(), `public/theme-packs/${id}/portrait.webp`))),
           })}</script>`;
-        return html.replace(BOOT_ANCHOR, BOOT_ANCHOR + tags);
+        return page.replace(BOOT_ANCHOR, BOOT_ANCHOR + tags);
       },
     },
   };

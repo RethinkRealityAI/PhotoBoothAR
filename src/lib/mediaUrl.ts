@@ -101,6 +101,27 @@ export function publicObjectPath(
   return key;
 }
 
+/** Widths wall tiles are asked for, in CSS px. A few fixed sizes rather than
+ *  the exact one: turning a phone or resizing a window then reuses the file
+ *  already on the device, and every guest shares the same resized copies. */
+const TILE_WIDTHS = [160, 240, 320, 480, 720] as const;
+
+/**
+ * How wide a wall photo needs to be for a tile in a `cols` × `rows` layout on
+ * this screen. Captures are 9:16 and tiles crop to fill, so a wide tile needs
+ * width and a tall one needs height. `rows` null = tiles are as tall as the
+ * photo (the mosaic). Never above 720, the size every tile used to ask for:
+ * a phone showing two columns was downloading photos five times the size it
+ * drew them.
+ */
+export function wallTileWidth(screenW: number, screenH: number, cols: number, rows: number | null): number {
+  if (!(screenW > 0) || !(cols > 0)) return 720;
+  const byWidth = screenW / cols;
+  const byHeight = rows !== null && rows > 0 && screenH > 0 ? (screenH / rows) * (9 / 16) : 0;
+  const need = Math.max(byWidth, byHeight);
+  return TILE_WIDTHS.find((w) => w >= need) ?? 720;
+}
+
 /**
  * Device-pixel-aware width, capped.
  *

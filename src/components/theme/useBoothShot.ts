@@ -191,9 +191,13 @@ export function useBoothShowcase(max = 6): ShowcaseCard[] {
  *  them anyway (a slow image then paints in place rather than never). */
 const SCREEN_DECODE_TIMEOUT_MS = 3500;
 
-function decodeImage(url: string): Promise<void> {
+/** `shared`: the booth's canvas draws this same picture, and only a CORS
+ *  request can be drawn from. Asking the same way here means one download
+ *  instead of two (BoothViewfinder asks the same way again). */
+function decodeImage(url: string, shared: boolean): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
+    if (shared) img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = () => { img.decode ? img.decode().then(resolve, () => resolve()) : resolve(); };
     img.onerror = () => resolve(); // a broken image must not hold the screen
@@ -225,7 +229,7 @@ export function useBoothScreen(): BoothScreen | null {
     let alive = true;
     const urls = [target.photo, target.frame].filter((u): u is string => typeof u === 'string' && u !== '');
     const timer = setTimeout(() => { if (alive) setShown(target); }, SCREEN_DECODE_TIMEOUT_MS);
-    void Promise.all(urls.map(decodeImage)).then(() => {
+    void Promise.all(urls.map((u) => decodeImage(u, u === target.frame))).then(() => {
       clearTimeout(timer);
       if (alive) setShown(target);
     });

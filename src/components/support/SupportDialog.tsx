@@ -43,6 +43,10 @@ const ICONS: Record<string, LucideIcon> = {
   Bug, CalendarRange, Users, Receipt, ShieldCheck, Sparkles, MessageCircle,
 };
 
+/** Above the app's own crash screen (ErrorBoundary, z-[100]): "Something broke?
+ *  Tell us" opens this from there, and it used to open underneath it. */
+const DIALOG_LAYER = 'z-[110]';
+
 const MAX_SUBJECT = 200;
 const MAX_BODY = 10_000;
 const MAX_SHOT_BYTES = 5 * 1024 * 1024;
@@ -182,7 +186,7 @@ export default function SupportDialog() {
   // words). Legacy single-event builds keep the tick exactly as shipped.
   if (phase === 'sent' && !import.meta.env.VITE_EVENT) {
     return (
-      <Modal title="" onClose={close} maxWidthClass="max-w-md" dismissOnScrim zClass="z-[90]">
+      <Modal title="" onClose={close} maxWidthClass="max-w-md" dismissOnScrim zClass={DIALOG_LAYER}>
         <SupportSentBody emailed={emailed} signedIn={signedIn} refCode={ref} onDone={close} />
       </Modal>
     );
@@ -190,7 +194,7 @@ export default function SupportDialog() {
 
   if (phase === 'sent') {
     return (
-      <Modal title="" onClose={close} maxWidthClass="max-w-md" dismissOnScrim zClass="z-[90]">
+      <Modal title="" onClose={close} maxWidthClass="max-w-md" dismissOnScrim zClass={DIALOG_LAYER}>
         <div className="text-center py-2">
           <div className="mx-auto w-12 h-12 rounded-full bg-emerald-500/15 flex items-center justify-center mb-4">
             <Check className="w-6 h-6 text-emerald-400" />
@@ -226,7 +230,7 @@ export default function SupportDialog() {
       onClose={close}
       maxWidthClass="max-w-lg"
       dismissOnScrim={false}
-      zClass="z-[90]"
+      zClass={DIALOG_LAYER}
     >
       <div className="space-y-5">
         {/* Category pills — pre-ordered by context, one already chosen. */}

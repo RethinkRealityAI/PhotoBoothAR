@@ -39,6 +39,7 @@ import { isPlatformBooth, useViewportLock } from '../lib/boothViewport';
 import { fetchWholeFile, shouldWarmFaceEngine, warmFaceEngineOnce, WARM_START_DELAY_MS } from '../lib/faceEngine/warmup';
 import { readFaceEngineOverride } from '../lib/faceEngine/engineSelect';
 import { track } from '../lib/telemetry';
+import { prefetchRoutesIdle } from '../lib/routePrefetch';
 import AlbumOptIn, { useAlbumOptInEligible } from './booth/AlbumOptIn';
 import ResponsiveSheet from './ui/ResponsiveSheet';
 import type { Post } from '../types';
@@ -100,6 +101,8 @@ function SceneGuestWelcome() {
   // top. Scroll lock here; zoom is locked for every guest page (App.tsx GuestZoomLock).
   useViewportLock(isPlatformBooth(source), false);
   useFaceEngineWarmup(source === 'db');
+  // Then the pages its buttons lead to, once the engine has had its turn.
+  useEffect(() => prefetchRoutesIdle(['booth', 'wall'], 4000), []);
   const {
     wallSettings, fetchWallSettings,
     posts, fetchPosts, prependPost, updatePost, removePost,

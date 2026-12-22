@@ -107,15 +107,16 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
         <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-x-14 gap-y-3 px-5 pt-safe-top pb-safe-bottom [--safe-top:1.25rem] [--safe-bottom:0.75rem] sm:gap-y-5 sm:px-12 lg:flex-row lg:[--safe-top:2rem] lg:[--safe-bottom:1.75rem]">
           {/* ── The name and the room's pulse ── */}
           <div className="flex min-w-0 flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left">
-            {/* The product line beside the event's badge (Dapo, 2026-11-25:
+            {/* On a phone the row stops short of the Replay button in the corner.
+                The product line beside the event's badge (Dapo, 2026-11-25:
                 "much bigger and a little bit more prominent"). */}
-            <motion.div className="flex items-center gap-2.5 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
+            <motion.div className="flex items-center gap-2 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
               {/* The size switch lives on wrappers: an emblem's own display
                   (the generic badge is inline-flex) beat a `hidden` passed in,
                   so both sizes showed side by side on phones. */}
-              <span className="flex shrink-0 sm:hidden"><Emblem size={40} /></span>
+              <span className="flex shrink-0 sm:hidden"><Emblem size={34} /></span>
               <span className="hidden shrink-0 sm:flex"><Emblem size={56} /></span>
-              <span className="whitespace-nowrap text-left font-sans text-[16px] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:text-[22px]">
+              <span className="whitespace-nowrap text-left font-sans text-[clamp(13px,3.9vw,16px)] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:text-[22px]">
                 {BOOTH_KIND}
               </span>
             </motion.div>

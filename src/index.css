@@ -136,17 +136,21 @@ body {
   .ui-btn { font-size: calc(12px * var(--ui-scale)); }
   .ui-chat { font-size: calc(13px * var(--ui-scale)); }
 
-  /* Frosted glass, warm gold-tinted */
+  /* Frosted glass, warm gold-tinted.
+     ORDER MATTERS on every glass rule: `-webkit-backdrop-filter` first, the
+     standard property last. Written the other way round, the build keeps only
+     the prefixed one, and Chrome and Android then draw clear, unreadable
+     glass (this happened until 2026-12-22; src/lib/cssGlass.test.ts guards it). */
   .glass {
     background: rgba(40, 30, 18, 0.35);
-    backdrop-filter: blur(20px) saturate(120%);
     -webkit-backdrop-filter: blur(20px) saturate(120%);
+    backdrop-filter: blur(20px) saturate(120%);
     border: 1px solid rgba(212, 175, 55, 0.14);
   }
   .glass-strong {
     background: rgba(20, 15, 9, 0.62);
-    backdrop-filter: blur(28px) saturate(125%);
     -webkit-backdrop-filter: blur(28px) saturate(125%);
+    backdrop-filter: blur(28px) saturate(125%);
     border: 1px solid rgba(212, 175, 55, 0.18);
   }
 
@@ -159,8 +163,8 @@ body {
       linear-gradient(160deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 42%, rgba(0,0,0,0.14) 100%),
       radial-gradient(130% 100% at 50% 0%, rgba(var(--accent-rgb),0.13), transparent 62%),
       rgba(18, 14, 9, 0.44);
-    backdrop-filter: blur(26px) saturate(190%);
     -webkit-backdrop-filter: blur(26px) saturate(190%);
+    backdrop-filter: blur(26px) saturate(190%);
     border: 1px solid rgba(255,255,255,0.16);
     box-shadow:
       0 12px 48px -12px rgba(0,0,0,0.72),
@@ -252,8 +256,8 @@ body {
       linear-gradient(160deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.03) 40%, rgba(0,0,0,0.16) 100%),
       radial-gradient(120% 100% at 50% 0%, rgba(var(--accent-rgb),0.16), transparent 60%),
       rgba(14, 12, 20, 0.52);
-    backdrop-filter: blur(30px) saturate(190%);
     -webkit-backdrop-filter: blur(30px) saturate(190%);
+    backdrop-filter: blur(30px) saturate(190%);
     border: 1px solid rgba(255,255,255,0.14);
     box-shadow:
       /* contact */      0 2px 6px -1px rgba(0,0,0,0.55),
@@ -918,4 +922,51 @@ select option:disabled {
    `text-sm` utility on those fields. */
 html[data-viewport-lock] :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, select) {
   font-size: 16px;
+}
+
+/* ── Next page on its way (components/ui/RouteProgress) ───────────────────
+   A slim beam in the page's own accent. It waits 140 ms before showing, so an
+   instant page change never flashes it. It is a status, not decoration, so
+   reduced motion slows it to a soft pulse instead of taking it away. */
+.route-beam {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 200;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  margin-top: env(safe-area-inset-top, 0px);
+  animation: bw-boot-in 0.2s ease-out 0.14s both;
+}
+.route-beam > span {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--color-accent, #a5a8ff) 45%, #fff 55%, transparent);
+  box-shadow: 0 0 14px var(--color-accent, #a5a8ff);
+  animation: route-beam 1.1s cubic-bezier(0.45, 0, 0.35, 1) infinite;
+}
+@keyframes route-beam {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
+}
+/* The tab that was tapped: selected at once, breathing until its page is up. */
+.nav-opening > svg { animation: nav-opening 0.9s ease-in-out infinite alternate; }
+@keyframes nav-opening {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0.45; transform: scale(0.88); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-beam > span { transform: none; animation: nav-opening-soft 1.4s ease-in-out infinite alternate; }
+  .nav-opening > svg { animation: nav-opening-soft 1.4s ease-in-out infinite alternate; }
+}
+@keyframes nav-opening-soft { from { opacity: 1; } to { opacity: 0.4; } }
+
+/* Booth on Chrome and Android: no blur over the live camera. These panes sit
+   on a picture that changes 30 times a second, and every blur is redone for
+   every picture. Their tints are dark enough to read without it, and the
+   phones measured so far were measured this way. */
+@supports not (-webkit-backdrop-filter: blur(1px)) {
+  [data-booth] :is(.glass, .glass-strong, .liquid-glass, .liquid-glass-raised) {
+    backdrop-filter: none;
+  }
 }

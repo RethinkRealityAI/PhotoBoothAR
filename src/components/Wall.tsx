@@ -32,7 +32,7 @@
  * choreography (serialising, bounding, coalescing a rush) is decided by the
  * pure queue in lib/wallArrivals.
  */
-import { useEffect, useState, useRef, useCallback, useLayoutEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef, useCallback, useLayoutEffect, useMemo, type ComponentProps } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Columns2, Download, GalleryHorizontal, LayoutDashboard, LayoutGrid, MonitorPlay, Orbit, QrCode, Trash2, Trophy, UserRound, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -48,10 +48,9 @@ import EventBackground from './ui/EventBackground';
 import { Wordmark } from './ui/EventLogo';
 import GuestNav from './ui/GuestNav';
 import ShareButton from './ui/ShareButton';
-import ArrivalBeam from './wall/ArrivalBeam';
+import ArrivalBeam, { warmArrivalBeam } from './wall/ArrivalBeam';
 import MosaicGrid from './wall/MosaicGrid';
-import CarouselView from './wall/CarouselView';
-import { hasWebGL } from './carousel/PhotoCarousel';
+import { hasWebGL } from './carousel/webgl';
 import MarqueeGrid from './wall/MarqueeGrid';
 import SlideshowView from './wall/SlideshowView';
 import LeaderboardView from './wall/LeaderboardView';
@@ -137,6 +136,17 @@ type PlatformView = WallLayout | 'leaderboard' | 'split';
 const PLATFORM_VIEWS: readonly PlatformView[] = ['grid', 'masonry', 'marquee', 'carousel', 'slideshow', 'album', 'leaderboard', 'split'];
 /** Narrower than this, a side panel leaves the wall too thin to read. */
 const SPLIT_MIN_WIDTH = 1024;
+/** The one layout that needs the 3D library: loaded when a wall shows it. */
+const LazyCarouselView = lazy(() => import('./wall/CarouselView'));
+function CarouselView(props: ComponentProps<typeof LazyCarouselView>) {
+  return (
+    <Suspense fallback={<div className="h-full w-full" role="status" aria-label="Loading the carousel" />}>
+      <LazyCarouselView {...props} />
+    </Suspense>
+  );
+}
+/** After the photos are in, before the arrival flight's code is fetched. */
+const WARM_ARRIVAL_MS = 4000;
 /** Split view columns (and rows): 3×3 minimum, more on big screens. */
 type SplitGridCols = 3 | 4 | 5;
 
@@ -414,7 +424,14 @@ export default function Wall() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [projectionMode]);
-
+  // The bar grows when its buttons arrive with the photos ("Save photos").
+  // The observer above only hears of that after the browser has painted, so
+  // the photos would show once in the wrong place and then jump down. This
+  // reads it in the same pass; setting the same number does nothing.
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (el) setHeaderH(el.offsetHeight);
+  });
 
   // ----------------------------------------------------------------
   // Initial data load
@@ -672,10 +689,26 @@ export default function Wall() {
 
   // Coming back from hidden: catch up once, immediately, instead of waiting
   // out a tick — the wall was away, so this is the moment it is most stale.
+  // (Not on the very first load: the whole list is already on its way then.)
   useEffect(() => {
-    if (!visible || preview) return;
+    if (!visible || preview || !useStore.getState().postsLoaded) return;
     void catchUp();
   }, [visible, catchUp, preview]);
+
+  // A photo sent between the first list and the live connection opening would
+  // otherwise wait for the next poll: look once more the moment it opens.
+  useEffect(() => {
+    if (socketStatus !== 'live' || preview || !visibleRef.current || !useStore.getState().postsLoaded) return;
+    void catchUp();
+  }, [socketStatus, catchUp, preview]);
+
+  // The arrival flight's 3D code, once the photos have had the network.
+  const warmArrivals = postsLoaded && !preview;
+  useEffect(() => {
+    if (!warmArrivals) return;
+    const t = setTimeout(warmArrivalBeam, WARM_ARRIVAL_MS);
+    return () => clearTimeout(t);
+  }, [warmArrivals]);
 
   // ----------------------------------------------------------------
   // Projection mode: dim chrome after 4 s of no mouse movement

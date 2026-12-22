@@ -18,6 +18,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Mail, RotateCcw } from 'lucide-react';
+import { endFirstLook } from '../../lib/eventBoot';
 import { reportError, SUPPORT_EMAIL } from '../../lib/errorReport';
 import { redactUrl } from '../../lib/supportModel';
 import { openSupportDialog } from '../../lib/supportStore';
@@ -227,6 +228,7 @@ export default class ErrorBoundary extends Component<Props, State> {
       boundary: this.props.label,
       componentStack: info.componentStack?.slice(0, 2_000) ?? null,
     });
+    if (this.props.fullScreen) endFirstLook();
     this.props.onCatch?.();
   }
 

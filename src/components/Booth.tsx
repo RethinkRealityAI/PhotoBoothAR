@@ -3003,6 +3003,7 @@ export default function Booth() {
   // ── Render ─────────────────────────────────────────────────────────────
   return (
     <div
+      data-booth=""
       className={platformBooth
         // `fixed inset-0` tracks iOS's DYNAMIC viewport (toolbars in or out),
         // where the AppShell's 100vh is the large one; pan-only touch-action

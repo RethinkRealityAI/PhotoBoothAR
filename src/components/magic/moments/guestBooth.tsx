@@ -29,6 +29,7 @@ import ThemePackBackdrop, { hasThemeBackdrop } from '../../theme/ThemePackBackdr
 import type { EventTheme } from '../../../lib/themePacks';
 import type { CameraFailure } from '../../../lib/camera';
 import type { MagicSample } from './types';
+import { STATUS_LINES } from './statusLines';
 
 /* ── Shared bits ─────────────────────────────────────────────────────── */
 
@@ -411,13 +412,6 @@ export function GuestStatusScreen({ magic = kitMagic({ pack: null }), theme, lin
     </div>
   );
 }
-
-/** Beamy's lines for the status screens. */
-export const STATUS_LINES = {
-  ended: 'Thanks for coming! The booth has closed.',
-  notOpen: 'Hang tight! This one isn’t open yet.',
-  notFound: 'Hmm, I can’t find that event.',
-} as const;
 
 /* ── 6 + 7. Empty states ─────────────────────────────────────────────── */
 
