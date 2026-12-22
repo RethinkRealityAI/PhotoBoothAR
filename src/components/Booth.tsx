@@ -623,7 +623,7 @@ export default function Booth() {
     return resolveCameraTuning(window.location.search, store);
   }, [source]);
   const {
-    videoRef, stream, micTrack, ready, error, retry,
+    videoRef, stream, micTrack, ready, error, needsTap, retry,
     facingMode, flipCamera, canFlip, switchFailed,
   // Platform booths with video ask for camera AND microphone in one prompt at
   // entry (Dapo, Nov 24 2026), so switching to video never asks again.
@@ -638,8 +638,8 @@ export default function Booth() {
       // new-microphone-per-camera-open behaviour, for a phone A/B).
       keepMic: source === 'db' && !micReopenForTest,
       tuning: cameraTuning,
-      // Platform: an iPhone's re-open refused right after the background is
-      // asked again before the "Camera Access Required" screen (issue #151).
+      // Platform: an iPhone's refused re-open is asked again once, then the
+      // guest is offered one tap instead of the permission steps (issue #151).
       retryDeniedReopen: source === 'db',
     },
   );
@@ -3203,7 +3203,7 @@ export default function Booth() {
       </AnimatePresence>
 
       {/* ── Error screen ──────────────────────────────────────────────── */}
-      {error && <CameraErrorScreen error={error} onRetry={retry} />}
+      {error && <CameraErrorScreen error={error} needsTap={needsTap} onRetry={retry} />}
 
       {/* ── Camera starting ───────────────────────────────────────────── */}
       {/* Platform: only before the FIRST picture. A flip or a re-open holds the

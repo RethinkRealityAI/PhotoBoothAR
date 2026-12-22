@@ -18,6 +18,8 @@ const IS_LEGACY_BUILD = (((import.meta.env.VITE_EVENT as string | undefined) ?? 
 
 interface Props {
   error: CameraErrorType;
+  /** The camera had already opened here: one tap brings it back (platform only). */
+  needsTap?: boolean;
   onRetry: () => void;
 }
 
@@ -40,7 +42,7 @@ function isIOS(): boolean {
   );
 }
 
-export default function CameraErrorScreen({ error, onRetry }: Props) {
+export default function CameraErrorScreen({ error, needsTap = false, onRetry }: Props) {
   const copy = useStore((s) => s.copy);
   const { basePath, source, config } = useEvent();
   const slug = slugFromBasePath(basePath);
@@ -105,6 +107,7 @@ export default function CameraErrorScreen({ error, onRetry }: Props) {
           ios: isIOS(),
           inApp: typeof navigator !== 'undefined' && isLikelyInAppBrowser(navigator.userAgent),
           noCameraBody: noCameraBody(IS_LEGACY_BUILD),
+          needsTap,
         })}
         magic={themeMagic(config.theme, config.accentHexes)}
         onRetry={onRetry}
