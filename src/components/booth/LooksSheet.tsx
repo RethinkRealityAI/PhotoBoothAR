@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Ban, Check, RefreshCw, Sparkles, X } from 'lucide-react';
+import { LookTileLoading } from './LookLoading';
 import LookThumb, { TAB_ICON } from './LookThumb';
 import { useStore } from '../../store';
 import { isPristine, type DeckSection, type DeckSelection } from '../../lib/boothDeck';
@@ -277,12 +278,7 @@ export default function LooksSheet({
                                   <Check className="h-3 w-3 text-[color:var(--on-accent)]" strokeWidth={3} />
                                 </span>
                               )}
-                              {pending && (
-                                <span
-                                  className={`pointer-events-none absolute inset-0 m-auto h-6 w-6 rounded-full ${reduced ? '' : 'animate-spin'}`}
-                                  style={{ border: '2px solid rgba(255,255,255,0.25)', borderTopColor: 'var(--color-accent)' }}
-                                />
-                              )}
+                              {pending && <LookTileLoading exp={item.exp} size={56} />}
                             </span>
                             <span
                               className="line-clamp-2 w-full font-sans text-[12px] leading-tight"

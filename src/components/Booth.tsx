@@ -169,11 +169,12 @@ import {
   type GestureToast as GestureToastCopy,
 } from '../lib/gestureToggle';
 import GestureToast from './booth/GestureToast';
-import TrackerDownloadPill from './booth/TrackerDownloadPill';
+import LookLoadingPill from './booth/LookLoading';
 import GestureCoach, { GestureButton } from './booth/GestureCoach';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
-import { isModelCached, preloadModel } from '../lib/glbCache';
+import { isModelCached, modelSettled, preloadModel } from '../lib/glbCache';
+import { isModelUrl } from '../lib/lookProgress';
 import {
   detectSwipe, isDoubleTap, cycleIndex, isCrampedLandscape, type PointerSample,
 } from '../lib/boothGestures';
@@ -1427,12 +1428,14 @@ export default function Booth() {
     if (selectionUrls.length === 0) return;
     let alive = true;
     for (const url of selectionUrls) {
-      void warmAsset(url).then(() => {
+      // A model is loaded through the shared cache: one download instead of two,
+      // counted as it arrives (booth/LookLoading) and done once it is parsed.
+      void (source === 'db' && isModelUrl(url) ? modelSettled(url) : warmAsset(url)).then(() => {
         if (alive) setLoadedAssets((prev) => withLoaded(prev, url));
       });
     }
     return () => { alive = false; };
-  }, [selectionUrls]);
+  }, [selectionUrls, source]);
   /** Ids whose assets are still in flight — drives the deck's pending ring. */
   const pendingExperienceIds = useMemo(() => {
     const ids = new Set<string>();
@@ -2226,6 +2229,13 @@ export default function Booth() {
     () => overlayPieces !== undefined && overlayPieces.length > 0 && overlayPieces.every((p) => p.handAnchor !== undefined),
     [overlayPieces],
   );
+  /** pendingExperienceIds, plus a Prop or Paint whose files are here while the
+   *  face tracker it sits on is not: nothing shows on the face yet either way. */
+  const trackerWait = source === 'db' && !worldMode && is3D && !handOnly3D && !trackerReady && !trackerFailed;
+  const lookLoadingIds = useMemo(() => {
+    if (!trackerWait || pieceExp === null || pendingExperienceIds.has(pieceExp.id)) return pendingExperienceIds;
+    return new Set([...pendingExperienceIds, pieceExp.id]);
+  }, [pendingExperienceIds, trackerWait, pieceExp]);
   const [faceHint, setFaceHint] = useState(false);
   useEffect(() => {
     // trackerReady gate: before the landmarker has loaded, "Center your face
@@ -3331,8 +3341,11 @@ export default function Booth() {
             // the screen (camera-app style) and the space left over gathers at
             // the bottom, under the deck, instead of two dead bands top and
             // bottom. From `sm` up it is centred and inset as before.
+            // Clip, not hidden: the stage is wider than a tall phone, and a
+            // hidden box still scrolls sideways (for good) when a button in it
+            // takes focus.
             className={platformBooth
-              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden sm:px-2 sm:pb-1'
+              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden supports-[overflow:clip]:overflow-clip sm:px-2 sm:pb-1'
               : 'flex-1 relative min-h-0 flex items-center justify-center px-2 pb-1'}
             style={{ containerType: 'size' }}
           >
@@ -3658,7 +3671,7 @@ export default function Booth() {
                   )}
                 </AnimatePresence>
                 {source === 'db' && (
-                  <TrackerDownloadPill percent={is3D && !handOnly3D && phase === 'camera' && ready ? faceEngineInfo.downloadPct : null} />
+                  <LookLoadingPill exp={phase === 'camera' && ready && pieceExp !== null && lookLoadingIds.has(pieceExp.id) ? pieceExp : null} />
                 )}
                 <AnimatePresence>
                   {faceHint && (
@@ -3772,7 +3785,7 @@ export default function Booth() {
                 shutter={shutterNode}
                 onHideControls={() => setUiHidden(true)}
                 onFlip={canFlip ? () => { if (!recording) flipOrLeave(); } : undefined}
-                pendingIds={pendingExperienceIds}
+                pendingIds={lookLoadingIds}
                 stripMode={stripMode}
                 stripShots={stripCount}
                 onOpenStripPicker={() => setStripPickerOpen(true)}
@@ -3906,7 +3919,7 @@ export default function Booth() {
           onSelectPaint={handleSelectPaint}
           onSelectScene={handleSelectScene}
           onClearAll={clearAllLooks}
-          pendingIds={pendingExperienceIds}
+          pendingIds={lookLoadingIds}
         />
       )}
       {!lookDeckUi && moreOpen && phase === 'camera' && (
