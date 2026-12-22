@@ -87,6 +87,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-11-27',
       },
       {
+        id: 'slow-wifi',
+        title: 'Made for slow venue wifi',
+        line: 'On weak venue wifi the booth keeps going: 3D props show how far they have loaded, and Frames work straight away.',
+        detail: 'The event’s name and colours appear while the page loads, and a tapped tab lights up at once. First visits still need some connection.',
+        icon: 'zap',
+        added: '2026-12-22',
+      },
+      {
         id: 'frames',
         title: 'Frames',
         line: 'Branded 2D frames around every shot, so the event’s name, colours and logo travel with every photo. Some print each guest’s name.',
@@ -562,7 +570,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-18';
+export const HUB_UPDATED = '2026-12-22';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

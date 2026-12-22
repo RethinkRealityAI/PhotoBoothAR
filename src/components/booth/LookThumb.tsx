@@ -11,14 +11,18 @@
  * (Dapo, Nov 28 2026). A quiet brand-tinted icon shows until the still exists,
  * and stays if it can't be drawn.
  */
+import { transformedUrl } from '../../lib/mediaUrl';
 import { useEffect, useState } from 'react';
 import { Box, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
 import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook } from '../../lib/world/worldLooks';
-import { transformedUrl } from '../../lib/mediaUrl';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
+
+/** Library pictures are 200-350 KB PNGs; a tile is at most ~85 px across, so it asks
+ *  storage for one this wide (~10 KB) and keeps the original for a resize that fails. */
+const TILE_PX = 256;
 
 /** One icon per tab (lib/lookTerms) — chips, sheet headings, fallbacks. */
 export const TAB_ICON: Record<BoothTab, typeof Square> = {
@@ -28,10 +32,6 @@ export const TAB_ICON: Record<BoothTab, typeof Square> = {
   effects: Wand2,
   decor: SprayCan,
 };
-
-/** Library pictures are 200-350 KB PNGs; a tile is at most ~85 px across, so it asks
- *  storage for one this wide (~10 KB) and keeps the original for a resize that fails. */
-const TILE_PX = 256;
 
 /** Fills its (relative, overflow-hidden) parent. */
 export default function LookThumb({ item }: { item: LookItem }) {
