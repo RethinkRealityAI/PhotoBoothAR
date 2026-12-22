@@ -89,7 +89,7 @@ const IMG: Record<string, SalesImage> = {
   'event-foreverwedo': { src: '/events/foreverwedo/frames/island-sunset-thumb.webp', width: 540, height: 960, cutout: false, alt: 'The Island Welcome Frame from Mariba and Philip’s wedding' },
   'event-ollachi': { src: '/events/ollachi/frames/cover-star-v4-thumb.webp', width: 540, height: 960, cutout: false, alt: 'The Cover Star magazine Frame from Ollachi’s 40th' },
   'event-eden': { src: '/events/eden/frames/eden-thumb.webp', width: 540, height: 960, cutout: true, alt: 'The Eden Christmas Beach Party Frame' },
-  'event-voyage': { src: '/events/voyage/frames/halong-thumb.webp', width: 540, height: 960, cutout: true, alt: 'The Ha Long Bay Frame from the Holiday Voyage cruise concept' },
+  'event-voyage': { src: '/events/voyage/frames/dragon-thumb.webp', width: 540, height: 960, cutout: true, alt: 'The dragon Frame for Ha Long Bay from the Holiday Voyage cruise concept' },
 };
 
 /** Key → URL, the plain map the brief asked for. */

@@ -38,6 +38,13 @@ const ENTRIES = [
     href: 'https://polyhaven.com/license',
   },
   {
+    name: 'Poly Haven panoramas',
+    by: 'Poly Haven and its artists',
+    use: 'The 360 degree places in the Scenes tab and behind the Doorway.',
+    licence: 'CC0 1.0 (public domain)',
+    href: 'https://polyhaven.com/license',
+  },
+  {
     name: 'BlenderKit CC0 models',
     by: 'BlenderKit artists',
     use: 'Decorate pieces for weddings, birthdays, the holidays and New Year (gifts, lanterns, cottage, toys, chocolates, gold number balloons and more).',

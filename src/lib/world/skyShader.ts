@@ -17,7 +17,7 @@
 import { SKY_PROBE_H, SKY_PROBE_W, type SkyEffectId } from './skyFx';
 
 const FX_INDEX: Record<SkyEffectId, number> = {
-  golden: 0, stars: 1, aurora: 2, fireworks: 3, lanterns: 4, hearts: 5, names: 6, petals: 7, heartbursts: 8, vows: 9, dragon: 10, harbourshow: 11, newyear: 12,
+  golden: 0, stars: 1, aurora: 2, fireworks: 3, lanterns: 4, hearts: 5, names: 6, petals: 7, heartbursts: 8, vows: 9, dragon: 10, harbourshow: 11, newyear: 12, starwhale: 13, sleigh: 14,
 };
 
 const VERT = `
@@ -617,6 +617,103 @@ const EFFECTS: string[] = [
   keep = 0.0;
   scene = nightGrade(cam) * (1.0 + 0.5 * lum(spill)) + spill * (0.25 + lum(cam)) + goldC * 0.02 * lum(cam);
   `,
+  // 13 Star Whale (uText is the picture of the whale, facing left)
+  `
+  sky = nightSky(d, az, el, uTime) * 0.85;
+  // Two slow ribbons of sea light, so the night feels like deep water.
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float n = fbm(vec2(az * (1.5 + fi) + uTime * 0.03 + fi * 7.0, el * 2.2 - uTime * 0.02));
+    float band = exp(-pow((el - 0.10 - 0.30 * fi - 0.12 * (n - 0.5) * 4.0 * 0.5) * 6.5, 2.0));
+    sky += mix(vec3(0.02, 0.26, 0.34), vec3(0.16, 0.10, 0.42), fi) * band * (0.35 + 0.65 * n) * 0.75;
+  }
+  float seen = 0.0;
+  if (uHasText > 0.5) {
+    float W = 0.50, H = W / uTextAspect;
+    // It hangs in front of the guest, breathing slowly from side to side.
+    vec2 at = vec2(0.045 * sin(uTime * 0.16) + 0.9 * exp(-uTime * 0.75), 0.225 + 0.022 * sin(uTime * 0.31));
+    vec2 p = vec2((az - at.x) * cos(el + uBase), el - at.y);
+    float lean = 0.05 * sin(uTime * 0.31 + 1.2);
+    p = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * p;
+    vec2 tuv = vec2(p.x / W + 0.5, p.y / H + 0.5);
+    // One long swimming wave: still at the head, wide at the flukes.
+    float back = smoothstep(0.30, 1.0, tuv.x);
+    tuv.y -= 0.085 * back * sin(uTime * 1.15 - tuv.x * 3.4);
+    vec2 tc = vec2(tuv.x, 1.0 - tuv.y);
+    float inb = step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
+    vec4 w = texture2D(uText, clamp(tc, 0.0, 1.0)) * inb;
+    vec2 e = smoothstep(vec2(0.0), vec2(0.10), tc) * smoothstep(vec2(0.0), vec2(0.10), 1.0 - tc);
+    vec4 halo = texture2D(uText, clamp(tc, 0.0, 1.0), 5.0) * e.x * e.y;
+    // The stars inside it twinkle, and a pulse of light runs from head to tail.
+    float tw = 0.80 + 0.45 * vnoise(tuv * vec2(60.0, 34.0) + uTime * 1.7);
+    float run = exp(-pow((fract(uTime * 0.13) * 1.6 - 0.3 - tc.x) * 7.0, 2.0));
+    sky += vec3(0.16, 0.42, 1.0) * halo.a * 0.50;
+    sky = mix(sky, w.rgb * (0.92 + 0.34 * run) * mix(1.0, tw, smoothstep(0.55, 0.9, lum(w.rgb))) * 1.12, w.a);
+    // Star dust streaming back off the body.
+    vec2 q = vec2(p.x - uTime * 0.030, p.y + 0.016 * sin(p.x * 16.0 - uTime)) * 66.0;
+    vec2 qc = floor(q);
+    vec2 h = hash22(qc);
+    float mote = smoothstep(0.15, 0.0, length(fract(q) - 0.2 - 0.6 * h)) * step(0.55, h.x) * (0.4 + 0.6 * sin(uTime * (2.0 + 4.0 * h.y) + h.x * 50.0));
+    float wake = smoothstep(-0.20, 0.22, p.x) * smoothstep(0.62, 0.20, p.x) * exp(-pow((p.y - 0.035) * 8.0, 2.0));
+    sky += mix(vec3(0.55, 0.80, 1.0), vec3(0.85, 0.72, 1.0), h.y) * max(mote, 0.0) * wake * (1.0 - w.a) * 1.6;
+    seen = 1.0;
+  }
+  keep = 0.0;
+  scene = nightGrade(cam) + vec3(0.010, 0.030, 0.060) * seen * (0.4 + lum(cam));
+  `,
+  // 14 Santa's Sleigh (uText is the picture of the sleigh, facing left)
+  `
+  sky = nightSky(d, az, el, uTime) * 0.85 + vec3(0.05, 0.035, 0.06) * exp(-max(el, 0.0) * 4.0);
+  // A full moon for it to cross.
+  vec2 mq = vec2((az - 0.045) * cos(el + uBase), el - 0.255);
+  float mr = length(mq) / 0.12;
+  float crater = fbm(mq * 26.0 + 3.0) * 0.55 + fbm(mq * 64.0) * 0.25;
+  vec3 moon = vec3(1.0, 0.955, 0.84) * (0.98 - 0.42 * smoothstep(0.38, 0.62, crater)) * (1.0 - 0.20 * mr * mr);
+  sky += vec3(0.95, 0.86, 0.66) * (exp(-max(mr - 1.0, 0.0) * 2.6) * 0.30 + exp(-max(mr - 1.0, 0.0) * 0.9) * 0.10);
+  sky = mix(sky, moon, smoothstep(1.015, 0.985, mr));
+  // Right to left in an arc: quick at the ends, slow across the moon, then round again.
+  float lap = 13.0;
+  float u = fract((uTime + 2.2) / lap);
+  float s = (u - 0.5) * 2.0;
+  vec2 at = vec2(-(0.26 * s + 0.74 * s * s * s), 0.185 + 0.055 * (1.0 - s * s));
+  float slope = 0.10 * s;
+  vec2 p = vec2((az - at.x) * cos(el + uBase), el - at.y);
+  p = mat2(cos(slope), sin(slope), -sin(slope), cos(slope)) * p;
+  if (uHasText > 0.5) {
+    float W = 0.54, H = W / uTextAspect;
+    vec2 tuv = vec2(p.x / W + 0.5, p.y / H + 0.5);
+    // The team gallops: a bounce that runs back along the reins and dies at the sleigh.
+    tuv.y -= 0.045 * sin(uTime * 7.5 - tuv.x * 15.0) * smoothstep(0.72, 0.20, tuv.x);
+    vec2 tc = vec2(tuv.x, 1.0 - tuv.y);
+    float inb = step(0.0, tc.x) * step(tc.x, 1.0) * step(0.0, tc.y) * step(tc.y, 1.0);
+    vec4 w = texture2D(uText, clamp(tc, 0.0, 1.0)) * inb;
+    vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.20), tc) * smoothstep(vec2(0.0), vec2(0.06, 0.20), 1.0 - tc);
+    float halo = texture2D(uText, clamp(tc, 0.0, 1.0), 5.0).a * e.x * e.y;
+    sky += vec3(1.0, 0.62, 0.20) * halo * 0.22;
+    sky = mix(sky, w.rgb * 1.08, w.a);
+    // Gold dust left hanging behind the runners.
+    float bx = p.x - W * 0.40;
+    float spread = 0.012 + 0.075 * smoothstep(0.0, 0.7, bx);
+    float ty = p.y + 0.040 + 0.020 * sin(bx * 11.0 - uTime * 1.4) * smoothstep(0.0, 0.3, bx);
+    float trail = smoothstep(-0.03, 0.03, bx) * exp(-max(bx, 0.0) * 3.4) * exp(-ty * ty / (spread * spread));
+    sky += vec3(1.0, 0.68, 0.24) * trail * 0.30;
+    vec2 q = vec2(p.x + at.x, p.y + uTime * 0.016) * 85.0;
+    vec2 h = hash22(floor(q));
+    float mote = smoothstep(0.22, 0.0, length(fract(q) - 0.2 - 0.6 * h)) * step(0.30, h.x) * (0.5 + 0.5 * sin(uTime * (4.0 + 7.0 * h.y) + h.x * 50.0));
+    sky += vec3(1.0, 0.86, 0.52) * mote * trail * 2.6;
+  }
+  // Soft snow in three depths.
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float sc = 16.0 + 11.0 * fi;
+    vec2 q = vec2(az + 0.012 * sin(uTime * 0.5 + el * 9.0 + fi), el + uTime * (0.040 - 0.008 * fi)) * sc + fi * 5.7;
+    vec2 h = hash22(floor(q) + fi * 13.0);
+    float flake = smoothstep(0.10 + 0.07 * h.y, 0.0, length(fract(q) - 0.2 - 0.6 * h)) * step(0.45, h.x);
+    sky += vec3(0.88, 0.93, 1.0) * flake * (0.70 - 0.16 * fi);
+  }
+  keep = 0.0;
+  scene = nightGrade(cam) * 1.08 + vec3(0.045, 0.030, 0.012) * (0.3 + lum(cam));
+  `,
 ];
 
 function fragmentSource(fx: number): string {
@@ -761,7 +858,10 @@ export class SkyPass {
     this.b = [b[0], b[1], b[2]];
   }
 
-  /** The words for "Names in Stars": white on transparent, any size. null clears them. */
+  /**
+   * The effect's picture: white words on transparent for a `text` effect, a
+   * colour cut-out for an `image` one. Any size. null clears it.
+   */
   setText(image: HTMLCanvasElement | null): void {
     const gl = this.gl;
     if (image === null) {

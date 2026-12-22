@@ -62,7 +62,7 @@ const NEVER_PREFIXES = ['/ingest/', '/.netlify/', '/sw.js', '/app.webmanifest', 
 
 /** Standalone files worth keeping. Video is absent on purpose: it is fetched
  *  in ranges, and a partial response must never be stored as the whole file. */
-const STATIC_EXT = /\.(?:glb|gltf|bin|task|ktx2|hdr|png|jpe?g|webp|avif|gif|svg|ico|woff2?|css|mp3|m4a|wav|json)$/i;
+const STATIC_EXT = /\.(?:glb|gltf|bin|task|tflite|ktx2|hdr|png|jpe?g|webp|avif|gif|svg|ico|woff2?|css|mp3|m4a|wav|json)$/i;
 
 /** A host's uploaded Looks and event art. Guest photos live in `posts` and are
  *  deliberately not matched: a removed photo must not linger on a device. */

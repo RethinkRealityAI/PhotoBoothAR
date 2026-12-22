@@ -9,6 +9,7 @@ import type { ComponentType } from 'react';
 import type { BoothIntroConfig } from '../lib/boothIntro';
 import type { EventBrief } from '../lib/eventBrief';
 import type { PopupKit } from '../lib/popupKit';
+import type { EventScenes } from '../lib/scenes/sceneSpec';
 import type { EventScene } from '../lib/sceneThemes';
 import type { EventTheme } from '../lib/themePacks';
 import type { TriggerConfig } from '../lib/studio/triggers';
@@ -182,4 +183,7 @@ export interface EventConfig {
   /** Decorate-mode sets switched on for this event (events.config.decor =
    *  { sets: [...] }, lib/decor/library). DB events only; absent = none. */
   decorSets?: string[];
+  /** The Scenes tab for this event (events.config.scenes, lib/scenes/sceneSpec):
+   *  its own places, hidden built-ins, or off. Absent = every built-in scene. */
+  scenes?: EventScenes;
 }

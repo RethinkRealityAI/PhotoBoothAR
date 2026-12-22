@@ -22,7 +22,7 @@
  * passes its own ids (tests).
  */
 
-export type InferenceOwner = 'face' | 'face-blend' | 'hand';
+export type InferenceOwner = 'face' | 'face-blend' | 'hand' | 'person';
 
 export interface InferenceToken {
   /** Frame id of the last claim (NaN = never claimed). */

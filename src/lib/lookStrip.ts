@@ -25,6 +25,7 @@ import type { DeckCategory, DeckOption, DeckSection, DeckSelection } from './boo
 import { BOOTH_TABS, type BoothTab } from './lookTerms';
 import { guestLookTitles } from './lookLabels';
 import { isDecorLook } from './decor/library';
+import { isPortalLook, isSceneLook } from './scenes/sceneSpec';
 
 /** Strip order: the host's own frames lead, generic effects come last. */
 export const LOOK_ORDER: readonly DeckCategory[] = ['frame', 'prop', 'effect'];
@@ -32,15 +33,16 @@ export const LOOK_ORDER: readonly DeckCategory[] = ['frame', 'prop', 'effect'];
 /**
  * The booth SLOTS a look can fill. Face paint arrives in the deck's 3D section
  * (it is a 3d_attachment row) but fills its OWN slot, so a guest can wear a
- * prop and a paint at once.
+ * prop and a paint at once. A scene (what is behind the guest) arrives the
+ * same way and has its own slot too.
  */
-export type LookSlot = DeckCategory | 'paint';
+export type LookSlot = DeckCategory | 'paint' | 'scene';
 
 /** Slot order for announcing a change: same as the strip. */
-export const LOOK_SLOTS: readonly LookSlot[] = ['frame', 'prop', 'paint', 'effect'];
+export const LOOK_SLOTS: readonly LookSlot[] = ['frame', 'scene', 'prop', 'paint', 'effect'];
 
 export interface LookItem extends DeckOption {
-  /** The booth SLOT it fills (one frame + one prop + one paint + one effect). */
+  /** The booth SLOT it fills (one frame + one scene + one prop + one paint + one effect). */
   category: LookSlot;
   /** The TAB a guest finds it under (lib/lookTerms). */
   tab: BoothTab;
@@ -54,7 +56,14 @@ export interface LookItem extends DeckOption {
 
 /** The slot a deck-section look fills. */
 export function lookSlotOf(category: DeckCategory, exp: Experience): LookSlot {
-  return category === 'prop' && isPaintLook(exp) ? 'paint' : category;
+  if (category !== 'prop') return category;
+  if (isBackdropLook(exp)) return 'scene';
+  return isPaintLook(exp) ? 'paint' : 'prop';
+}
+
+/** A place or mood behind the guest, or the doorway into one. */
+function isBackdropLook(exp: Experience): boolean {
+  return isSceneLook(exp) || isPortalLook(exp);
 }
 
 /**
@@ -72,6 +81,7 @@ export function lookTabOf(category: DeckCategory, exp: Experience): BoothTab {
   if (category === 'frame') return 'frames';
   if (category === 'effect') return 'effects';
   if (isDecorLook(exp)) return 'decor';
+  if (isBackdropLook(exp)) return 'scenes';
   return isPaintLook(exp) ? 'paint' : 'props';
 }
 
@@ -108,6 +118,8 @@ export function activeLookIds(strip: readonly LookItem[], sel: DeckSelection): S
   if (sel.attachmentId !== null && strip.some((i) => i.category === 'prop' && i.exp.id === sel.attachmentId)) ids.add(sel.attachmentId);
   const paintId = sel.paintId ?? null;
   if (paintId !== null && strip.some((i) => i.category === 'paint' && i.exp.id === paintId)) ids.add(paintId);
+  const sceneId = sel.sceneId ?? null;
+  if (sceneId !== null && strip.some((i) => i.category === 'scene' && i.exp.id === sceneId)) ids.add(sceneId);
   if (sel.effectId !== 'none') {
     const fx = strip.find((i) => i.category === 'effect' && i.shaderId === sel.effectId);
     if (fx) ids.add(fx.exp.id);
@@ -119,7 +131,8 @@ export type LookAction =
   | { category: 'effect'; shaderId: string; exp: Experience | null }
   | { category: 'frame'; exp: Experience | null }
   | { category: 'prop'; exp: Experience | null }
-  | { category: 'paint'; exp: Experience | null };
+  | { category: 'paint'; exp: Experience | null }
+  | { category: 'scene'; exp: Experience | null };
 
 /**
  * What tapping a tile does: apply it, or — when it is already on — take its
@@ -142,6 +155,7 @@ function idFor(category: LookSlot, strip: readonly LookItem[], sel: DeckSelectio
   if (category === 'frame') return sel.frameId;
   if (category === 'prop') return sel.attachmentId;
   if (category === 'paint') return sel.paintId ?? null;
+  if (category === 'scene') return sel.sceneId ?? null;
   if (sel.effectId === 'none') return null;
   return strip.find((i) => i.category === 'effect' && i.shaderId === sel.effectId)?.exp.id ?? null;
 }
@@ -182,12 +196,13 @@ export function changedLook(
   return removed !== null ? { ...removed, on: false } : null;
 }
 
-/** The booth's four apply callbacks, in the shape both look surfaces share. */
+/** The booth's five apply callbacks, in the shape both look surfaces share. */
 export interface LookHandlers {
   onSelectEffect: (shaderId: string, exp: Experience | null) => void;
   onSelectFrame: (exp: Experience | null) => void;
   onSelectAttachment: (exp: Experience | null) => void;
   onSelectPaint: (exp: Experience | null) => void;
+  onSelectScene: (exp: Experience | null) => void;
 }
 
 /** Route a LookAction to the booth's matching setter. */
@@ -195,6 +210,7 @@ export function runLookAction(action: LookAction, h: LookHandlers): void {
   if (action.category === 'effect') h.onSelectEffect(action.shaderId, action.exp);
   else if (action.category === 'frame') h.onSelectFrame(action.exp);
   else if (action.category === 'paint') h.onSelectPaint(action.exp);
+  else if (action.category === 'scene') h.onSelectScene(action.exp);
   else h.onSelectAttachment(action.exp);
 }
 
@@ -316,6 +332,7 @@ export function shouldShowLookHint(seen: boolean, lookCount: number): boolean {
 /** What each tab's "None" tile says in the "More looks" sheet. */
 export const LOOK_NONE_LABEL: Record<BoothTab, string> = {
   frames: 'No frame',
+  scenes: 'No scene',
   props: 'No prop',
   paint: 'No paint',
   effects: 'No effect',
@@ -340,6 +357,7 @@ export function clearTabAction(tab: BoothTab, strip: readonly LookItem[], sel: D
   if (tab === 'frames') return { category: 'frame', exp: null };
   if (tab === 'effects') return { category: 'effect', shaderId: 'none', exp: null };
   if (tab === 'paint') return { category: 'paint', exp: null };
+  if (tab === 'scenes') return { category: 'scene', exp: null };
   return { category: 'prop', exp: null };
 }
 

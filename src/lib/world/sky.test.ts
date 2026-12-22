@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   SKY_EFFECTS, SKY_EFFECT_IDS, SKY_ONLY_AR_ID, SKY_PROBE_H, SKY_PROBE_W, SKY_TEXT_MAX,
@@ -26,6 +27,9 @@ describe('sky effects: the registry and the Effects slot', () => {
       expect(e.name.length).toBeGreaterThan(3);
       expect(e.blurb.endsWith('.')).toBe(true);
       expect(e.swatch).toHaveLength(2);
+      // One texture carries either the words or the picture, and a picture must ship with the app.
+      expect(e.text !== undefined && e.image !== undefined, e.id).toBe(false);
+      if (e.image) expect(existsSync(`public${e.image}`), e.image).toBe(true);
     }
   });
   it('recognises only real sky shader ids', () => {
@@ -66,9 +70,9 @@ describe('sky effects: the registry and the Effects slot', () => {
     expect(skyWords('vows', '', '#OnlyTag')).toBe('#OnlyTag');
     expect(skyWords('vows', null, null)).toBeNull();
   });
-  it('gives the voyage pack its own three, and writes the year whatever the event is called', () => {
+  it('gives the voyage pack its own set, and writes the year whatever the event is called', () => {
     const ids = (pack: string | null) => skyExperiences([], pack).map((e) => e.id.replace('builtin:shader:sky:', ''));
-    expect(ids('voyage-horizon')).toEqual(['dragon', 'harbourshow', 'newyear', ...ids(null)]);
+    expect(ids('voyage-horizon')).toEqual(['dragon', 'harbourshow', 'newyear', 'starwhale', 'sleigh', ...ids(null)]);
     expect(ids('island-golden-hour')).not.toContain('dragon');
     expect(skyWords('newyear', null, null)).toBe('HELLO 2027');
     expect(skyWords('newyear', 'Solstice Voyage', '#Solstice')).toBe('HELLO 2027');

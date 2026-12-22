@@ -142,6 +142,7 @@ describe('the design registry', () => {
       'wedding-rings', 'gilded-lace', 'hibiscus-bloom',
       'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
       'lotus-garland', 'lantern-festival', 'orchid-vine', 'golden-dragon', 'harbour-neon', 'thai-gold',
+      'blue-porcelain', 'coral-reef', 'midnight-fireworks',
     ]);
     // The registry and the id list agree, in order.
     expect(FACE_PAINT_DESIGNS.map((d) => d.id)).toEqual([...FACE_PAINT_DESIGN_IDS]);

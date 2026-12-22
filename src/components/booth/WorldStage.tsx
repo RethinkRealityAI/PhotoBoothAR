@@ -25,12 +25,16 @@ import {
   CAMERA_HEIGHT_M, createGesture, placementSpot, gestureDown, gestureMove, gestureUp, standeeSize, yawToFace,
   type GestureState,
 } from '../../lib/world/placement';
+import PortalScene, { PORTAL_WIDTH } from './PortalScene';
+import type { SceneWorld } from '../../lib/scenes/sceneSpec';
+import { skyPalette } from '../../lib/world/skyFx';
 import { buildStandeeWalls, gridFromImageData } from '../../lib/world/standeeMesh';
 import { PromiseLru } from '../../lib/world/boardCache';
 import { haptic } from '../../lib/haptics';
 import { useDeckGap } from './useDeckGap';
 import { goodMatch, grabPatch, matchPatch, median, MIN_PATCH_STD, toGray, type Patch } from '../../lib/world/patchTrack';
 import type { WorldSession } from '../../lib/world/xr8World';
+import { askMotionAccess } from '../../lib/world/motionAccess';
 import { easeLight, type Rgb } from '../../lib/world/lightEstimate';
 import type { ResolvedCover } from '../../lib/cover/spec';
 import type { CoverObject } from '../../lib/cover/build3d';
@@ -63,6 +67,8 @@ export const SETTLE_SAMPLES = 12;
 const NO_SENSOR_MS = 1500;
 /** With no sensors, a fixed view: 12° below the horizon. */
 export const STATIC_BETA = 78;
+
+const DOORWAY = { w: PORTAL_WIDTH };
 
 type Phase = 'intro' | 'placing' | 'placed';
 
@@ -455,8 +461,14 @@ class FloorLock {
 /* ------------------------------------------------------------------ */
 
 function WorldScene({
-  store, frameUrl, cover, accent, videoRef, onBoardReady, onBoardError, engine,
+  store, frameUrl, cover, accent, videoRef, onBoardReady, onBoardError, engine, portal, portalOpen, colors, title, onInside,
 }: {
+  portal: SceneWorld | null;
+  /** The doorway stands where it was put: it opens, and can be walked through. */
+  portalOpen: boolean;
+  colors: ReturnType<typeof skyPalette>;
+  title: string;
+  onInside: (inside: boolean) => void;
   store: WorldStore;
   engine: WorldSession | null;
   frameUrl: string;
@@ -471,8 +483,8 @@ function WorldScene({
   const size = useThree((s) => s.size);
   const [board, setBoard] = useState<BoardParts | null>(null);
   const [coverObj, setCoverObj] = useState<CoverObject | null>(null);
-  /** What stands up: the flat board, or a magazine cover. */
-  const stand: { w: number } | null = board ?? coverObj;
+  /** What stands up: a doorway, the flat board, or a magazine cover. */
+  const stand: { w: number } | null = portal ? DOORWAY : board ?? coverObj;
 
   // A magazine cover Frame stands up as the 3D cover (lib/cover/build3d.ts),
   // built on demand so no other booth downloads it.
@@ -499,7 +511,7 @@ function WorldScene({
   // Build the board for the selected Frame. Switching Frames swaps the board
   // in place: size, turn and placement are kept.
   useEffect(() => {
-    if (cover) return;
+    if (cover || portal) return;
     let alive = true;
     let built: BoardParts | null = null;
     buildBoard(frameUrl, gl.capabilities.getMaxAnisotropy())
@@ -514,7 +526,7 @@ function WorldScene({
       alive = false;
       if (built) { built.texture.dispose(); built.walls.dispose(); }
     };
-  }, [frameUrl, cover, gl, onBoardReady, onBoardError]);
+  }, [frameUrl, cover, portal, gl, onBoardReady, onBoardError]);
 
   const shadowTex = useMemo(makeShadowTexture, []);
   const reticleTex = useMemo(() => makeReticleTexture(accent), [accent]);
@@ -568,7 +580,7 @@ function WorldScene({
     camera.updateMatrixWorld();
     store.camPos.copy(camera.position);
     stepScene(dt, now, store.sensors === false || store.samples >= SETTLE_SAMPLES);
-  });
+  }, -1); // before the doorway's own step, which reads this camera (never > 0: that would switch R3F's rendering off)
 
   /** Reticle, placement and floor lock, once the camera is set for this frame. */
   function stepScene(dt: number, now: number, ready: boolean): void {
@@ -579,7 +591,7 @@ function WorldScene({
     hd.scale.setScalar(g.scale);
     // Room light (8th Wall only): the board takes the scene's brightness and a
     // little of its colour, so it stands in the room instead of glowing on it.
-    if (engine) {
+    if (engine && !portal) {
       easeLight(lightNow, engine.light(), dt);
       hd.traverse((o) => {
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -653,8 +665,11 @@ function WorldScene({
       </mesh>
       <group ref={stage} visible={false}>
         <group ref={holder}>
-          {board && <Board board={board} shadowTex={shadowTex} />}
-          {coverObj && <CoverStand cover={coverObj} shadowTex={shadowTex} />}
+          {portal && (
+            <PortalScene world={portal} colors={colors} name={title} engine={engine} open={portalOpen} onReady={onBoardReady} onError={onBoardError} onInside={onInside} />
+          )}
+          {!portal && board && <Board board={board} shadowTex={shadowTex} />}
+          {!portal && coverObj && <CoverStand cover={coverObj} shadowTex={shadowTex} />}
         </group>
       </group>
     </>
@@ -721,6 +736,12 @@ export interface WorldStageProps {
   /** A magazine cover Frame: stands up as the 3D cover instead of the flat board. */
   cover?: ResolvedCover | null;
   frameName: string;
+  /** Stand up a doorway to this place instead of the Frame (lib/scenes, PortalScene). */
+  portal?: SceneWorld | null;
+  /** The event's name, in lights over the doorway. */
+  title?: string;
+  /** The event's two glow colours, for the doorway's light. */
+  accentHexes?: readonly string[];
   /** Event accent colour (reticle). */
   accent: string;
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -752,13 +773,7 @@ export interface WorldStageProps {
   onPlacingChange?: (placing: boolean) => void;
 }
 
-/** Ask for motion access (iPhone). MUST be the first, synchronous thing in a tap. */
-export function askMotionAccess(): void {
-  const DOE = (typeof DeviceOrientationEvent !== 'undefined' ? DeviceOrientationEvent : undefined) as unknown as IOSPermission | undefined;
-  const DME = (typeof DeviceMotionEvent !== 'undefined' ? DeviceMotionEvent : undefined) as unknown as IOSPermission | undefined;
-  try { DOE?.requestPermission?.().catch(() => {}); } catch { /* not iOS */ }
-  try { DME?.requestPermission?.().catch(() => {}); } catch { /* not iOS */ }
-}
+export { askMotionAccess };
 
 /** Re-render when the engine's state changes, and poll its tracking status. */
 export function useEngineState(engine: WorldSession | null) {
@@ -782,10 +797,21 @@ export function useEngineState(engine: WorldSession | null) {
 }
 
 export default function WorldStage({
-  frameUrl, cover = null, frameName, accent, videoRef, maxFps, recording, onExit, layerId = 'booth-world-layer',
+  frameUrl, cover = null, frameName: boardName, portal = null, title = '', accentHexes, accent, videoRef, maxFps, recording, onExit, layerId = 'booth-world-layer',
   engine = null, onStartTap, resumePlacing = false, onPlacingChange,
 }: WorldStageProps) {
   const resumed = resumePlacing && engine === null;
+  const frameName = portal ? 'Your doorway' : boardName;
+  const colors = useMemo(() => skyPalette(accentHexes), [accentHexes]);
+  /** Walked through: 'never', then in or out of the place. */
+  const [visit, setVisit] = useState<'never' | 'in' | 'out'>('never');
+  const [greeted, setGreeted] = useState(false);
+  const onInside = useCallback((inside: boolean) => { haptic('success'); setVisit(inside ? 'in' : 'out'); }, []);
+  useEffect(() => {
+    if (visit !== 'in') return;
+    const t = window.setTimeout(() => setGreeted(true), 5000);
+    return () => window.clearTimeout(t);
+  }, [visit]);
   const store = useMemo<WorldStore>(() => ({
     phase: resumed ? 'placing' : 'intro',
     gesture: createGesture(),
@@ -819,7 +845,7 @@ export default function WorldStage({
   useMotionSensors(store, sensorsOn, setSensorState);
   const onBoardReady = useCallback(() => { setBoardReady(true); setBoardFailed(false); }, []);
   const onBoardError = useCallback(() => setBoardFailed(true), []);
-  useEffect(() => { setBoardReady(false); }, [frameUrl, cover]);
+  useEffect(() => { setBoardReady(false); }, [frameUrl, cover, portal]);
 
   const go = (p: Phase) => { store.phase = p; setPhase(p); };
 
@@ -890,13 +916,17 @@ export default function WorldStage({
   const capped = maxFps > 0;
   const settling = sensorState === null || (sensorState === true && !hasAim && store.samples < SETTLE_SAMPLES);
   const hint = boardFailed
-    ? 'This frame couldn’t load. Try another one.'
+    ? (portal ? 'That place couldn’t load. Try another one.' : 'This frame couldn’t load. Try another one.')
     : engine
       ? (phase === 'placing'
         ? (!eng.live ? 'Starting the camera…'
           : !eng.settled ? 'Hold still a moment, finding the floor…'
-            : hasAim ? 'Tap to place it. Pinch to resize.' : 'Point at the floor and move slowly')
-        : phase === 'placed' && eng.lostTracking ? 'Move your phone slowly so it can see the floor again' : null)
+            : hasAim ? (portal ? 'Tap to open it here' : 'Tap to place it. Pinch to resize.') : 'Point at the floor and move slowly')
+        : phase === 'placed' && eng.lostTracking ? 'Move your phone slowly so it can see the floor again'
+          : phase === 'placed' && portal
+            ? (visit === 'never' ? 'Walk through it, or film a friend stepping in'
+              : visit === 'in' && !greeted ? `You’re in ${portal.name}. Look all around you!` : null)
+            : null)
     : phase === 'placing'
       ? (sensorState === false
         ? 'Motion sensors are off. Tap to place it in front of you.'
@@ -928,6 +958,11 @@ export default function WorldStage({
             onBoardReady={onBoardReady}
             onBoardError={onBoardError}
             engine={engine}
+            portal={portal}
+            portalOpen={phase === 'placed'}
+            colors={colors}
+            title={title}
+            onInside={onInside}
           />
         </Canvas>
       </div>
@@ -1005,7 +1040,7 @@ export default function WorldStage({
                 }`}
               >
                 <LocateFixed className="h-5 w-5" aria-hidden />
-                Place here
+                {portal ? 'Open it here' : 'Place here'}
               </button>
             </div>
           </motion.div>
@@ -1072,10 +1107,12 @@ export default function WorldStage({
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               className="relative w-full max-w-sm rounded-3xl glass-strong border border-gold-400/25 p-5 pb-4 text-center mb-[22%] sm:mb-0"
             >
-              <StandeeGlyph />
-              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">Place it in your space</h2>
+              {portal ? <DoorwayGlyph src={portal.thumb} /> : <StandeeGlyph />}
+              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">{portal ? 'Open a doorway' : 'Place it in your space'}</h2>
               <p className="mt-1.5 font-sans text-sm text-ivory/75 leading-snug">
-                {frameName} becomes a life-size frame you can step into. Point at the floor, tap to place, then pinch or drag to adjust.
+                {portal
+                  ? `${portal.name} is waiting on the other side. Point at the floor, tap to open it, then walk right through.`
+                  : `${frameName} becomes a life-size frame you can step into. Point at the floor, tap to place, then pinch or drag to adjust.`}
               </p>
               <div className="mt-4 flex flex-col gap-2">
                 <button
@@ -1086,7 +1123,7 @@ export default function WorldStage({
                   className="pressable flex min-h-12 items-center justify-center gap-2 rounded-xl bg-foil glow-accent px-6 font-label text-xs uppercase tracking-luxe text-[color:var(--on-accent)] transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Hand className="w-4 h-4" aria-hidden />
-                  {engine !== null && !eng.loaded ? 'Loading…' : 'Start placing'}
+                  {engine !== null && !eng.loaded ? 'Loading…' : portal ? 'Pick a spot' : 'Start placing'}
                 </button>
                 <button
                   type="button"
@@ -1101,6 +1138,19 @@ export default function WorldStage({
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+/** The place, seen through a small arch of light. */
+function DoorwayGlyph({ src }: { src: string }) {
+  return (
+    <div
+      className="mx-auto h-24 w-14 overflow-hidden rounded-t-full"
+      style={{ boxShadow: '0 0 0 2px #fff, 0 0 22px 4px var(--color-accent)' }}
+      aria-hidden
+    >
+      <img src={src} alt="" className="h-full w-full object-cover" />
+    </div>
   );
 }
 
