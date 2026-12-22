@@ -1156,6 +1156,274 @@ void main(){
       { key: 'uBloom', label: 'Glow', min: 0, max: 1.2, step: 0.05, default: 0.5 },
     ],
   },
+
+  {
+    // The sea days and the islands: light falling through clear water, with
+    // caustics and bubbles kept to the sides so faces stay clean.
+    id: 'deep-blue',
+    name: 'Under the Sea',
+    description: 'Clear blue water: sunbeams from above, light rippling at the edges and bubbles rising past.',
+    animated: true,
+    fragment: compose(`
+/* The bright net that sunlight draws through moving water. */
+float caustic(vec2 p, float t){
+  vec2 i = p;
+  float c = 1.0;
+  for (int n = 0; n < 4; n++) {
+    float fn = float(n);
+    float tt = t * (1.0 - 0.28 * fn);
+    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) * 200.0 + 0.001), p.y / (cos(i.y + tt) * 200.0 + 0.001)));
+  }
+  c = 1.17 - pow(c / 4.0, 1.4);
+  return pow(abs(c), 8.0);
+}
+void main(){
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.02, 0.30, min(e.x, e.y * 1.5));
+  // The picture sways, only toward the sides, as if seen through a mask.
+  vec2 sway = vec2(sin(vUv.y * 13.0 + uTime * 1.1), cos(vUv.x * 11.0 - uTime * 0.9)) * 0.006 * edge * uIntensity;
+  vec4 base = texture2D(uTexture, clamp(vUv + sway, 0.0, 1.0));
+  vec3 col = base.rgb;
+  float l = luma(col);
+  // Water takes the red first, and more of it lower down and out at the sides.
+  vec3 sea = mix(vec3(0.10, 0.62, 0.78), vec3(0.02, 0.20, 0.46), smoothstep(0.0, 1.0, vUv.y));
+  float deep = uWarmth * (0.26 + 0.62 * edge);
+  vec3 wet = col * vec3(0.74, 1.00, 1.10) + sea * (0.10 + 0.16 * (1.0 - l));
+  col = mix(col, wet, uWarmth);
+  col = mix(col, sea * (0.30 + 0.95 * l), deep * 0.72);
+  float asp = uResolution.x / uResolution.y;
+  // Sunbeams fanning down from the surface.
+  vec2 s = vec2((vUv.x - 0.42) * asp, vUv.y + 0.28);
+  float ang = atan(s.x, s.y);
+  float shafts = pow(0.5 + 0.5 * sin(ang * 19.0 + uTime * 0.23 + 1.4 * sin(uTime * 0.11)), 3.0) + 0.7 * pow(0.5 + 0.5 * sin(ang * 37.0 - uTime * 0.31), 4.0);
+  col = screenBlend(col, vec3(0.62, 0.97, 1.0) * shafts * smoothstep(0.86, 0.0, vUv.y) * (0.10 + 0.24 * edge) * uIntensity);
+  // Caustics, brightest at the sides and the floor.
+  vec2 cp = mod(vec2(vUv.x * asp, vUv.y) * 11.0, 6.28318) - 250.0;
+  float net = clamp(caustic(cp, uTime * 0.55 + 23.0), 0.0, 1.0);
+  col = screenBlend(col, vec3(0.68, 1.0, 0.98) * net * (0.05 + 0.60 * edge) * uIntensity);
+  // Bubbles climbing the sides, each one a thin bright shell with a glint.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float sc = 6.0 + 4.5 * fk;
+    vec2 q = vec2(vUv.x * asp, vUv.y + uTime * (0.075 + 0.035 * fk)) * sc + fk * 7.3;
+    vec2 id = floor(q);
+    float h = hash21(id + fk * 31.0), h2 = hash21(id + 9.7 + fk);
+    if (h > 0.56) {
+      vec2 f = fract(q) - 0.5;
+      f.x += 0.09 * sin(uTime * (1.2 + h2) + h * 30.0);
+      f -= (vec2(h2, fract(h * 17.0)) - 0.5) * 0.26;
+      float r = 0.07 + 0.17 * h2;
+      float dd = length(f) / r;
+      float shell = smoothstep(0.60, 0.97, dd) * smoothstep(1.06, 0.97, dd);
+      float glint = smoothstep(0.30, 0.0, length(f / r - vec2(-0.38, -0.42)));
+      float body = smoothstep(1.0, 0.0, dd) * 0.10;
+      col = screenBlend(col, vec3(0.84, 1.0, 1.0) * (shell * 0.72 + glint + body) * smoothstep(0.10, 0.75, edge) * uSparkle);
+    }
+  }
+  float v = smoothstep(0.45, 0.95, length((vUv - 0.5) * vec2(1.0, 1.15)));
+  col *= 1.0 - v * uVignette * vec3(0.95, 0.70, 0.52);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Light in the water', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uSparkle', label: 'Bubbles', min: 0, max: 1.2, step: 0.05, default: 0.85 },
+      { key: 'uWarmth', label: 'Depth of blue', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uVignette', label: 'Vignette', min: 0, max: 1, step: 0.05, default: 0.45 },
+    ],
+  },
+
+  {
+    // New Year's Eve in Hong Kong: fireworks going off behind your shoulders
+    // and gold leaf falling, over a warm midnight grade.
+    id: 'midnight-gold',
+    name: 'Midnight Gold',
+    description: 'Fireworks bursting at the sides and gold leaf falling, in warm midnight light.',
+    animated: true,
+    fragment: compose(`
+/* One burst on its own clock: rays with a spark at each tip, drooping as they fade. */
+vec3 burst(vec2 uv, vec2 at, float seed, float period, float asp){
+  float tt = uTime / period + hash11(seed) * 5.0;
+  float n = floor(tt), u = fract(tt);
+  float h = hash11(seed + n * 3.1);
+  vec2 c = at + (vec2(hash11(seed + n * 1.7), hash11(seed + n * 2.3)) - 0.5) * vec2(0.10 * asp, 0.16);
+  vec2 q = uv - c;
+  float grow = 1.0 - exp(-4.6 * u);
+  q.y -= 0.050 * u * u;
+  float R = (0.105 + 0.060 * h) * grow;
+  float r = length(q);
+  if (r > 0.24) return vec3(0.0);
+  float a = atan(q.y, q.x) / 6.28318 + 0.5;
+  float glow = 0.0;
+  for (int ring = 0; ring < 2; ring++) {
+    float m = ring == 0 ? 22.0 : 12.0;
+    float reach = R * (ring == 0 ? 1.0 : 0.58);
+    float j = floor(a * m);
+    float hj = hash21(vec2(j, seed + n + float(ring) * 9.0));
+    float ja = (j + 0.5 + 0.3 * (hj - 0.5)) / m * 6.28318 - 3.14159;
+    vec2 dir = vec2(cos(ja), sin(ja));
+    float al = dot(q, dir), ac = length(q - dir * al);
+    float len = reach * (0.82 + 0.28 * hj);
+    glow += smoothstep(len * 0.25, len, al) * step(al, len) * exp(-ac * ac * 420000.0) * 0.85;
+    vec2 tip = q - dir * len;
+    glow += exp(-dot(tip, tip) * 120000.0) * (u > 0.45 ? 0.45 + 0.55 * sin(uTime * 26.0 + hj * 50.0) : 1.0) * 1.3;
+  }
+  vec3 tint = h < 0.45 ? vec3(1.0, 0.77, 0.34) : h < 0.72 ? vec3(1.0, 0.93, 0.78) : h < 0.86 ? vec3(0.66, 0.60, 1.0) : vec3(1.0, 0.45, 0.52);
+  float fade = pow(1.0 - u, 1.35);
+  return (tint * 1.25 + 0.22) * glow * fade + tint * exp(-r * r * 130.0) * pow(1.0 - u, 3.5) * 0.55;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float l = luma(col);
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.04, 0.32, min(e.x, e.y * 1.4));
+  // Midnight: shadows go blue, highlights go champagne, the sides fall away.
+  vec3 night = mix(col * vec3(0.60, 0.66, 1.02) + vec3(0.010, 0.014, 0.055), col * vec3(1.09, 0.98, 0.82), smoothstep(0.20, 0.72, l));
+  col = mix(col, night, uContrast);
+  col *= 1.0 - 0.52 * edge * uContrast;
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(vUv.x * asp, vUv.y);
+  vec3 sky = vec3(0.0);
+  sky += burst(uv, vec2(0.13 * asp, 0.15), 1.0, 2.7, asp);
+  sky += burst(uv, vec2(0.87 * asp, 0.12), 2.0, 3.1, asp);
+  sky += burst(uv, vec2(0.52 * asp, 0.07), 3.0, 3.7, asp);
+  sky += burst(uv, vec2(0.07 * asp, 0.42), 4.0, 3.4, asp);
+  sky += burst(uv, vec2(0.93 * asp, 0.40), 5.0, 2.9, asp);
+  col = screenBlend(col, clamp(sky, 0.0, 1.0) * uIntensity);
+  // Gold leaf: small flakes tumbling down, catching the light as they turn.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float sc = 13.0 + 8.0 * fk;
+    vec2 q = vec2(uv.x + 0.02 * sin(uTime * 0.6 + uv.y * 5.0 + fk), uv.y - uTime * (0.085 - 0.018 * fk)) * sc + fk * 4.1;
+    vec2 id = floor(q);
+    float h = hash21(id + fk * 17.0), h2 = hash21(id + 5.3 + fk);
+    if (h > 0.60) {
+      vec2 f = fract(q) - 0.5 - (vec2(h2, fract(h * 13.0)) - 0.5) * 0.5;
+      float rot = uTime * (0.8 + 2.0 * h2) + h * 40.0;
+      f = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * f;
+      float turn = sin(uTime * (1.6 + 2.6 * h) + h2 * 20.0);
+      float leaf = smoothstep(1.0, 0.72, max(abs(f.x) / 0.115, abs(f.y) / (0.030 + 0.075 * abs(turn))));
+      vec3 gold = mix(vec3(0.72, 0.43, 0.10), vec3(1.0, 0.90, 0.58), pow(abs(turn), 1.5));
+      float a = leaf * (0.10 + 0.90 * smoothstep(0.0, 0.7, edge)) * uSparkle;
+      col = mix(col, gold, clamp(a, 0.0, 1.0) * 0.92);
+      col = screenBlend(col, vec3(1.0, 0.90, 0.62) * leaf * pow(abs(turn), 14.0) * a * 0.8);
+    }
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Fireworks', min: 0, max: 1.2, step: 0.05, default: 0.95 },
+      { key: 'uSparkle', label: 'Gold leaf', min: 0, max: 1.2, step: 0.05, default: 0.85 },
+      { key: 'uContrast', label: 'Midnight tone', min: 0, max: 1, step: 0.05, default: 0.7 },
+    ],
+  },
+
+  {
+    // A warm shower in Saigon or Bangkok: drops running down the glass at the
+    // sides, each one bending the city lights behind it.
+    id: 'city-rain',
+    name: 'City Rain',
+    description: 'Raindrops running down the glass, with soft city lights glowing behind them.',
+    animated: true,
+    fragment: compose(`
+/* Height of the water on the glass: beads that sit, and drops that run and leave a trail. */
+float water(vec2 uv, float t){
+  float m = 0.0;
+  vec2 g = uv * 15.0;
+  vec2 gi = floor(g);
+  float h = hash21(gi);
+  vec2 gf = fract(g) - 0.5 - (vec2(hash21(gi + 3.1), hash21(gi + 7.7)) - 0.5) * 0.6;
+  float life = fract(t * 0.09 + h * 9.0);
+  m += 0.9 * smoothstep(0.30 * h, 0.0, length(gf * vec2(1.0, 0.86))) * step(0.45, h) * smoothstep(0.0, 0.05, life) * smoothstep(1.0, 0.7, life);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 a = vec2(9.0 + 5.0 * fk, 1.3 + 0.7 * fk);
+    vec2 q = uv * a;
+    float colId = floor(q.x);
+    float ch = hash11(colId * 1.7 + fk * 40.0);
+    q.y -= t * (0.16 + 0.12 * ch) + ch * 9.0;
+    vec2 id = vec2(colId, floor(q.y));
+    vec2 f = vec2(fract(q.x) - 0.5, fract(q.y));
+    float n = hash21(id + fk * 11.0);
+    float wob = sin(uv.y * 22.0 + n * 20.0) * 0.12 * (0.5 - abs(n - 0.5));
+    float x = f.x - (n - 0.5) * 0.5 - wob;
+    float fallT = fract(t * (0.13 + 0.06 * n) + n * 7.0);
+    float y = 0.12 + 0.76 * smoothstep(0.0, 1.0, fallT + 0.12 * sin(fallT * 18.0));
+    vec2 d = vec2(x, (f.y - y) * a.x / a.y);
+    float drop = smoothstep(0.30, 0.0, length(d * vec2(1.0, 0.74)));
+    float trail = smoothstep(0.11, 0.0, abs(x)) * smoothstep(y, y - 0.05, f.y) * smoothstep(y - 0.60, y - 0.05, f.y);
+    float beads = smoothstep(0.16, 0.0, length(vec2(x, fract(f.y * 11.0) - 0.5) * vec2(1.0, 0.35))) * smoothstep(y, y - 0.08, f.y) * smoothstep(y - 0.62, y - 0.1, f.y);
+    m += (drop * 1.2 + trail * 0.30 + beads * 0.45) * step(0.32, n);
+  }
+  return m;
+}
+vec3 blur9(vec2 uv, float radius){
+  vec2 px = radius / uResolution;
+  vec3 acc = texture2D(uTexture, uv).rgb * 0.2;
+  acc += texture2D(uTexture, uv + vec2( px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, 0.0)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0,  px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(0.0, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + px).rgb * 0.1;
+  acc += texture2D(uTexture, uv - px).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(px.x, -px.y)).rgb * 0.1;
+  acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
+  return acc;
+}
+/* Out-of-focus city lights: soft discs in amber, rose and blue. */
+vec3 city(vec2 uv, float asp){
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 2.31 + 1.0), h2 = hash11(fi * 5.77 + 4.0), h3 = hash11(fi * 1.13 + 8.0);
+    float left = mod(fi, 2.0);
+    vec2 c = vec2((left < 0.5 ? h1 * 0.24 : 1.0 - h1 * 0.24) * asp, h2);
+    if (fi > 11.0) c = vec2(h1 * asp, fi > 13.5 ? h2 * 0.10 : 1.0 - h2 * 0.09);
+    float size = 0.030 + 0.045 * h3;
+    float d = length(uv - c) / size;
+    vec3 tint = h3 < 0.45 ? vec3(1.0, 0.62, 0.24) : h3 < 0.70 ? vec3(1.0, 0.30, 0.42) : h3 < 0.88 ? vec3(0.30, 0.66, 1.0) : vec3(0.42, 1.0, 0.72);
+    float disc = smoothstep(1.0, 0.84, d) * 0.42 + smoothstep(0.22, 0.0, abs(d - 0.90)) * 0.20 + exp(-d * d * 0.5) * 0.16;
+    acc += tint * disc * (0.75 + 0.25 * sin(uTime * (0.4 + h1) + fi * 3.0));
+  }
+  return acc;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(vUv.x * asp, vUv.y);
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.05, 0.30, min(e.x, e.y * 1.3));
+  // The slope of the water bends what is behind it.
+  vec2 o = vec2(0.0022, 0.0);
+  float w = water(uv, uTime);
+  vec2 slope = vec2(water(uv + o.xy, uTime) - w, water(uv + o.yx, uTime) - w);
+  float wet = clamp(w, 0.0, 1.0) * edge * uSparkle;
+  vec2 bend = slope * 0.10 * edge * uSparkle;
+  // Mist on the glass at the sides; a drop wipes it clear.
+  float mist = edge * (1.0 - smoothstep(0.05, 0.45, w)) * uFade;
+  vec3 sharp = texture2D(uTexture, clamp(vUv - bend, 0.0, 1.0)).rgb;
+  vec3 soft = blur9(vUv, 9.0) * 0.55 + blur9(vUv, 22.0) * 0.45;
+  vec3 col = mix(sharp, soft, clamp(mist * 1.25, 0.0, 1.0));
+  float l = luma(col);
+  // An evening grade: teal in the shadows, amber on skin.
+  vec3 dusk = mix(col * vec3(0.72, 0.88, 1.06) + vec3(0.0, 0.012, 0.035), col * vec3(1.07, 0.99, 0.87), smoothstep(0.18, 0.66, l));
+  col = mix(col, dusk, uContrast);
+  col *= 1.0 - 0.40 * edge * uContrast;
+  vec3 lights = city(uv - bend * vec2(asp, 1.0) * 1.8, asp);
+  col = screenBlend(col, clamp(lights, 0.0, 1.0) * edge * uIntensity);
+  // Each drop carries a bright rim on its lit side and a dark one below.
+  float lit = clamp((-slope.x - slope.y) * 3.2, -1.0, 1.0);
+  col += (max(lit, 0.0) * vec3(0.92, 0.96, 1.0) * 0.85 + min(lit, 0.0) * 0.28) * wet;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uSparkle', label: 'Rain', min: 0, max: 1.2, step: 0.05, default: 0.95 },
+      { key: 'uIntensity', label: 'City lights', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uFade', label: 'Mist on the glass', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uContrast', label: 'Evening tone', min: 0, max: 1, step: 0.05, default: 0.6 },
+    ],
+  },
 ];
 
 export const SHADER_MAP: Record<string, ShaderDef> = Object.fromEntries(SHADERS.map((s) => [s.id, s]));
