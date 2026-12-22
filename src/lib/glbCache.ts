@@ -109,7 +109,11 @@ export function loadModel(url: string): Promise<THREE.Group> {
     hit = new Promise<THREE.Group>((resolve, reject) => {
       gltfLoader().load(
         url,
-        (g) => resolve(g.scene),
+        (g) => {
+          // Kept with the scene: a character's clips (CharacterStand) come from here.
+          g.scene.animations = g.animations;
+          resolve(g.scene);
+        },
         (e) => setProgress(url, { loaded: e.loaded, total: e.lengthComputable ? e.total : 0 }),
         reject,
       );

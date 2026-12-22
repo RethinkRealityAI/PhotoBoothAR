@@ -38,6 +38,8 @@ import { askMotionAccess } from '../../lib/world/motionAccess';
 import { easeLight, type Rgb } from '../../lib/world/lightEstimate';
 import type { ResolvedCover } from '../../lib/cover/spec';
 import type { CoverObject } from '../../lib/cover/build3d';
+import type { CharacterSpec } from '../../lib/world/character';
+import CharacterStand, { buildCharacter, type CharacterObject } from './CharacterStand';
 
 /* ------------------------------------------------------------------ */
 /* Tunables (URL knobs for phone A/B tests)                            */
@@ -71,6 +73,13 @@ export const STATIC_BETA = 78;
 const DOORWAY = { w: PORTAL_WIDTH };
 
 type Phase = 'intro' | 'placing' | 'placed';
+
+/**
+ * Where the guest put things, kept by the booth across the review screen: the
+ * stage goes away while a photo is looked at, and it must still be standing
+ * there for the next one.
+ */
+export interface WorldSpot { spot: THREE.Vector3; yaw: number; scale: number; turn: number }
 
 /** Shared between the DOM half (buttons, gestures) and the 3D half (per frame). */
 interface WorldStore {
@@ -461,11 +470,17 @@ class FloorLock {
 /* ------------------------------------------------------------------ */
 
 function WorldScene({
-  store, frameUrl, cover, accent, videoRef, onBoardReady, onBoardError, engine, portal, portalOpen, colors, title, onInside,
+  store, frameUrl, cover, character, accent, videoRef, onBoardReady, onBoardError, engine, portal, portalOpen, colors, title, onInside, standing, posing, taps, onLand,
 }: {
+  character: CharacterSpec | null;
+  /** Put back on its spot after the review screen (no second entrance). */
+  standing: boolean;
+  posing: boolean;
+  taps: number;
+  onLand: () => void;
   portal: SceneWorld | null;
   /** The doorway stands where it was put: it opens, and can be walked through. */
-  portalOpen: boolean;
+  portalOpen: boolean; // (a character: it has been put on its spot)
   colors: ReturnType<typeof skyPalette>;
   title: string;
   onInside: (inside: boolean) => void;
@@ -484,7 +499,21 @@ function WorldScene({
   const [board, setBoard] = useState<BoardParts | null>(null);
   const [coverObj, setCoverObj] = useState<CoverObject | null>(null);
   /** What stands up: a doorway, the flat board, or a magazine cover. */
-  const stand: { w: number } | null = portal ? DOORWAY : board ?? coverObj;
+  const [charObj, setCharObj] = useState<CharacterObject | null>(null);
+  const stand: { w: number } | null = portal ? DOORWAY : character ? charObj : board ?? coverObj;
+
+  // A character: its model comes through the shared cache, which owns the GPU
+  // objects, so there is nothing to dispose here.
+  const modelUrl = character?.model ?? null;
+  const tall = character?.height ?? 0;
+  useEffect(() => {
+    if (modelUrl === null) { setCharObj(null); return; }
+    let alive = true;
+    buildCharacter({ model: modelUrl, height: tall })
+      .then((c) => { if (alive) { setCharObj(c); onBoardReady(); } })
+      .catch((e) => { console.warn('[WorldStage] character', e); if (alive) onBoardError(); });
+    return () => { alive = false; };
+  }, [modelUrl, tall, onBoardReady, onBoardError]);
 
   // A magazine cover Frame stands up as the 3D cover (lib/cover/build3d.ts),
   // built on demand so no other booth downloads it.
@@ -511,7 +540,7 @@ function WorldScene({
   // Build the board for the selected Frame. Switching Frames swaps the board
   // in place: size, turn and placement are kept.
   useEffect(() => {
-    if (cover || portal) return;
+    if (cover || portal || modelUrl !== null) { setBoard(null); return; }
     let alive = true;
     let built: BoardParts | null = null;
     buildBoard(frameUrl, gl.capabilities.getMaxAnisotropy())
@@ -526,7 +555,7 @@ function WorldScene({
       alive = false;
       if (built) { built.texture.dispose(); built.walls.dispose(); }
     };
-  }, [frameUrl, cover, portal, gl, onBoardReady, onBoardError]);
+  }, [frameUrl, cover, portal, modelUrl, gl, onBoardReady, onBoardError]);
 
   const shadowTex = useMemo(makeShadowTexture, []);
   const reticleTex = useMemo(() => makeReticleTexture(accent), [accent]);
@@ -668,8 +697,11 @@ function WorldScene({
           {portal && (
             <PortalScene world={portal} colors={colors} name={title} engine={engine} open={portalOpen} onReady={onBoardReady} onError={onBoardError} onInside={onInside} />
           )}
-          {!portal && board && <Board board={board} shadowTex={shadowTex} />}
-          {!portal && coverObj && <CoverStand cover={coverObj} shadowTex={shadowTex} />}
+          {charObj && (
+            <CharacterStand character={charObj} shadowTex={shadowTex} placed={portalOpen} standing={standing} posing={posing} taps={taps} colors={colors} onLand={onLand} />
+          )}
+          {!portal && !character && board && <Board board={board} shadowTex={shadowTex} />}
+          {!portal && !character && coverObj && <CoverStand cover={coverObj} shadowTex={shadowTex} />}
         </group>
       </group>
     </>
@@ -736,6 +768,14 @@ export interface WorldStageProps {
   /** A magazine cover Frame: stands up as the 3D cover instead of the flat board. */
   cover?: ResolvedCover | null;
   frameName: string;
+  /** Stand up an animated character instead of the Frame (lib/world/character.ts). */
+  character?: CharacterSpec | null;
+  /** The booth is counting down to a shot: a character takes its pose. */
+  posing?: boolean;
+  /** A character's picture, on the intro card. */
+  thumb?: string | null;
+  /** Remembers the spot while the stage is away (review screen). A doorway does not use it. */
+  spotRef?: React.MutableRefObject<WorldSpot | null>;
   /** Stand up a doorway to this place instead of the Frame (lib/scenes, PortalScene). */
   portal?: SceneWorld | null;
   /** The event's name, in lights over the doorway. */
@@ -798,9 +838,12 @@ export function useEngineState(engine: WorldSession | null) {
 
 export default function WorldStage({
   frameUrl, cover = null, frameName: boardName, portal = null, title = '', accentHexes, accent, videoRef, maxFps, recording, onExit, layerId = 'booth-world-layer',
-  engine = null, onStartTap, resumePlacing = false, onPlacingChange,
+  engine = null, onStartTap, resumePlacing = false, onPlacingChange, character = null, thumb = null, posing = false, spotRef,
 }: WorldStageProps) {
+  // Back from the review screen: it still stands where the guest put it.
+  const [kept] = useState<WorldSpot | null>(() => (portal === null ? spotRef?.current ?? null : null));
   const resumed = resumePlacing && engine === null;
+  const firstPhase: Phase = kept ? 'placed' : resumed ? 'placing' : 'intro';
   const frameName = portal ? 'Your doorway' : boardName;
   const colors = useMemo(() => skyPalette(accentHexes), [accentHexes]);
   /** Walked through: 'never', then in or out of the place. */
@@ -813,21 +856,21 @@ export default function WorldStage({
     return () => window.clearTimeout(t);
   }, [visit]);
   const store = useMemo<WorldStore>(() => ({
-    phase: resumed ? 'placing' : 'intro',
-    gesture: createGesture(),
+    phase: firstPhase,
+    gesture: createGesture(kept?.scale, kept?.turn),
     history: new OrientationHistory(),
     samples: 0,
     sensors: null,
     aim: null,
-    spot: new THREE.Vector3(),
-    spotYaw: 0,
+    spot: kept?.spot.clone() ?? new THREE.Vector3(),
+    spotYaw: kept?.yaw ?? 0,
     onAimChange: null,
     lockMatched: 0,
     camPos: new THREE.Vector3(0, CAM_H, 0),
   }), []);
   const eng = useEngineState(engine);
-  const [phase, setPhase] = useState<Phase>(resumed ? 'placing' : 'intro');
-  const [sensorsOn, setSensorsOn] = useState(resumed);
+  const [phase, setPhase] = useState<Phase>(firstPhase);
+  const [sensorsOn, setSensorsOn] = useState(resumed || (kept !== null && engine === null));
   const [sensorState, setSensorState] = useState<boolean | null>(null);
   const [hasAim, setHasAim] = useState(false);
   const [boardReady, setBoardReady] = useState(false);
@@ -839,13 +882,18 @@ export default function WorldStage({
   const aboveDeck = deckGap !== null ? `${deckGap}px` : 'calc(var(--stage-bleed-y, 0px) + 17%)';
   const calm = useReducedMotion() ?? false;
   /** Set once the Frame has stood somewhere: placing again is a Move, and can be cancelled. */
-  const [everPlaced, setEverPlaced] = useState(false);
+  const [everPlaced, setEverPlaced] = useState(kept !== null);
+  const [taps, setTaps] = useState(0);
+  /** A character has landed on its spot: say once what a tap does. */
+  const [landed, setLanded] = useState(false);
+  const onLand = useCallback(() => setLanded(true), []);
+  useEffect(() => { setTaps(0); setLanded(false); }, [character?.model]);
 
   useEffect(() => { store.onAimChange = setHasAim; return () => { store.onAimChange = null; }; }, [store]);
   useMotionSensors(store, sensorsOn, setSensorState);
   const onBoardReady = useCallback(() => { setBoardReady(true); setBoardFailed(false); }, []);
   const onBoardError = useCallback(() => setBoardFailed(true), []);
-  useEffect(() => { setBoardReady(false); }, [frameUrl, cover, portal]);
+  useEffect(() => { setBoardReady(false); }, [frameUrl, cover, portal, character?.model]);
 
   const go = (p: Phase) => { store.phase = p; setPhase(p); };
 
@@ -890,6 +938,13 @@ export default function WorldStage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
+  // The spot survives this stage (photo review), size and turn as they are then.
+  useEffect(() => () => {
+    if (!spotRef || portal !== null || store.phase !== 'placed') return;
+    spotRef.current = { spot: store.spot.clone(), yaw: store.spotYaw, scale: store.gesture.scale, turn: store.gesture.yaw };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
   const move = () => { haptic('select'); store.aim = null; go('placing'); };
   /** Placement mode's way out: a Move goes back to where the Frame stood; a first place leaves AR. */
   const cancelPlacing = () => {
@@ -910,29 +965,34 @@ export default function WorldStage({
   };
   const onUp = (e: React.PointerEvent) => {
     e.stopPropagation();
-    if (gestureUp(store.gesture, e.pointerId, performance.now())) place();
+    if (gestureUp(store.gesture, e.pointerId, performance.now())) {
+      if (store.phase === 'placed') setTaps((n) => n + 1); else place();
+    }
   };
 
   const capped = maxFps > 0;
   const settling = sensorState === null || (sensorState === true && !hasAim && store.samples < SETTLE_SAMPLES);
+  const characterHint = landed && taps < 2 && !posing
+    ? (taps === 0 ? `Tap ${frameName} for a move` : `Jump in! With the timer on, ${frameName} poses with you`)
+    : null;
   const hint = boardFailed
-    ? (portal ? 'That place couldn’t load. Try another one.' : 'This frame couldn’t load. Try another one.')
+    ? (portal ? 'That place couldn’t load. Try another one.' : character ? `${frameName} couldn’t load. Check your connection and try again.` : 'This frame couldn’t load. Try another one.')
     : engine
       ? (phase === 'placing'
         ? (!eng.live ? 'Starting the camera…'
           : !eng.settled ? 'Hold still a moment, finding the floor…'
-            : hasAim ? (portal ? 'Tap to open it here' : 'Tap to place it. Pinch to resize.') : 'Point at the floor and move slowly')
+            : hasAim ? (portal ? 'Tap to open it here' : character ? `Tap to bring ${frameName} here` : 'Tap to place it. Pinch to resize.') : 'Point at the floor and move slowly')
         : phase === 'placed' && eng.lostTracking ? 'Move your phone slowly so it can see the floor again'
           : phase === 'placed' && portal
             ? (visit === 'never' ? 'Walk through it, or film a friend stepping in'
               : visit === 'in' && !greeted ? `You’re in ${portal.name}. Look all around you!` : null)
-            : null)
+            : phase === 'placed' && character ? characterHint : null)
     : phase === 'placing'
       ? (sensorState === false
         ? 'Motion sensors are off. Tap to place it in front of you.'
         : settling ? 'Hold still a moment…'
-          : hasAim ? 'Tap to place it. Pinch to resize.' : 'Aim a little further away')
-      : null;
+          : hasAim ? (character ? `Tap to bring ${frameName} here` : 'Tap to place it. Pinch to resize.') : 'Aim a little further away')
+      : phase === 'placed' && character ? characterHint : null;
 
   return (
     <>
@@ -953,6 +1013,11 @@ export default function WorldStage({
             store={store}
             frameUrl={frameUrl}
             cover={cover}
+            character={character}
+            standing={kept !== null}
+            posing={posing}
+            taps={taps}
+            onLand={onLand}
             accent={accent}
             videoRef={videoRef}
             onBoardReady={onBoardReady}
@@ -978,7 +1043,7 @@ export default function WorldStage({
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onLostPointerCapture={onUp}
-          aria-label={phase === 'placing' ? `Tap to place ${frameName}` : `${frameName} placed. Pinch to resize, drag to turn.`}
+          aria-label={phase === 'placing' ? `Tap to place ${frameName}` : `${frameName} placed. ${character ? 'Tap for a move, pinch' : 'Pinch'} to resize, drag to turn.`}
         />
       )}
 
@@ -990,7 +1055,7 @@ export default function WorldStage({
         aria-live="polite"
       >
         <AnimatePresence mode="wait">
-          {hint && !recording && (
+          {hint && !recording && !posing && (
             <motion.div
               key={hint}
               initial={{ opacity: 0, y: -6 }}
@@ -1040,7 +1105,7 @@ export default function WorldStage({
                 }`}
               >
                 <LocateFixed className="h-5 w-5" aria-hidden />
-                {portal ? 'Open it here' : 'Place here'}
+                {portal ? 'Open it here' : character ? 'Stand here' : 'Place here'}
               </button>
             </div>
           </motion.div>
@@ -1064,7 +1129,7 @@ export default function WorldStage({
       {/* Placed: Move sits at the right, just above the Look tab switcher and
           its name/hint pills, off-centre so the shot stays balanced. */}
       <AnimatePresence initial={false}>
-        {phase === 'placed' && !recording && (
+        {phase === 'placed' && !recording && !posing && (
           <motion.button
             key="move"
             type="button"
@@ -1107,11 +1172,13 @@ export default function WorldStage({
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               className="relative w-full max-w-sm rounded-3xl glass-strong border border-gold-400/25 p-5 pb-4 text-center mb-[22%] sm:mb-0"
             >
-              {portal ? <DoorwayGlyph src={portal.thumb} /> : <StandeeGlyph />}
-              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">{portal ? 'Open a doorway' : 'Place it in your space'}</h2>
+              {portal ? <DoorwayGlyph src={portal.thumb} /> : character && thumb ? <img src={thumb} alt="" className="mx-auto h-28 w-28 object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" /> : <StandeeGlyph />}
+              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">{portal ? 'Open a doorway' : character ? `Meet ${frameName}` : 'Place it in your space'}</h2>
               <p className="mt-1.5 font-sans text-sm text-ivory/75 leading-snug">
                 {portal
                   ? `${portal.name} is waiting on the other side. Point at the floor, tap to open it, then walk right through.`
+                  : character
+                    ? `Point at the floor and tap to bring ${frameName} into the room, life-size. Tap again for a move, then jump in for the photo.`
                   : `${frameName} becomes a life-size frame you can step into. Point at the floor, tap to place, then pinch or drag to adjust.`}
               </p>
               <div className="mt-4 flex flex-col gap-2">

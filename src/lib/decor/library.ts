@@ -19,7 +19,7 @@
  * set never shows anywhere it was not switched on.
  */
 import type { Experience } from '../../types';
-import { isWorldLook, worldLookFrameUrl } from '../world/worldLooks';
+import { isWorldLook, worldLookCharacter, worldLookFrameUrl } from '../world/worldLooks';
 import { STANDEE_HEIGHT_M } from '../world/placement';
 
 export interface DecorPiece {
@@ -233,7 +233,7 @@ export function withDecorFrames(catalog: readonly Experience[]): Experience[] {
   const rest: Experience[] = [];
   for (const e of catalog) {
     const url = worldLookFrameUrl(e);
-    if (url === null || !isWorldLook(e)) { rest.push(e); continue; }
+    if (url === null || !isWorldLook(e) || worldLookCharacter(e) !== null) { rest.push(e); continue; }
     const frameId = e.config!.world!.frameId ?? e.id;
     frames.push({
       ...e,
