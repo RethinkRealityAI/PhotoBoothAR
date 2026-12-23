@@ -13,6 +13,7 @@ import { ArrowRight } from 'lucide-react';
 import type { Post } from '../../types';
 import type { EventTheme } from '../../lib/themePacks';
 import type { ScenePageBorder } from '../../lib/sceneThemes';
+import { frontNameTier } from '../../lib/printDeck';
 import EventBackground from '../ui/EventBackground';
 import LiveWallField from './LiveWallField';
 import PageBorder from './PageBorder';
@@ -22,12 +23,10 @@ import '../../styles/frontDoor.css';
 /** The event's name, the largest thing on the page. A long one steps down a
  *  size so it stays within two or three lines. */
 export function frontNameClass(name: string): string {
-  const words = name.trim().split(/\s+/);
-  // One long word ("#ForeverWeDO") cannot wrap, so it counts as a longer name.
-  const n = Math.max(name.trim().length, Math.max(...words.map((w) => w.length)) > 10 ? 21 : 0);
-  return `sc-display mt-1 text-balance break-words font-semibold leading-[0.98] sc-ink lg:mt-3 ${n > 28
+  const tier = frontNameTier(name);
+  return `sc-display mt-1 text-balance break-words font-semibold leading-[0.98] sc-ink lg:mt-3 ${tier === 2
     ? 'max-w-[24ch] text-[clamp(28px,7.8vw,56px)] lg:text-[clamp(34px,min(3.7vw,6.6vh),60px)]'
-    : n > 20
+    : tier === 1
       ? 'max-w-[20ch] text-[clamp(30px,8.6vw,64px)] lg:text-[clamp(38px,min(4.6vw,8vh),76px)]'
       : 'max-w-[16ch] text-[clamp(36px,11vw,84px)] lg:text-[clamp(46px,min(6.2vw,11vh),100px)]'}`;
 }

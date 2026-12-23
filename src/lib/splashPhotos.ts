@@ -2,10 +2,10 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * The honouree's own photos pinned around the welcome page's phone
+ * The honouree's own photos in the welcome page's deck of prints
  * (events.config.splashPhotos): a birthday girl's favourite shots as a
- * polaroid collage, so the page feels like her party before anyone snaps.
- * Pure: no React, no DOM. SplashCollage (components/theme) draws it.
+ * finished prints, so the page feels like her party before anyone snaps.
+ * Pure: no React, no DOM. lib/printDeck deals them.
  */
 import { resolveSceneImageUrl } from './sceneThemes';
 

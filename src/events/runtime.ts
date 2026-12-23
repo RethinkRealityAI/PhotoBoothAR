@@ -165,11 +165,11 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     : {});
   // Guest-page scene (lib/sceneThemes): absent/invalid = today's background.
   const scene = normalizeScene(cfg.scene);
-  // The splash phone's own photo (under the event frame); invalid = default.
+  // The front print's own photo (under the event frame); invalid = default.
   const boothScreen = resolveSceneImageUrl(cfg.boothScreen);
   // The event's own pop-up card kit; anything invalid = stock designs.
   const popupKit = eventPopupKit(cfg.popupKit);
-  // The honouree's photos around the welcome page's phone; none = no collage.
+  // The honouree's photos for the welcome page's deck of prints.
   const splashPhotos = normalizeSplashPhotos(cfg.splashPhotos);
   // Per-file cap on the guest upload page; absent = the default 50 MB.
   const uploadMaxMb = normalizeUploadMaxMb(cfg.uploadMaxMb);
