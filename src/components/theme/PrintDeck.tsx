@@ -17,10 +17,36 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { printSlot, type Print } from '../../lib/printDeck';
+import { printSlot, type Print, type PrintSlot } from '../../lib/printDeck';
 
 const DWELL_MS = 4200;
 const SWIPE_PX = 28;
+
+/** Where each slot rests: the same values as styles/frontDoor.css. */
+const REST: Record<PrintSlot, { transform: string; zIndex: string; opacity: string }> = {
+  front: { transform: 'translateX(0%) rotate(0deg) scale(1)', zIndex: '3', opacity: '1' },
+  right: { transform: 'translateX(41%) rotate(6deg) scale(0.84)', zIndex: '2', opacity: '1' },
+  left: { transform: 'translateX(-41%) rotate(-6deg) scale(0.84)', zIndex: '1', opacity: '1' },
+  back: { transform: 'translateX(0%) rotate(0deg) scale(0.76)', zIndex: '0', opacity: '0' },
+};
+
+/** One turn of the deck, the way a hand does it: the next print is drawn clear
+ *  to the side, and only then goes over the one that was in front. Swapping
+ *  their order while they overlap would make one jump through the other. */
+function turnKeyframes(from: PrintSlot, to: PrintSlot): Keyframe[] {
+  const a = REST[from];
+  const b = REST[to];
+  let clear: string | null = null;
+  if (to === 'front' && from !== 'back') clear = `translateX(${from === 'left' ? -68 : 68}%) rotate(${from === 'left' ? -7 : 7}deg) scale(0.9)`;
+  if (from === 'front' && to !== 'back') clear = `translateX(${to === 'left' ? -24 : 24}%) rotate(${to === 'left' ? -3 : 3}deg) scale(0.92)`;
+  if (!clear) return [{ ...a, zIndex: '0' }, { ...b, zIndex: '0' }];
+  return [
+    { ...a, easing: 'ease-in-out' },
+    { transform: clear, zIndex: a.zIndex, opacity: '1', offset: 0.45 },
+    { transform: clear, zIndex: b.zIndex, opacity: '1', offset: 0.45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    { ...b },
+  ];
+}
 
 /** The biggest 9:16 print the box holds, leaving room for the sides to show. */
 function usePrintWidth() {
@@ -66,6 +92,21 @@ export default function PrintDeck({ prints, to, linkState, onOpen }: {
     return () => window.clearTimeout(t);
   }, [n, active, turns]);
 
+  // Play the turn whenever the front print changes (never on arrival).
+  const deck = useRef<HTMLDivElement>(null);
+  const shown = useRef({ front, n });
+  useLayoutEffect(() => {
+    const was = shown.current;
+    shown.current = { front, n };
+    if (was.n !== n || was.front === front) return;
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 950;
+    deck.current?.querySelectorAll<HTMLElement>('.pd-print').forEach((el, i) => {
+      const from = printSlot(i, was.front, n);
+      const to = printSlot(i, front, n);
+      if (from !== to && typeof el.animate === 'function') el.animate(turnKeyframes(from, to), { duration });
+    });
+  }, [front, n]);
+
   const release = (e: PointerEvent) => {
     const dx = down.current === null ? 0 : e.clientX - down.current;
     down.current = null;
@@ -102,7 +143,7 @@ export default function PrintDeck({ prints, to, linkState, onOpen }: {
       onPointerMove={lean}
       onPointerLeave={rest}
     >
-      <div className="pd-deck" style={{ width, height: Math.round(width * (16 / 9)) }}>
+      <div ref={deck} className="pd-deck" style={{ width, height: Math.round(width * (16 / 9)) }}>
         <span className="pd-glow" />
         {n === 0 && <div className="pd-print pd-wait" data-slot="front" />}
         {prints.map((p, i) => (

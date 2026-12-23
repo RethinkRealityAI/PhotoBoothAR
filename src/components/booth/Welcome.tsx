@@ -99,7 +99,7 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
             <h1 className={frontNameClass(eventName)}>{eventName}</h1>
           </motion.div>
 
-          <div className="relative min-h-[300px] flex-1 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:my-6">
+          <div className="relative min-h-[280px] flex-1 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:my-6">
             <PrintDeck prints={prints} onOpen={onStart} />
           </div>
 

@@ -87,7 +87,6 @@
     0 2px 6px rgba(0, 0, 0, 0.18),
     0 30px 60px -18px rgba(0, 0, 0, 0.62);
   cursor: pointer;
-  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.7s ease;
   -webkit-tap-highlight-color: transparent;
 }
 /* Prints behind the front one sit in its shade (opacity only, no filters). */
@@ -209,7 +208,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-scene-ui] .pd-deck { transform: none; animation: bw-boot-in 0.4s ease-out both; }
-  [data-scene-ui] .pd-print { transition: transform 1.6s ease-in-out, opacity 1s ease; }
   [data-scene-ui] .pd-wait::before { animation: none; opacity: 0; }
   [data-scene-ui] .fd-arrow { transition: none; }
 }
