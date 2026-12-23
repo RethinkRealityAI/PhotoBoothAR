@@ -14,9 +14,8 @@
  * host sees here is what guests get.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Check, ImagePlus, LayoutTemplate, Palette, Pipette, RefreshCw, RotateCcw, Save, Frame as FrameIcon } from 'lucide-react';
+import { Album, Check, ImagePlus, Images, LayoutTemplate, Mail, Palette, Pipette, RefreshCw, RotateCcw, Save, UploadCloud, Frame as FrameIcon } from 'lucide-react';
 import SceneBackdrop from './SceneBackdrop';
-import { Emblem } from '../ui/EventLogo';
 import { ToastProvider, useToast } from '../ui/Toast';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
@@ -38,6 +37,7 @@ import {
   type ScenePalette,
 } from '../../lib/sceneThemes';
 import {
+  BOOTH_SCREEN_FALLBACK,
   draftTone,
   sceneEquals,
   sceneFrameChoices,
@@ -55,7 +55,8 @@ import { effectiveOpeningLookId } from '../../lib/openingLook';
 import type { Post } from '../../types';
 import PageBorder from './PageBorder';
 import LiveWallField from './LiveWallField';
-import BoothViewfinder from './BoothViewfinder';
+import { useStandin } from './useStandin';
+import '../../styles/frontDoor.css';
 import { samplePosts } from '../wall/WallPreview';
 
 /** Photos on the preview's wall (a phone shows about this many). */
@@ -554,9 +555,9 @@ function Swatch({ palette, on, onPick, compact = false }: { palette: ScenePalett
 const NO_FRESH: ReadonlySet<string> = new Set();
 
 /**
- * A miniature of the guest welcome page on the drafted scene, built from the
- * page's own pieces (LiveWallField, BoothViewfinder, PageBorder) drawn at
- * rest, so the host previews what guests get rather than a sketch of it.
+ * A miniature of the guest welcome page on the drafted scene, laid out as the
+ * page is (theme/FrontDoor): the name, a print from the booth, the button and
+ * the bar, at rest, so the host previews what guests get.
  */
 function ScenePreview({ scene, name, photos, frameUrl }: {
   scene: EventScene | undefined;
@@ -568,7 +569,7 @@ function ScenePreview({ scene, name, photos, frameUrl }: {
   const resolved = resolveScene(scene);
   const tone = draftTone(scene);
   const vars = { '--sc-accent': resolved.accent } as CSSProperties;
-  const newest = photos[photos.length - 1];
+  const standin = useStandin();
   return (
     <div
       data-scene-ui={tone}
@@ -576,32 +577,20 @@ function ScenePreview({ scene, name, photos, frameUrl }: {
       className="relative mx-auto aspect-[9/16] w-full max-w-[240px] overflow-hidden rounded-[24px] ring-1 ring-white/20 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]"
     >
       <SceneBackdrop scene={resolved} compact />
-      <LiveWallField photos={photos} fresh={NO_FRESH} still />
+      <LiveWallField photos={photos} fresh={NO_FRESH} still soft />
       {scene?.border && <PageBorder border={scene.border} contained />}
-      <div className="relative flex h-full flex-col px-3.5 pb-3 pt-3.5">
-        <div className="flex items-center gap-1.5">
-          <Emblem size={28} />
-          <span className="truncate font-sans text-[12px] sc-muted">{name}</span>
+      <div className="relative flex h-full flex-col items-center gap-2.5 px-3.5 pb-4 pt-5 text-center">
+        <p className="sc-display line-clamp-2 text-balance text-[22px] font-semibold leading-[1.02] sc-ink">{name}</p>
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center" aria-hidden>
+          <div className="pd-print fd-mini-print">
+            <img src={frameUrl ? standin : BOOTH_SCREEN_FALLBACK} alt="" className="pd-photo" />
+            {frameUrl && <img src={frameUrl} crossOrigin="anonymous" alt="" className="pd-frame" />}
+          </div>
         </div>
-        <span className="sc-chip relative mt-2.5 inline-flex w-max max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[12px] font-semibold">
-          <span className="sc-rim" aria-hidden><span /></span>
-          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--sc-accent)' }} />
-          <span className="truncate">{photos.length > 0 ? 'Guests are snapping' : 'Time to fill the wall'}</span>
+        <span className="vf-cta flex w-full items-center justify-center rounded-full font-sans font-semibold" style={{ minHeight: 30, fontSize: 12 }}>Step into the booth</span>
+        <span className="sc-glass flex w-full justify-around rounded-xl px-2 py-2 sc-ink" aria-hidden>
+          <Images className="h-3.5 w-3.5" /><Album className="h-3.5 w-3.5" /><UploadCloud className="h-3.5 w-3.5" /><Mail className="h-3.5 w-3.5" />
         </span>
-        <p className="sc-display mt-2 line-clamp-2 text-[22px] font-semibold leading-[1.02] sc-ink">{name}</p>
-        {/* Scan to join, right under the name (a QR glyph: the real code is the guest page's). */}
-        <div className="sc-glass relative mt-2 flex items-center gap-2 rounded-[12px] p-1.5 pr-2.5">
-          <span className="sc-rim" aria-hidden><span /></span>
-          <span className="shrink-0 rounded-[6px] bg-white p-1" aria-hidden>
-            <svg viewBox="0 0 21 21" className="h-7 w-7" fill="#1A1740">
-              <path d="M0 0h7v7H0zM2 2v3h3V2zM14 0h7v7h-7zm2 2v3h3V2zM0 14h7v7H0zm2 2v3h3v-3zM9 0h2v2H9zm0 4h3v2H9zm-1 4h2v3H8zm4 0h2v2h-2zm4 1h2v2h-2zm2 3h3v2h-3zm-6 2h2v3h-2zm3 2h3v2h-3zm-4 3h2v2H9zm6 0h2v3h-2zm4-2h2v2h-2zm0 4h2v2h-2z" />
-            </svg>
-          </span>
-          <span className="truncate font-sans text-[12px] font-semibold sc-ink">Scan to join</span>
-        </div>
-        <div className="mt-auto">
-          <BoothViewfinder to="" compact previewUrl={newest?.image_url} frameUrl={frameUrl} />
-        </div>
       </div>
     </div>
   );

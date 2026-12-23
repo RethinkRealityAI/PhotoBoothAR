@@ -13,17 +13,15 @@ import { Link, useLocation } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { Album, Camera, Check, ChevronRight, Images, Link2, Mail, Trophy, UploadCloud } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Emblem } from './ui/EventLogo';
 import EventBackground from './ui/EventBackground';
 import ReportIssueButton from './support/ReportIssueButton';
-import LiveWallField from './theme/LiveWallField';
 import { WALL_FIELD_SAMPLES } from './theme/samplePhotos';
-import BoothViewfinder, { VF_HEIGHT_PER_WIDTH, useFitPhoneWidth } from './theme/BoothViewfinder';
-import PageBorder from './theme/PageBorder';
-import SplashCollage from './theme/SplashCollage';
-import ThemePackBackdrop, { hasThemeBackdrop, useBackdropReplay } from './theme/ThemePackBackdrop';
-import { useBoothScreen } from './theme/useBoothShot';
+import { frontNameClass, FrontBackdrop, FrontBar, FrontCta, type FrontLink } from './theme/FrontDoor';
+import PrintDeck from './theme/PrintDeck';
+import { hasThemeBackdrop, useBackdropReplay } from './theme/ThemePackBackdrop';
+import { usePrintDeck } from './theme/useBoothShot';
 import { useEvent } from '../events/EventContext';
 import { useStore } from '../store';
 import { useEntitlements } from '../lib/entitlements';
@@ -89,15 +87,15 @@ function useFaceEngineWarmup(platformEvent: boolean) {
 }
 
 /**
- * The platform page reads as the event's booth and wall, not a landing page:
- * the whole background is the live photo wall (LiveWallField), the hero is a
- * preview of the booth whose shutter is the way in (BoothViewfinder), and the
- * host may put a border round it all (PageBorder).
+ * The platform page (Dapo, 2026-12-23: "clean, beautiful and more modern"):
+ * the event's name, a deck of prints from its booth, one big button in the
+ * event's colours, and everything else in one quiet bar (phones) or panel
+ * (tablets up). The scene behind is the event's theme, or its live wall kept
+ * far back (theme/FrontDoor).
  */
 function SceneGuestWelcome() {
   const { config, basePath, eventId, source } = useEvent();
   const fromLanding = new URLSearchParams(useLocation().search).get('from') === 'beamy-qr';
-  const { videoEnabled } = useEntitlements();
   // The page scrolls inside its own scroller; pin the DOCUMENT so iOS's
   // 100vh-vs-visible gap can't double-scroll it, and the booth opens from the
   // top. Scroll lock here; zoom is locked for every guest page (App.tsx GuestZoomLock).
@@ -161,33 +159,19 @@ function SceneGuestWelcome() {
   const wallPhotos = useMemo(() => wallFieldPhotos(posts), [posts]);
   // Until the first photo lands the wall shows stand-ins, never bare glass.
   const fieldPhotos = wallPhotos.length > 0 ? wallPhotos : WALL_FIELD_SAMPLES;
-  // The phone shows the event's frame on a stand-in guest (or a finished
-  // look), never a wall photo: the wall behind already shows the room.
-  const screen = useBoothScreen();
-  // Desktop: the phone is exactly as tall as the left column (title to the
-  // last row of cards), so its top and bottom line up with them.
-  const leftRef = useRef<HTMLDivElement>(null);
-  const phoneWidth = useColumnPhoneWidth(leftRef);
-  /** Three lines of the full display size would push the cards under the fold on a laptop. */
-  const longName = config.copy.fullName.trim().length > 20;
-  // Phones and tablets: the phone fills the height left between the name
-  // and the cards, so the page fits one screen.
-  const boxRef = useRef<HTMLDivElement>(null);
-  const fitWidth = useFitPhoneWidth(boxRef);
+  // The hero: finished prints from this event's booth, never a wall photo.
+  const prints = usePrintDeck();
   // The album by email is one row (a sheet holds the form), so the page
   // fits a screen without scrolling (Dapo, 2026-12-12).
   const album = useAlbumOptInEligible();
   const [albumOpen, setAlbumOpen] = useState(false);
 
-  // `short` is the label on a phone, where the cards sit in one row.
-  const actions = [
-    { to: `${basePath}/wall`, icon: Images, title: 'Live photo wall', label: 'Live photo wall', short: 'Live wall' },
-    // Short titles so no card wraps (aria-label below says the full thing).
-    { to: `${basePath}/me`, icon: Album, title: 'My photos', label: videoEnabled ? 'My photos and videos' : 'My photos', short: 'My photos' },
-    { to: `${basePath}/upload`, icon: UploadCloud, title: 'Share a photo', label: 'Share a photo', short: 'Upload' },
-    ...(hasChallenges ? [{ to: `${basePath}/challenges`, icon: Trophy, title: 'Challenges', label: 'Photo challenges', short: 'Challenges' }] : []),
+  const links: FrontLink[] = [
+    { icon: Images, short: 'Live wall', title: 'Live photo wall', to: `${basePath}/wall` },
+    { icon: Album, short: 'My photos', title: 'My photos', to: `${basePath}/me` },
+    { icon: UploadCloud, short: 'Upload', title: 'Share a photo', to: `${basePath}/upload` },
+    ...(hasChallenges ? [{ icon: Trophy, short: 'Challenges', title: 'Photo challenges', to: `${basePath}/challenges` }] : []),
   ];
-  const iconStyle = { background: 'color-mix(in srgb, var(--sc-accent) 18%, transparent)', color: 'var(--sc-accent)' };
 
   // The QR's companion: copy the page link. navigator.clipboard is undefined
   // outside a secure context and writeText rejects when the page is not
@@ -204,29 +188,6 @@ function SceneGuestWelcome() {
     clip.writeText(eventUrl).then(() => setCopyState('copied'), () => setCopyState('failed'));
   };
 
-  // Tablets and up: the QR stands beside the cards. Never on a phone: the
-  // guest is already holding the device the QR would open.
-  const scanToJoin = (
-    <div className="sc-glass relative hidden shrink-0 flex-col items-center gap-2 rounded-[22px] p-3 sm:flex">
-      <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-3.4s' }}><span /></span>
-      <p className="font-sans text-[14px] font-semibold sc-ink lg:text-[15px]">Scan to join</p>
-      <div className="rounded-[14px] bg-white p-2">
-        {/* Sized in CSS (the SVG scales from its viewBox): on desktop it
-            grows with the screen height to fill the column (Dapo, 2026-12-13). */}
-        <QRCodeSVG value={eventUrl} size={120} className="block h-auto w-[132px] lg:w-[clamp(120px,calc(100dvh-600px),280px)]" bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
-      </div>
-      <button
-        type="button"
-        onClick={copyLink}
-        className="sc-chip pressable inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-3 font-sans text-[13px] font-medium"
-      >
-        {copyState === 'copied' ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
-        {copyState === 'copied' ? 'Link copied' : 'Copy link'}
-      </button>
-      <span className="sr-only" aria-live="polite">{copyState === 'copied' ? 'Link copied' : ''}</span>
-    </div>
-  );
-
   return (
     <>
     <div
@@ -234,140 +195,85 @@ function SceneGuestWelcome() {
       style={vars}
       className="absolute inset-0 overflow-y-auto overflow-x-hidden bg-noir-900"
     >
-      {theme ? (
-        // The pack's scene stays put while the page scrolls over it.
-        <>
-          <div className="pointer-events-none fixed inset-0 z-0">
-            <ThemePackBackdrop key={backdrop.key} theme={theme} intro fullMotion={backdrop.fullMotion} />
-          </div>
-          {backdrop.chip('fixed right-4 top-[calc(env(safe-area-inset-top)+14px)] z-30')}
-        </>
-      ) : (
-        <>
-          <EventBackground density={40} sparkle={0.6} />
-          {/* The wall stays put while the page scrolls over it. */}
-          <div className="pointer-events-none fixed inset-0 z-0">
-            <LiveWallField photos={fieldPhotos} fresh={fresh} />
-          </div>
-          {config.scene?.border && <PageBorder border={config.scene.border} />}
-        </>
-      )}
-      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 sm:px-8 pt-safe-top [--safe-top:1rem] pb-safe-bottom [--safe-bottom:0.75rem] lg:[--safe-top:1.25rem] lg:[--safe-bottom:1rem]">
+      <FrontBackdrop theme={theme} replay={backdrop} border={config.scene?.border} photos={fieldPhotos} fresh={fresh} />
+      {theme && backdrop.chip('fd-replay fixed right-2 top-[calc(env(safe-area-inset-top)+4px)] z-30')}
+      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 sm:px-8 pt-safe-top [--safe-top:1.25rem] pb-safe-bottom [--safe-bottom:0.75rem] lg:[--safe-top:1.5rem] lg:[--safe-bottom:1rem]">
 
         {(fromLanding || isPrivateTry(eventId)) && (
-          <p role="status" className="sc-glass mt-1 rounded-2xl px-4 py-2.5 text-center font-sans text-[13px] leading-snug sc-ink lg:mt-5 lg:text-[14px]">
+          <p role="status" className="sc-glass mb-3 rounded-2xl px-4 py-2.5 text-center font-sans text-[13px] leading-snug sc-ink lg:text-[14px]">
             {fromLanding ? 'Oh, you scanned it for real. Thanks for trying it out! ' : ''}
             Step into the booth, then watch your shot land on the wall. It’s private: only you see your photos, and they stay on this phone.
           </p>
         )}
 
-        {/* Phones: name, phone, one row of cards, all on one screen (the
-            phone takes whatever height is left). Desktop: the left column
-            (name, QR + cards, album) and the phone, matched in height
-            (useColumnPhoneWidth). */}
-        <main className="flex flex-1 flex-col gap-2.5 pb-1.5 pt-0.5 sm:gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-14 lg:py-5">
-          <div ref={leftRef} className="contents lg:relative lg:z-20 lg:flex lg:min-h-[min(calc(100dvh-176px),760px)] lg:min-w-0 lg:max-w-[700px] lg:flex-1 lg:flex-col lg:justify-between lg:gap-8">
-          {/* ── Hero: the name first ── */}
-          <section className="order-1 flex min-w-0 flex-col items-center text-center animate-rise-in lg:items-start lg:text-left">
+        {/* Phones: name, prints (whatever height is left), the button, one
+            bar. Desktop: the words, the button and the panel beside the
+            prints. One screen either way, nothing to scroll. */}
+        <main className="flex flex-1 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:grid-rows-[1fr_auto_auto_1fr] lg:gap-x-12 lg:gap-y-0">
+          <section className="fd-name flex min-w-0 flex-col items-center text-center animate-rise-in lg:col-start-1 lg:row-start-2 lg:items-start lg:text-left">
             {/* What this is, before anything else: a virtual booth on the
                 guest's own phone, not a physical one (Dapo, 2026-11-25). */}
-            <p className="mb-1 font-sans text-[13px] font-semibold tracking-[0.01em] sc-ink [@media(max-height:680px)]:hidden sm:text-[16px] lg:mb-3 lg:text-[17px]">{BOOTH_KIND}</p>
-            <h1 className={`sc-display max-w-[16ch] text-balance text-[clamp(34px,10vw,92px)] font-semibold leading-[0.98] sc-ink break-words ${longName ? 'lg:text-[clamp(40px,min(4.8vw,7.6vh),80px)]' : 'lg:text-[clamp(44px,min(6vw,9.5vh),92px)]'}`}>
-              {config.copy.fullName}
-            </h1>
+            <p className="font-sans text-[13px] font-medium sc-muted [@media(max-height:680px)]:hidden sm:text-[16px] lg:text-[18px]">{BOOTH_KIND}</p>
+            <h1 className={frontNameClass(config.copy.fullName)}>{config.copy.fullName}</h1>
             {config.copy.tagline && (
-              <p className="sc-tagline mt-1.5 line-clamp-2 max-w-[44ch] text-balance font-sans text-[15px] leading-snug sc-muted sm:text-[17px] lg:mt-3 lg:text-[clamp(16px,1.45vw,20px)]">{config.copy.tagline}</p>
+              <p className="sc-tagline mt-2 line-clamp-2 max-w-[44ch] text-balance font-sans text-[15px] leading-snug sc-muted sm:text-[17px] lg:mt-4 lg:text-[clamp(16px,1.45vw,20px)]">{config.copy.tagline}</p>
             )}
           </section>
 
-          <section className="order-3 flex w-full min-w-0 flex-col gap-2.5 animate-rise-in sm:mx-auto sm:max-w-[620px] lg:mx-0 lg:max-w-none lg:gap-3">
-            <div className="flex items-stretch gap-3 lg:gap-4">
-              {scanToJoin}
-              <nav aria-label="More to do here" className={`grid min-w-0 flex-1 gap-2 sm:auto-rows-fr sm:grid-cols-1 sm:gap-2.5 lg:gap-3 ${TILE_COLS[actions.length + (album.eligible ? 1 : 0)] ?? 'grid-cols-4'}`}>
-                {actions.map((a, i) => (
-                  <Link
-                    key={a.to}
-                    to={a.to}
-                    aria-label={a.label}
-                    className={TILE}
-                  >
-                    <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: `-${(i * 1.7).toFixed(1)}s` }}><span /></span>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10 lg:h-11 lg:w-11" style={iconStyle}>
-                      <a.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
-                    </span>
-                    <span className="whitespace-nowrap font-sans text-[11px] font-semibold leading-tight sc-ink sm:hidden">{a.short}</span>
-                    <span className="hidden min-w-0 flex-1 whitespace-nowrap font-sans text-[15px] font-semibold leading-tight tracking-[0.005em] sc-ink sm:block lg:text-[17px]">{a.title}</span>
-                    <ChevronRight className="hidden h-4 w-4 shrink-0 sc-faint transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden />
-                  </Link>
-                ))}
-                {/* Phones: the album is one more tile in the row. */}
-                {album.eligible && (
-                  <button type="button" onClick={() => setAlbumOpen(true)} aria-label="Get every photo by email" className={`${TILE} sm:hidden`}>
-                    <span className="sc-rim" aria-hidden style={{ ['--rim-d' as string]: '-5.1s' }}><span /></span>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={iconStyle}>
-                      <Mail className="h-4 w-4" aria-hidden />
-                    </span>
-                    <span className="whitespace-nowrap font-sans text-[11px] font-semibold leading-tight sc-ink">Get album</span>
-                  </button>
-                )}
-              </nav>
-            </div>
-            {copyState === 'failed' && (
-              <p className="select-all break-all font-sans text-[12px] leading-snug sc-muted">{eventUrl}</p>
-            )}
-            {/* Tablets and up: the album form itself, in one row (there is
-                room; Dapo, 2026-12-13). Phones use the tile and a sheet. */}
-            {album.eligible && (
-              <div className="hidden sm:block">
-                <AlbumOptIn surface="welcome" look="scene" inline className="w-full" />
-              </div>
-            )}
-          </section>
+          <div className="relative min-h-[215px] flex-1 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:my-4">
+            <PrintDeck prints={prints} to={`${basePath}/booth`} linkState={FROM_WELCOME_STATE} />
           </div>
 
-          {/* ── The booth, previewed. On phones and tablets the box takes the
-              height left over and the phone fits inside it (container
-              units); on desktop the column's height sets its width. ── */}
-          <div
-            ref={boxRef}
-            className="relative order-2 min-h-[372px] [@media(max-height:680px)]:min-h-[330px] min-w-0 flex-1 animate-rise-in lg:min-h-0 lg:flex-none lg:shrink-0 lg:self-start"
-            style={phoneWidth ? { width: phoneWidth } : undefined}
-          >
-            {/* Out of flow below desktop, so the box's height is the space
-                left over, never the phone's own. */}
-            <div className="absolute inset-0 flex items-center justify-center lg:static">
-            {config.splashPhotos && config.splashPhotos.length > 0 ? (
-              // The honouree's own photos pinned around the phone.
-              <div className="relative w-[min(80vw,340px)] lg:w-full" style={fitWidth ? { width: fitWidth } : undefined}>
-                <SplashCollage photos={config.splashPhotos} />
-                <div className="relative z-10">
-                  <BoothViewfinder
-                    to={`${basePath}/booth`}
-                    linkState={FROM_WELCOME_STATE}
-                    frameUrl={screen?.frame}
-                    previewUrl={screen?.photo}
-                    widthClass="w-full"
-                  />
-                </div>
-              </div>
-            ) : (
-            <BoothViewfinder
-              to={`${basePath}/booth`}
-              // The booth skips its own "Step inside" splash for this tap,
-              // so the camera line that splash carried is in the footer.
-              linkState={FROM_WELCOME_STATE}
-              frameUrl={screen?.frame}
-              previewUrl={screen?.photo}
-              widthClass="w-[min(80vw,340px)] lg:w-full"
-              style={fitWidth ? { width: fitWidth } : undefined}
+          <section className="mx-auto flex w-full max-w-[640px] flex-col gap-3 animate-rise-in lg:col-start-1 lg:row-start-3 lg:mx-0 lg:mt-[clamp(18px,3.6vh,36px)] lg:gap-[clamp(14px,2.4vh,24px)]">
+            {/* The booth skips its own "Step inside" splash for this tap, so
+                the camera line that splash carries is in the footer here. */}
+            <FrontCta to={`${basePath}/booth`} linkState={FROM_WELCOME_STATE}>Step into the booth</FrontCta>
+
+            {/* Phones: everything else in one bar; the album opens a sheet. */}
+            <FrontBar
+              phoneOnly
+              links={album.eligible ? [...links, { icon: Mail, short: 'Album', title: 'Get every photo by email', onClick: () => setAlbumOpen(true) }] : links}
             />
-            )}
-            </div>
-          </div>
 
+            {/* Tablets and up: one panel. The code is for the phones in the
+                room, so it never shows on a phone. */}
+            <div className="sc-glass fd-panel hidden sm:block">
+              <div className="flex items-stretch gap-5">
+                <div className="flex shrink-0 flex-col items-center gap-1">
+                  <div className="rounded-[16px] bg-white p-2.5">
+                    {/* Sized in CSS (the SVG scales from its viewBox): it
+                        grows with the screen height (Dapo, 2026-12-13). */}
+                    <QRCodeSVG value={eventUrl} size={132} className="block h-auto w-[148px] lg:w-[clamp(112px,calc(100dvh-740px),240px)]" bgColor="#FFFFFF" fgColor={theme ? (config.themeVars?.['--color-brand-bg'] ?? '#1A1740') : '#1A1740'} level="M" title="QR code for this event page" />
+                  </div>
+                  <button type="button" onClick={copyLink} className="fd-copy pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 font-sans text-[14px] font-medium sc-ink">
+                    {copyState === 'copied' ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
+                    {copyState === 'copied' ? 'Link copied' : 'Scan or copy link'}
+                  </button>
+                  <span className="sr-only" aria-live="polite">{copyState === 'copied' ? 'Link copied' : ''}</span>
+                </div>
+                <nav aria-label="More to do here" className="flex min-w-0 flex-1 flex-col">
+                  {links.map((l) => (
+                    <Link key={l.short} to={l.to ?? ''} className="fd-row pressable">
+                      <l.icon aria-hidden />
+                      <span className="truncate">{l.title}</span>
+                      <ChevronRight aria-hidden />
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+              {copyState === 'failed' && (
+                <p className="mt-2 select-all break-all font-sans text-[12px] leading-snug sc-muted">{eventUrl}</p>
+              )}
+              {album.eligible && (
+                <div className="fd-album mt-3 border-t border-[color:var(--sc-hair)] pt-4">
+                  <AlbumOptIn surface="welcome" look="scene" inline className="w-full" />
+                </div>
+              )}
+            </div>
+          </section>
         </main>
 
-        <footer className="flex items-center gap-3 lg:justify-between lg:gap-8">
+        <footer className="mt-3 flex items-center gap-2 lg:mt-2 lg:justify-between lg:gap-8">
           <div className="min-w-0 flex-1 lg:max-w-[760px] [&_p]:max-w-none [&_p]:text-[11px] [&_p]:leading-snug sm:[&_p]:text-[12px] sm:[&_p]:leading-relaxed">
             <PrivacyLine />
           </div>
@@ -402,47 +308,6 @@ function SceneGuestWelcome() {
       </div>
     </>
   );
-}
-
-/** The action cards: a row of tiles on a phone, a list beside the QR from sm. */
-const TILE =
-  'sc-glass sc-card group flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-center sm:min-h-[64px] sm:flex-row sm:justify-start sm:gap-3 sm:px-4 sm:py-3 sm:text-left';
-/** Literal classes (Tailwind only sees whole strings), by tile count. */
-const TILE_COLS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
-
-/** Phone outer width (px) whose height equals the measured column's, on
- *  desktop only (undefined on narrower screens, where CSS sizes it). The
- *  device's height is VF_HEIGHT_PER_WIDTH times its width. */
-const DESKTOP_MQ = '(min-width: 1024px)';
-/** Page padding above the phone (1.25rem safe top + 1.25rem) plus the same again below. */
-const DESKTOP_PHONE_MARGIN = 72;
-function useColumnPhoneWidth(ref: RefObject<HTMLDivElement | null>): number | undefined {
-  const [width, setWidth] = useState<number | undefined>(undefined);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return;
-    const mq = window.matchMedia(DESKTOP_MQ);
-    const measure = () => {
-      if (!mq.matches) { setWidth(undefined); return; }
-      const h = el.getBoundingClientRect().height;
-      if (h <= 0) return;
-      // A long name makes the column taller than the window; the phone never
-      // follows it past the fold, because its last line is the booth button.
-      const room = window.innerHeight - DESKTOP_PHONE_MARGIN;
-      setWidth(Math.round(Math.min(h, Math.max(room, 420)) / VF_HEIGHT_PER_WIDTH));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    mq.addEventListener('change', measure);
-    return () => {
-      ro.disconnect();
-      mq.removeEventListener('change', measure);
-      window.removeEventListener('resize', measure);
-    };
-  }, [ref]);
-  return width;
 }
 
 function LegacyGuestWelcome() {

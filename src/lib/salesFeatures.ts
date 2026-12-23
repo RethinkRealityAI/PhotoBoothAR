@@ -495,7 +495,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'welcome',
         title: 'Branded welcome page',
-        line: 'Each event gets its own welcome page in its colours, the first thing guests see after the QR code.',
+        line: 'Each event gets its own welcome page: its colours, its name, and a stack of photos wearing its own Frames.',
         icon: 'qr',
         image: 'setup-welcome',
       },
@@ -560,7 +560,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'guest-of-honour',
         title: 'Starring the guest of honour',
         line: 'We build the booth around the person being celebrated: their own photos on the welcome page, their words as 3D Props.',
-        detail: 'Examples: a 35th with her photos as polaroids round the welcome page, a 40th with her book quotes in 3D, “Be the Bride” face cut-outs at a wedding.',
+        detail: 'Examples: a 35th with her photos in her own Frames on the welcome page, a 40th with her book quotes in 3D, “Be the Bride” face cut-outs at a wedding.',
         icon: 'crown',
         tag: 'Done for you',
         added: '2026-12-16',
@@ -605,7 +605,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-22';
+export const HUB_UPDATED = '2026-12-23';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

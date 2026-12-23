@@ -1,0 +1,86 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * What the front door's deck of prints holds (welcome page and booth splash,
+ * components/theme/PrintDeck): finished photos from THIS event's booth, the
+ * opening Look first. Never a guest's photo from the wall (Dapo, 2026-11-23).
+ *
+ * Pure: no React, no DOM.
+ */
+import type { Experience } from '../types';
+import type { BoothScreen } from './scenePage';
+
+export interface Print {
+  id: string;
+  photo: string;
+  /** Frame art drawn over the photo. */
+  frame?: string;
+}
+
+/** One in front, one each side, and at most two waiting behind. */
+export const MAX_PRINTS = 5;
+/** Frame art is the heavy part of a print, so fewer of those. */
+export const MAX_FRAMED_PRINTS = 3;
+
+/** Finished booth Looks for an event with no Frame and no photos of its own. */
+export const SAMPLE_PRINTS: readonly string[] = ['/starters/soft-portrait.webp', '/starters/game-day.webp'];
+
+/** The event's own Frame art, in booth order. Built-in (`data:`) Frames are
+ *  skipped: that shared set carries other events' artwork. */
+export function ownFrameUrls(catalog: readonly Experience[]): string[] {
+  const out: string[] = [];
+  for (const e of catalog) {
+    const u = e.asset_url;
+    if (e.kind !== 'border' || typeof u !== 'string') continue;
+    if (!u.startsWith('https://') && !/^\/(?!\/)/.test(u)) continue;
+    if (!out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
+/**
+ * The prints, front one first. `screen` is the booth's opening shot; behind it:
+ *  - the honouree's own photos in the event's Frames, when the host gave us several;
+ *  - else their one photo in the event's other Frames;
+ *  - else other party guests (`people`) in the event's Frames;
+ *  - else, with no Frame at all, two finished sample Looks.
+ */
+export function deckPrints({ screen, frames, own, splash = [], people }: {
+  screen: BoothScreen;
+  frames: readonly string[];
+  /** The guest of honour's photo (scenePage.honoureePhoto). */
+  own?: string;
+  splash?: readonly string[];
+  people: readonly string[];
+}): Print[] {
+  const front: Print = { id: 'front', photo: screen.photo, frame: screen.frame };
+  const others = frames.filter((f) => f !== screen.frame);
+  let rest: Print[];
+  if (splash.length > 0) {
+    // At most MAX_FRAMED_PRINTS different Frames, so no more art than that to load.
+    const pool = [...others.slice(0, MAX_FRAMED_PRINTS - 1), ...(screen.frame ? [screen.frame] : [])];
+    rest = splash.filter((p) => p !== screen.photo).map((photo, i) => (
+      pool.length > 0 ? { id: photo, photo, frame: pool[i % pool.length] } : { id: photo, photo }
+    ));
+  } else if (own) {
+    rest = others.slice(0, MAX_FRAMED_PRINTS - 1).map((frame) => ({ id: frame, photo: own, frame }));
+  } else if (screen.frame) {
+    const pool = others.length > 0 ? others : [screen.frame];
+    rest = people.slice(0, MAX_FRAMED_PRINTS - 1).map((photo, i) => ({ id: photo, photo, frame: pool[i % pool.length] }));
+  } else {
+    rest = SAMPLE_PRINTS.map((photo) => ({ id: photo, photo }));
+  }
+  return [front, ...rest].slice(0, MAX_PRINTS);
+}
+
+export type PrintSlot = 'front' | 'right' | 'left' | 'back';
+
+/** Where print `i` sits while `active` is in front. */
+export function printSlot(i: number, active: number, n: number): PrintSlot {
+  if (n <= 1) return 'front';
+  const rel = (((i - active) % n) + n) % n;
+  if (rel === 0) return 'front';
+  if (rel === 1) return 'right';
+  return rel === n - 1 ? 'left' : 'back';
+}

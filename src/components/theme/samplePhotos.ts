@@ -54,6 +54,9 @@ export const SHOWCASE_STANDIN: string = boothPortrait;
  *  own frame: a clean portrait with headroom, nothing on the head or face. */
 export const BOOTH_STANDIN: string = boothStandin;
 
+/** Party guests for the prints behind the front one (lib/printDeck). */
+export const DECK_PEOPLE: readonly string[] = [heroGala, heroBirthday];
+
 /** Which person a guest page draws under a bare frame: the guest of honour's
  *  own photo (scenePage.honoureePhoto) when the event has one, else `fallback`. */
 export function standinFor(own: string | undefined, fallback: string): string {
