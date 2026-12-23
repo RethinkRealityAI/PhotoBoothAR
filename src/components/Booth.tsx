@@ -71,7 +71,9 @@ import { TimerControl } from './booth/BoothCaptureControls';
 import {
   buildDeck, initialCategory, initialCategoryWhenReady, type DeckCategory, type DeckSelection,
 } from '../lib/boothDeck';
-import { isPaintLook } from '../lib/lookStrip';
+import { activeLookIds, buildLookStrip, isPaintLook } from '../lib/lookStrip';
+import { arrangeLooks } from '../lib/lookFavourites';
+import { useLookPrefs } from './booth/useLookPrefs';
 import { mergePaintLayers } from '../lib/paintSlot';
 import {
   isPortalArId, isPortalLook, isSceneLook, portalWorldOf, sceneExperiences, sceneOf, PORTAL_PREFIX, SCENE_PREFIX, type SceneWorld,
@@ -1057,6 +1059,20 @@ export default function Booth() {
     const world = withWorldLooks(catalog);
     return (eventConfig.decorSets ?? []).length > 0 ? withDecorFrames(world) : world;
   }, [catalog, source, eventConfig.decorSets]);
+  const deckSections = useMemo(
+    () => buildDeck(deckCatalog),
+    [deckCatalog],
+  );
+  /**
+   * Every Look in the order THIS guest sees: their favourites, what they use
+   * most, then the host's order (lib/lookFavourites). Anything that steps
+   * through Looks steps through this. Legacy booths never read it.
+   */
+  const guestLooks = useLookPrefs(eventId, source === 'db');
+  const lookStrip = useMemo(
+    () => (source === 'db' ? arrangeLooks(buildLookStrip(deckSections), guestLooks.order) : []),
+    [source, deckSections, guestLooks.order],
+  );
 
   // Pre-select from route param
   useEffect(() => {
@@ -2879,8 +2895,9 @@ export default function Booth() {
   // further down — the swipe must work whichever tab the deck happens to show.
   const filterOptions = useMemo(
     // Sky effects are not part of the swipe: they open the AR page.
-    () => catalog.filter((e) => e.kind === 'shader' && !!e.config?.shader?.shaderId && !isSkyShaderId(e.config.shader.shaderId)),
-    [catalog],
+    () => (source === 'db' ? lookStrip.map((i) => i.exp) : catalog)
+      .filter((e) => e.kind === 'shader' && !!e.config?.shader?.shaderId && !isSkyShaderId(e.config.shader.shaderId)),
+    [source, lookStrip, catalog],
   );
   const stepFilter = useCallback((dir: 'left' | 'right') => {
     if (filterOptions.length === 0) return;
@@ -2975,10 +2992,6 @@ export default function Booth() {
     setPaintExp(null);
     setSceneExp(null);
   };
-  const deckSections = useMemo(
-    () => buildDeck(deckCatalog),
-    [deckCatalog],
-  );
   // What Beamy's intro shows: only what this booth really has (lib/boothIntro).
   const introCtx: IntroContext = useMemo(() => {
     const { looks, worldFrames } = introLooksFrom(catalog);
@@ -3002,6 +3015,17 @@ export default function Booth() {
     paintId: paintExp?.id ?? null,
     sceneId: doorway ? `${SCENE_PREFIX}${doorway.id}` : sceneExp?.id ?? null,
   }), [effectId, frameExp, attachExp, paintExp, sceneExp, doorway]);
+  // A shot reached the review screen: the Looks in it count as used, which is
+  // what brings a guest's regulars to the front next time.
+  const prevPhaseRef = useRef(phase);
+  useEffect(() => {
+    const from = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+    if (phase !== 'review' || (from !== 'camera' && from !== 'flash')) return;
+    guestLooks.countShot(activeLookIds(lookStrip, deckSelection));
+    // Only the moment of arrival matters, with the Looks as they were then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
   const [deckCategory, setDeckCategory] = useState<DeckCategory | null>(null);
   // Open on whatever is already applied (an /experience/:id link or the
   // event's default), else the first category — but only once the catalog has
@@ -3792,7 +3816,8 @@ export default function Booth() {
           {phase === 'camera' && ready && !uiHidden && !placingFrame && lookDeckUi && (
             <div className="absolute inset-x-0 bottom-0 z-20">
               <BoothLookDeck
-                sections={deckSections}
+                strip={lookStrip}
+                guestLooks={guestLooks}
                 selection={deckSelection}
                 sparkles={sparkles}
                 onToggleSparkles={setSparkles}
@@ -3932,7 +3957,8 @@ export default function Booth() {
         <LooksSheet
           open={moreOpen}
           onClose={() => setMoreOpen(false)}
-          sections={deckSections}
+          strip={lookStrip}
+          guestLooks={guestLooks}
           selection={deckSelection}
           sparkles={sparkles}
           onToggleSparkles={setSparkles}

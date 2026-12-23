@@ -233,7 +233,7 @@ export const GUIDE_SCREENS: Record<GuideScreenId, GuideScreen> = {
   'guest-effects': { id: 'guest-effects', ...PHONE, alt: 'A guest wearing a snowflake tiara and frost face paint while snow falls across the whole screen' },
   'guest-scenes': { id: 'guest-scenes', ...PHONE, alt: 'A guest standing on a sunset shore in the booth, with two copies of the same guest behind and a Clone me button' },
   'guest-doorway': { id: 'guest-doorway', ...PHONE, alt: 'A glowing arch standing in a room with a rocky beach on the other side, and the Scenes tab open below it' },
-  'guest-more-looks': { id: 'guest-more-looks', ...PHONE, alt: 'The More looks sheet: every look at once, filtered by All, Frames, Props and Paint chips, with a Done button' },
+  'guest-more-looks': { id: 'guest-more-looks', ...PHONE, alt: 'The More looks sheet: every look at once, a heart on each one, and chips for All, Favourites and each kind' },
   'guest-send': { id: 'guest-send', ...PHONE, alt: 'The photo a guest just took, crown and frame included, with Retake and Send to the wall buttons under it' },
   'guest-challenges': { id: 'guest-challenges', ...PHONE, alt: 'The guest challenges page: six missions like Raise a toast and Royalty for a night, each with its emoji and points, and a progress bar' },
 };
@@ -1248,7 +1248,7 @@ const FIRST_EVENT: GuideDoc = {
       screen: 'guest-more-looks',
       body: [
         'Inside the booth, every look you left switched on sits above the shutter under its own tab: Frames, Props, Paint and Effects, plus Scenes, which every booth has. A tab only shows when your event has something in it, and the booth opens on the tab that holds the look already on. Guests tap a tab, swipe its row and tap a look to try it on; the next one always peeks in from the edge so it is obvious there are more. Looks combine, so a frame, a scene, a crown, a face paint and an effect can all go on together. Each tab holds one look at a time: picking another prop swaps the prop, and picking another paint swaps the paint.',
-        'Beside the shutter is a More looks button. It opens everything at once with the same chips, which is the quickest way through a big set. The first time a guest opens the booth they get a one-off nudge to swipe, and never again on that phone.',
+        'Beside the shutter is a More looks button. It opens everything at once with the same chips, which is the quickest way through a big set. Guests can also keep their own favourites: they tap the heart on a look, or press and hold it above the shutter, and it moves to the front of its row. The Favourites chip gathers them all, and holding and dragging one there changes the order. After the favourites come the looks they photograph most, then your order. It is saved on their own phone for your event, so the order you set never changes for anyone else. The first time a guest opens the booth they get a one-off nudge to swipe, and never again on that phone.',
         'The shutter does both photos and videos: a tap takes a photo, and pressing and holding it records a video until the guest lets go (when your plan includes video). On the other side of the shutter, the film button sets up a photo strip and the eye button hides every control so guests can see the whole frame; one tap brings them back.',
       ],
     },

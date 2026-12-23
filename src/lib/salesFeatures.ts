@@ -96,6 +96,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-12-22',
       },
       {
+        id: 'favourites',
+        title: 'Favourites come first',
+        line: 'Guests tap the heart on the Looks they love and those lead every row, so a booth with dozens of Looks stays quick to use.',
+        detail: 'Favourites can be dragged into any order, and the Looks a guest photographs most follow. It is saved on their own phone, with no sign-in.',
+        icon: 'sparkles',
+        added: '2026-12-23',
+      },
+      {
         id: 'frames',
         title: 'Frames',
         line: 'Branded 2D frames around every shot, so the event’s name, colours and logo travel with every photo. Some print each guest’s name.',
