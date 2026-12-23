@@ -67,6 +67,7 @@ export default function LiveWallField({
   photos,
   fresh,
   still = false,
+  soft = false,
 }: {
   /** The photos to show (scenePage.wallFieldPhotos), oldest first. */
   photos: readonly Post[];
@@ -75,6 +76,9 @@ export default function LiveWallField({
   /** The host picker's miniature: a phone-sized wall drawn at rest (no
    *  drift, no loops), with a few empty tiles held mid-lift. */
   still?: boolean;
+  /** Atmosphere, not a picture of the wall: faint, no tile outlines
+   *  (styles/frontDoor.css). */
+  soft?: boolean;
 }) {
   const viewport = useViewport();
   const { w, h } = still ? PHONE : viewport;
@@ -139,6 +143,7 @@ export default function LiveWallField({
       data-wall-field=""
       data-paused={hidden ? '' : undefined}
       data-still={still ? '' : undefined}
+      data-soft={soft ? '' : undefined}
       data-settled={settled ? '' : undefined}
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >

@@ -5,27 +5,23 @@
  * The hero sits inside an ornate card with an animated accent sheen border that
  * slowly sweeps light around the frame — a premium, magical first impression.
  */
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, type CSSProperties } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Camera, Globe2, Images } from 'lucide-react';
+import { Album, Camera, Globe2, Images } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Emblem, Wordmark } from '../ui/EventLogo';
+import { Wordmark } from '../ui/EventLogo';
 import GoldFrameCard from '../ui/GoldFrameCard';
 import { MediaStackIcon } from '../ui/MediaIcons';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 import { resolveScene } from '../../lib/sceneThemes';
 import { themeTone } from '../../lib/themePacks';
-import SceneBackdrop from '../theme/SceneBackdrop';
-import LiveWallField from '../theme/LiveWallField';
 import { WALL_FIELD_SAMPLES } from '../theme/samplePhotos';
-import BoothViewfinder, { useFitPhoneWidth } from '../theme/BoothViewfinder';
-import PageBorder from '../theme/PageBorder';
-import ThemePackBackdrop, { hasThemeBackdrop, useBackdropReplay } from '../theme/ThemePackBackdrop';
-import { useBoothScreen } from '../theme/useBoothShot';
-import EventBackground from '../ui/EventBackground';
-import PostImage from '../ui/PostImage';
-import { recentWallPhotos, wallFieldPhotos } from '../../lib/scenePage';
+import { frontNameClass, FrontBackdrop, FrontBar, FrontCta, type FrontLink } from '../theme/FrontDoor';
+import PrintDeck from '../theme/PrintDeck';
+import { hasThemeBackdrop, useBackdropReplay } from '../theme/ThemePackBackdrop';
+import { usePrintDeck } from '../theme/useBoothShot';
+import { wallFieldPhotos } from '../../lib/scenePage';
 import { BOOTH_KIND } from '../../lib/boothPitch';
 import { isPrivateTry } from '../../lib/privateTry';
 import { mapHref } from '../../lib/guestFlow';
@@ -43,17 +39,14 @@ export default function Welcome(props: { onStart: () => void }) {
 }
 
 /**
- * The booth's front door on a platform event: ONE full-bleed composition,
- * never a card inside the booth's dark camera box. It paints its own
- * opaque backdrop (the host's scene, or the event's background) with the
- * event's living photo wall over it, framed by the host's page border or,
- * when none is set, a glow rim with corner brackets. The booth preview's
- * shutter is the "Step inside" button. Everything follows the Event page
- * look from Branding; there are no splash-only settings.
+ * The booth's front door on a platform event: the same calm page as the
+ * welcome screen (theme/FrontDoor), down to one thing to do. The event's name,
+ * a deck of prints from its booth, "Step inside", and two quiet ways out.
+ * Everything follows the event's own theme; there are no splash-only settings.
  */
 function SceneWelcome({ onStart }: { onStart: () => void }) {
   const reduced = useReducedMotion() ?? false;
-  const { basePath, config, source } = useEvent();
+  const { basePath, config, source, eventId } = useEvent();
   const eventName = useStore((s) => s.copy.eventName);
   const posts = useStore((s) => s.posts);
   const postsLoaded = useStore((s) => s.postsLoaded);
@@ -61,8 +54,6 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
   useEffect(() => {
     if (!postsLoaded) void fetchPosts();
   }, [postsLoaded, fetchPosts]);
-  // A full theme pack (lib/themePacks): its paper-cut scene is the splash,
-  // in place of the scene, the living wall and the frame.
   const theme = source === 'db' && hasThemeBackdrop(config.theme) ? config.theme : undefined;
   const backdrop = useBackdropReplay();
   const scene = !theme && config.scene ? resolveScene(config.scene) : null;
@@ -71,13 +62,21 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
   const wallPhotos = useMemo(() => wallFieldPhotos(posts), [posts]);
   // Until the first photo lands the wall shows stand-ins, never bare glass.
   const fieldPhotos = wallPhotos.length > 0 ? wallPhotos : WALL_FIELD_SAMPLES;
-  const latest = useMemo(() => recentWallPhotos(posts, 4), [posts]);
-  // The event's frame on a stand-in guest, never a wall photo.
-  const screen = useBoothScreen();
-  const boxRef = useRef<HTMLDivElement>(null);
-  const fitWidth = useFitPhoneWidth(boxRef);
-  const at = (delay: number) =>
-    reduced ? { delay: 0, duration: 0.2 } : { delay, duration: 0.5, ease: [0.16, 1, 0.3, 1] as const };
+  const prints = usePrintDeck();
+  // Map events (Wanderwall): the map is this event's wall.
+  const map = config.mapEnabled === true;
+  // Ways out before the camera, so this gate is never a dead end.
+  const links: FrontLink[] = [
+    map
+      ? { icon: Globe2, short: 'See the map', title: 'See the map', to: mapHref(eventId, config.mapWall) }
+      : { icon: Images, short: 'See the live wall', title: 'See the live wall', to: `${basePath}/wall` },
+    { icon: Album, short: 'My photos', title: 'My photos', to: `${basePath}/me` },
+  ];
+  const at = (delay: number) => ({
+    initial: { opacity: 0, y: reduced ? 0 : 12 },
+    animate: { opacity: 1, y: 0 },
+    transition: reduced ? { duration: 0.2 } : { delay, duration: 0.6, ease: [0.16, 1, 0.3, 1] as const },
+  });
   return (
     <motion.div
       data-scene-ui={tone}
@@ -88,100 +87,26 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
       exit={{ opacity: 0 }}
     >
       {/* Opaque and full-bleed, so the booth's stage box never shows through. */}
-      {theme ? (
-        <>
-          <ThemePackBackdrop key={backdrop.key} theme={theme} intro fullMotion={backdrop.fullMotion} />
-          {backdrop.chip('absolute right-4 top-[calc(env(safe-area-inset-top)+14px)] z-50')}
-        </>
-      ) : (
-        <>
-          {scene ? <SceneBackdrop scene={scene} /> : <EventBackground density={44} sparkle={0.7} />}
-          <LiveWallField photos={fieldPhotos} fresh={NO_FRESH} />
-          {config.scene?.border ? <PageBorder border={config.scene.border} /> : <SplashFrame />}
-        </>
-      )}
+      <FrontBackdrop theme={theme} replay={backdrop} border={config.scene?.border} photos={fieldPhotos} fresh={NO_FRESH} />
+      {theme && backdrop.chip('fd-replay absolute right-2 top-[calc(env(safe-area-inset-top)+4px)] z-50')}
 
       <div className="relative z-40 h-full overflow-y-auto overflow-x-hidden">
-        {/* Phones: badge and name, the booth filling the height left, then
-            the ways out and the promise, all on one screen (no scrolling). */}
-        <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-x-14 gap-y-3 px-5 pt-safe-top pb-safe-bottom [--safe-top:1.25rem] [--safe-bottom:0.75rem] sm:gap-y-5 sm:px-12 lg:flex-row lg:[--safe-top:2rem] lg:[--safe-bottom:1.75rem]">
-          {/* ── The name and the room's pulse ── */}
-          <div className="flex min-w-0 flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left">
-            {/* On a phone the row stops short of the Replay button in the corner.
-                The product line beside the event's badge (Dapo, 2026-11-25:
-                "much bigger and a little bit more prominent"). */}
-            <motion.div className="flex items-center gap-2 sm:gap-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.04)}>
-              {/* The size switch lives on wrappers: an emblem's own display
-                  (the generic badge is inline-flex) beat a `hidden` passed in,
-                  so both sizes showed side by side on phones. */}
-              <span className="flex shrink-0 sm:hidden"><Emblem size={34} /></span>
-              <span className="hidden shrink-0 sm:flex"><Emblem size={56} /></span>
-              <span className="whitespace-nowrap text-left font-sans text-[clamp(13px,3.9vw,16px)] font-semibold leading-[1.15] tracking-[0.005em] sc-ink sm:text-[22px]">
-                {BOOTH_KIND}
-              </span>
-            </motion.div>
-            <motion.h1
-              className="sc-display mt-2 max-w-[16ch] text-balance break-words text-[clamp(34px,10vw,84px)] font-semibold leading-[0.98] sc-ink sm:mt-3"
-              initial={{ opacity: 0, y: reduced ? 0 : 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={at(0.1)}
-            >
-              {eventName}
-            </motion.h1>
-
-            {latest.length > 0 && (
-              <motion.ul
-                aria-label="Latest photos on the wall"
-                className="mt-5 hidden gap-2 lg:flex"
-                initial={{ opacity: 0, y: reduced ? 0 : 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={at(0.22)}
-              >
-                {latest.map((p) => (
-                  <li key={p.id} className="sc-glass relative w-[58px] overflow-hidden rounded-[12px] p-[3px]">
-                    <PostImage src={p.image_url} alt="" displayWidth={58} className="aspect-[9/16] w-full rounded-[9px] object-cover" />
-                  </li>
-                ))}
-              </motion.ul>
-            )}
-
-            <motion.div className="mt-5 hidden items-center gap-2 lg:flex" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.28)}>
-              <SplashLinks basePath={basePath} />
-            </motion.div>
-            <motion.div className="mt-4 hidden lg:block" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.32)}>
-              <PrivacyLine />
-            </motion.div>
-          </div>
-
-          {/* ── The booth itself: its shutter is the way in ── */}
-          <motion.div
-            ref={boxRef}
-            className="relative min-h-[340px] w-full flex-1 lg:min-h-0 lg:w-auto lg:flex-none lg:shrink-0"
-            initial={{ opacity: 0, y: reduced ? 0 : 14, scale: reduced ? 1 : 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={at(0.14)}
-          >
-            {/* Out of flow below desktop: the box is the height left over. */}
-            <div className="absolute inset-0 flex items-center justify-center lg:static">
-            <BoothViewfinder
-              to=""
-              onShutter={onStart}
-              shutterLabel="Step inside"
-              frameUrl={screen?.frame}
-              previewUrl={screen?.photo}
-              widthClass="w-[min(72vw,calc(54svh*0.4766),320px)] lg:w-[min(28vw,calc(76vh*0.4766),360px)]"
-              style={fitWidth ? { width: fitWidth } : undefined}
-            />
-            </div>
+        {/* Phones: name, prints (the height left over), button, ways out.
+            Desktop: the words and the button beside the prints. */}
+        <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-4 px-5 pt-safe-top pb-safe-bottom [--safe-top:1.25rem] [--safe-bottom:0.75rem] sm:px-10 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[1fr_auto_auto_1fr] lg:gap-x-12 lg:gap-y-0 lg:[--safe-top:2rem] lg:[--safe-bottom:1.75rem]">
+          <motion.div className="flex min-w-0 flex-col items-center text-center lg:col-start-1 lg:row-start-2 lg:items-start lg:text-left" {...at(0.04)}>
+            <p className="font-sans text-[13px] font-medium sc-muted sm:text-[16px] lg:text-[18px]">{BOOTH_KIND}</p>
+            <h1 className={frontNameClass(eventName)}>{eventName}</h1>
           </motion.div>
 
-          {/* Phones: the ways out and the promise sit under the booth (the
-              latest-photos row is desktop only: the wall behind shows them). */}
-          <motion.div className="flex flex-col items-center lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={at(0.26)}>
-            <div className="flex items-center justify-center gap-1">
-              <SplashLinks basePath={basePath} />
-            </div>
-            <div className="mt-0.5 text-center [&_p]:max-w-[46ch] [&_p]:text-[11px] [&_p]:leading-snug sm:[&_p]:text-[12px]">
+          <div className="relative min-h-[280px] flex-1 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:my-6">
+            <PrintDeck prints={prints} onOpen={onStart} />
+          </div>
+
+          <motion.div className="mx-auto flex w-full max-w-[420px] flex-col gap-3 lg:col-start-1 lg:row-start-3 lg:mx-0 lg:mt-10" {...at(0.16)}>
+            <FrontCta onClick={onStart}>Step inside</FrontCta>
+            <FrontBar links={links} />
+            <div className="text-center lg:mt-2 lg:text-left [&_p]:max-w-none [&_p]:text-[11px] [&_p]:leading-snug sm:[&_p]:text-[12px]">
               <PrivacyLine />
             </div>
           </motion.div>
@@ -192,44 +117,6 @@ function SceneWelcome({ onStart }: { onStart: () => void }) {
 }
 
 const NO_FRESH: ReadonlySet<string> = new Set();
-
-/** The splash's own frame when the host set no page border: a glow rim
- *  that travels round the screen, plus camera-style corner brackets. */
-function SplashFrame() {
-  return (
-    <>
-      <PageBorder border="glow" />
-      <div aria-hidden className="splash-corners pointer-events-none fixed inset-0 z-30">
-        <span /><span /><span /><span />
-      </div>
-    </>
-  );
-}
-
-/** Ways out before the camera, so this gate is never a dead end. */
-function SplashLinks({ basePath }: { basePath: string }) {
-  const { eventId, config } = useEvent();
-  // Map events (Wanderwall): the map is this event's wall.
-  const map = config.mapEnabled === true;
-  return (
-    <>
-      <Link
-        to={map ? mapHref(eventId, config.mapWall) : `${basePath}/wall`}
-        className="sc-link-chip pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-sans text-[13px] font-medium sc-muted hover:underline"
-      >
-        {map ? <Globe2 className="h-4 w-4" aria-hidden /> : <Images className="h-4 w-4" aria-hidden />}
-        {map ? 'See the map' : 'See the live wall'}
-      </Link>
-      <Link
-        to={`${basePath}/me`}
-        className="sc-link-chip pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-sans text-[13px] font-medium sc-muted hover:underline"
-      >
-        <MediaStackIcon size={16} />
-        My photos
-      </Link>
-    </>
-  );
-}
 
 /** The pre-camera disclosure — same promise as the original card, plus where a
  *  sent photo goes. Platform events only (this splash is the `source === 'db'`
@@ -261,7 +148,7 @@ export function PrivacyLine() {
           welcome page fits a phone without scrolling); legacy keeps its line. */}
       {IS_LEGACY_BUILD
         ? 'The camera runs on your device. Your photo only leaves it when you send it to the wall.'
-        : 'The camera runs on your phone and nothing leaves it until you send it.'}
+        : 'Nothing leaves your phone until you send it.'}
       {!IS_LEGACY_BUILD && (
         <>
           {' '}Sent photos show on the big screen and in the event’s online album, open to anyone with the link.

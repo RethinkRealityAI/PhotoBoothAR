@@ -23,7 +23,8 @@ import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 import { coverTemplateOfId, normalizeCovers } from '../../lib/cover/spec';
 import { useCoverArt } from '../booth/useCoverArt';
-import { BOOTH_STANDIN } from './samplePhotos';
+import { BOOTH_STANDIN, DECK_PEOPLE } from './samplePhotos';
+import { deckPrints, ownFrameUrls, type Print } from '../../lib/printDeck';
 
 /** Newest photos checked before giving up and cropping a strip. */
 const MAX_CANDIDATES = 6;
@@ -236,4 +237,42 @@ export function useBoothScreen(): BoothScreen | null {
     return () => { alive = false; clearTimeout(timer); };
   }, [target]);
   return shown;
+}
+
+/**
+ * The front door's deck of prints (lib/printDeck). Empty until the opening
+ * shot is ready (useBoothScreen), then that shot alone; the prints behind it
+ * join together once their pictures have decoded, so nothing ever pops in
+ * half drawn and the first paint never waits for them.
+ */
+export function usePrintDeck(): Print[] {
+  const { config } = useEvent();
+  const catalog = useBoothCatalog();
+  const screen = useBoothScreen();
+  const prints = useMemo(
+    () => (screen ? deckPrints({
+      screen,
+      frames: ownFrameUrls(catalog),
+      own: honoureePhoto(config),
+      splash: config.splashPhotos,
+      people: DECK_PEOPLE,
+    }) : []),
+    [screen, catalog, config],
+  );
+  const key = prints.map((p) => p.id).join('|');
+  const [ready, setReady] = useState('');
+  const latest = useRef(prints);
+  latest.current = prints;
+  useEffect(() => {
+    if (latest.current.length < 2) return;
+    let alive = true;
+    const urls = new Map<string, boolean>();
+    for (const p of latest.current.slice(1)) {
+      urls.set(p.photo, false);
+      if (p.frame) urls.set(p.frame, true);
+    }
+    void Promise.all([...urls].map(([u, shared]) => decodeImage(u, shared))).then(() => { if (alive) setReady(key); });
+    return () => { alive = false; };
+  }, [key]);
+  return ready === key ? prints : prints.slice(0, 1);
 }

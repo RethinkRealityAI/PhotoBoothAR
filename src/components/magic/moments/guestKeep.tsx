@@ -106,9 +106,7 @@ export const AlbumOptInCard = forwardRef<HTMLInputElement, AlbumOptInCardProps>(
         className={`${L.card} relative rounded-2xl px-2.5 py-2.5 text-left ${className}`}
       >
         <div className="flex items-center gap-3">
-          <span className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={ICON_BG}>
-            <Mail className="h-[18px] w-[18px]" aria-hidden />
-          </span>
+          <Mail className="ml-2 h-5 w-5 shrink-0" style={{ color: ICON_BG.color }} aria-hidden />
           <span className={`hidden shrink-0 whitespace-nowrap font-sans text-[14px] font-semibold ${L.ink} md:block`}>
             Get every photo by email
           </span>
@@ -136,10 +134,10 @@ export const AlbumOptInCard = forwardRef<HTMLInputElement, AlbumOptInCardProps>(
           <button
             type="submit"
             aria-disabled={saving}
-            className={`pressable inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 font-label text-[12px] font-semibold uppercase tracking-wide transition-all active:scale-95 ${L.cta} ${saving ? 'brightness-95' : 'hover:brightness-110'}`}
+            className={`pressable inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 font-sans text-[14px] font-semibold transition-all active:scale-95 ${L.cta} ${saving ? 'brightness-95' : 'hover:brightness-110'}`}
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            {saving ? 'Saving…' : 'Send me the album'}
+            {saving ? 'Saving…' : 'Sign me up'}
           </button>
         </div>
         {phase === 'error' && note && (
