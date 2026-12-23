@@ -104,6 +104,8 @@ export interface CameraHelp {
   steps: string[] | null;
   /** Whether "Try again" can help (it cannot in a webview, where the same pre-flight throw recurs). */
   retry: boolean;
+  /** The retry button's words (absent = "Try again"). */
+  retryLabel?: string;
 }
 
 /**
@@ -114,10 +116,22 @@ export interface CameraHelp {
  */
 export function platformCameraHelp(
   error: CameraFailure,
-  env: { ios: boolean; inApp: boolean; noCameraBody: string },
+  env: { ios: boolean; inApp: boolean; noCameraBody: string; needsTap?: boolean },
 ): CameraHelp {
   switch (error) {
     case 'NotAllowedError':
+      // The camera already worked on this page, so there is nothing to allow:
+      // the browser only wants a tap before it hands the camera back.
+      if (env.needsTap) {
+        return {
+          title: 'Your camera took a break',
+          line: 'One tap and we’re back!',
+          lead: 'Your browser paused the camera. Tap below to turn it back on.',
+          steps: null,
+          retry: true,
+          retryLabel: 'Turn my camera back on',
+        };
+      }
       return {
         title: 'Let’s switch your camera on',
         line: 'I need your camera for this one!',
@@ -230,7 +244,7 @@ export function CameraBlockedScreen({ help, magic, onRetry, uploadHref, wallHref
                 className="bg-foil glow-accent text-[color:var(--on-accent)] font-label uppercase tracking-luxe text-xs px-8 min-h-12 rounded-xl flex items-center justify-center gap-2.5 hover:brightness-110 transition-all active:scale-95"
               >
                 <RefreshCw className="w-4 h-4" aria-hidden />
-                Try again
+                {help.retryLabel ?? 'Try again'}
               </button>
             )}
 
@@ -499,9 +513,10 @@ const SAMPLE_REPORT = (
   </button>
 );
 
-const CAMERA_CASES: { id: string; title: string; error: CameraFailure; ios?: boolean; inApp?: boolean }[] = [
+const CAMERA_CASES: { id: string; title: string; error: CameraFailure; ios?: boolean; inApp?: boolean; needsTap?: boolean }[] = [
   { id: 'camera-blocked-iphone', title: 'Camera blocked (iPhone)', error: 'NotAllowedError', ios: true },
   { id: 'camera-blocked-android', title: 'Camera blocked (Android / desktop)', error: 'NotAllowedError' },
+  { id: 'camera-needs-tap', title: 'Camera paused, one tap brings it back', error: 'NotAllowedError', ios: true, needsTap: true },
   { id: 'camera-in-app-browser', title: 'Camera in an in-app browser', error: 'webview', inApp: true },
   { id: 'camera-busy', title: 'Camera busy in another app', error: 'NotReadableError' },
   { id: 'camera-not-found', title: 'No camera on the device', error: 'NotFoundError' },
@@ -520,6 +535,7 @@ export const SAMPLES: MagicSample[] = [
         help={platformCameraHelp(c.error, {
           ios: c.ios === true,
           inApp: c.inApp === true,
+          needsTap: c.needsTap === true,
           noCameraBody: 'We couldn’t find a camera on this device. You can still upload a photo or see the wall below.',
         })}
         magic={magic}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraHealthVerdict, deniedReopenDelayMs, muteClockAfterTick, DENIED_REOPEN_DELAYS_MS, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
+  cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, DENIED_REOPEN_DELAYS_MS, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
   MUTE_REPEAT_GRACE_MS, MUTE_REPEAT_WINDOW_MS,
   REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STALL_REATTACH_MS, FRESH_STREAM_MS,
   type CameraHealthSample,
@@ -155,11 +155,12 @@ describe('a mute that follows a mute re-open (iPhone, Dec 11 2026 triage)', () =
 });
 
 describe('deniedReopenDelayMs', () => {
-  it('retries a refused re-open three times, waiting longer each time, then gives up', () => {
+  it('retries a refused re-open once, then hands over to the guest within a second', () => {
     const at = (retriesSoFar: number) => deniedReopenDelayMs('NotAllowedError', { grantedThisPage: true, retriesSoFar });
-    expect([at(0), at(1), at(2)]).toEqual([...DENIED_REOPEN_DELAYS_MS]);
-    expect(at(0)! < at(1)! && at(1)! < at(2)!).toBe(true);
-    expect(at(3)).toBeNull();
+    expect(DENIED_REOPEN_DELAYS_MS).toHaveLength(1);
+    expect(at(0)).toBe(DENIED_REOPEN_DELAYS_MS[0]);
+    expect(at(0)!).toBeLessThanOrEqual(1_000);
+    expect(at(1)).toBeNull();
   });
 
   it('never re-asks a guest whose camera has not opened on this page (a real refusal)', () => {
@@ -169,6 +170,26 @@ describe('deniedReopenDelayMs', () => {
   it('only retries a permission refusal, not other camera failures', () => {
     for (const f of ['NotReadableError', 'NotFoundError', 'OverconstrainedError', 'webview', 'unknown']) {
       expect(deniedReopenDelayMs(f, { grantedThisPage: true, retriesSoFar: 0 })).toBeNull();
+    }
+  });
+});
+
+describe('reopenNeedsTap', () => {
+  it('asks for a tap when a camera that had opened on this page is refused', () => {
+    expect(reopenNeedsTap('NotAllowedError', { grantedThisPage: true, tapRefused: false })).toBe(true);
+  });
+
+  it('shows the permission steps once the tap itself was refused', () => {
+    expect(reopenNeedsTap('NotAllowedError', { grantedThisPage: true, tapRefused: true })).toBe(false);
+  });
+
+  it('shows the permission steps to a guest who refused the first ask', () => {
+    expect(reopenNeedsTap('NotAllowedError', { grantedThisPage: false, tapRefused: false })).toBe(false);
+  });
+
+  it('leaves every other camera failure to its own screen', () => {
+    for (const f of ['NotReadableError', 'NotFoundError', 'OverconstrainedError', 'webview', 'unknown']) {
+      expect(reopenNeedsTap(f, { grantedThisPage: true, tapRefused: false })).toBe(false);
     }
   });
 });
