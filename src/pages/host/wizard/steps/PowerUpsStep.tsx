@@ -13,9 +13,10 @@
  *                gauntlet), added like any other filter.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, Hand, Heart, Laugh, Loader2, PartyPopper, Shield, Smile, Sparkles, Zap, type LucideIcon } from 'lucide-react';
+import { Bird, Check, CircleDashed, Eye, EyeClosed, Flame, GalleryHorizontalEnd, Hand, Heart, Laugh, Loader2, MoveUp, PartyPopper, RotateCw, Shield, Smile, Sparkles, Zap, type LucideIcon } from 'lucide-react';
 import TriggerEffects, { type TriggerEffectsHandle } from '../../../../components/booth/TriggerEffects';
 import { fetchExperiences } from '../../../../lib/db';
+import { fxPalette } from '../../../../lib/fxSprites';
 import { setOpeningLook } from '../../../../lib/host';
 import { buildStarterDraft } from '../../../../lib/studio/starterScenes';
 import type { Experience } from '../../../../types';
@@ -33,13 +34,19 @@ import LookStage from '../LookStage';
 const EFFECT_ICON: Record<PowerUpId, LucideIcon> = {
   'smile-sparkles': Sparkles,
   'mouth-confetti': PartyPopper,
+  'brow-next-frame': GalleryHorizontalEnd,
+  'wink-butterflies': Bird,
+  'kiss-hearts': Heart,
+  'tilt-bubbles': CircleDashed,
+  'mouth-fire': Flame,
+  'mouth-gold': Sparkles,
   'peace-hearts': Heart,
   'palm-fireworks': Sparkles,
   'fist-beam': Zap,
   'temple-optic': Eye,
 };
 const GESTURE_ICON: Record<PowerUpPreset['glyph'], LucideIcon> = {
-  smile: Smile, mouth: Laugh, peace: Hand, palm: Hand, fist: Hand, temple: Hand,
+  smile: Smile, mouth: Laugh, brow: MoveUp, wink: EyeClosed, kiss: Heart, tilt: RotateCw, peace: Hand, palm: Hand, fist: Hand, temple: Hand,
 };
 
 export default function PowerUpsStep() {
@@ -66,6 +73,7 @@ export default function PowerUpsStep() {
     if (p.action.type === 'burst') fx.current?.fire(p.action.style);
     else fx.current?.fire('sparkles');
   };
+  const palette = useMemo(() => fxPalette(Array.isArray(ev.config.accentHexes) ? ev.config.accentHexes.filter((a): a is string => typeof a === 'string') : []), [ev.config.accentHexes]);
 
   const toggleGear = async (sceneId: string) => {
     if (!rows) return;
@@ -96,7 +104,7 @@ export default function PowerUpsStep() {
   const controls = (
             <div {...sub.panelProps} className="outline-none">
             {tab === 'gestures' && (<>
-            <p className="text-[13px] text-white/65">A smile or an open mouth sets off an effect, whatever look a guest has on. Turn on as many as you like.</p>
+            <p className="text-[13px] text-white/65">A smile, a wink or raised eyebrows sets off an effect, whatever Look a guest has on. Turn on as many as you like. Each gesture does one thing at a time.</p>
             <ul className="mt-4 grid sm:grid-cols-2 gap-2.5">
               {offeredPowerUpPresets().map((p) => {
                 const active = on.includes(p.id);
@@ -149,7 +157,7 @@ export default function PowerUpsStep() {
   const previewNode = (
     <div className="flex flex-col items-center w-full">
           <LookStage draft={draft} caption={stageScene ? offeredPowerScenes().find((s) => s.id === stageScene)?.name : 'Tap Preview to see a gesture'}>
-            <TriggerEffects ref={fx} className="absolute inset-0 w-full h-full pointer-events-none z-20" />
+            <TriggerEffects ref={fx} palette={palette} className="absolute inset-0 w-full h-full pointer-events-none z-20" />
           </LookStage>
           <p className="mt-3 text-center text-[12.5px] text-white/65">{on.length === 0 ? 'No gestures on yet' : `${on.length} gesture${on.length === 1 ? '' : 's'} on`}</p>
     </div>

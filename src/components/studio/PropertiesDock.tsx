@@ -29,9 +29,11 @@ import {
   FileStack,
   Grab,
   Hand,
+  Heart,
   HandFist,
   HandMetal,
   ScanFace,
+  GalleryHorizontalEnd,
   Image as ImageIcon,
   Laugh,
   Layers,
@@ -1246,6 +1248,8 @@ const SOURCE_ICON: Record<TriggerSource, LucideIcon> = {
   mouthOpen: Laugh,
   wink: Eye,
   browRaise: ArrowBigUp,
+  kiss: Heart,
+  headTilt: RotateCw,
   fistClench: HandFist,
   palmOpen: Hand,
   pinch: Grab,
@@ -1253,13 +1257,14 @@ const SOURCE_ICON: Record<TriggerSource, LucideIcon> = {
   handToTemple: ScanFace,
 };
 
-type NewActionType = 'burst' | 'beam' | 'reveal' | 'animate' | 'filterPulse';
+type NewActionType = TriggerAction['type'];
 const ACTION_CHOICES: { id: NewActionType; label: string; icon: LucideIcon }[] = [
   { id: 'burst', label: 'Burst', icon: PartyPopper },
   { id: 'beam', label: 'Blast', icon: Zap },
   { id: 'reveal', label: 'Reveal', icon: Wand2 },
   { id: 'animate', label: 'Animate', icon: Clapperboard },
   { id: 'filterPulse', label: 'Effect', icon: Palette },
+  { id: 'nextFrame', label: 'Next Frame', icon: GalleryHorizontalEnd },
 ];
 
 function newTriggerId(): string {
@@ -1275,6 +1280,7 @@ function triggerActionLabel(
   if (a.type === 'reveal') return `Reveal ${pieceName(a.objectId)}`;
   if (a.type === 'beam') return BEAM_STYLE_LABELS[a.style];
   if (a.type === 'animate') return `${ANIMATE_PRESET_LABELS[a.preset]} ${pieceName(a.objectId)}`;
+  if (a.type === 'nextFrame') return 'Next Frame';
   return `${a.shaderId ? shaderName(a.shaderId) : 'Effect'} pulse`;
 }
 
@@ -1379,6 +1385,7 @@ function MagicTriggers({
       const target = animateId || pieces[0]?.id;
       return target ? { type: 'animate', objectId: target, preset: animatePreset } : null;
     }
+    if (actionType === 'nextFrame') return { type: 'nextFrame' };
     return filterId ? { type: 'filterPulse', shaderId: filterId } : { type: 'filterPulse' };
   }, [actionType, burstStyle, beamStyle, beamColorMode, beamHex, beamEmitterId, animatePreset, animateId, revealId, filterId, pieces]);
 
@@ -1462,7 +1469,7 @@ function MagicTriggers({
           <div>
             <SectionLabel>When guest…</SectionLabel>
             <p className="text-[8px] pointer-coarse:text-[10px] font-label uppercase tracking-widest text-brand-muted/35 mb-1">Face</p>
-            <div className="grid grid-cols-4 gap-1.5 mb-2">
+            <div className="grid grid-cols-3 gap-1.5 mb-2">
               {FACE_TRIGGER_SOURCES.map((s) => {
                 const Icon = SOURCE_ICON[s];
                 return (
@@ -1491,7 +1498,7 @@ function MagicTriggers({
 
           <div>
             <SectionLabel>Do…</SectionLabel>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {ACTION_CHOICES.map(({ id, label, icon: Icon }) => (
                 <button key={id} onClick={() => setActionType(id)} className={chip(id === actionType)}>
                   <Icon className="w-4 h-4" />
@@ -1611,6 +1618,10 @@ function MagicTriggers({
                 ))}
               </select>
             </div>
+          )}
+
+          {actionType === 'nextFrame' && (
+            <p className="text-[10px] text-brand-muted/50 font-sans">The guest's booth moves on to its next Frame. Raised eyebrows suit it best.</p>
           )}
 
           {isDuplicate && (

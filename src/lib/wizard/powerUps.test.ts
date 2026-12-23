@@ -25,6 +25,13 @@ describe('power-ups', () => {
     expect(on).toEqual(['peace-hearts']);
     expect(togglePowerUp(on, 'peace-hearts')).toEqual([]);
   });
+  it('one effect per gesture: fire breath replaces confetti, the smile stays', () => {
+    expect(togglePowerUp(['smile-sparkles', 'mouth-confetti'], 'mouth-fire')).toEqual(['smile-sparkles', 'mouth-fire']);
+  });
+  it('raising the eyebrows for the next Frame can be repeated quickly', () => {
+    const [t] = powerUpTriggers(powerUpsConfig(['brow-next-frame']));
+    expect(t).toMatchObject({ source: 'browRaise', action: { type: 'nextFrame' }, cooldownMs: 1200 });
+  });
 });
 
 describe('offeredPowerUpPresets', () => {
@@ -32,7 +39,9 @@ describe('offeredPowerUpPresets', () => {
     const off = offeredPowerUpPresets(false);
     expect(off.length).toBeGreaterThan(0);
     expect(off.every((p) => !p.usesHands)).toBe(true);
-    expect(off.map((p) => p.id)).toEqual(['smile-sparkles', 'mouth-confetti']);
+    expect(off.map((p) => p.id)).toEqual([
+      'smile-sparkles', 'mouth-confetti', 'brow-next-frame', 'wink-butterflies', 'kiss-hearts', 'tilt-bubbles', 'mouth-fire', 'mouth-gold',
+    ]);
   });
 
   it('offers every gesture when hand tracking is on', () => {

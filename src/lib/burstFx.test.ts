@@ -15,11 +15,27 @@ function simulate(list: FxParticle[], seconds: number, rand = seeded(7)): void {
   for (let t = 0; t < seconds; t += 1 / 60) addParticles(list, stepParticles(list, 1 / 60, rand));
 }
 
+/** Pieces a burst gives off in its first second. */
+function born(style: Parameters<typeof burstParticles>[0]): number {
+  const list = burstParticles(style, seeded());
+  const rand = seeded(6);
+  let n = 0;
+  for (let t = 0; t < 1; t += 1 / 60) {
+    const add = stepParticles(list, 1 / 60, rand);
+    n += add.length;
+    addParticles(list, add);
+  }
+  return n;
+}
+
 describe('burstParticles', () => {
   it('every style is loud: dozens of particles, not a handful', () => {
     for (const style of BURST_STYLES) {
       const n = burstParticles(style, seeded()).length;
-      expect(n, style).toBeGreaterThanOrEqual(style === 'fireworks' ? 4 : 36);
+      // Rockets carry their shells and a breath keeps blowing: both count what they give birth to.
+      const jet = style === 'fire' || style === 'goldDust';
+      expect(n, style).toBeGreaterThanOrEqual(style === 'fireworks' ? 4 : jet ? 1 : 36);
+      if (jet) expect(born(style), style).toBeGreaterThanOrEqual(60);
     }
     expect(burstParticles('confetti', seeded()).length).toBeGreaterThanOrEqual(150);
   });

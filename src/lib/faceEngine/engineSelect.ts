@@ -61,9 +61,11 @@ export function hasFaceExpressionTrigger(triggers: readonly { source: string }[]
  * Expression sources 8th Wall's own mesh scores well enough to drive a trigger
  * (xr8Expressions.ts: smile and jawOpen are FITTED against MediaPipe on real
  * clips). `wink` and `browRaise` are extrapolated there (no closed-eye or
- * raised-brow footage existed), so they still bring MediaPipe along.
+ * raised-brow footage existed), so they still bring MediaPipe along, and so
+ * does `kiss` (the mesh has no pucker score). `headTilt` is the head POSE, which
+ * 8th Wall tracks itself.
  */
-export const XR8_CALIBRATED_SOURCES: readonly string[] = ['smile', 'mouthOpen'];
+export const XR8_CALIBRATED_SOURCES: readonly string[] = ['smile', 'mouthOpen', 'headTilt'];
 
 /**
  * Does this trigger set need MediaPipe's blendshapes beside 8th Wall (= hybrid)?

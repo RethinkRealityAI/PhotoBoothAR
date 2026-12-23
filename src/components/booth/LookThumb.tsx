@@ -12,12 +12,13 @@
  * and stays if it can't be drawn.
  */
 import { transformedUrl } from '../../lib/mediaUrl';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Box, Mountain, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
 import type { BoothTab } from '../../lib/lookTerms';
 import { isWorldLook, worldLookCharacter } from '../../lib/world/worldLooks';
+import { paintThumbUrl } from '../../lib/facePaint/spec';
 import { isPortalLook } from '../../lib/scenes/sceneSpec';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
 
@@ -62,6 +63,21 @@ export default function LookThumb({ item }: { item: LookItem }) {
       />
     );
   }
+  const paint = category === 'paint'
+    ? paintThumbUrl((exp.config?.layers?.find((l) => l.facePaint !== undefined)?.facePaint as { design?: unknown } | undefined)?.design)
+    : null;
+  if (paint !== null) return <PaintThumb src={paint} fallback={<IconThumb item={item} />} />;
+  return <IconThumb item={item} />;
+}
+
+/** A paint on our stand-in guest; the tab's icon when a design has no picture. */
+function PaintThumb({ src, fallback }: { src: string; fallback: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{fallback}</>;
+  return <img src={src} onError={() => setFailed(true)} alt="" draggable={false} className="h-full w-full object-cover" />;
+}
+
+function IconThumb({ item }: { item: LookItem }) {
   const Icon = TAB_ICON[item.tab];
   return (
     <span
