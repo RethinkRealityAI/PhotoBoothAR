@@ -107,8 +107,8 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     tier: 'client',
     image: 'event-eden',
     rgb: '255, 170, 140',
-    realGuests: false,
-    proof: 'Party is Sun Dec 20 in Lagos, with a printed QR flyer in the same art. Check the wall after for real numbers.',
+    realGuests: true,
+    proof: 'Ran Sun Dec 20 in Lagos with a printed QR flyer in the same art. 10 photos and a clip on the wall, all from one phone, so sell the build, not the numbers.',
     links: platformLinks('eden-christmas'),
   },
   {

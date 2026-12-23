@@ -169,10 +169,14 @@ export function muteClockAfterTick(
  * triage, eden-christmas, 2 sessions, 4 refusals) the re-open was refused
  * ~2 s after the return and the guest landed on "Camera Access Required",
  * although the camera had opened on that page and the guest's own Try again
- * moments later opened it fine. Permission had not been taken away: the page
- * was asked too early. Three quiet retries cover ~5 s before the screen shows.
+ * moments later opened it fine. Permission had not been taken away.
+ *
+ * One quiet retry only. Three (0.7 / 1.5 / 3 s) shipped first and production
+ * showed 0 of 5 refusals cured by any of them (Dec 16-22 2026), while the guest
+ * looked at a held picture for ~5 s: iOS wants a tap, not time, so the booth
+ * asks for one (reopenNeedsTap).
  */
-export const DENIED_REOPEN_DELAYS_MS: readonly number[] = [700, 1_500, 3_000];
+export const DENIED_REOPEN_DELAYS_MS: readonly number[] = [700];
 
 /**
  * How long to wait before retrying a failed camera open, or null to show the
@@ -184,6 +188,18 @@ export function deniedReopenDelayMs(
 ): number | null {
   if (failure !== 'NotAllowedError' || !s.grantedThisPage) return null;
   return DENIED_REOPEN_DELAYS_MS[s.retriesSoFar] ?? null;
+}
+
+/**
+ * Whether a refused camera should be offered back with one tap instead of the
+ * permission steps. The camera already opened on this page, so the guest did
+ * allow it; the browser only refused a re-open nobody tapped for. Once a tap
+ * has been refused too, the permission really is gone and the steps are right.
+ */
+export function reopenNeedsTap(
+  failure: string, s: { grantedThisPage: boolean; tapRefused: boolean },
+): boolean {
+  return failure === 'NotAllowedError' && s.grantedThisPage && !s.tapRefused;
 }
 
 /**
