@@ -12,6 +12,7 @@
  * Pure, so it is unit-tested in node.
  */
 import type { Experience } from '../../types';
+import { normalizeCharacter, type CharacterSpec } from './character';
 
 export const WORLD_LOOK_PREFIX = 'world:';
 
@@ -36,9 +37,31 @@ export function worldLookOf(frame: Experience, frameUrl: string): Experience {
 }
 
 /**
+ * The Props tile of a character (config.character): same place in the tab and
+ * same name, but picking it opens the AR page. The model's address lives in
+ * `world.character`, never in asset_url, so nothing tries to wear it.
+ */
+export function characterLookOf(exp: Experience): Experience | null {
+  const character = exp.kind === '3d_attachment' ? normalizeCharacter(exp.config?.character) : null;
+  if (character === null) return null;
+  return {
+    ...exp,
+    id: `${WORLD_LOOK_PREFIX}${exp.id}`,
+    asset_url: null,
+    config: { world: { frameUrl: '', frameId: exp.id, character } },
+  };
+}
+
+/** The character a selected tile stands up, or null (a Frame's tile, anything else). */
+export function worldLookCharacter(exp: Experience | null | undefined): CharacterSpec | null {
+  return isWorldLook(exp) ? exp!.config.world!.character ?? null : null;
+}
+
+/**
  * The catalog with a "3D" tile appended for each Frame that has border art.
  * Two Frames sharing the same art get one tile (a composite and its plain
  * border twin would otherwise stand up the same board twice).
+ * A character's own row turns into its AR tile, in place.
  */
 export function withWorldLooks(catalog: readonly Experience[]): Experience[] {
   // One tile per art, in catalog order. When a plain border and a composite
@@ -53,7 +76,7 @@ export function withWorldLooks(catalog: readonly Experience[]): Experience[] {
     if (!had || (had.kind !== 'border' && exp.kind === 'border')) byUrl.set(url, exp);
   }
   const extra = [...byUrl].map(([url, exp]) => worldLookOf(exp, url));
-  return extra.length === 0 ? [...catalog] : [...catalog, ...extra];
+  return [...catalog.map((e) => characterLookOf(e) ?? e), ...extra];
 }
 
 export function isWorldLook(exp: Experience | null | undefined): boolean {

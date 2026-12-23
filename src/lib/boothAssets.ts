@@ -43,6 +43,7 @@ export function assetUrlsOf(exp: Experience | null | undefined): string[] {
   // carries it in the singular field — take both, deduped, so a scene that
   // sets each of them once is not counted twice.
   push(exp.asset_url);
+  push(exp.config?.world?.character?.model); // a character standing on the AR page
   return urls;
 }
 

@@ -25,7 +25,7 @@ export function isModelUrl(url: string): boolean {
 
 /** Does this Look sit on a FACE, so that it also waits for the face tracker? A hand-only piece does not. */
 export function wearsFace(exp: Experience | null | undefined): boolean {
-  if (!exp) return false;
+  if (!exp || exp.config?.world) return false; // stands in the room
   const layers = exp.config?.layers;
   const worn = layers?.filter((l) => l.kind === '3d_attachment') ?? [];
   if (worn.length > 0) return worn.some((l) => l.handAnchor === undefined || l.handAnchor === null);

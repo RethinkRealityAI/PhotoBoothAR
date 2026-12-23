@@ -42,6 +42,7 @@ import BoothLookDeck from './booth/BoothLookDeck';
 import LooksSheet from './booth/LooksSheet';
 // AR world stages render only once a guest opens a standing Frame, Decor or a
 // sky effect: their code loads then, not with every booth (audit Dec 2026).
+import type { WorldSpot } from './booth/WorldStage';
 const WorldStage = lazy(() => import('./booth/WorldStage'));
 const SkyStage = lazy(() => import('./booth/SkyStage'));
 const DecorStage = lazy(() => import('./booth/DecorStage'));
@@ -58,7 +59,7 @@ import {
   isSkyShaderId, skyEffect, skyExperiences, skyIdFrom, skyIdOfShader, skyPalette, skyQuery, skyWords,
   stageShaderId, SKY_ONLY_AR_ID, SKY_PARAM, SKY_SHADER_PREFIX,
 } from '../lib/world/skyFx';
-import { isWorldLook, withWorldLooks, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
+import { characterLookOf, isWorldLook, withWorldLooks, worldLookCharacter, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
 import {
   arFrameIdFrom, enterArUrl, leaveArUrl, worldTrackerFrom, CAMERA_ON_PARAM,
   AR_SWITCH_KEY, arSwitchDirFor, arSwitchNote, readArSwitchNote, type ArSwitchDir,
@@ -1073,6 +1074,9 @@ export default function Booth() {
       } else if (isPortalLook(exp)) {
         // A link to the doorway opens the AR page it lives on.
         goTo(enterArUrl(basePath, location.search, `${PORTAL_PREFIX}${exp.config.backdrop!.sceneId}`));
+      } else if (characterLookOf(exp) !== null) {
+        // So does a character.
+        goTo(enterArUrl(basePath, location.search, exp.id));
       } else if (isSceneLook(exp)) {
         setSceneExp(exp);
       } else if (exp.kind === '3d_attachment') {
@@ -1105,8 +1109,8 @@ export default function Booth() {
     if (!exp) return;
     // A sky effect cannot be the opening look: it would send every guest to the back camera.
     if (exp.kind === 'shader' && isSkyShaderId(exp.config?.shader?.shaderId)) { appliedDefaultRef.current = true; return; }
-    // Nor can the doorway; a scene can.
-    if (isPortalLook(exp)) { appliedDefaultRef.current = true; return; }
+    // Nor can the doorway or a character; a scene can.
+    if (isPortalLook(exp) || characterLookOf(exp) !== null) { appliedDefaultRef.current = true; return; }
     if (isSceneLook(exp)) { setSceneExp(exp); appliedDefaultRef.current = true; return; }
     if (exp.kind === 'shader') {
       setEffectId(exp.config?.shader?.shaderId ?? 'none');
@@ -1784,6 +1788,10 @@ export default function Booth() {
   /** A doorway stands in the room instead of a Frame (`?ar=portal:<id>`). */
   const doorway = arFrameId !== null && worldFrameUrl === null ? portalWorld : null;
   const worldMode = worldFrameUrl !== null || doorway !== null;
+  /** The tile stands up an animated character (lib/world/character.ts), not a Frame. */
+  const worldCharacter = worldSelected ? worldLookCharacter(attachExp) : null;
+  /** Where it stands, kept while the review screen is up. */
+  const worldSpotRef = useRef<WorldSpot | null>(null);
   /** Placement mode is on: the booth's own controls step aside (see worldPlacing). */
   const placingFrame = worldPlacing && worldMode;
   /** A sky effect is on, on the AR page (with or without a standing Frame). */
@@ -1805,7 +1813,7 @@ export default function Booth() {
     if (worldFrameUrl === null || recording || phase !== 'camera') return;
     const queue = withWorldLooks(catalog)
       .map((e) => worldLookFrameUrl(e))
-      .filter((u): u is string => u !== null && u !== worldFrameUrl);
+      .filter((u): u is string => !!u && u !== worldFrameUrl); // a character has no board
     if (queue.length === 0) return;
     let alive = true;
     let timer = 0;
@@ -3147,10 +3155,13 @@ export default function Booth() {
     // (camera-only — it is guidance before the shutter)
     if (phase !== 'camera' || !ready) { setCoachOpen(false); return; }
     if (cameraHintShown) return;
+    // A character makes its own entrance right where the card opens; its hints
+    // coach it, and the side-rail button still opens the card.
+    if (worldCharacter !== null) return;
     if (coachShownRef.current === coachKey) return;
     coachShownRef.current = coachKey;
     setCoachOpen(true);
-  }, [coachKey, phase, ready, cameraHintShown]);
+  }, [coachKey, phase, ready, cameraHintShown, worldCharacter]);
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
@@ -3485,11 +3496,16 @@ export default function Booth() {
                 )}
               </div>
               <Suspense fallback={null}>
-              {worldMode && phase === 'camera' && (
+              {/* Up through the countdown and the flash too: it has to be in the photo. */}
+              {worldMode && (phase === 'camera' || phase === 'countdown' || phase === 'flash') && (
                 <WorldStage
                   frameUrl={worldFrameUrl ?? ''}
                   portal={doorway}
                   cover={worldCover}
+                  character={worldCharacter}
+                  thumb={attachExp?.thumbnail_url}
+                  posing={phase !== 'camera'}
+                  spotRef={worldSpotRef}
                   frameName={attachExp?.name.replace(/ 3D$/, '') ?? 'This frame'}
                   accent={eventConfig.accentHexes?.[0] ?? '#d4af37'}
                   title={copy.fullName || copy.eventName}
