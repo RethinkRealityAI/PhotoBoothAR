@@ -14,7 +14,7 @@
  * host sees here is what guests get.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Album, Check, ImagePlus, Images, LayoutTemplate, Mail, Palette, Pipette, RefreshCw, RotateCcw, Save, UploadCloud, Frame as FrameIcon } from 'lucide-react';
+import { Check, ImagePlus, Images, LayoutTemplate, Palette, Pipette, RefreshCw, RotateCcw, Save, Frame as FrameIcon } from 'lucide-react';
 import SceneBackdrop from './SceneBackdrop';
 import { ToastProvider, useToast } from '../ui/Toast';
 import { useEvent } from '../../events/EventContext';
@@ -37,7 +37,6 @@ import {
   type ScenePalette,
 } from '../../lib/sceneThemes';
 import {
-  BOOTH_SCREEN_FALLBACK,
   draftTone,
   sceneEquals,
   sceneFrameChoices,
@@ -45,18 +44,15 @@ import {
   sceneToSave,
   sceneUploadError,
   SCENE_UPLOAD_TYPES,
-  heroFrameUrl,
   wallFieldPhotos,
   withPageBorder,
   type SceneKind,
 } from '../../lib/scenePage';
-import { buildCatalog } from '../../lib/catalog';
-import { effectiveOpeningLookId } from '../../lib/openingLook';
 import type { Post } from '../../types';
 import PageBorder from './PageBorder';
 import LiveWallField from './LiveWallField';
-import { useStandin } from './useStandin';
-import '../../styles/frontDoor.css';
+import { usePrintDeck } from './useBoothShot';
+import FrontDoorSketch from './FrontDoorSketch';
 import { samplePosts } from '../wall/WallPreview';
 
 /** Photos on the preview's wall (a phone shows about this many). */
@@ -107,25 +103,14 @@ function ScenePickerBody() {
   const frames = useMemo(() => sceneFrameChoices([...experiences, ...linkedGlobals]), [experiences, linkedGlobals]);
 
   // The preview shows what guests get: the event's own photos when it has
-  // some (sample ones, said so, when it has none), and the same frame the
-  // welcome page puts over its booth preview.
+  // some (sample ones, said so, when it has none).
   const posts = useStore((s) => s.posts);
-  const presetOverrides = useStore((s) => s.presetOverrides);
-  const wallDefaultId = useStore((s) => s.wallSettings.defaultExperienceId);
   const ownPhotos = useMemo(() => wallFieldPhotos(posts, PREVIEW_PHOTOS), [posts]);
   const previewIsSample = ownPhotos.length === 0;
   const previewPhotos = useMemo(
     () => (previewIsSample ? wallFieldPhotos(samplePosts(PREVIEW_PHOTOS), PREVIEW_PHOTOS) : ownPhotos),
     [ownPhotos, previewIsSample],
   );
-  const previewFrame = useMemo(
-    () => heroFrameUrl(
-      buildCatalog(config.arContent, experiencesLoaded ? experiences : [], presetOverrides, experiencesLoaded ? linkedGlobals : [], true),
-      effectiveOpeningLookId(wallDefaultId, config.defaultExperienceId),
-    ),
-    [config.arContent, config.defaultExperienceId, experiences, experiencesLoaded, linkedGlobals, presetOverrides, wallDefaultId],
-  );
-
   const saved = config.scene;
   const [draft, setDraft] = useState<EventScene | undefined>(saved);
   const [tab, setTab] = useState<SceneKind>(saved?.kind ?? 'template');
@@ -503,7 +488,7 @@ function ScenePickerBody() {
           <p className="mb-2 font-sans text-[12px] text-brand-muted/70">
             Guest page preview{previewIsSample ? ', with sample photos' : ''}
           </p>
-          <ScenePreview scene={draft} name={config.copy.fullName} photos={previewPhotos} frameUrl={previewFrame} />
+          <ScenePreview scene={draft} name={config.copy.fullName} tagline={config.copy.tagline} photos={previewPhotos} />
         </div>
       </div>
 
@@ -555,43 +540,39 @@ function Swatch({ palette, on, onPick, compact = false }: { palette: ScenePalett
 const NO_FRESH: ReadonlySet<string> = new Set();
 
 /**
- * A miniature of the guest welcome page on the drafted scene, laid out as the
- * page is (theme/FrontDoor): the name, a print from the booth, the button and
- * the bar, at rest, so the host previews what guests get.
+ * The guest welcome page on the drafted scene (theme/FrontDoorSketch), with
+ * the prints this event's own page shows.
  */
-function ScenePreview({ scene, name, photos, frameUrl }: {
+function ScenePreview({ scene, name, tagline, photos }: {
   scene: EventScene | undefined;
   name: string;
+  tagline: string;
   /** Oldest first, as the page passes them. */
   photos: readonly Post[];
-  frameUrl: string | undefined;
 }) {
   const resolved = resolveScene(scene);
   const tone = draftTone(scene);
   const vars = { '--sc-accent': resolved.accent } as CSSProperties;
-  const standin = useStandin();
+  const prints = usePrintDeck();
   return (
     <div
       data-scene-ui={tone}
       style={vars}
-      className="relative mx-auto aspect-[9/16] w-full max-w-[240px] overflow-hidden rounded-[24px] ring-1 ring-white/20 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]"
+      className="event-theme relative mx-auto aspect-[9/18] w-full max-w-[240px] overflow-hidden rounded-[24px] ring-1 ring-white/20 shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]"
     >
       <SceneBackdrop scene={resolved} compact />
       <LiveWallField photos={photos} fresh={NO_FRESH} still soft />
       {scene?.border && <PageBorder border={scene.border} contained />}
-      <div className="relative flex h-full flex-col items-center gap-2.5 px-3.5 pb-4 pt-5 text-center">
-        <p className="sc-display line-clamp-2 text-balance text-[22px] font-semibold leading-[1.02] sc-ink">{name}</p>
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center" aria-hidden>
-          <div className="pd-print fd-mini-print">
-            <img src={frameUrl ? standin : BOOTH_SCREEN_FALLBACK} alt="" className="pd-photo" />
-            {frameUrl && <img src={frameUrl} crossOrigin="anonymous" alt="" className="pd-frame" />}
-          </div>
-        </div>
-        <span className="vf-cta flex w-full items-center justify-center rounded-full font-sans font-semibold" style={{ minHeight: 30, fontSize: 12 }}>Step into the booth</span>
-        <span className="sc-glass flex w-full justify-around rounded-xl px-2 py-2 sc-ink" aria-hidden>
-          <Images className="h-3.5 w-3.5" /><Album className="h-3.5 w-3.5" /><UploadCloud className="h-3.5 w-3.5" /><Mail className="h-3.5 w-3.5" />
-        </span>
-      </div>
+      <FrontDoorSketch
+        name={name}
+        tagline={tagline}
+        prints={prints}
+        ink="var(--sc-ink)"
+        muted="var(--sc-muted)"
+        accent="var(--sc-accent)"
+        glass="var(--sc-glass)"
+        display={{ fontFamily: 'var(--font-serif)' }}
+      />
     </div>
   );
 }

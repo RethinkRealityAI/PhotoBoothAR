@@ -16,7 +16,6 @@ import {
 } from '../../../../lib/sceneThemes';
 import { sceneUploadError } from '../../../../lib/scenePage';
 import { uploadAsset } from '../../../../lib/wizard/wizardApi';
-import { formatEventDate, ymdFromIso } from '../../../../lib/wizard/occasions';
 import { StepShell, TabPanel, WizardTabs } from '../chrome';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
 import { WELCOME_SUBSTEPS } from '../../../../lib/wizard/subSteps';
@@ -121,9 +120,8 @@ export default function InviteStep() {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const previewCopy = useMemo(() => ({
     name: ev.name,
-    dateLabel: formatEventDate(ymdFromIso(ev.starts_at)),
     tagline: d.tagline.trim() || null,
-  }), [ev.name, ev.starts_at, d.tagline]);
+  }), [ev.name, d.tagline]);
   const image = d.scene?.kind === 'image' ? d.scene : null;
 
   const pickTab = (id: Mode) => { setBgTab(id); if (id !== mode) switchMode(id); };

@@ -310,3 +310,7 @@ placeholder, never a 404 video.
   because `guest_contacts` keeps ONE address per device session. Copy in
   "Send everyone the album" says "a handful of photos", not the number, so
   tuning the threshold never drifts the guide.
+- 2026-12-23 — Host setup screens can be shot WITHOUT an account: project files
+  `beamwall/front-door/host-screens.cjs` seeds a fake session on localhost,
+  reads the public demo event as anon and keeps every write in memory.
+  setup-basics, setup-welcome and setup-launch were retaken this way.

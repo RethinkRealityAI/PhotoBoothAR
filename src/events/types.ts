@@ -160,7 +160,7 @@ export interface EventConfig {
    *  ARE `themeVars`, `look` is never 'beamwall', and its backdrop replaces
    *  `scene` on the guest pages and the wall. */
   theme?: EventTheme;
-  /** The photo on the welcome page's and booth splash's phone screen
+  /** The photo in the front print on the welcome page and booth splash
    *  (events.config.boothScreen), drawn under the event's frame in place of
    *  the stand-in guest. DB events only; absent = scenePage.boothScreen's default.
    *  Validated like a scene image (root-relative or public storage only). */
@@ -169,9 +169,9 @@ export interface EventConfig {
    *  a kit id shipped with the site, or the kit itself. DB events only;
    *  absent = pop-up cards open in their stock designs. */
   popupKit?: string | PopupKit;
-  /** The honouree's photos pinned as polaroids around the welcome page's
-   *  phone (events.config.splashPhotos, lib/splashPhotos). DB events only;
-   *  absent = no collage. Validated like a scene image. */
+  /** The honouree's photos, in the deck of prints on the welcome page and
+   *  booth splash (events.config.splashPhotos, lib/splashPhotos). DB events only;
+   *  absent = sample guests. Validated like a scene image. */
   splashPhotos?: string[];
   /** Per-file cap in MB on the guest upload page (events.config.uploadMaxMb,
    *  lib/uploadLimits). DB events only; absent = UPLOAD_DEFAULT_MB. */

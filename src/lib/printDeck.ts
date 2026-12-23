@@ -84,3 +84,12 @@ export function printSlot(i: number, active: number, n: number): PrintSlot {
   if (rel === 1) return 'right';
   return rel === n - 1 ? 'left' : 'back';
 }
+
+/** How far an event's name steps down in size on the front door: 0 = the
+ *  largest, 2 = the smallest. One long word ("#ForeverWeDO") cannot wrap, so
+ *  it counts as a longer name. */
+export function frontNameTier(name: string): 0 | 1 | 2 {
+  const words = name.trim().split(/\s+/);
+  const n = Math.max(name.trim().length, Math.max(...words.map((w) => w.length)) > 10 ? 21 : 0);
+  return n > 28 ? 2 : n > 20 ? 1 : 0;
+}

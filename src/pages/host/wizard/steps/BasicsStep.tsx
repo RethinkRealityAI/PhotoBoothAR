@@ -14,7 +14,7 @@ import type { TemplateId } from '../../../../lib/eventTemplates';
 import { createEvent, isSlugVisiblyTaken, updateEventDate, updateEventName } from '../../../../lib/host';
 import { slugify } from '../../../../lib/slug';
 import { normalizeScene, type EventScene } from '../../../../lib/sceneThemes';
-import { OCCASIONS, formatEventDate, initialEventConfig, occasionById, slugProblem, ymdFromIso } from '../../../../lib/wizard/occasions';
+import { OCCASIONS, initialEventConfig, occasionById, slugProblem, ymdFromIso } from '../../../../lib/wizard/occasions';
 import { saveConfig as saveEventConfig, type WizardEvent } from '../../../../lib/wizard/wizardApi';
 import { WIZARD_STEPS } from '../../../../lib/wizard/wizardModel';
 import { StageBar, StepShell, WizardFooter, WizardFrame } from '../chrome';
@@ -166,7 +166,7 @@ export default function BasicsStep(props: Props) {
 function previewOf(f: Fields, scene: EventScene | undefined) {
   return {
     scene,
-    copy: { name: f.name.trim(), dateLabel: f.noDate ? null : formatEventDate(f.date), tagline: null },
+    copy: { name: f.name.trim(), tagline: null },
   };
 }
 

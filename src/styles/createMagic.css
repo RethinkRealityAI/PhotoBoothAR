@@ -330,6 +330,17 @@ a.qc-device-link:focus-visible { outline-offset: 6px; }
 .qc-build-screen { transition: opacity 900ms ease, filter 900ms ease, transform 900ms ease; }
 .qc-build-screen[data-stage="sketch"] { opacity: 0.35; filter: saturate(0.2) blur(6px); transform: scale(1.04); }
 .qc-build-screen[data-stage="dressed"] { opacity: 1; filter: none; transform: none; }
+/* The page's own veil (frontDoor.css .fd-veil): calm ground for the words. */
+.qc-phone-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--qc-veil) 62%, transparent) 0%,
+    color-mix(in srgb, var(--qc-veil) 26%, transparent) 26%,
+    transparent 46%,
+    color-mix(in srgb, var(--qc-veil) 26%, transparent) 72%,
+    color-mix(in srgb, var(--qc-veil) 74%, transparent) 100%);
+}
 .qc-shimmer {
   position: absolute;
   inset: 0;

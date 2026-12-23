@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Experience } from '../types';
-import { deckPrints, MAX_FRAMED_PRINTS, MAX_PRINTS, ownFrameUrls, printSlot, SAMPLE_PRINTS } from './printDeck';
+import { deckPrints, MAX_FRAMED_PRINTS, MAX_PRINTS, ownFrameUrls, printSlot, SAMPLE_PRINTS, frontNameTier } from './printDeck';
 
 const exp = (over: Partial<Experience>) => ({ id: 'x', kind: 'border', asset_url: '/a.webp', ...over }) as Experience;
 const people = ['/p1.webp', '/p2.webp', '/p3.webp'];
@@ -56,5 +56,15 @@ describe('printSlot', () => {
         expect(slots.filter((s) => s === 'left')).toHaveLength(n > 2 ? 1 : 0);
       }
     }
+  });
+});
+
+describe('frontNameTier', () => {
+  it('steps a longer name down, and counts one long word as longer', () => {
+    expect(frontNameTier('Winter Gala')).toBe(0);
+    expect(frontNameTier('')).toBe(0);
+    expect(frontNameTier('#ForeverWeDO')).toBe(1);
+    expect(frontNameTier('The Winter Gala, 2026')).toBe(1);
+    expect(frontNameTier('Eden Christmas Beach Party 2026')).toBe(2);
   });
 });
