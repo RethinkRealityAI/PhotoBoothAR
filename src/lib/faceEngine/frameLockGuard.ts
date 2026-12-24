@@ -20,21 +20,31 @@
  * Times are performance.now() ms; a sample key is the sample's `t`.
  */
 
-/** Older than this, the tracked frame is a freeze, not a frame. About 3 missed samples at 8th Wall's ~23/s. */
-export const FRAME_LOCK_STALE_MS = 150;
+/**
+ * Older than this, the tracked frame is a freeze, not a frame.
+ *
+ * WHY THE LIMITS ARE THIS WIDE (Dec 24 2026, "the face paint is lagging quite a lot"): on the
+ * live camera Props and Paint keep the pose of the tracker's last frame, so on a fast move
+ * they slide off the face, while on a locked picture they cannot. At 150 / 250 / 180 ms a warm
+ * phone, or one also reading expressions, lived on the live camera whenever the head moved.
+ * Simulated 1 Hz sway, slip at the nose: 6.9 cm -> 1.4 cm with the expression reader running,
+ * 11.7 -> 6.2 on a warm phone. Moving the pose FORWARD to the live picture was tried and
+ * dropped: at that speed the head has turned back before the guess lands.
+ */
+export const FRAME_LOCK_STALE_MS = 250;
 /**
  * Samples can keep ARRIVING while each one comes from an ever older camera frame: a tracker
  * that slows to ~5 samples/s under load (recording, a hot phone) still hands one over every
  * 200 ms, but the frame under it is ~2 samples old, so the locked picture trails the live
  * camera by ~0.4-0.5 s (the "my mouth keeps moving after I stop talking" lag). Past this age
- * the live camera is the better picture. A healthy 8th Wall booth trails by ~2 samples at
+ * the live camera is the better picture, so do not raise it further. A healthy 8th Wall booth trails by ~2 samples at
  * ~23/s, about 90-130 ms, comfortably under it.
  */
-export const FRAME_LOCK_MAX_LAG_MS = 250;
+export const FRAME_LOCK_MAX_LAG_MS = 400;
 /** Re-lock only once the lag is back under this, well below the fall-back limit: a tracker
- *  hovering around 250 ms would otherwise flip the picture between a 250 ms-old frame and the
+ *  hovering around the limit would otherwise flip the picture between an old frame and the
  *  live one every few samples, which reads as stutter. */
-export const FRAME_LOCK_RESUME_LAG_MS = 180;
+export const FRAME_LOCK_RESUME_LAG_MS = 340;
 /** Fresh samples in a row before the picture locks again after a fallback. */
 export const FRAME_LOCK_RESUME_SAMPLES = 2;
 

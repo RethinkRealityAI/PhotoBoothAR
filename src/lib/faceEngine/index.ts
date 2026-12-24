@@ -43,6 +43,7 @@ import { claimFrameInference } from './inferenceToken';
 import { estimateEars, type EarEstimate } from './earPoints';
 import { readMaxFacesOverride, resolveMaxFaces } from './multiFace';
 import { createFrameLockGuard, frameLockShouldUseLive, resetFrameLockGuard } from './frameLockGuard';
+import { HeadMotion } from './headMotion';
 import {
   backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
 } from './backupPrefetch';
@@ -178,6 +179,10 @@ let lastPoseFrameMs = Number.NaN;
 let lastPollNow = Number.NaN;
 /** Frame-lock falls back to the live camera while the tracker has stalled (frameLockGuard.ts). */
 const lockGuard = createFrameLockGuard();
+/** Hybrid: while the head moves fast the expression reader gives way to the pose. */
+const headMotion = new HeadMotion();
+/** Since the last takeTrackingQuality(). `ms` = time really spent polling (a hidden page does not count). */
+const quality = { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: 0 };
 let xr8: FaceEngine | null = null;
 let xr8Status: Status = 'idle';
 let xr8Reason: string | null = null;
@@ -674,7 +679,13 @@ export function getTrackedFrame(): TrackedFrame | null {
   if (src === null || !(src.width > 0) || !(src.height > 0)) return null;
   // The tracker has stalled (fast move, no new sample): a held frame is a frozen
   // picture. Show the live camera until samples flow again.
-  if (frameLockShouldUseLive(lockGuard, lastPollNow, lastPoseT, lastPoseFrameMs)) return null;
+  const live = frameLockShouldUseLive(lockGuard, lastPollNow, lastPoseT, lastPoseFrameMs);
+  if (Number.isFinite(lastPoseT)) {
+    quality.draws++;
+    if (live) quality.liveDraws++;
+    else quality.lagSum += lastPollNow - lastPoseFrameMs;
+  }
+  if (live) return null;
   _tracked.source = src;
   _tracked.width = src.width;
   _tracked.height = src.height;
@@ -705,6 +716,36 @@ export function getFrameLockLagMs(now: number): number | null {
 /** Times frame-lock fell back to the live camera because tracking stalled (tester readout). */
 export function getFrameLockFallbacks(): number {
   return lockGuard.fallbacks;
+}
+
+export interface TrackingQuality {
+  engine: FaceTrackingMode | null;
+  seconds: number;
+  /** Face poses a second: how fast the tracker really runs on this phone. */
+  posesPerSec: number;
+  /** Share of drawn pictures (0-100) that were the live camera, where Props and Paint can slip. */
+  livePct: number;
+  /** Times the picture fell back to the live camera. */
+  fallbacks: number;
+  /** Mean age of the locked picture, ms. null = never locked. */
+  lagMs: number | null;
+}
+
+/** How tracking held up since the last call, then starts over. null = no locked face was drawn. Observes only. */
+export function takeTrackingQuality(): TrackingQuality | null {
+  const { ms, poses, draws, liveDraws, lagSum, fallbacks } = quality;
+  Object.assign(quality, { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: lockGuard.fallbacks });
+  const seconds = ms / 1000;
+  if (seconds === 0 || draws === 0) return null;
+  const locked = draws - liveDraws;
+  return {
+    engine: info.active,
+    seconds: Math.round(seconds),
+    posesPerSec: Math.round((poses / seconds) * 10) / 10,
+    livePct: Math.round((100 * liveDraws) / draws),
+    fallbacks: lockGuard.fallbacks - fallbacks,
+    lagMs: locked > 0 ? Math.round(lagSum / locked) : null,
+  };
 }
 
 /** The tracked frame's image, or null (see getTrackedFrame). */
@@ -951,16 +992,20 @@ export function pollFaceEngine(video: HTMLVideoElement, now: number): FacePoll {
   _poll.pose = null;
   _poll.expr = null;
   _poll.poseHasExpr = true;
+  if (now > lastPollNow) quality.ms += Math.min(now - lastPollNow, 500);
   lastPollNow = now;
   if (video !== lastVideo) {
     lastVideo = video;
     resetFrameLockGuard(lockGuard);
+    headMotion.reset();
     prewarmPending(); // first poll (or a new camera element) while 8th Wall is still loading
   }
   pollEngines(video, now);
   if (_poll.pose !== null) {
     lastPoseT = _poll.pose.t;
     lastPoseFrameMs = _poll.pose.frameMs ?? _poll.pose.t;
+    headMotion.push(_poll.pose);
+    if (_poll.pose.matrix !== null) quality.poses++;
   }
   return _poll;
 }
@@ -986,7 +1031,7 @@ function pollEngines(video: HTMLVideoElement, now: number): void {
     _poll.poseHasExpr = false;
     // Skipped (gate untouched, retried next frame) when 8th Wall inferred this
     // frame: its token claim below makes pollBlendshapes' own claim fail.
-    if (mp !== null) _poll.expr = mp.pollBlendshapes(video, now);
+    if (mp !== null) _poll.expr = mp.pollBlendshapes(video, now, (info.frameLock && lockGuard.live) || headMotion.isFast(now));
   } else if (mp !== null) {
     _poll.pose = mp.poll(video, now); // interim: plain MediaPipe while 8th Wall loads
   }
