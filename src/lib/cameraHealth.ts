@@ -47,6 +47,30 @@ export const FRESH_STALL_REACQUIRE_MS = 1_500;
  * in the camera itself (it does not, and the re-open follows).
  */
 export const FRESH_STALL_REATTACH_MS = 800;
+/**
+ * Some browsers PAUSE the camera's <video> by themselves about a second after
+ * a new camera is put on it: Samsung Internet did it on nearly every front/back
+ * or lens switch (Dec 13-24 2026: all 92 freezes that carried the detail had a
+ * paused element on a live, unmuted camera). The guest saw a still picture for
+ * ~1 s, until the re-attach above. The booth never pauses that element, so it
+ * is told to play again at once, at most this many times per stream: a browser
+ * that insists is left to the re-attach and re-open as before.
+ */
+export const MAX_RESUMES_PER_STREAM = 3;
+
+/** Whether a pause the booth did not ask for should be undone right away. */
+export function shouldResumePaused(s: {
+  /** The page is in front of the guest (a hidden page's video may well be paused). */
+  visible: boolean;
+  /** The video track is live: a pause because the camera ended is not ours to undo. */
+  trackLive: boolean;
+  /** The paused element still shows the stream being watched (not one a switch released). */
+  sameStream: boolean;
+  resumesSoFar: number;
+}): boolean {
+  return s.visible && s.trackLive && s.sameStream && s.resumesSoFar < MAX_RESUMES_PER_STREAM;
+}
+
 /** Never re-open more often than this (a camera that will not come back must not loop). */
 export const REACQUIRE_MIN_GAP_MS = 5_000;
 /** After this many re-opens with no healthy picture in between, stop and leave it to the guest. */
