@@ -1,3 +1,4 @@
+import { paintTriggers } from './facePaint/reactions';
 import { describe, it, expect } from 'vitest';
 import { gestureCoachFor, coachResult, COACH_DO, COACH_GLYPH, COACH_MAX_STEPS } from './gestureCoach';
 import { TRIGGER_SOURCES, type TriggerConfig } from './studio/triggers';
@@ -39,12 +40,19 @@ describe('gestureCoachFor', () => {
       t('c', 'palmOpen', { type: 'beam', style: 'optic' }),
       t('d', 'wink', { type: 'reveal', objectId: 'x' }),
       t('e', 'pinch', { type: 'filterPulse' }),
+      t('f', 'browRaise', { type: 'nextFrame' }),
+      t('g', 'kiss', { type: 'burst', style: 'kisses' }),
     ])!;
-    expect(c.steps.map((s) => s.source)).toEqual(['smile', 'palmOpen', 'wink']);
+    expect(c.steps.map((s) => s.source)).toEqual(['smile', 'palmOpen', 'wink', 'pinch', 'browRaise']);
     expect(c.steps).toHaveLength(COACH_MAX_STEPS);
-    expect(c.steps[0].result).toBe('Confetti pops');
+    expect(c.steps[0].result).toBe('Foil confetti pops');
     expect(c.steps[1].result).toBe('Fire an optic blast');
     expect(c.title).toBe('This Look reacts to you');
+  });
+
+  it('a paint speaks for itself: its own result line, not the burst that goes with it', () => {
+    const c = gestureCoachFor(paintTriggers(['midas-gold']))!;
+    expect(c.steps[0]).toMatchObject({ source: 'mouthOpen', result: 'You turn to gold' });
   });
 
   it('the key changes with the gestures, not with trigger ids', () => {

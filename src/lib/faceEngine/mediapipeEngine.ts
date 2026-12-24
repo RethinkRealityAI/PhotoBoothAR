@@ -29,6 +29,17 @@ const DETECT_INTERVAL_MS = 33;
  * 10ms face lockout in handRig then interleaves with.
  */
 export const HYBRID_BLEND_INTERVAL_MS = 66;
+/** The slowest it may get: a wink or a raised brow is still caught. */
+export const HYBRID_BLEND_MAX_INTERVAL_MS = 200;
+
+/**
+ * How long to leave between two expression readings when one costs `costMs` of
+ * the main thread: a fifth of the time at most, so the camera picture stays
+ * smooth on a slow phone and a fast one keeps the full rate. Pure.
+ */
+export function hybridBlendInterval(costMs: number): number {
+  return Math.max(HYBRID_BLEND_INTERVAL_MS, Math.min(HYBRID_BLEND_MAX_INTERVAL_MS, costMs * 5));
+}
 
 /** Monotonic timestamp guard — MediaPipe requires strictly increasing ts. */
 let _lastTs = 0;
@@ -134,6 +145,8 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
   /** Frame gate: rate limit PLUS "has the camera actually produced a new frame". */
   const gate = createDetectGate();
   const blendGate = createDetectGate();
+  /** Smoothed main-thread cost of one expression reading, ms. */
+  let blendCostMs = 0;
   let platform = false;
   let snapshotOn = false;
   /** Full-res copy of the frame the latest pose sample came from (frame-lock). */
@@ -240,11 +253,13 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
     pollBlendshapes(video, now) {
       if (getFaceLandmarker() === null) return null;
       const videoTime = video.currentTime;
-      if (!shouldDetect(blendGate, now, videoTime, { minIntervalMs: HYBRID_BLEND_INTERVAL_MS })) return null;
+      if (!shouldDetect(blendGate, now, videoTime, { minIntervalMs: hybridBlendInterval(blendCostMs) })) return null;
       if (platform && !claimFrameInference('face-blend')) return null;
       markDetected(blendGate, now, videoTime);
       // Expressions only: never touches the pose snapshot (8th Wall owns the pose).
+      const t0 = performance.now();
       const out = detect(stage(video, false), now);
+      blendCostMs += (performance.now() - t0 - blendCostMs) * 0.2;
       return out === null ? null : sampleFromResult(out.r, now);
     },
     lastInferenceMs() {

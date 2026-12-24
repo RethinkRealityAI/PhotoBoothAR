@@ -74,7 +74,11 @@ import {
 import { activeLookIds, buildLookStrip, isPaintLook } from '../lib/lookStrip';
 import { arrangeLooks } from '../lib/lookFavourites';
 import { useLookPrefs } from './booth/useLookPrefs';
+import { NEXT_FRAME_GAP_MS, nextFrame } from '../lib/nextFrame';
+import { fxPalette } from '../lib/fxSprites';
+import { mouthAnchor } from '../lib/faceFx';
 import { mergePaintLayers } from '../lib/paintSlot';
+import { paintTriggers } from '../lib/facePaint/reactions';
 import {
   isPortalArId, isPortalLook, isSceneLook, portalWorldOf, sceneExperiences, sceneOf, PORTAL_PREFIX, SCENE_PREFIX, type SceneWorld,
 } from '../lib/scenes/sceneSpec';
@@ -100,7 +104,7 @@ import {
   challengeFromRouterState,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
-import { DEFAULT_BOOTH_INTRO, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
+import { DEFAULT_BOOTH_INTRO, hasGestures, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
 import ChallengeSelector from './booth/ChallengeSelector';
 
 // Foundation APIs
@@ -116,7 +120,7 @@ import LightingTuner from './booth/LightingTuner';
 import { getHandTrackerError, initializeHandLandmarker } from '../lib/handTracking';
 import { fitStageBox, fillStageBox, stageBleed, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
 import ReportIssueButton from './support/ReportIssueButton';
-import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate } from '../lib/faceRig';
+import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate, getLatestHeadPose } from '../lib/faceRig';
 import { detectHandsNow, getLatestHandFrame, resetHandRig } from '../lib/handRig';
 import { GUEST_HAND_TRACKING, isHandAnchorId } from '../lib/handPose';
 import { isHandOnlyLook } from '../lib/studio/sceneFamilies';
@@ -130,10 +134,13 @@ import {
   isLayerVisible,
   resolvePulseShader,
   pulseRestoreValue,
+  parseTriggers,
   shouldRunTriggers,
+  withEventTriggers,
   type AnimatePreset,
   type TriggerConfig,
   type TriggerEvent,
+  type TriggerSource,
 } from '../lib/studio/triggers';
 import { makeBeamSpec } from '../lib/studio/beam';
 import { emitFx } from '../lib/studio/fxBus';
@@ -174,6 +181,11 @@ import {
 import GestureToast from './booth/GestureToast';
 import LookLoadingPill from './booth/LookLoading';
 import GestureCoach, { GestureButton } from './booth/GestureCoach';
+import GestureHints from './booth/GestureHints';
+import {
+  GESTURE_GLOW_MS, GESTURE_NOTE_MS, GESTURE_NUDGE_MS, GESTURE_NUDGE_SETTLE_MS,
+  bringsGestures, gestureNoteSeen, gestureNudge, markGestureNoteSeen, type GestureNudge,
+} from '../lib/gestureHint';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
 import { isModelCached, modelSettled, preloadModel } from '../lib/glbCache';
@@ -1658,21 +1670,22 @@ export default function Booth() {
   // id; a composite sets attachExp === frameExp, so parse it once (single-source
   // scenes stay byte-identical — the one experience is the only one parsed).
   // Event-wide power-ups (setup wizard) ride after the filter's own triggers,
-  // so a filter that already maps the same gesture keeps its own action
-  // (collectTriggers dedupes by id; power-up ids are prefixed). Absent on
-  // every event that never set them → the list below is unchanged.
+  // so a filter that already maps the same gesture keeps its own action and
+  // the event's answer to that gesture steps aside (withEventTriggers). Absent
+  // on every event that never set them → the list below is unchanged.
   const eventPowerUps = eventConfig.powerUps;
+  // A living paint's own gesture (lib/facePaint/reactions.ts): the burst that
+  // goes off as its second coat spreads. A Look that already uses the gesture
+  // keeps its own burst; the coat spreads either way.
+  const paintOwn = useMemo<TriggerConfig[]>(
+    () => (source !== 'db' ? [] : paintTriggers([attachExp, paintExp].flatMap((e) => (e?.config?.layers ?? []).filter((l) => l.hidden !== true).map((l) => (l.facePaint as { design?: string } | undefined)?.design)))),
+    [source, attachExp, paintExp],
+  );
   const allTriggers = useMemo<TriggerConfig[]>(
     () => (source !== 'db'
       ? []
-      : collectTriggers([
-        attachExp,
-        frameExp,
-        effectExp,
-        paintExp,
-        eventPowerUps ? { id: 'event:powerUps', config: { triggers: eventPowerUps } } : null,
-      ])),
-    [source, attachExp, frameExp, effectExp, paintExp, eventPowerUps],
+      : withEventTriggers(withEventTriggers(collectTriggers([attachExp, frameExp, effectExp, paintExp]), paintOwn), parseTriggers(eventPowerUps))),
+    [source, attachExp, frameExp, effectExp, paintExp, paintOwn, eventPowerUps],
   );
   // The guest's gesture switch (top bar; lib/gestureToggle.ts). Off = the
   // engine sees no triggers at all: no detection loop, no bursts or beams, no
@@ -1698,8 +1711,8 @@ export default function Booth() {
     [source],
   );
   const lookTriggers = useMemo<TriggerConfig[]>(
-    () => (source !== 'db' || !gesturesOn ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
-    [source, attachExp, frameExp, effectExp, paintExp, gesturesOn],
+    () => (source !== 'db' || !gesturesOn ? [] : withEventTriggers(collectTriggers([attachExp, frameExp, effectExp, paintExp]), paintOwn)),
+    [source, attachExp, frameExp, effectExp, paintExp, paintOwn, gesturesOn],
   );
 
   // ── Face-tracking engine (per filter) ─────────────────────────────────
@@ -2094,7 +2107,11 @@ export default function Booth() {
 
   // One fired trigger event → an effect. Kept behind a ref so the RAF loop below
   // never has to restart when React re-creates the callback.
+  /** Gestures this guest has been nudged about, read on the card, or done (lib/gestureHint.ts). */
+  const knownGesturesRef = useRef(new Set<TriggerSource>());
   const handleTriggerEvent = useCallback((e: TriggerEvent) => {
+    // Found it on their own: no nudge about this gesture later.
+    knownGesturesRef.current.add(e.source);
     const a = e.action;
     if (a.type === 'burst') {
       triggerFxRef.current?.fire(a.style);
@@ -2139,8 +2156,18 @@ export default function Booth() {
       }
     } else if (a.type === 'filterPulse') {
       startFilterPulse(a.shaderId, a.durationMs);
+    } else if (a.type === 'nextFrame') {
+      goNextFrameRef.current();
     }
   }, [startFilterPulse, attachLayers, guestName, source, layerVisible]);
+  /** Raised eyebrows: on to the next Frame (assigned below, once the Look row exists). */
+  const goNextFrameRef = useRef<() => void>(() => {});
+  const nextFrameAtRef = useRef(-Infinity);
+  /** Foil, petals and butterflies in the event's own colours. */
+  const fxColors = useMemo(() => fxPalette(eventConfig.accentHexes), [eventConfig.accentHexes]);
+  const fxStyles = useMemo(() => triggers.flatMap((t) => (t.action.type === 'burst' ? [t.action.style] : [])), [triggers]);
+  const fxZoom = picture.zoom;
+  const fxMouth = useCallback(() => mouthAnchor(getLatestHeadPose(), { mirror: facingMode === 'user', zoom: fxZoom }), [facingMode, fxZoom]);
   const handleTriggerEventRef = useRef(handleTriggerEvent);
   useEffect(() => { handleTriggerEventRef.current = handleTriggerEvent; }, [handleTriggerEvent]);
 
@@ -2212,12 +2239,9 @@ export default function Booth() {
     return () => cancelAnimationFrame(raf);
   }, [source, hasTriggers, phase, ready, videoRef, triggers, needsHands]);
 
-  // A one-off guest hint when the scene has triggers. The copy names the source
-  // the HOST actually authored — it used to hard-code "Smile for a surprise", so
-  // a wink-triggered scene told every guest to do the wrong thing.
-  // Now a "Try this" card (GestureCoach) that names the gesture AND what it
-  // does, and comes back whenever the guest picks a Look with DIFFERENT
-  // gestures — not once per camera session.
+  // What the Look that is on reacts to, in the gestures the HOST authored. The
+  // "Try this" card (GestureCoach) lists them, and opens only from the hand
+  // button or the nudge; the quiet hints are lib/gestureHint.ts, further down.
   const coach = useMemo(() => (source === 'db' ? gestureCoachFor(triggers, { hands: GUEST_HAND_TRACKING }) : null), [source, triggers]);
   const coachKey = coach?.key ?? '';
   /** The Look's gestures even while the guest has them off (the card shows what they would do). */
@@ -2226,11 +2250,10 @@ export default function Booth() {
   const gestureButton = showGestureToggle(source === 'db', allTriggers.length > 0, gesturesOn);
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
-  const coachShownRef = useRef('');
 
   // Flipping the gesture switch: remember it, and say so with a small Beamy
-  // note. Turning gestures back on counts as having seen this Look's "Try
-  // this" card (the note already names the gesture), so the two never stack.
+  // note. Turning gestures back on names the first gesture, so that one gets
+  // no nudge as well.
   const [gestureToast, setGestureToast] = useState<(GestureToastCopy & { on: boolean; id: number }) | null>(null);
   const clearGestureToast = useCallback(() => setGestureToast(null), []);
   const toggleGestures = useCallback(() => {
@@ -2238,7 +2261,7 @@ export default function Booth() {
     setGesturesOn(on);
     writeGesturesOn(safeSessionStorage(), eventId, on);
     const fullCoach = on ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null;
-    if (fullCoach) coachShownRef.current = fullCoach.key;
+    if (fullCoach) knownGesturesRef.current.add(fullCoach.steps[0].source);
     setCoachOpen(false);
     setGestureToast({ ...gestureToastCopy(on, fullCoach), on, id: Date.now() });
   }, [gesturesOn, eventId, allTriggers]);
@@ -2992,6 +3015,30 @@ export default function Booth() {
     setPaintExp(null);
     setSceneExp(null);
   };
+  // Raised eyebrows walk the same row of Frames the guest sees, in
+  // their own order (favourites, then most used).
+  // Only while framing a shot: never under a countdown or over the review, never
+  // on an AR page (another page load), never twice inside NEXT_FRAME_GAP_MS.
+  useEffect(() => {
+    goNextFrameRef.current = () => {
+      const now = performance.now();
+      if (phase !== 'camera' || arFrameId !== null || askName || askCoverNames || now - nextFrameAtRef.current < NEXT_FRAME_GAP_MS) return;
+      // A Frame that has to ask for a name first is for a tap, not an eyebrow.
+      const asks = (exp: Experience) => {
+        const cover = coverTemplateOfId(exp.id);
+        if (cover) return coverWantsGuestNames(coverSettings.find((c) => c.template === cover) ?? null) && !hasAskedCoverNames(eventId);
+        return exp.config?.lettering?.token === 'guestName' && !guestName.trim() && !hasSkippedGuestName(eventId);
+      };
+      const next = nextFrame(lookStrip, frameExp?.id ?? null, (i) => asks(i.exp));
+      if (next === null) return;
+      nextFrameAtRef.current = now;
+      haptic('select');
+      handleSelectFrame(next.exp);
+      // Have the one after ready, so the next raise swaps at once.
+      const after = nextFrame(lookStrip, next.exp.id, (i) => asks(i.exp));
+      for (const url of assetUrlsOf(after?.exp)) if (/\.(png|webp|jpe?g|avif)(\?|$)/i.test(url)) { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; }
+    };
+  });
   // What Beamy's intro shows: only what this booth really has (lib/boothIntro).
   const introCtx: IntroContext = useMemo(() => {
     const { looks, worldFrames } = introLooksFrom(catalog);
@@ -3174,20 +3221,70 @@ export default function Booth() {
     window.addEventListener('pointerdown', onTap, { capture: true, once: true });
     return () => window.removeEventListener('pointerdown', onTap, { capture: true });
   }, [cameraHintShown, dismissCameraHint]);
-  // The "Try this" card opens once per new set of gestures, after the
-  // first-run camera tip has gone (two cards at the top would stack).
-  useEffect(() => {
-    if (!coachKey) { coachShownRef.current = ''; setCoachOpen(false); return; }
-    // (camera-only — it is guidance before the shutter)
-    if (phase !== 'camera' || !ready) { setCoachOpen(false); return; }
-    if (cameraHintShown) return;
-    // A character makes its own entrance right where the card opens; its hints
-    // coach it, and the side-rail button still opens the card.
-    if (worldCharacter !== null) return;
-    if (coachShownRef.current === coachKey) return;
-    coachShownRef.current = coachKey;
+  // ── Quiet gesture hints (lib/gestureHint.ts) ──────────────────────────
+  // The card never opens by itself; it closes when the camera goes away.
+  const coachable = coachKey !== '' && phase === 'camera' && ready;
+  useEffect(() => { if (!coachable) setCoachOpen(false); }, [coachable]);
+  const openCoach = useCallback(() => {
+    for (const s of coachAll?.steps ?? []) knownGesturesRef.current.add(s.source);
     setCoachOpen(true);
-  }, [coachKey, phase, ready, cameraHintShown, worldCharacter]);
+  }, [coachAll]);
+  /** Nothing else is talking to the guest over the live camera. */
+  const hintsFree = started && !error && phase === 'camera' && ready && !uiHidden && !recording && !onboardingVisible
+    && !placingFrame && !cameraHintShown && !coachOpen && !gestureToast && !boothHint && !faceHint && !askName && !askCoverNames;
+
+  // Once per event per device: some Looks react, and this is the button to
+  // look for. Beamy's intro says the same, so a guest who read that step
+  // does not get it twice. Closing it counts; so does its own timer.
+  const [gestureNoteOwed, setGestureNoteOwed] = useState(() => source === 'db' && !gestureNoteSeen(safeLocalStorage(), eventId));
+  const gestureNote = gestureNoteOwed && hintsFree && gesturesOn && !worldMode && hasGestures(introCtx);
+  const closeGestureNote = useCallback(() => {
+    setGestureNoteOwed(false);
+    markGestureNoteSeen(safeLocalStorage(), eventId);
+  }, [eventId]);
+  useEffect(() => {
+    if (!gestureNote) return;
+    const t = window.setTimeout(closeGestureNote, GESTURE_NOTE_MS);
+    return () => window.clearTimeout(t);
+  }, [gestureNote, closeGestureNote]);
+
+  // The hand button glows when the guest picks a Look with gestures of its own.
+  // Event-wide power-ups count once, or it would glow on every Look.
+  const reactingIds = useMemo(() => (source !== 'db' || !gesturesOn ? '' : [
+    ...[attachExp, frameExp, effectExp, paintExp]
+      .flatMap((e) => (e && gestureCoachFor(collectTriggers([e]), { hands: GUEST_HAND_TRACKING }) ? [e.id] : [])),
+    ...(eventPowerUps?.length ? ['event:powerUps'] : []),
+  ].join('|')), [source, gesturesOn, attachExp, frameExp, effectExp, paintExp, eventPowerUps]);
+  const glowedForRef = useRef<string[]>([]);
+  const [gestureGlow, setGestureGlow] = useState(0);
+  const railVisible = started && !onboardingVisible && phase === 'camera' && ready && !uiHidden && !placingFrame;
+  useEffect(() => {
+    if (!railVisible) { setGestureGlow(0); return; }
+    const ids = reactingIds === '' ? [] : reactingIds.split('|');
+    const fresh = bringsGestures(glowedForRef.current, ids);
+    glowedForRef.current = ids;
+    if (!fresh) { setGestureGlow(0); return; }
+    setGestureGlow((n) => n + 1);
+    const t = window.setTimeout(() => setGestureGlow(0), GESTURE_GLOW_MS);
+    return () => window.clearTimeout(t);
+  }, [railVisible, reactingIds]);
+
+  // One line, then gone: "Smile big for a surprise". Once per gesture per visit,
+  // and only for a Look the guest has stayed on.
+  const [nudge, setNudge] = useState<GestureNudge | null>(null);
+  // A character makes its own entrance and its own hints coach it.
+  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null;
+  useEffect(() => {
+    setNudge(null);
+    const next = nudgeFree ? gestureNudge(coach, knownGesturesRef.current) : null;
+    if (next === null) return;
+    const show = window.setTimeout(() => {
+      knownGesturesRef.current.add(next.source);
+      setNudge(next);
+    }, GESTURE_NUDGE_SETTLE_MS);
+    const hide = window.setTimeout(() => setNudge(null), GESTURE_NUDGE_SETTLE_MS + GESTURE_NUDGE_MS);
+    return () => { window.clearTimeout(show); window.clearTimeout(hide); };
+  }, [coachKey, nudgeFree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
@@ -3227,8 +3324,9 @@ export default function Booth() {
             key="onboarding"
             withChallengesStep={wallSettings.showChallenges !== false && challenges.some((c) => c.active)}
             intro={source === 'db' ? { ctx: introCtx, cfg: introCfg } : undefined}
-            onDismiss={() => {
+            onDismiss={(sawGestures) => {
               if (source === 'db') {
+                if (sawGestures) closeGestureNote();
                 markIntroSeen(safeLocalStorage(), eventId);
                 // The intro taught everything the one-line tip says.
                 markCameraHintSeen(safeLocalStorage());
@@ -3449,6 +3547,7 @@ export default function Booth() {
                   videoRef={videoRef}
                   effectId={stageShaderId(effectId)}
                   sparkles={sparkles}
+                  realSparkles={source === 'db'}
                   mirror={isFront}
                   overlayUrl={worldLayer || stageOverlays ? null : (is2DOverlay ? frameArt : null)}
                   overlayTransform={overlayTransform}
@@ -3506,6 +3605,7 @@ export default function Booth() {
                     onAssetReady={markAssetLoaded}
                     onAssetError={handleAssetError}
                     powerFx={powerFxActive}
+                    paintReacts={gesturesOn}
                     // StageCanvas composites this canvas exactly when is3D
                     // (threeCanvasId above): hide the live copy so 3D is drawn once.
                     // PLATFORM only: legacy surfaces (the engine resolver's own
@@ -3602,7 +3702,7 @@ export default function Booth() {
                   screen and the live preview came out brighter than the photo the
                   guest keeps. `opacity-0` rather than `hidden` because the
                   component hardcodes `display: block`. */}
-              {hasTriggers && <TriggerEffects ref={triggerFxRef} className="absolute inset-0 w-full h-full pointer-events-none opacity-0" />}
+              {hasTriggers && <TriggerEffects ref={triggerFxRef} styles={fxStyles} palette={fxColors} mouth={fxMouth} className="absolute inset-0 w-full h-full pointer-events-none opacity-0" />}
               <div
                 className="absolute top-4 inset-x-0 z-30 flex flex-col items-center gap-2 pointer-events-none"
                 // The platform stage now starts at the top of the screen, so
@@ -3717,6 +3817,7 @@ export default function Booth() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                {source === 'db' && <GestureHints note={gestureNote} onCloseNote={closeGestureNote} nudge={nudge} onOpen={openCoach} />}
                 {source === 'db' && (
                   <LookLoadingPill exp={phase === 'camera' && ready && pieceExp !== null && lookLoadingIds.has(pieceExp.id) ? pieceExp : null} />
                 )}
@@ -3746,7 +3847,7 @@ export default function Booth() {
                 className="absolute inset-0 pointer-events-none"
                 style={{ background: 'radial-gradient(120% 90% at 50% 38%, transparent 58%, rgba(0,0,0,0.4) 100%)' }}
               />
-              {/* Animated Looks: the "Try this" card for gesture Looks, and a
+              {/* Animated Looks: the "Try this" card (from the hand button), and a
                   side rail with Replay (restarts the Frame's entrance — tap it
                   as you start a clip and the clip opens on it) and a chip that
                   brings the card back. DOM only, never in a capture. */}
@@ -3759,8 +3860,9 @@ export default function Booth() {
                 />
               )}
               {phase === 'camera' && ready && !uiHidden && !placingFrame && (pictureOn || frameHasIntro || (gestureButton && !coachOpen)) && (
+                // Short screens: higher up, or the last button (the hand) sits under the tabs.
                 <div
-                  className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5 [@media(max-height:760px)]:top-[38%]"
                   data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}
@@ -3782,7 +3884,7 @@ export default function Booth() {
                       <RotateCcw className="h-[18px] w-[18px] text-brand-fg/85" aria-hidden />
                     </button>
                   )}
-                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
+                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} glow={gestureGlow} onOpen={openCoach} />}
                 </div>
               )}
               {/* The zoom in large while two fingers are on the picture. */}

@@ -742,3 +742,26 @@ describe('smile and brow score the rise above the face\'s own rest', () => {
     expect(fires).toBe(0); // primed engaged at 0.6 and never re-armed — unchanged
   });
 });
+
+describe('raised eyebrows, on scores measured in the running booth', () => {
+  const REST = { browInnerUp: 0.06, browOuterUpLeft: 0.04, browOuterUpRight: 0.04, jawOpen: 0.03 };
+  const RAISED = { browInnerUp: 0.52, browOuterUpLeft: 0.36, browOuterUpRight: 0.34, jawOpen: 0.05 };
+  const play = (peak: Record<string, number>, stepMs: number, action: TriggerConfig['action'] = { type: 'nextFrame' }) => {
+    const engine = createTriggerEngine([{ id: 'b', source: 'browRaise', action, cooldownMs: 1200 }]);
+    let fired = 0;
+    for (let t = 0; t < 4000; t += stepMs) fired += engine.step(t >= 2000 && t < 3000 ? peak : REST, t).length;
+    return fired;
+  };
+  it('a one-second raise fires once, on a fast phone and on one reading five times a second', () => {
+    expect(play(RAISED, 33)).toBe(1);
+    expect(play(RAISED, 200)).toBe(1);
+  });
+  it('the little lift that comes with a smile or an open mouth fires nothing', () => {
+    expect(play({ browInnerUp: 0.24, browOuterUpLeft: 0.2, browOuterUpRight: 0.2 }, 33)).toBe(0);
+  });
+  it('brows raised with a wide open mouth keep the Frame, but still set off a burst', () => {
+    const surprised = { ...RAISED, jawOpen: 0.7 };
+    expect(play(surprised, 33)).toBe(0);
+    expect(play(surprised, 33, { type: 'burst', style: 'hearts' })).toBe(1);
+  });
+});

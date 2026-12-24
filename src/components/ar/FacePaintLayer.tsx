@@ -37,20 +37,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { updateHeadPose } from '../../lib/faceRig';
+import { getLatestBlendshapes, updateHeadPose } from '../../lib/faceRig';
 import { getMediapipeFaceLandmarks, getTrackedFaceMesh, getTrackedFaceMeshTopology, getTrackedFrameSource } from '../../lib/faceEngine';
 import objText from '../../assets/ar/canonical_face_model.obj?raw';
 import { parseObj } from '../../lib/studio/occluder';
 import { FACE_POINTS, STANDARD_FACE_INDICES, STANDARD_FACE_UVS } from '../../lib/facePaint/faceTopology';
 import { MP_MESH_POINTS, headMeshFromLandmarks } from '../../lib/facePaint/mpMesh';
-import { FACE_LANDMARKS, faceFrameFromUvs, frameUvFromNdc, mirrorPairs, outerRingDistance } from '../../lib/facePaint/features';
-import { FACE_PAINT_DESIGN_MAP } from '../../lib/facePaint/designs';
-import { paintFacePaint, type LogoImage } from '../../lib/facePaint/painter';
+import { FACE_LANDMARKS, faceFrameFromUvs, frameUvFromNdc, mirrorPairs, outerRingDistance, type FaceFrame } from '../../lib/facePaint/features';
+import { FACE_PAINT_DESIGN_MAP, type SpreadFrom } from '../../lib/facePaint/designs';
+import { createCoatDriver } from '../../lib/facePaint/reactions';
+import { paintFaceMaterial, paintFacePaint, type LogoImage } from '../../lib/facePaint/painter';
 import { facePaintKey, hasFacePaintPigment, isSafeLogoUrl, type FacePaintSpec } from '../../lib/facePaint/spec';
 import ContactLensLayer from './ContactLensLayer';
 
 /** Texture side. 1024 keeps strokes crisp at a 1080×1920 capture (the face is ~600px wide there). */
 export const FACE_PAINT_TEXTURE_PX = 1024;
+/** The material map: soft regions, so half the size is plenty. */
+const MATERIAL_PX = 512;
 /** A mesh sample older than this is a lost face, not a slow one: hide. */
 const STALE_MESH_MS = 300;
 /** Short side of the downscaled camera copy the paint samples skin from. */
@@ -61,6 +64,8 @@ const REF_PX = 48;
 const REF_EVERY_MS = 250;
 /** Rings of mesh over which the outer silhouette fades (outerRingDistance). */
 const FEATHER_RINGS = 2.5;
+/** Living paints cover the face: only the last ring melts away, so they reach the hairline. */
+const LIVE_FEATHER_RINGS = 1.1;
 const MAX_RINGS = 4;
 /** Skin landmarks the reference tone is measured on (median of these). */
 const REF_LANDMARKS = [
@@ -144,6 +149,128 @@ void main() {
   }
 }`;
 
+/*
+ * LIVING PAINT (designs.ts `live`, or a design whose gold slot is leaf). A
+ * second shader, so every other design keeps the one above untouched. The map
+ * uMat says what each pixel is made of and the light does the rest:
+ *   foil    a crinkled mirror reflecting a studio (two soft boxes and a dark
+ *           floor), so highlights slide over it as the head turns;
+ *   glitter thousands of tiny flakes, each at its own angle, that flash when
+ *           the head's tilt lines one up with the light;
+ *   glow    lit from inside: it ignores the room's shade.
+ * Nothing runs on a clock except the slow breathing of light, so it is alive
+ * exactly when the guest moves. uReact spreads the second coat from uFrom with
+ * a ragged, glowing front.
+ */
+const LIVE_FRAG = `
+precision highp float;
+uniform sampler2D uPaint;
+uniform sampler2D uMat;
+uniform sampler2D uPaint2;
+uniform sampler2D uMat2;
+uniform sampler2D uSkin;
+uniform float uOpacity;
+uniform float uShade;
+uniform float uHasSkin;
+uniform float uRefLum;
+uniform float uK;
+uniform float uMirror;
+uniform float uFeather;
+uniform float uTime;
+uniform float uReact;
+uniform vec3 uFrom;
+uniform vec3 uFoilKey;
+uniform float uHasKey;
+varying vec2 vUv;
+varying float vEdge;
+varying vec3 vNormalV;
+varying vec2 vNdc;
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Each octave is turned, or the noise's square grid shows in a mirror.
+float crinkle(vec2 p) {
+  p = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  return noise(p) * 0.62 + noise(mat2(0.31, -0.95, 0.95, 0.31) * p * 2.3 + 9.1) * 0.26;
+}
+vec3 material(vec3 base, vec3 m, vec3 N, float shade) {
+  vec3 col = base * mix(1.0, shade, uShade);
+  if (m.r > 0.02) {
+    vec2 q = vUv * 34.0;
+    float h = crinkle(q);
+    vec3 n = normalize(N + vec3(h - crinkle(q + vec2(0.4, 0.0)), h - crinkle(q + vec2(0.0, 0.4)), 0.0) * 0.95);
+    vec3 r = 2.0 * n.z * n - vec3(0.0, 0.0, 1.0);
+    float key = smoothstep(0.62, 0.97, dot(r, normalize(vec3(-0.45, 0.55, 0.70))));
+    float rim = smoothstep(0.70, 1.0, dot(r, normalize(vec3(0.80, 0.05, 0.55))));
+    float sky = smoothstep(-0.75, 0.85, r.y + 0.35 * r.z);
+    // Metal darkens towards its own deeper colour (gold to amber), never to grey.
+    vec3 metal = mix(base * base * 0.5, base * 0.98, sky) + base * (0.8 * key + 0.5 * rim) + mix(base, vec3(1.0, 0.97, 0.88), 0.7) * pow(key, 5.0) * 0.6;
+    col = mix(col, metal * mix(1.0, shade, 0.35), m.r);
+  }
+  if (m.g > 0.02) {
+    vec2 g = vUv * 210.0;
+    vec2 c = floor(g);
+    vec3 tilt = vec3(hash(c), hash(c + 5.7), 0.0) - vec3(0.5, 0.5, 0.0);
+    vec3 fn = normalize(N + tilt * 1.5);
+    float flash = pow(max(dot(fn, normalize(vec3(0.12, 0.30, 1.0))), 0.0), 90.0);
+    float flake = smoothstep(0.62, 0.34, length(fract(g) - 0.5));
+    vec3 gl = base * (0.55 + 0.65 * hash(c + 2.3)) * mix(1.0, shade, 0.5) + mix(base, vec3(1.0), 0.75) * flash * flake * 1.7;
+    col = mix(col, gl, m.g);
+  }
+  if (m.b > 0.02) col = mix(col, base * (1.12 + 0.10 * sin(uTime * 2.1 + vUv.x * 9.0)) + base * base * 0.25, m.b);
+  return col;
+}
+void main() {
+  float edge = smoothstep(0.0, uFeather, vEdge);
+  vec4 p = texture2D(uPaint, vUv);
+  vec3 m = texture2D(uMat, vUv).rgb;
+  if (uHasKey > 0.5 && p.a > 0.05) {
+    // A design that was drawn in one picture: its gold slot is found by hue.
+    vec3 pc = p.rgb / max(p.r + p.g + p.b, 0.05), kc = uFoilKey / max(uFoilKey.r + uFoilKey.g + uFoilKey.b, 0.05);
+    m = vec3(1.0 - smoothstep(0.05, 0.12, distance(pc, kc)), 0.0, 0.0);
+  }
+  vec3 N = normalize(vNormalV);
+  if (N.z < 0.0) N = -N;
+  float shade;
+  if (uHasSkin > 0.5) {
+    vec2 f = vec2(0.5 + 0.5 * vNdc.x * uK * uMirror, 0.5 + 0.5 * vNdc.y);
+    shade = clamp(lum(texture2D(uSkin, f).rgb) / max(uRefLum, 0.03), 0.3, 1.4);
+  } else {
+    shade = 0.6 + 0.45 * max(dot(N, normalize(vec3(0.25, 0.35, 1.0))), 0.0);
+  }
+  float a = p.a;
+  vec3 rgb = a > 0.004 ? material(p.rgb, m, N, shade) : vec3(0.0);
+  if (uReact > 0.001) {
+    vec4 q = texture2D(uPaint2, vUv);
+    // uFrom.z < 0: from the outline inwards; else from the point uFrom.xy.
+    float d = uFrom.z < 0.0 ? 1.0 - distance(vUv, vec2(0.5, 0.48)) * 1.9 : distance(vUv, uFrom.xy) * uFrom.z;
+    float front = uReact * 1.45 - d - (crinkle(vUv * 13.0) - 0.45) * 0.42;
+    float k = smoothstep(0.0, 0.10, front) * q.a;
+    if (k > 0.002) {
+      vec3 over = material(q.rgb, texture2D(uMat2, vUv).rgb, N, shade);
+      // The front itself runs hot for a moment.
+      over += q.rgb * smoothstep(0.16, 0.0, front) * step(0.0, front) * 0.7;
+      float o = k + a * (1.0 - k);
+      rgb = (over * k + rgb * a * (1.0 - k)) / max(o, 0.001);
+      a = o;
+    }
+  }
+  a *= uOpacity * edge;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(rgb, a);
+}`;
+
+/** Where the second coat starts, in uv, and how fast distance counts (z < 0 = from the outline). */
+function spreadFrom(from: SpreadFrom | undefined, f: FaceFrame): [number, number, number] {
+  if (from === 'edges' || from === undefined) return [0.5, 0.5, -1];
+  const p = from === 'mouth' ? { x: (f.mouthTop.x + f.mouthBottom.x) / 2, y: (f.mouthTop.y + f.mouthBottom.y) / 2 } : f.foreheadTop;
+  return [p.x / f.size, 1 - p.y / f.size, from === 'mouth' ? 1.25 : 1.0];
+}
+
 interface Topology {
   points: number;
   indices: ArrayLike<number>;
@@ -158,6 +285,8 @@ function canonicalPositions(): ArrayLike<number> {
   if (_canonical === null) _canonical = parseObj(objText).positions;
   return _canonical;
 }
+
+const easeInOut = (t: number): number => t * t * (3 - 2 * t);
 
 /** Decoded logos, shared across mounts (studio preview + live + booth). */
 const logoCache = new Map<string, Promise<LogoImage | null>>();
@@ -188,11 +317,14 @@ export default function FacePaintLayer({
   spec,
   videoId,
   mirror = true,
+  reacts = true,
   onVisibilityChange,
 }: {
   spec: FacePaintSpec;
   videoId: string;
   mirror?: boolean;
+  /** False = gestures are switched off: a paint with a second coat wears both, still. */
+  reacts?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
 }) {
   const group = useRef<THREE.Group>(null);
@@ -214,6 +346,26 @@ export default function FacePaintLayer({
     return t;
   }, [canvas]);
   useEffect(() => () => texture.dispose(), [texture]);
+
+  // A living paint: its second coat and the maps of what each coat is made of.
+  // Nothing here is allocated for the designs that are plain pigment.
+  const design = FACE_PAINT_DESIGN_MAP[spec.design];
+  const live = design?.live !== undefined;
+  const isLive = live || design?.foilSlot !== undefined;
+  const coats = useMemo(() => {
+    if (!live) return null;
+    const make = (px: number) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = px;
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.NoColorSpace;
+      return { canvas: c, texture: t };
+    };
+    return { mat: make(MATERIAL_PX), coat: make(FACE_PAINT_TEXTURE_PX), coatMat: make(MATERIAL_PX) };
+  }, [live]);
+  useEffect(() => () => { if (coats) for (const c of [coats.mat, coats.coat, coats.coatMat]) c.texture.dispose(); }, [coats]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const driver = useMemo(() => createCoatDriver(spec.design), [spec.design]);
 
   const logoUrl = spec.logo?.url ?? null;
   useEffect(() => {
@@ -249,11 +401,21 @@ export default function FacePaintLayer({
     if (!built) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    paintFacePaint(ctx, built.frame, spec, { logo });
+    paintFacePaint(ctx, built.frame, spec, { logo, coat: 'rest' });
     texture.needsUpdate = true;
+    if (coats) {
+      const matFrame = faceFrameFromUvs(topology!.uvs, MATERIAL_PX);
+      const [m, c2, m2] = [coats.mat, coats.coat, coats.coatMat].map((x) => x.canvas.getContext('2d'));
+      if (m) paintFaceMaterial(m, matFrame, spec.design, 'rest');
+      if (design?.live?.coat && c2 && m2) {
+        paintFacePaint(c2, built.frame, spec, { coat: 'react' });
+        paintFaceMaterial(m2, matFrame, spec.design, 'react');
+      }
+      for (const x of [coats.mat, coats.coat, coats.coatMat]) x.texture.needsUpdate = true;
+    }
     // `spec` is read through `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, logo, built, canvas, texture]);
+  }, [key, logo, built, canvas, texture, coats]);
 
   // Downscaled camera copy the shader reads skin tone from, plus a tiny
   // CPU-readable copy for the reference tone. Both live as long as the layer.
@@ -275,7 +437,7 @@ export default function FacePaintLayer({
 
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: PAINT_VERT,
-    fragmentShader: PAINT_FRAG,
+    fragmentShader: isLive ? LIVE_FRAG : PAINT_FRAG,
     uniforms: {
       uPaint: { value: texture },
       uSkin: { value: skin.texture },
@@ -285,9 +447,18 @@ export default function FacePaintLayer({
       uRefLum: { value: 0.5 },
       uK: { value: 1 },
       uMirror: { value: -1 },
-      uFeather: { value: FEATHER_RINGS },
+      uFeather: { value: live ? LIVE_FEATHER_RINGS : FEATHER_RINGS },
       uShimmer: { value: 0 },
       uTime: { value: 0 },
+      ...(isLive ? {
+        uMat: { value: coats?.mat.texture ?? null },
+        uPaint2: { value: coats?.coat.texture ?? null },
+        uMat2: { value: coats?.coatMat.texture ?? null },
+        uReact: { value: 0 },
+        uFrom: { value: new THREE.Vector3(0.5, 0.5, -1) },
+        uFoilKey: { value: new THREE.Vector3(1, 1, 1) },
+        uHasKey: { value: 0 },
+      } : {}),
     },
     side: THREE.DoubleSide,
     transparent: false,
@@ -302,8 +473,18 @@ export default function FacePaintLayer({
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
-  }), [texture, skin]);
+  }), [texture, skin, isLive, live, coats]);
   useEffect(() => () => material.dispose(), [material]);
+  const foilHex = design?.foilSlot === undefined ? null : spec.colors[design.foilSlot] ?? null;
+  useEffect(() => {
+    if (!isLive || !built) return;
+    material.uniforms.uFrom.value.set(...spreadFrom(design?.live?.coat, built.frame));
+    material.uniforms.uHasKey.value = foilHex === null ? 0 : 1;
+    if (foilHex !== null) {
+      const n = parseInt(foilHex.slice(1), 16);
+      material.uniforms.uFoilKey.value.set(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+    }
+  }, [material, isLive, built, design, foilHex]);
   useEffect(() => { material.uniforms.uOpacity.value = spec.opacity; }, [material, spec.opacity]);
   // Full-face looks take the skin's shading fully; accents keep a lighter touch.
   const fullFace = FACE_PAINT_DESIGN_MAP[spec.design]?.fullFace === true;
@@ -382,6 +563,14 @@ export default function FacePaintLayer({
     const g = group.current;
     if (!g) return;
     if (shimmer) material.uniforms.uTime.value = reducedMotion.current ? 0 : st.clock.elapsedTime;
+    if (live) {
+      const now = performance.now();
+      const blend = getLatestBlendshapes();
+      material.uniforms.uTime.value = st.clock.elapsedTime;
+      // The guest asked for this with their face, so it is not cut back for Reduce Motion (as with bursts).
+      material.uniforms.uReact.value = !reacts ? (driver ? 1 : 0)
+        : driver ? easeInOut(driver.step(blend !== null && now - blend.t <= STALE_MESH_MS ? blend.scores : null, now)) : 0;
+    }
     if (topology?.source !== 'xr8') {
       const t = getTrackedFaceMeshTopology();
       if (t) setTopology({ points: t.pointsPerDetection, indices: t.indices, uvs: t.uvs, source: 'xr8' });

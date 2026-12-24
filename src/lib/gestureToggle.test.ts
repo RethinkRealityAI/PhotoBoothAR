@@ -78,7 +78,7 @@ describe('copy', () => {
   it('on toast names the Look’s gesture and result', () => {
     const t = gestureToastCopy(true, gestureCoachFor([SMILE]));
     expect(t.title).toBe('Gestures on');
-    expect(t.line).toBe('Smile big 😄 and sparkles fly.');
+    expect(t.line).toBe('Smile big 😄 and gold glitter falls.');
   });
   it('on toast without a coach still says something useful', () => {
     expect(gestureToastCopy(true, null).line.length).toBeGreaterThan(5);

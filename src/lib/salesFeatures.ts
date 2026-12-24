@@ -128,9 +128,17 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'guest-paint',
       },
       {
+        id: 'living-paint',
+        title: 'Paint that reacts',
+        line: 'Open your mouth and your face floods with liquid gold, splits into lava or closes into dragon scales.',
+        detail: 'Eleven paints with gold leaf, glitter and light that shift as the head turns. Nine answer a smile or open mouth, Christmas and New Year’s ones too.',
+        icon: 'paint',
+        added: '2026-12-23',
+      },
+      {
         id: 'effects',
         title: 'Effects',
-        line: 'Whole-screen sparkle, snow, confetti and colour grades that layer over any Look.',
+        line: 'Whole-screen gold glitter, snow, disco lights, soft golden lights and colour grades that layer over any Look.',
         icon: 'sparkles',
         image: 'guest-effects',
       },
@@ -145,8 +153,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'gesture-looks',
         title: 'Looks that react',
-        line: 'Smile, wink, raise your brows or open wide and confetti, hearts or fireworks burst out on cue.',
-        detail: 'A “Try this” card shows guests what to do. Want a calm photo? The hand button on the side opens it, with a switch that turns gestures off.',
+        line: 'Raise your eyebrows to change Frame, breathe fire, blow a kiss, wink for butterflies: the booth answers your face.',
+        detail: 'The hand button glows when a Look reacts, and a small line hints at the move. Tap it to see every move, or to turn gestures off for a calm photo.',
         icon: 'sparkles',
         added: '2026-11-26',
       },
@@ -262,7 +270,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'powerups',
         title: 'Power-Ups',
-        line: 'Smile or open your mouth to fire a beam, and coloured contact lenses that follow every glance.',
+        line: 'Eight face gestures a host switches on for every Look, from gold glitter to fire breath, plus coloured contacts that follow every glance.',
         icon: 'zap',
         image: 'setup-powerups',
       },

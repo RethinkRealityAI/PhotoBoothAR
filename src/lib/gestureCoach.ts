@@ -19,6 +19,7 @@ import {
   type TriggerConfig,
   type TriggerSource,
 } from './studio/triggers';
+import { paintResult } from './facePaint/reactions';
 
 export interface CoachStep {
   source: TriggerSource;
@@ -45,6 +46,8 @@ export const COACH_DO: Record<TriggerSource, string> = {
   mouthOpen: 'Open your mouth wide',
   wink: 'Give a wink',
   browRaise: 'Raise your eyebrows',
+  kiss: 'Blow a kiss',
+  headTilt: 'Tilt your head',
   fistClench: 'Make a fist',
   palmOpen: 'Show an open palm',
   pinch: 'Pinch your fingers',
@@ -57,6 +60,8 @@ export const COACH_GLYPH: Record<TriggerSource, string> = {
   mouthOpen: '😮',
   wink: '😉',
   browRaise: '🤨',
+  kiss: '😘',
+  headTilt: '🙃',
   fistClench: '✊',
   palmOpen: '🖐️',
   pinch: '🤏',
@@ -65,15 +70,21 @@ export const COACH_GLYPH: Record<TriggerSource, string> = {
 };
 
 const BURST_RESULT: Record<string, string> = {
-  confetti: 'Confetti pops',
+  confetti: 'Foil confetti pops',
   hearts: 'Hearts burst out',
-  sparkles: 'Sparkles fly',
+  sparkles: 'Gold glitter falls',
   fireworks: 'Fireworks go off',
   snow: 'A snow flurry swirls in',
   gifts: 'Presents tumble down',
   candyCanes: 'Candy canes rain down',
   bells: 'Bells jingle out',
   starfall: 'Shooting stars streak by',
+  butterflies: 'Butterflies take off',
+  petals: 'Rose petals drift down',
+  bubbles: 'Bubbles float up',
+  kisses: 'Your kisses fly out',
+  goldDust: 'You blow gold dust',
+  fire: 'You breathe fire',
 };
 
 const ANIMATE_RESULT: Record<string, string> = {
@@ -91,6 +102,7 @@ export function coachResult(a: TriggerAction): string {
     case 'reveal': return 'A surprise appears';
     case 'filterPulse': return 'The colours flash';
     case 'animate': return ANIMATE_RESULT[a.preset] ?? 'Your prop moves';
+    case 'nextFrame': return 'Switch to the next Frame';
   }
 }
 
@@ -100,7 +112,7 @@ function articleFor(label: string): string {
 }
 
 /** Most gestures a card lists; more would be a wall of text on a phone. */
-export const COACH_MAX_STEPS = 3;
+export const COACH_MAX_STEPS = 5;
 
 /**
  * The pop-up for a scene's triggers, or null when the scene reacts to nothing.
@@ -120,7 +132,7 @@ export function gestureCoachFor(triggers: readonly TriggerConfig[], opts: { hand
     if (seen.has(t.source)) continue;
     if (!hands && isHandSource(t.source)) continue;
     seen.add(t.source);
-    steps.push({ source: t.source, glyph: COACH_GLYPH[t.source], doThis: COACH_DO[t.source], result: coachResult(t.action) });
+    steps.push({ source: t.source, glyph: COACH_GLYPH[t.source], doThis: COACH_DO[t.source], result: paintResult(t) ?? coachResult(t.action) });
   }
   if (steps.length === 0) return null;
   const shown = steps.slice(0, COACH_MAX_STEPS);
