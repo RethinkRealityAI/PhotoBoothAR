@@ -112,7 +112,7 @@ export default function AnalyticsPage({ sample = false }: { sample?: boolean }) 
         <AnimatePresence>
           {!wide && asking && (
             <div key="ask" data-platform data-surface="night" className="an-layer">
-              <ResponsiveSheet label="Ask Beamy" onClose={() => setAsking(false)} panelClassName="an-sheet"><AskPanel onClose={() => setAsking(false)} /></ResponsiveSheet>
+              <ResponsiveSheet label="Ask Beamy" tone="dark" onClose={() => setAsking(false)} panelClassName="an-sheet"><AskPanel onClose={() => setAsking(false)} /></ResponsiveSheet>
             </div>
           )}
         </AnimatePresence>, document.body)}
