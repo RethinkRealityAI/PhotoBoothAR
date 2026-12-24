@@ -455,6 +455,28 @@ export async function setPostHidden(eventId: string, id: string, hidden: boolean
   return true;
 }
 
+/** Host: let a photo onto every screen, whatever kept it off (waiting for a
+ *  yes, held by the safety check, or hidden). Zero rows is not success. */
+export async function setPostApproved(eventId: string, id: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('posts').update({ approved: true, hidden: false }).eq('id', id).eq('event_id', eventId).select('id');
+  if (error) console.error('[db] setPostApproved', error);
+  return !error && (data?.length ?? 0) > 0;
+}
+
+/** Every photo waiting for a decision. The full list stops at the server's row
+ *  cap, and a photo stuck past it would never reach a host. Null on failure. */
+export async function fetchUnapprovedPosts(eventId: string): Promise<Post[] | null> {
+  const { data, error } = await supabase
+    .from('posts').select('*').eq('event_id', eventId).eq('approved', false).eq('hidden', false)
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error('[db] fetchUnapprovedPosts', error);
+    return null;
+  }
+  return (data ?? []) as Post[];
+}
+
 /** The names and hashtags already on an event's wall (newest 400 visible
  *  photos), for tag suggestions. [] on failure: suggestions are a nicety. */
 export async function fetchTagCorpus(

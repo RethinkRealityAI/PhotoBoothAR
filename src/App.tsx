@@ -96,6 +96,7 @@ const AdminUsage = lazyRoute(() => import('./pages/admin/Usage'));
 const AdminCustomers = lazyRoute(() => import('./pages/admin/Customers'));
 const AdminCustomerDetail = lazyRoute(() => import('./pages/admin/CustomerDetail'));
 const AdminEvents = lazyRoute(() => import('./pages/admin/Events'));
+const AdminPhotoAi = lazyRoute(() => import('./pages/admin/PhotoAi'));
 const AdminSupport = lazyRoute(() => import('./pages/admin/Support'));
 const AdminFeatures = lazyRoute(() => import('./pages/admin/Features'));
 const AdminLanding = lazyRoute(() => import('./pages/admin/Landing'));
@@ -534,6 +535,7 @@ export default function App() {
                 <Route path="customers" element={<AdminCustomers />} />
                 <Route path="customers/:orgId" element={<AdminCustomerDetail />} />
                 <Route path="events" element={<AdminEvents />} />
+                <Route path="photo-ai" element={<AdminPhotoAi />} />
                 <Route path="support" element={<AdminSupport />} />
                 <Route path="features" element={<AdminFeatures />} />
                 <Route path="landing" element={<AdminLanding />} />

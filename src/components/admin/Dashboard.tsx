@@ -26,6 +26,7 @@ import { useStudioAccess } from './studioAccess';
 import { copyText } from '../../lib/clipboard';
 import { useEntitlements } from '../../lib/entitlements';
 import MediaKeepPanel from './MediaKeepPanel';
+import PhotoAiDashboardCard from '../photoAi/DashboardCard';
 import { themeMagic } from '../magic/Magic';
 import { GuestPreviewPanel, WentLiveCelebration } from '../magic/moments/hostEvent';
 
@@ -480,6 +481,7 @@ export default function Dashboard({
         {platformStudio ? (
           <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="flex min-w-0 flex-col gap-8">
+              {eventUuid && <PhotoAiDashboardCard slug={eventId} base={base} magic={magic} />}
               {checklistEl}
               {statsEl}
               {keepEl}

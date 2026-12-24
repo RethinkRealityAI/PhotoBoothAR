@@ -180,6 +180,16 @@ export async function fetchHeldPhotos(slug: string | null): Promise<HeldPhoto[] 
   return (data ?? []) as HeldPhoto[];
 }
 
+/** Photos the check is looking at this moment (a few seconds each). Null when the read failed. */
+export async function fetchCheckingIds(slug: string): Promise<string[] | null> {
+  const { data, error } = await supabase.from('post_checks').select('post_id').eq('event_id', slug).eq('status', 'checking').limit(200);
+  if (error) {
+    console.warn('[photoAi] post_checks', error);
+    return null;
+  }
+  return (data ?? []).map((r) => r.post_id as string);
+}
+
 export async function decideHeldPhoto(postId: string, approve: boolean): Promise<boolean> {
   const { data, error } = await supabase.rpc('photo_ai_decide', { p_post: postId, p_approve: approve });
   if (error) console.error('[photoAi] photo_ai_decide', error);
