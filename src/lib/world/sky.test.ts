@@ -72,7 +72,7 @@ describe('sky effects: the registry and the Effects slot', () => {
   });
   it('gives the voyage pack its own set, and writes the year whatever the event is called', () => {
     const ids = (pack: string | null) => skyExperiences([], pack).map((e) => e.id.replace('builtin:shader:sky:', ''));
-    expect(ids('voyage-horizon')).toEqual(['dragon', 'harbourshow', 'newyear', 'starwhale', 'sleigh', ...ids(null)]);
+    expect(ids('voyage-horizon')).toEqual(['petals', 'dragon', 'harbourshow', 'newyear', 'starwhale', 'sleigh', ...ids(null)]);
     expect(ids('island-golden-hour')).not.toContain('dragon');
     expect(skyWords('newyear', null, null)).toBe('HELLO 2027');
     expect(skyWords('newyear', 'Solstice Voyage', '#Solstice')).toBe('HELLO 2027');

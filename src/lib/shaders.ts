@@ -1225,6 +1225,70 @@ void main(){
   },
 
   {
+    // Chaweng Beach at noon: hard sun from the top left, sea light dancing
+    // along the bottom and glints popping like sun on small waves.
+    id: 'beach-day',
+    name: 'Beach Day',
+    description: 'Bright noon sun, turquoise sea light rippling up from below and glints like sun on the waves.',
+    animated: true,
+    fragment: compose(`
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(vUv.x * asp, vUv.y);
+  vec2 e = min(vUv, 1.0 - vUv);
+  float edge = 1.0 - smoothstep(0.03, 0.34, min(e.x, e.y * 1.3));
+  // Holiday grade: warm skin, turquoise shadows, a little more colour.
+  float l = luma(col);
+  vec3 shade = mix(vec3(0.86, 1.05, 1.08), vec3(1.05, 1.01, 0.93), smoothstep(0.12, 0.62, l));
+  col = mix(col, col * shade, uWarmth);
+  col = mix(vec3(luma(col)), col, 1.0 + 0.20 * uWarmth);
+  // Sun from the top left: a soft disc, slow rays and a rainbow ring.
+  vec2 sd = uv - vec2(0.03 * asp, -0.02);
+  float dist = length(sd);
+  float ang = atan(sd.y, sd.x);
+  float rays = pow(0.5 + 0.5 * sin(ang * 13.0 + 1.3 * sin(uTime * 0.15)), 5.0) + 0.6 * pow(0.5 + 0.5 * sin(ang * 29.0 - uTime * 0.12), 7.0);
+  float sun = exp(-dist * dist * 40.0) * 0.8 + exp(-dist * 3.2) * 0.42 + rays * exp(-dist * 2.6) * 0.20;
+  col = screenBlend(col, vec3(1.0, 0.95, 0.78) * sun * uIntensity);
+  float ring = dist - 0.50;
+  vec3 bow = vec3(exp(-pow((ring - 0.016) / 0.012, 2.0)), exp(-pow(ring / 0.012, 2.0)), exp(-pow((ring + 0.016) / 0.012, 2.0)));
+  col = screenBlend(col, bow * 0.13 * uIntensity * (0.35 + 0.65 * edge));
+  // Sea light: bright bands wobbling up from the bottom and out at the sides.
+  float low = smoothstep(0.62, 1.0, vUv.y);
+  float w = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 q = uv * (7.0 + 4.0 * fi) + vec2(uTime * (0.22 - 0.13 * fi), uTime * 0.10 + fi * 3.7);
+    float wob = sin(q.x + 1.7 * sin(q.y * 1.3 + uTime * 0.5)) + sin(q.y * 1.9 + 1.5 * sin(q.x * 0.8 - uTime * 0.4));
+    w += pow(1.0 - abs(wob) * 0.5, 9.0);
+  }
+  col = screenBlend(col, vec3(0.48, 1.0, 0.96) * w * (0.40 * low + 0.14 * edge) * uBloom);
+  // Glints: four-point stars that pop and fade, kept off the middle of the picture.
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 g = uv * (7.0 + 5.0 * fk) + fk * 11.3;
+    vec2 id = floor(g);
+    float h = hash21(id + fk * 19.0);
+    float beat = floor(uTime * (0.55 + 0.5 * h) + h * 9.0);
+    float life = fract(uTime * (0.55 + 0.5 * h) + h * 9.0);
+    float on = step(0.72, hash21(id + beat * 0.37 + fk));
+    vec2 f = fract(g) - 0.5 - (vec2(hash21(id + beat), hash21(id + beat + 4.1)) - 0.5) * 0.5;
+    float star = exp(-abs(f.x) * 34.0 - abs(f.y) * 5.0) + exp(-abs(f.y) * 34.0 - abs(f.x) * 5.0) + exp(-dot(f, f) * 260.0);
+    star *= smoothstep(0.5, 0.3, max(abs(f.x), abs(f.y)));
+    col = screenBlend(col, vec3(1.0, 0.98, 0.90) * star * on * sin(life * 3.14159) * max(low, edge) * uSparkle);
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Sun', min: 0, max: 1.2, step: 0.05, default: 0.75 },
+      { key: 'uBloom', label: 'Sea light', min: 0, max: 1.2, step: 0.05, default: 0.7 },
+      { key: 'uSparkle', label: 'Glints', min: 0, max: 1.2, step: 0.05, default: 0.9 },
+      { key: 'uWarmth', label: 'Holiday colour', min: 0, max: 1, step: 0.05, default: 0.65 },
+    ],
+  },
+
+  {
     // The sea days and the islands: light falling through clear water, with
     // caustics and bubbles kept to the sides so faces stay clean.
     id: 'deep-blue',

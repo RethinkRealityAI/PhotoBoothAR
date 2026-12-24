@@ -2,8 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * "Try this" — the pop-up a guest sees when they pick a Look that reacts to a
- * face expression or a hand gesture. Copy comes from lib/gestureCoach.ts.
+ * "Try this" — the card behind the booth's hand button: what the Look that is
+ * on reacts to, and the on/off switch. It opens only when the guest asks for it
+ * (the quiet hints are GestureHints.tsx). Copy comes from lib/gestureCoach.ts.
  *
  * DOM only, above the stage: StageCanvas composites the photo and the clip
  * from its own canvas, so this card can never appear in a capture.
@@ -139,9 +140,10 @@ export default function GestureCoach({ coach, open, onClose, gestures }: Props) 
 /**
  * The side-rail gesture button: opens the card (what this Look reacts to, and
  * the on/off switch). A hand with a sparkle in the event's accent; dimmed,
- * with no sparkle, while gestures are off.
+ * with no sparkle, while gestures are off. `glow`: a Look that reacts was just
+ * picked, so it pulses a few times (a new number plays it again).
  */
-export function GestureButton({ on, onOpen }: { on: boolean; onOpen: () => void }) {
+export function GestureButton({ on, glow = 0, onOpen }: { on: boolean; glow?: number; onOpen: () => void }) {
   return (
     <button
       type="button"
@@ -151,12 +153,22 @@ export function GestureButton({ on, onOpen }: { on: boolean; onOpen: () => void 
       className="pressable liquid-glass-raised relative flex h-11 w-11 items-center justify-center rounded-full transition-[box-shadow,border-color] duration-300"
       style={on ? { borderColor: 'rgba(var(--accent-rgb),0.55)', boxShadow: '0 0 16px -5px rgba(var(--accent-rgb),0.75)' } : undefined}
     >
+      <GestureHandIcon on={on} />
+      {on && glow > 0 && <span key={glow} className="gesture-glow" aria-hidden />}
+    </button>
+  );
+}
+
+/** The hand with its sparkle, drawn the same on the button and in the note about it. */
+export function GestureHandIcon({ on }: { on: boolean }) {
+  return (
+    <>
       <Hand className={`h-[19px] w-[19px] text-brand-fg transition-opacity duration-300 ${on ? '' : 'opacity-50'}`} strokeWidth={1.9} aria-hidden />
       <Sparkles
         className={`absolute right-[7px] top-[6px] h-[11px] w-[11px] text-[color:var(--color-accent)] transition-[opacity,transform] duration-300 ${on ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}`}
         strokeWidth={2.4}
         aria-hidden
       />
-    </button>
+    </>
   );
 }

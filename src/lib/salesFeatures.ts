@@ -146,7 +146,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'gesture-looks',
         title: 'Looks that react',
         line: 'Raise your eyebrows to change Frame, breathe fire, blow a kiss, wink for butterflies: the booth answers your face.',
-        detail: 'Fifteen realistic bursts in the event’s own colours. A “Try this” card shows guests how, and a switch on it turns gestures off.',
+        detail: 'The hand button glows when a Look reacts, and a small line hints at the move. Tap it to see every move, or to turn gestures off for a calm photo.',
         icon: 'sparkles',
         added: '2026-11-26',
       },
@@ -622,7 +622,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-23';
+export const HUB_UPDATED = '2026-12-24';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;
