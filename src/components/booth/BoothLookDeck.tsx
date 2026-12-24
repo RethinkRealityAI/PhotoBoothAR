@@ -94,35 +94,52 @@ const HOLD_SLOP_PX = 8;
 /** The name pill stays longer when it offers the heart: long enough to tap. */
 const NAME_WITH_HEART_MS = 3200;
 
+/** How long after the finger lifts its click may still arrive. */
+const LATE_CLICK_MS = 400;
+
+/** Swallow the click this press ends in, wherever it lands: a held tile slides
+ *  to the front of the row, so on a long hold the click hits its neighbour. */
+function swallowPressClick(): void {
+  let late = 0;
+  const done = () => {
+    window.clearTimeout(late);
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('pointerdown', done, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onUp, true);
+  };
+  const onClick = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); done(); };
+  const onUp = () => { window.clearTimeout(late); late = window.setTimeout(done, LATE_CLICK_MS); };
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('pointerdown', done, true);
+  window.addEventListener('pointerup', onUp, true);
+  window.addEventListener('pointercancel', onUp, true);
+}
+
 /** Press and hold on a tile. The click that follows a hold is swallowed, so
- *  making a Look a favourite never also puts it on. */
+ *  making a Look a favourite never also puts one on. */
 function useHold(onHold: (() => void) | undefined) {
   const timer = useRef(0);
   const start = useRef<{ x: number; y: number } | null>(null);
-  const held = useRef(false);
   const stop = () => { window.clearTimeout(timer.current); start.current = null; };
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  if (!onHold) return { held, bind: {} };
+  if (!onHold) return {};
   return {
-    held,
-    bind: {
-      onPointerDown: (e: React.PointerEvent) => {
-        held.current = false;
-        if (e.button !== 0) return;
-        start.current = { x: e.clientX, y: e.clientY };
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => { held.current = true; start.current = null; onHold(); }, HOLD_FAVOURITE_MS);
-      },
-      onPointerMove: (e: React.PointerEvent) => {
-        const s = start.current;
-        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > HOLD_SLOP_PX) stop();
-      },
-      onPointerUp: stop,
-      onPointerCancel: stop,
-      onPointerLeave: stop,
-      // Android's long-press menu would open over the row.
-      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      start.current = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => { start.current = null; swallowPressClick(); onHold(); }, HOLD_FAVOURITE_MS);
     },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = start.current;
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > HOLD_SLOP_PX) stop();
+    },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onPointerLeave: stop,
+    // Android's long-press menu would open over the row.
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   };
 }
 
@@ -148,11 +165,8 @@ function Tile({
     <button
       ref={tileRef}
       type="button"
-      {...hold.bind}
-      onClick={() => {
-        if (hold.held.current) { hold.held.current = false; return; }
-        onClick();
-      }}
+      {...hold}
+      onClick={onClick}
       aria-pressed={active}
       aria-busy={pending !== null || undefined}
       aria-label={ariaLabel}
