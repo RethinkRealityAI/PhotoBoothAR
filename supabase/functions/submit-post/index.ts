@@ -16,6 +16,12 @@
  *        finalize of a path that already has a post returns that post (no
  *        deleteToken), and the plan cap is re-checked here [403
  *        post_limit_reached] — init's check alone could be replayed past.
+ *        With Photo AI on for the event (migration 068) the photo is looked at
+ *        first: it goes in approved=false with a post_checks row, photo-ai is
+ *        called after the guest has their answer, and it publishes the photo
+ *        about two seconds later. `check: 'running'` says so. `post.approved`
+ *        in the answer stays what the HOST's moderation mode means, so a guest
+ *        is not told "waiting for the host" over a two-second look.
  *   { action: 'untag', eventSlug, postId, name }
  *     -> takes one tagged name off a photo (people[], migration 061):
  *        { people }. Anyone may REMOVE a name — a guest taking their own name
@@ -159,6 +165,46 @@ function serviceClient() {
 }
 
 type Client = ReturnType<typeof serviceClient>;
+
+/** Runs after the answer is sent, without the runtime stopping it. */
+function later(p: Promise<unknown>): void {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(p);
+}
+
+/**
+ * Photo AI for this event: should a new photo be looked at, and held until it
+ * has been? Any problem reading the switch means NO: a guest's photo never
+ * depends on this feature.
+ */
+async function photoAiPlan(sb: Client, eventSlug: string): Promise<{ check: boolean; hold: boolean }> {
+  const { data, error } = await sb.rpc('photo_ai_for', { p_slug: eventSlug });
+  if (error) {
+    console.warn('[submit-post] photo_ai_for failed, posting without a check', error.message);
+    return { check: false, hold: false };
+  }
+  const f = (data ?? {}) as Record<string, unknown>;
+  const hold = f.safety === true;
+  return { check: hold || f.search === true || f.highlights === true || f.captions === true, hold };
+}
+
+/** Asks photo-ai to look at the post. If the call is lost, photo_ai_sweep() publishes the photo. */
+async function startPhotoCheck(authorization: string | null, postId: string): Promise<void> {
+  try {
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/photo-ai`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authorization ?? `Bearer ${Deno.env.get('SUPABASE_ANON_KEY') ?? ''}`,
+      },
+      body: JSON.stringify({ action: 'check', postId }),
+    });
+    if (!res.ok) console.warn('[submit-post] photo-ai answered', res.status);
+    await res.body?.cancel();
+  } catch (e) {
+    console.warn('[submit-post] photo-ai not reached', e);
+  }
+}
 
 /** Returns the event row whatever its status, or null if missing. */
 async function getEventRow(sb: Client, eventSlug: unknown) {
@@ -439,7 +485,7 @@ async function handleInit(sb: Client, body: Record<string, unknown>, ip: string)
 // ---------------------------------------------------------------------------
 // finalize
 // ---------------------------------------------------------------------------
-async function handleFinalize(sb: Client, body: Record<string, unknown>): Promise<Response> {
+async function handleFinalize(sb: Client, body: Record<string, unknown>, authorization: string | null): Promise<Response> {
   const {
     eventSlug,
     sessionId,
@@ -454,6 +500,7 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
     durationMs,
     people,
     tags,
+    place,
   } = body;
 
   const event = await getLiveEvent(sb, eventSlug);
@@ -554,6 +601,8 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
   // insert unapproved — the post reaches the wall only after a host/manager
   // approves. Absent / 'post' (default) keeps today's behavior.
   const moderation = (event.config as Record<string, unknown> | null)?.['moderation'];
+  const hostApproves = moderation === 'pre';
+  const ai = await photoAiPlan(sb, event.slug);
 
   const { data: post, error: insertErr } = await sb
     .from('posts')
@@ -569,7 +618,7 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
       session_id: sessionId,
       width: asIntOrNull(width),
       height: asIntOrNull(height),
-      approved: moderation !== 'pre',
+      approved: !hostApproves && !ai.hold,
       hidden: false,
       // Photo tags (061). Always written, as [] when absent, so the insert
       // shape does not depend on what the client sent.
@@ -593,6 +642,29 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
       if (winner) return json(200, { post: winner });
     }
     throw insertErr;
+  }
+
+  // The photo's place in the check queue. If it cannot be written, nothing would
+  // ever publish a held photo, so publish it now.
+  let checking = false;
+  if (ai.check) {
+    const { error: checkErr } = await sb.from('post_checks').insert({
+      post_id: post.id,
+      event_id: event.slug,
+      held: ai.hold,
+      release: !hostApproves,
+      place: trimmedOrNull(place, 120) ?? '',
+    });
+    checking = !checkErr;
+    if (checkErr) {
+      console.error('[submit-post] finalize: post_checks insert failed', checkErr);
+      if (ai.hold && !hostApproves) {
+        const { error: freeErr } = await sb.from('posts').update({ approved: true }).eq('id', post.id);
+        if (freeErr) console.error('[submit-post] finalize: could not publish an unchecked post', freeErr);
+      }
+    } else {
+      later(startPhotoCheck(authorization, post.id));
+    }
   }
 
   // Mint this post's delete capability (migration 035) and hand it back HERE,
@@ -619,7 +691,11 @@ async function handleFinalize(sb: Client, body: Record<string, unknown>): Promis
   }
 
   // Quota is counted at init (signed-URL issuance), not here.
-  return json(200, deleteToken ? { post, deleteToken } : { post });
+  return json(200, {
+    post: { ...post, approved: !hostApproves },
+    ...(deleteToken ? { deleteToken } : {}),
+    ...(checking ? { check: 'running' } : {}),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -815,7 +891,7 @@ Deno.serve(async (req: Request) => {
       case 'init':
         return await handleInit(sb, body, clientIp(req));
       case 'finalize':
-        return await handleFinalize(sb, body);
+        return await handleFinalize(sb, body, req.headers.get('Authorization'));
       case 'delete_post':
         return await handleDeletePost(sb, body, clientIp(req));
       case 'untag':
