@@ -216,6 +216,7 @@ const HINT_ALIASES: Readonly<Record<string, string>> = {
  *  the landmark they stand for, by id. Matched as whole words of the name. */
 const HINT_LANDMARKS: Readonly<Record<string, string>> = {
   chaweng: 'chaweng-beach',
+  'lad koh': 'lad-koh-viewpoint',
   'ang thong': 'ang-thong',
   'na muang': 'na-muang-waterfall',
   'post office': 'saigon-central-post-office',
