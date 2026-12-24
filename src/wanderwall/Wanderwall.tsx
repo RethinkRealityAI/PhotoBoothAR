@@ -16,20 +16,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Camera, ChevronLeft, ChevronRight, Download, List, MapPin, Maximize2, Play, Route, Share2, Sparkles, Square, Volume2, VolumeX, X,
+  Camera, ChevronLeft, ChevronRight, Download, Images, List, MapPin, Maximize2, Play, Route, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { mapHref } from '../lib/guestFlow';
+import { transformedUrl } from '../lib/mediaUrl';
 import { LANDMARKS } from './landmarkData';
 import {
   agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, placeTag, stampDate,
   type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, myShots, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
+  DEFAULT_MAP_EVENT, fetchAddedPlaces, fetchMapEvent, fetchMapRows, myShots, nudgeModel, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
+import type { FoundPlace } from './placeFinder';
 import PlacePicker from './PlacePicker';
+import Gallery from './Gallery';
+import { galleryItems, type GalleryItem } from './gallery';
 import { postcardPlan, renderPostcard } from './postcard';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
@@ -74,7 +78,9 @@ export default function Wanderwall() {
   const [mediaIdx, setMediaIdx] = useState(0);
   const [listOpen, setListOpen] = useState(false);
   const [picker, setPicker] = useState<{ shotId: string | null; hint?: string | null } | null>(null);
-  const [viewer, setViewer] = useState<FeedMedia | null>(null);
+  /** The full-screen gallery: which photo it opens on, and whether as a grid. */
+  const [gallery, setGallery] = useState<{ id: string | null; grid: boolean } | null>(null);
+  const [added, setAdded] = useState<FoundPlace[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
   const [muted, setMuted] = useState(sfx.muted);
@@ -92,6 +98,18 @@ export default function Wanderwall() {
   const mediaPlaces = useMemo(() => feed.places.filter((p) => p.media.length > 0), [feed]);
   const place: FeedPlace | null = selected ? mediaPlaces.find((p) => p.key === selected) ?? null : null;
   const media: FeedMedia | null = place ? place.media[Math.min(mediaIdx, place.media.length - 1)] ?? null : null;
+  const allPhotos = useMemo(() => galleryItems(mediaPlaces), [mediaPlaces]);
+  /** The sights photographed in the open city, each leading to its first photo. */
+  const sights = useMemo(() => {
+    const seen = new Map<string, { name: string; first: number; count: number }>();
+    place?.media.forEach((m, i) => {
+      if (!m.place) return;
+      const s = seen.get(m.place);
+      if (s) s.count += 1;
+      else seen.set(m.place, { name: m.place, first: i, count: 1 });
+    });
+    return [...seen.values()];
+  }, [place]);
   const stamps = useMemo(() => passportStamps(feed), [feed]);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
   const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
@@ -184,6 +202,7 @@ export default function Wanderwall() {
         reduced: false,
         mobile,
         labels: labelsRef.current,
+        thumb: (url) => transformedUrl(url, { width: 160 }),
         hero: heroRef.current,
         home: event.route[0] ?? null,
         route: event.route,
@@ -230,6 +249,24 @@ export default function Wanderwall() {
     if (!selected && latest && tour === null) g.preview(latest.key, latest.media[0]);
     else g.preview(null);
   }, [feed, globeReady, selected, mediaPlaces, tour]);
+
+  /* places guests added: their drawings and 3D models for the globe */
+  useEffect(() => {
+    if (!event) return;
+    let off = false;
+    void fetchAddedPlaces().then((list) => {
+      if (off) return;
+      setAdded(list);
+      // collects a model that finished since anyone last looked
+      for (const p of list.filter((x) => x.building).slice(0, 3)) void nudgeModel(p.id);
+    });
+    return () => { off = true; };
+    // a new pin may be the first at a place somebody just added
+  }, [event, rows.pins.length]);
+  useEffect(() => {
+    if (!globeReady) return;
+    globeRef.current?.setAdded(added.map((a) => ({ place: a.place.place, city: a.place.city, picture: a.pictureUrl, model: a.modelUrl })));
+  }, [added, globeReady]);
 
   /* open / close a place */
   const select = useCallback((key: string | null, idx = 0) => {
@@ -341,15 +378,27 @@ export default function Wanderwall() {
     return () => window.clearTimeout(t);
   }, [tour, select]);
 
-  const share = async () => {
-    if (!place) return;
-    const url = `${window.location.origin}/wanderwall/${slug}?at=${encodeURIComponent(place.key)}`;
-    const title = `${place.city} on Wanderwall`;
+  const share = async (key: string, city: string, photoId: string | null) => {
+    const url = `${window.location.origin}/wanderwall/${slug}?at=${encodeURIComponent(key)}${photoId !== null ? `&photo=${encodeURIComponent(photoId)}` : ''}`;
+    const title = `${city} on Wanderwall`;
     sfx.tap();
     try {
       if (navigator.share) await navigator.share({ title, url });
       else { await navigator.clipboard.writeText(url); say('Link copied'); }
     } catch { /* the share sheet was closed */ }
+  };
+
+  const openGallery = (id: string | null, grid: boolean) => {
+    sfx.tap();
+    setTour(null);
+    setListOpen(false);
+    setGallery({ id, grid });
+    track('wanderwall_gallery', { grid, photos: allPhotos.length });
+  };
+  /** Closing on a photo leaves the globe on that photo when a place was open. */
+  const closeGallery = (at: GalleryItem | null) => {
+    setGallery(null);
+    if (at && selected && at.media.id !== media?.id) select(at.placeKey, at.indexInPlace);
   };
 
   /* the trip postcard: drawn on this device, shared or saved by the guest */
@@ -408,22 +457,23 @@ export default function Wanderwall() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (viewer) setViewer(null);
-      else if (postcard) closePostcard();
+      if (postcard) closePostcard();
       else if (picker) setPicker(null);
       else if (listOpen) setListOpen(false);
       else if (selected) { setTour(null); select(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [viewer, postcard, closePostcard, picker, listOpen, selected, select]);
+  }, [postcard, closePostcard, picker, listOpen, selected, select]);
 
   // the booth the visitor came from, else the one the map leads with, else its own
   const boothHref = `/e/${source ?? event?.booth ?? slug}/booth`;
   const placeIdx = place ? mediaPlaces.findIndex((p) => p.key === place.key) : -1;
   const prevPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx - 1 + mediaPlaces.length) % mediaPlaces.length] : null;
   const nextPlace = placeIdx >= 0 && mediaPlaces.length > 1 ? mediaPlaces[(placeIdx + 1) % mediaPlaces.length] : null;
-  const landmark = media?.place ? LANDMARKS.find((l) => l.name === media.place) ?? null : null;
+  const ours = media?.place ? LANDMARKS.find((l) => l.name === media.place) ?? null : null;
+  const theirs = media?.place && place ? added.find((a) => a.place.place === media.place && a.place.city === place.city) ?? null : null;
+  const landmark = ours ?? theirs;
   const ready = globeReady && loaded;
   const empty = loaded && mediaPlaces.length === 0;
 
@@ -499,13 +549,18 @@ export default function Wanderwall() {
               <MapPin size={17} />Pin {unpinned.length === 1 ? 'your photo' : `${unpinned.length} photos`}
             </button>
           )}
+          {allPhotos.length > 0 && (
+            <button type="button" className="ww-btn" onClick={() => openGallery(null, true)}>
+              <Images size={17} />All photos
+            </button>
+          )}
           {feed.journey.length > 1 && (
             <button type="button" className="ww-btn" onClick={() => { sfx.tap(); setTour(0); }}>
               <Route size={17} />Replay the trip
             </button>
           )}
           {feed.stats.media > 0 && (
-            <button type="button" className="ww-btn" onClick={makePostcard}>
+            <button type="button" className="ww-btn ww-hero-extra" onClick={makePostcard}>
               <Sparkles size={17} />Trip postcard
             </button>
           )}
@@ -558,6 +613,15 @@ export default function Wanderwall() {
             <p className="ww-meta">{[media.credit, agoLabel(media.seenAt), media.mine ? 'yours' : ''].filter(Boolean).join(' · ')}</p>
             {media.description && <p className="ww-caption">“{media.description}”</p>}
             {landmark && <p className="ww-blurb">{landmark.blurb}</p>}
+            {sights.length > 1 && (
+              <div className="ww-chips ww-sights" role="group" aria-label={`Places in ${place.city}`}>
+                {sights.map((s) => (
+                  <button key={s.name} type="button" className={`ww-chip${media.place === s.name ? ' is-on' : ''}`} aria-pressed={media.place === s.name} onClick={() => showAt(s.first)}>
+                    {s.name}{s.count > 1 && <small> {s.count}</small>}
+                  </button>
+                ))}
+              </div>
+            )}
             {place.media.length > 1 && (
               <div className="ww-strip" role="list">
                 {place.media.map((m, i) => (
@@ -569,10 +633,10 @@ export default function Wanderwall() {
               </div>
             )}
             <div className="ww-card-actions">
-              <button type="button" className="ww-btn ww-btn-primary ww-btn-sm" onClick={() => { sfx.tap(); setViewer(media); }}>
+              <button type="button" className="ww-btn ww-btn-primary ww-btn-sm" onClick={() => openGallery(media.id, false)}>
                 <Maximize2 size={16} />{media.kind === 'video' ? 'Watch' : 'Open'}
               </button>
-              <button type="button" className="ww-btn ww-btn-sm" onClick={share}><Share2 size={16} />Share</button>
+              <button type="button" className="ww-btn ww-btn-sm" onClick={() => void share(place.key, place.city, media.id)}><Share2 size={16} />Share</button>
               {media.mine && (
                 <button type="button" className="ww-btn ww-btn-sm" onClick={() => { sfx.tap(); setPicker({ shotId: media.id }); }}><MapPin size={16} />Move</button>
               )}
@@ -657,7 +721,7 @@ export default function Wanderwall() {
               )}
               {noWebgl && <p className="ww-note" style={{ marginTop: 14 }}>This browser cannot draw the 3D globe, but every place is in this list.</p>}
               <p className="ww-note" style={{ marginTop: 18, fontSize: 11 }}>
-                Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>GeoNames</a> (CC BY 4.0), <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Natural Earth</a>.
+                Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>GeoNames</a> (CC BY 4.0), <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Natural Earth</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>© OpenStreetMap contributors</a>.
               </p>
             </div>
           </section>
@@ -665,7 +729,7 @@ export default function Wanderwall() {
       )}
 
       {picker && shots.length > 0 && (
-        <PlacePicker shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} confirmLabel="Pin it" busyLabel="Pinning…" onClose={() => setPicker(null)} onConfirm={pinShot} />
+        <PlacePicker eventSlug={slug} shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} confirmLabel="Pin it" busyLabel="Pinning…" onClose={() => setPicker(null)} onConfirm={pinShot} />
       )}
 
       {postcard && (
@@ -708,13 +772,13 @@ export default function Wanderwall() {
         </>
       )}
 
-      {viewer && (
-        <div className="ww-viewer" role="dialog" aria-modal="true" aria-label={viewer.title} onClick={() => setViewer(null)}>
-          {viewer.kind === 'video'
-            ? <video src={viewer.url} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} />
-            : <img src={viewer.url} alt={viewer.description || viewer.title} />}
-          <button type="button" className="ww-icon" onClick={() => setViewer(null)} aria-label="Close"><X size={18} /></button>
-        </div>
+      {gallery && allPhotos.length > 0 && (
+        <Gallery
+          items={allPhotos} startId={gallery.id} startGrid={gallery.grid}
+          onClose={closeGallery}
+          onShowOnMap={(at) => { setGallery(null); select(at.placeKey, at.indexInPlace); }}
+          onShare={(at) => void share(at.placeKey, at.city, at.media.id)}
+        />
       )}
 
       {bubble && <div className="ww-bubble" role="status" style={{ transform: `translate(${Math.round(bubble.x)}px, ${Math.round(bubble.y)}px)` }}>{bubble.text}</div>}
@@ -726,7 +790,7 @@ export default function Wanderwall() {
       )}
 
       <p className="ww-credits">
-        Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>, <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>
+        Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>, <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
       </p>
 
       <div className="ww-loader" aria-hidden={ready}>

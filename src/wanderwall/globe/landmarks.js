@@ -2,9 +2,10 @@
  * Cartoon 3D landmarks that pop out of the globe when a sighting's venue is a
  * famous place ("Golden Gate Bridge" in the Media Library's venue field).
  *
- * Built from primitives in code (no downloaded or generated models), toon
- * shaded to match the planet. Each builder returns a group whose base sits on
- * y = 0 and whose height is about 1 unit; the caller scales and places it.
+ * Two kinds. HD entries (`glb`) are modelled files in /public/wanderwall/
+ * landmarks, fetched the first time their city opens. The rest are built from
+ * primitives in code, toon shaded. Both stand on y = 0 and are about 1 unit
+ * tall. A place a guest added brings its own drawing or model (`setAdded`).
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1953,6 +1954,19 @@ function whiteTemple() {
  * gets the CN Tower and the Falls. `wide` scales it down to fit.
  */
 const CATALOG = [
+  // HD models. The first `city` match wins, so these lead the coded ones.
+  { id: "hd-cruise", re: /cruise\s*(port|terminal|cent(er|re))|\bport$|cruise\s*ship|solstice/i, city: /^(phu\s*my|laem\s*chabang)$/i, glb: "cruise-ship" },
+  { id: "hd-post-office", re: /post\s*office/i, city: /^(ho\s*chi\s*minh(\s*city)?|hcmc|saigon|sài\s*gòn)$/i, glb: "post-office" },
+  { id: "hd-ben-thanh", re: /b[eế]n\s*th[aà]nh/i, city: null, glb: "ben-thanh" },
+  { id: "hd-palace", re: /independence\s*palace|reunification/i, city: null, glb: "independence-palace" },
+  { id: "hd-notre-dame", re: /notre[\s-]*dame.*saigon|saigon.*notre[\s-]*dame/i, city: null, glb: "notre-dame" },
+  { id: "hd-golden-bridge", re: /golden\s*bridge|c[aầ]u\s*v[aà]ng|b[aà]\s*n[aà]\s*hills/i, city: /^(da\s*nang|đà\s*nẵng)$/i, glb: "golden-bridge" },
+  { id: "hd-hue", re: /hue\s*imperial|imperial\s*city/i, city: /^(hue|huế|chan\s*may)$/i, glb: "hue-gate" },
+  { id: "hd-ha-long", re: /h[aạ]\s*long\s*bay|ti\s*top|sung\s*sot/i, city: /^h[aạ]\s*long(\s*city)?$/i, glb: "ha-long" },
+  { id: "hd-junk", re: /victoria\s*harbour|star\s*ferry|junk/i, city: /^hong\s*kong$/i, glb: "junk" },
+  { id: "hd-longtail", re: /long\s*-?tail/i, city: /^(ko(h)?\s*(samui|tao|pha[\s-]*ngan)|krabi|phuket)$/i, glb: "longtail" },
+  { id: "hd-marina-bay-sands", re: /marina\s*bay\s*sands/i, city: /^singapore$/i, glb: "marina-bay-sands" },
+  { id: "hd-wat-arun", re: /wat\s*arun|temple\s*of\s*(the\s*)?dawn/i, city: /^bangkok$/i, glb: "wat-arun" },
   { id: "toronto", re: null, city: /^toronto$/i, build: toronto },
   { id: "cn", re: /cn\s*tower/i, city: null, build: cnTower },
   { id: "niagara", re: /niagara/i, city: /^niagara(\s*falls)?$/i, build: niagaraFalls, wide: true },
@@ -1993,40 +2007,102 @@ export function landmarkFor(place, city = "") {
   return c ? (CATALOG.find((x) => x.city?.test(c)) ?? null) : null;
 }
 
+/* ── HD models and drawings ───────────────────────────────────────────────── */
+
+const GLB_DIR = "/wanderwall/landmarks/";
+/** HD models may be 1.7 wide, so they stand a little shorter than a coded tower. */
+const HD_SIZE = 0.78;
+
+/** Stands `obj` on y = 0, centred, 1 unit tall (or 1.7 wide, whichever comes first). */
+function standUp(obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const mid = box.getCenter(new THREE.Vector3());
+  const k = 1 / Math.max(size.y, size.x / 1.7, 1e-6);
+  const holder = new THREE.Group();
+  obj.position.sub(new THREE.Vector3(mid.x, box.min.y, mid.z));
+  holder.add(obj);
+  holder.scale.setScalar(k);
+  return holder;
+}
+
+/** A drawing with a clear background, standing like a paper cut-out. */
+function cutOut(tex) {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const w = tex.image.width / tex.image.height;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(w, 1).translate(0, 0.5, 0),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, toneMapped: false }),
+  );
+}
+
 /* ── the pop-up ───────────────────────────────────────────────────────────── */
 
 /**
  * @param {THREE.Object3D} globe  the rotating globe group (landmarks ride on it)
- * @param {{reduced:boolean}} opts
+ * @param {{reduced:boolean, loader:import("three/addons/loaders/GLTFLoader.js").GLTFLoader}} opts
  */
-export function createLandmarks(globe, { reduced }) {
+export function createLandmarks(globe, { reduced, loader }) {
   const cache = new Map();
+  const added = new Map(); // "place|city" -> catalog-like entry for a place guests added
+  let dead = false;
   let current = null; // { obj, t, out, size }
   const leaving = [];
 
   const m = new THREE.Matrix4();
+
+  const addedKey = (place, city) => `${place}|${city}`;
+  const entryFor = (place, city) => added.get(addedKey(place, city)) ?? landmarkFor(place, city);
+
+  /** The standing group for `entry`: filled at once (coded) or when its file arrives. */
+  function objectFor(entry) {
+    let obj = cache.get(entry.id);
+    if (obj) return obj;
+    obj = new THREE.Group();
+    const inner = new THREE.Group();
+    obj.add(inner);
+    cache.set(entry.id, obj);
+    if (entry.build) {
+      const built = entry.build();
+      inner.add(built);
+      inner.userData.tick = built.userData.tick;
+      obj.userData.ready = true;
+      return obj;
+    }
+    const arrived = (thing) => {
+      if (dead) return;
+      inner.add(thing);
+      obj.userData.ready = true;
+      if (current?.obj === obj) current.t = reduced ? 1 : 0; // pops up now, not half way
+    };
+    const failed = (e) => {
+      console.warn("[wanderwall] landmark", entry.id, e);
+      cache.delete(entry.id); // tried again the next time the place opens
+    };
+    const picture = () =>
+      new THREE.TextureLoader().setCrossOrigin("anonymous").loadAsync(entry.picture).then((t) => arrived(cutOut(t)));
+    const model = (url) => loader.loadAsync(url).then((g) => arrived(standUp(g.scene)));
+    if (entry.glb) model(`${GLB_DIR}${entry.glb}.glb`).catch(failed);
+    else if (entry.model) model(entry.model).catch(() => (entry.picture ? picture() : Promise.reject(new Error("no model")))).catch(failed);
+    else picture().catch(failed);
+    return obj;
+  }
 
   /**
    * Shows the landmark for `place` (or, failing that, `city`) standing at world direction `dir` (unit)
    * on a sphere of radius `r`, `size` tall, facing the camera.
    */
   function show(place, city, dir, r, size, camera) {
-    const entry = landmarkFor(place, city);
+    const entry = entryFor(place, city);
     const key = entry ? entry.id : null;
     if (current?.key === key) return false;
     hide();
     if (!entry) return false;
-    let obj = cache.get(key);
+    const obj = objectFor(entry);
     // the same landmark may still be shrinking away from a moment ago: take it back
-    if (obj) {
-      const i = leaving.findIndex((l) => l.obj === obj);
-      if (i >= 0) leaving.splice(i, 1);
-    }
-    if (!obj) {
-      obj = new THREE.Group();
-      obj.add(entry.build());
-      cache.set(key, obj);
-    }
+    const i = leaving.findIndex((l) => l.obj === obj);
+    if (i >= 0) leaving.splice(i, 1);
     // basis: up = surface normal, x = the camera's right projected onto the ground
     // stand mostly upright on screen, leaning only a little with the curve
     const up = dir.clone().normalize();
@@ -2040,7 +2116,7 @@ export function createLandmarks(globe, { reduced }) {
     const inv = globe.quaternion.clone().invert();
     obj.quaternion.copy(inv).multiply(worldQ);
     obj.position.copy(up).multiplyScalar(r).applyQuaternion(inv);
-    obj.userData.size = entry.wide ? size * 0.62 : size;
+    obj.userData.size = entry.build ? (entry.wide ? size * 0.62 : size) : size * HD_SIZE;
     obj.scale.setScalar(1e-3);
     globe.add(obj);
     current = { key, obj, t: reduced ? 1 : 0 };
@@ -2081,6 +2157,31 @@ export function createLandmarks(globe, { reduced }) {
     }
   }
 
-  return { show, hide, update, get active() { return !!current; } };
+  return {
+    show,
+    hide,
+    update,
+    /** Fetches what `place` will need, so it is there when the planet arrives. */
+    preload(place, city) {
+      const entry = entryFor(place, city);
+      if (entry) objectFor(entry);
+    },
+    /** Places guests added that have a drawing or a model: [{ place, city, picture, model }]. */
+    setAdded(list) {
+      added.clear();
+      for (const a of list) {
+        if (!a.picture && !a.model) continue;
+        // a drawing that has become a model is a new entry, not the cached drawing
+        added.set(addedKey(a.place, a.city), { id: `added:${a.model ?? a.picture}`, picture: a.picture, model: a.model });
+      }
+    },
+    /** Frees everything, on the planet or not. */
+    destroy() {
+      dead = true;
+      for (const obj of cache.values()) globe.add(obj); // the scene's own clean-up finds them there
+      cache.clear();
+    },
+    get active() { return !!current; },
+  };
 }
 
