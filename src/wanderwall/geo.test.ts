@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LANDMARKS } from './landmarkData';
 import {
-  agoLabel, buildFeed, distanceKm, flagEmoji, isValidPlace, landmarkPlace, nearestCity,
-  nearestLandmarks, normalizeRoute, passportStamps, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
+  agoLabel, buildFeed, distanceKm, flagEmoji, isValidPlace, landmarkPlace, nearbyFirst, nearestCity,
+  nearestLandmarks, normalizeRoute, passportStamps, photoSpot, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
   type CityRow, type MapPin, type MapPost,
 } from './geo';
 
@@ -45,6 +45,12 @@ describe('distance and nearest', () => {
     expect(near[0].landmark.city).toBe('Johor Bahru');
     expect(near[0].km).toBeLessThan(5);
     expect(near.map((n) => n.km)).toEqual([...near.map((n) => n.km)].sort((a, b) => a - b));
+  });
+  it('lists the places around a position first, and leaves the list alone without one', () => {
+    const list = nearbyFirst(LANDMARKS, { lat: 9.53, lng: 100.06 });
+    expect(list[0].id).toBe('chaweng-beach');
+    expect(list).toHaveLength(LANDMARKS.length);
+    expect(nearbyFirst(LANDMARKS, null)).toEqual(LANDMARKS);
   });
   it('returns nothing in the middle of the Pacific', () => {
     expect(nearestLandmarks(0, -150)).toEqual([]);
@@ -183,6 +189,7 @@ describe('passportStamps', () => {
 
 describe('placeHintLandmarks', () => {
   it('finds the places a Frame is named for', () => {
+    expect(placeHintLandmarks('Lad Koh')[0].id).toBe('lad-koh-viewpoint');
     expect(placeHintLandmarks('Ha Long Bay')[0].id).toBe('ha-long-bay');
     expect(placeHintLandmarks('Singapore').every((l) => l.city === 'Singapore')).toBe(true);
     expect(placeHintLandmarks('Singapore')).toHaveLength(3);
@@ -194,5 +201,34 @@ describe('placeHintLandmarks', () => {
     expect(placeHintLandmarks('Neon Harbour')).toEqual([]);
     expect(placeHintLandmarks('')).toEqual([]);
     expect(placeHintLandmarks(null)).toEqual([]);
+  });
+  it('knows the sights the cruise Frames are named for', () => {
+    const first = (name: string) => placeHintLandmarks(name)[0]?.id;
+    expect(first('Chaweng')).toBe('chaweng-beach');
+    expect(first('Post Office')).toBe('saigon-central-post-office');
+    expect(first('Bến Thành')).toBe('ben-thanh-market');
+    expect(first('Notre-Dame')).toBe('notre-dame-saigon');
+    expect(first('Peak Tram')).toBe('victoria-peak');
+    expect(first('Ang Thong')).toBe('ang-thong');
+    // a sight's own Frame gives that sight alone, not every spot in its city
+    expect(placeHintLandmarks('Chaweng')).toHaveLength(1);
+    // a Frame that could be anywhere stays silent
+    for (const name of ['Santa Sands', 'Tiki Bar', 'Splash', 'Snow Globe', 'State']) expect(placeHintLandmarks(name), name).toEqual([]);
+  });
+});
+
+describe('photoSpot', () => {
+  const feed = buildFeed(
+    [pin('a', 10.78, 106.7, 'Saigon Central Post Office', 'Ho Chi Minh City', 'VN'), pin('b', 10.77, 106.69, 'Ben Thanh Market', 'Ho Chi Minh City', 'VN'), pin('c', 9.53, 100.06, 'Chaweng Beach', 'Ko Samui', 'TH')],
+    [post('a', '2026-12-20T00:00:00Z'), post('b', '2026-12-21T00:00:00Z'), post('c', '2026-12-24T00:00:00Z')],
+  );
+  it('finds the photo, whatever place the link names', () => {
+    expect(photoSpot(feed, 'a', null)).toEqual({ key: 'VN:ho-chi-minh-city', index: 1 });
+    expect(photoSpot(feed, 'a', 'TH:ko-samui')).toEqual({ key: 'VN:ho-chi-minh-city', index: 1 });
+  });
+  it('falls back to the place, then to nothing', () => {
+    expect(photoSpot(feed, 'gone', 'TH:ko-samui')).toEqual({ key: 'TH:ko-samui', index: 0 });
+    expect(photoSpot(feed, 'gone', 'SG:singapore')).toBeNull();
+    expect(photoSpot(feed, null, null)).toBeNull();
   });
 });

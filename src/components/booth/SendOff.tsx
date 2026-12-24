@@ -17,7 +17,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { LayoutGrid, Film, Camera, Globe2 } from 'lucide-react';
 import { ShaderRunner, defaultParams } from '../../lib/shaders';
@@ -420,14 +420,6 @@ export default function SendOff({
   };
   // Radial gold bloom that blooms during dissolve and fades as it completes.
   const bloomOpacity = Math.sin(Math.min(progress, 1) * Math.PI) * 0.9;
-
-  // Map-only events (lib/photoDestination): there is no "Sent to the wall"
-  // stop. The moment the photo is in, the guest is on the map with the place
-  // picker open on it. A photo waiting for the hosts cannot be pinned yet, so
-  // that one case stays here and says so. After every hook, on purpose.
-  if (platform && config.mapOnly && success && postId !== null && !pendingApproval) {
-    return <Navigate to={pinHref(eventId, postId, config.mapWall, placeHint)} replace />;
-  }
 
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-noir-900/95 vignette">

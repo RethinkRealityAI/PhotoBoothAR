@@ -37,6 +37,7 @@ import { useTagSuggestions } from '../tags/useTagSuggestions';
 import { EMPTY_TAGGING, isEmptyTagging, type PostTagging } from '../../lib/postTags';
 import { RETOUCH_LOOKS, retouchLook } from '../../lib/retouch';
 import type { TouchUpChoice, TouchUpUi } from './useTouchUp';
+import type { PickedPlace } from '../../wanderwall/geo';
 
 interface Props {
   dataUrl: string;             // JPEG data-url for image; object URL for video
@@ -51,6 +52,14 @@ interface Props {
   /** Colour Touch up looks (platform photos only; absent = no button).
    *  Booth owns the grade: with a look on, `dataUrl` IS the touched-up photo. */
   touchUp?: TouchUpUi;
+  /** Map-only events: where the photo will be pinned. The guest never leaves
+   *  the booth, so the place is said (and changed) right here. */
+  mapPlace?: {
+    place: PickedPlace | null;
+    onChange: () => void;
+    /** No place known: ask, then run the send. */
+    onAskThen: (send: () => void) => void;
+  };
 }
 
 const TOUCH_UP_CHOICES: { id: TouchUpChoice; label: string }[] = [
@@ -60,7 +69,7 @@ const TOUCH_UP_CHOICES: { id: TouchUpChoice; label: string }[] = [
 
 export default function ReviewPanel({
   dataUrl, mediaType = 'image', durationMs,
-  onRetake, onSend, selectedChallenge, blob, touchUp,
+  onRetake, onSend, selectedChallenge, blob, touchUp, mapPlace,
 }: Props) {
   const { eventId, config, basePath, source } = useEvent();
   /** Platform booths get separate labelled Download and Share buttons (real
@@ -155,9 +164,13 @@ export default function ReviewPanel({
       nameInputRef.current?.focus();
       return;
     }
-    setSubmitted(true);
-    haptic('capture');
-    onSend(guestName.trim(), message.trim(), taggingOn && tagged ? tagging : undefined);
+    const send = () => {
+      setSubmitted(true);
+      haptic('capture');
+      onSend(guestName.trim(), message.trim(), taggingOn && tagged ? tagging : undefined);
+    };
+    if (mapPlace && mapPlace.place === null) { haptic('tap'); mapPlace.onAskThen(send); return; }
+    send();
   }
 
   const durationSec = durationMs ? Math.round(durationMs / 1000) : 0;
@@ -243,7 +256,7 @@ export default function ReviewPanel({
           --safe-bottom (src/index.css) — a bare env() would win the cascade and
           zero the padding on every non-notch device. Without it the Send button
           sat under the iPhone home indicator. */}
-      <div className="w-full glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3">
+      <div className={`w-full${config.mapOnly ? ' max-w-[520px]' : ''} glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3`}>
         {/* Challenge chip (legacy only: platform keeps this screen to the
             photo and its few actions). */}
         {selectedChallenge && !platform && (
@@ -254,6 +267,25 @@ export default function ReviewPanel({
               <p className="font-sans text-xs text-champagne/70">{selectedChallenge.title}</p>
             </div>
           </div>
+        )}
+
+        {/* Where it will be pinned: said before the tap, changed in a sheet. */}
+        {mapPlace?.place && (
+          <button
+            type="button"
+            onClick={() => { haptic('tap'); mapPlace.onChange(); }}
+            disabled={submitted}
+            className="pressable glass flex min-h-12 w-full items-center gap-3 rounded-2xl px-3.5 text-left"
+          >
+            <MapPin className="h-5 w-5 shrink-0" style={{ color: 'var(--color-accent)' }} aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-sans text-[15px] font-semibold leading-tight text-ivory">{mapPlace.place.place || mapPlace.place.city}</span>
+              <span className="block truncate font-sans text-[12px] leading-snug text-champagne/70">
+                {[mapPlace.place.place ? mapPlace.place.city : '', mapPlace.place.country].filter(Boolean).join(', ')}
+              </span>
+            </span>
+            <span className="shrink-0 font-sans text-[13px] font-semibold text-ivory/85">Change</span>
+          </button>
         )}
 
         {/* THE decision — one tap. */}
@@ -269,11 +301,11 @@ export default function ReviewPanel({
           <button
             onClick={handleSendPress}
             disabled={submitted}
-            aria-label={config.mapOnly ? `Send your ${noun} and pin it on the map` : `Send your ${noun} to the live wall`}
+            aria-label={mapPlace && mapPlace.place === null ? `Choose the place, then pin your ${noun} on the map` : config.mapOnly ? `Send your ${noun} and pin it on the map` : `Send your ${noun} to the live wall`}
             className="flex-1 bg-foil glow-accent text-[color:var(--on-accent)] font-label uppercase tracking-luxe text-sm rounded-2xl px-5 min-h-[56px] flex items-center justify-center gap-2.5 hover:brightness-110 transition-all active:scale-[0.97] disabled:opacity-70 disabled:pointer-events-none"
           >
             {config.mapOnly ? <MapPin className="w-4 h-4" /> : <Send className="w-4 h-4" />}
-            {submitted ? 'Beaming…' : config.mapOnly ? 'Pin it on the map' : 'Send to the wall'}
+            {submitted ? 'Beaming…' : mapPlace ? (mapPlace.place ? 'Pin it' : 'Pick a place') : config.mapOnly ? 'Pin it on the map' : 'Send to the wall'}
           </button>
         </div>
 
@@ -285,7 +317,7 @@ export default function ReviewPanel({
             : isPrivateTry(eventId)
               ? 'It lands on your own private wall. Only you can see it.'
               : config.mapOnly
-                ? 'Next you pick the place, and it lands on the map for everyone.'
+                ? (mapPlace?.place ? 'Everyone sees it on the map. Your camera stays open.' : 'Pick the place once, and it lands on the map for everyone.')
                 : `Everyone at ${copy.eventName} will see it on the live wall.`}
         </p>
 

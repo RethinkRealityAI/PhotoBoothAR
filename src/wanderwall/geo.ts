@@ -165,6 +165,12 @@ export function nearestLandmarks(
     .slice(0, limit);
 }
 
+/** The landmark list for someone at `at`: nearest first. No position = as listed. */
+export function nearbyFirst(list: readonly Landmark[], at: { lat: number; lng: number } | null): readonly Landmark[] {
+  if (at === null) return list;
+  return [...list].sort((a, b) => distanceKm(at.lat, at.lng, a.lat, a.lng) - distanceKm(at.lat, at.lng, b.lat, b.lng));
+}
+
 /** A row of the GeoNames city list: [name, region, cc, lat, lng, population]. */
 export type CityRow = [string, string, string, number, number, number];
 
@@ -200,8 +206,37 @@ export function searchLandmarks(query: string, limit = 12, list: readonly Landma
   return scored.sort((a, b) => a.s - b.s).slice(0, limit).map((x) => x.l);
 }
 
-/** Names a Frame may use for a place the landmark list knows by another. */
-const HINT_ALIASES: Readonly<Record<string, string>> = { saigon: 'ho chi minh city', 'ha long bay': 'ha long', 'koh samui': 'ko samui' };
+/** Names a Frame may use for a place the landmark list knows by another
+ *  (both folded: no accents, lower case). Whole words only. */
+const HINT_ALIASES: Readonly<Record<string, string>> = {
+  saigon: 'ho chi minh city', 'ha long bay': 'ha long', 'koh samui': 'ko samui',
+};
+
+/** Frames named for a sight in their own words ("Post Office", "Peak Tram"):
+ *  the landmark they stand for, by id. Matched as whole words of the name. */
+const HINT_LANDMARKS: Readonly<Record<string, string>> = {
+  chaweng: 'chaweng-beach',
+  'lad koh': 'lad-koh-viewpoint',
+  'ang thong': 'ang-thong',
+  'na muang': 'na-muang-waterfall',
+  'post office': 'saigon-central-post-office',
+  'ben thanh': 'ben-thanh-market',
+  'fruit stall': 'ben-thanh-market',
+  'silk stall': 'ben-thanh-market',
+  'palace lawn': 'independence-palace',
+  'state room': 'independence-palace',
+  'notre dame': 'notre-dame-saigon',
+  'ba na hills': 'golden-bridge',
+  'gold bridge': 'golden-bridge',
+  'surprise cave': 'sung-sot-cave',
+  'imperial hue': 'hue-imperial-city',
+  'peak tram': 'victoria-peak',
+  'harbour ferry': 'tsim-sha-tsui-clock-tower',
+  'temple street': 'temple-street-night-market',
+  'marina bay': 'marina-bay-sands',
+  'jewel falls': 'jewel-rain-vortex',
+  supertrees: 'supertree-grove',
+};
 
 /**
  * Landmarks a Frame's NAME points at ("Hong Kong", "Saigon Nights"): those
@@ -213,7 +248,13 @@ export function placeHintLandmarks(hint: string | null | undefined, limit = 3, l
   if (h.trim().length < 4) return [];
   for (const [from, to] of Object.entries(HINT_ALIASES)) h = h.replace(` ${from} `, ` ${to} `);
   const words = (s: string) => ` ${fold(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
-  const byName = list.filter((l) => words(l.name).trim().length >= 4 && h.includes(words(l.name)));
+  const known = Object.entries(HINT_LANDMARKS).filter(([name]) => h.includes(` ${name} `)).map(([, id]) => id);
+  const byName = [
+    ...list.filter((l) => known.includes(l.id)),
+    ...list.filter((l) => !known.includes(l.id) && words(l.name).trim().length >= 4 && h.includes(words(l.name))),
+  ];
+  // a named sight is an answer: its neighbours by city would only be noise
+  if (known.length > 0) return byName.slice(0, limit);
   const byCity = list.filter((l) => !byName.includes(l) && words(l.city).trim().length >= 4 && h.includes(words(l.city)));
   return [...byName, ...byCity].slice(0, limit);
 }
@@ -345,6 +386,19 @@ export function buildFeed(
       km: Math.round(km),
     },
   };
+}
+
+/** Where a linked photo sits: its place and its position there. Falls back to
+ *  the place in the link; null when neither has photos on the map. */
+export function photoSpot(feed: MapFeed, photoId: string | null, placeKeyHint: string | null): { key: string; index: number } | null {
+  if (photoId !== null) {
+    for (const p of feed.places) {
+      const index = p.media.findIndex((m) => m.id === photoId);
+      if (index >= 0) return { key: p.key, index };
+    }
+  }
+  const p = placeKeyHint !== null ? feed.places.find((x) => x.key === placeKeyHint && x.media.length > 0) : undefined;
+  return p ? { key: p.key, index: 0 } : null;
 }
 
 /** `events.config.map.route`, cleaned. Anything malformed is dropped. */
