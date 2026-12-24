@@ -32,9 +32,16 @@ export function pinHref(eventId: string, postId: string, wall?: string | null, h
   return `${href}${href.includes('?') ? '&' : '?'}pin=${encodeURIComponent(postId)}${near}`;
 }
 
+/** The map, flown to one place and open on one photo (`Wanderwall` reads `at` and `photo`). */
+export function mapPhotoHref(eventId: string, wall: string | null | undefined, placeKey: string, postId: string | null): string {
+  const href = mapHref(eventId, wall);
+  const photo = postId !== null ? `&photo=${encodeURIComponent(postId)}` : '';
+  return `${href}${href.includes('?') ? '&' : '?'}at=${encodeURIComponent(placeKey)}${photo}`;
+}
+
 /** The first-run camera hint, for an event whose photos go only to the map. */
 export const CAMERA_HINT_COPY_MAP =
-  'Tap a look below, then the big button. Then pick the place and your photo lands on the map.';
+  'Tap a look below, then the big button. Your photo lands on the map and the camera stays open.';
 
 /**
  * The line under "Sent!" while a map-only event's hosts review the photo

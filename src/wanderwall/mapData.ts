@@ -178,6 +178,14 @@ export function rememberSource(map: string, source: string): void {
 
 export type PinResult = { ok: true; pin: MapPin } | { ok: false; error: 'not_yours' | 'map_off' | 'bad_place' | 'network' };
 
+/** What a guest reads when a pin did not go through. */
+export const PIN_PROBLEM: Readonly<Record<Extract<PinResult, { ok: false }>['error'], string>> = {
+  not_yours: 'This photo was taken on another device, so it can only be pinned from there.',
+  map_off: 'The map is switched off for this event.',
+  bad_place: 'That place could not be read. Pick another one.',
+  network: 'That did not go through. Check your connection and try again.',
+};
+
 /** Pin (or move) one of this device's posts. The server checks the token. */
 export async function pinPost(shot: Pick<MyShot, 'id' | 'token'>, place: PickedPlace): Promise<PinResult> {
   if (!isValidPlace(place)) return { ok: false, error: 'bad_place' };

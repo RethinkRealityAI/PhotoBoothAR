@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinQueue, trayView, unsafeToLeave, type PinJobInput, type PinOutcome, type SendOutcome } from './pinQueue';
+
+const place = { lat: 9.5, lng: 100, place: 'Chaweng Beach', city: 'Ko Samui', country: 'Thailand', cc: 'TH' };
+const okSend = (id = 'p1'): SendOutcome => ({ ok: true, postId: id, token: `t-${id}`, pendingApproval: false });
+const input = (over: Partial<PinJobInput> = {}): PinJobInput => ({
+  place, placeKey: 'TH:ko-samui', thumbUrl: 'blob:x', isVideo: false, timeoutMs: 1000,
+  send: async () => okSend(), pin: async (): Promise<PinOutcome> => ({ ok: true }), save: () => {}, release: () => {}, ...over,
+});
+const flush = () => vi.advanceTimersByTimeAsync(0);
+function gate<T>() {
+  let open!: (v: T) => void;
+  const p = new Promise<T>((r) => { open = r; });
+  return { p, open };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('pinQueue', () => {
+  it('sends, then pins that post to its place', async () => {
+    const q = createPinQueue();
+    const pin = vi.fn(async (): Promise<PinOutcome> => ({ ok: true }));
+    q.add(input({ pin }));
+    await flush();
+    expect(pin).toHaveBeenCalledWith({ id: 'p1', token: 't-p1' }, place);
+    expect(q.jobs()[0].status).toBe('done');
+    expect(unsafeToLeave(q.jobs())).toBe(false);
+  });
+
+  it('takes more photos while the first is still going up, two at a time', async () => {
+    const q = createPinQueue();
+    const gates = [gate<SendOutcome>(), gate<SendOutcome>(), gate<SendOutcome>()];
+    gates.forEach((g) => q.add(input({ send: () => g.p })));
+    await flush();
+    expect(q.jobs().map((j) => j.status)).toEqual(['sending', 'sending', 'waiting']);
+    gates[1].open(okSend('b'));
+    await flush();
+    expect(q.jobs().map((j) => j.status)).toEqual(['sending', 'done', 'sending']);
+  });
+
+  it('keeps a failed photo and sends it again on retry', async () => {
+    const q = createPinQueue();
+    const release = vi.fn();
+    const send = vi.fn<() => Promise<SendOutcome>>().mockResolvedValueOnce({ ok: false, error: 'network' }).mockResolvedValueOnce(okSend());
+    const id = q.add(input({ send, release }));
+    await flush();
+    expect(q.jobs()[0]).toMatchObject({ status: 'failed', error: 'network' });
+    expect(unsafeToLeave(q.jobs())).toBe(true);
+    expect(release).not.toHaveBeenCalled();
+    q.retry(id);
+    await flush();
+    expect(q.jobs()[0].status).toBe('done');
+  });
+
+  it('never posts twice when only the pin failed', async () => {
+    const q = createPinQueue();
+    const send = vi.fn(async () => okSend());
+    const pin = vi.fn<() => Promise<PinOutcome>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true });
+    q.add(input({ send, pin }));
+    await flush();
+    expect(q.jobs()[0].status).toBe('failed');
+    expect(unsafeToLeave(q.jobs())).toBe(false); // the post is in
+    q.retryAll();
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(q.jobs()[0].status).toBe('done');
+  });
+
+  it('uses a slow upload that lands after the guest was told it failed', async () => {
+    const q = createPinQueue();
+    const g = gate<SendOutcome>();
+    q.add(input({ send: () => g.p }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.jobs()[0].status).toBe('failed');
+    g.open(okSend());
+    await flush();
+    expect(q.jobs()[0].status).toBe('done');
+  });
+
+  it('ignores the late answer once a new attempt is running', async () => {
+    const q = createPinQueue();
+    const a = gate<SendOutcome>();
+    const b = gate<SendOutcome>();
+    const send = vi.fn<() => Promise<SendOutcome>>().mockReturnValueOnce(a.p).mockReturnValueOnce(b.p);
+    const id = q.add(input({ send }));
+    await vi.advanceTimersByTimeAsync(1000);
+    q.retry(id);
+    a.open(okSend('old'));
+    await flush();
+    expect(q.jobs()[0]).toMatchObject({ status: 'sending', postId: null });
+    b.open(okSend('new'));
+    await flush();
+    expect(q.jobs()[0]).toMatchObject({ status: 'done', postId: 'new' });
+  });
+
+  it('does not retry what can only fail again', async () => {
+    const q = createPinQueue();
+    const send = vi.fn(async (): Promise<SendOutcome> => ({ ok: false, error: 'post_limit_reached' }));
+    q.add(input({ send }));
+    await flush();
+    q.retryAll();
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('frees the thumbnail once, when the photo leaves the list', async () => {
+    const q = createPinQueue();
+    const release = vi.fn();
+    q.add(input({ release }));
+    await flush();
+    q.clearDone();
+    q.clearDone();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(q.jobs()).toEqual([]);
+  });
+
+  it('keeps one snapshot between changes', async () => {
+    const q = createPinQueue();
+    q.add(input());
+    await flush();
+    expect(q.jobs()).toBe(q.jobs());
+  });
+});
+
+describe('trayView', () => {
+  it('says nothing for an empty queue', () => { expect(trayView([])).toBeNull(); });
+
+  it('names the place while it goes up and when it lands', async () => {
+    const q = createPinQueue();
+    const g = gate<SendOutcome>();
+    q.add(input({ send: () => g.p }));
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'busy', title: 'Pinning to Chaweng Beach' });
+    g.open(okSend());
+    await flush();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', title: 'Pinned to Chaweng Beach' });
+  });
+
+  it('puts a failure first, and says when hosts must approve', async () => {
+    const q = createPinQueue();
+    q.add(input({ send: async () => ({ ok: true, postId: 'p', token: 't', pendingApproval: true }) }));
+    await flush();
+    expect(trayView(q.jobs())?.line).toBe('On the map once the hosts approve');
+    q.add(input({ send: async () => ({ ok: false, error: 'network' }) }));
+    await flush();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'failed', failed: 1 });
+  });
+});

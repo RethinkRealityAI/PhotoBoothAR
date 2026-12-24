@@ -9,6 +9,7 @@ import {
   skipBoothSplash,
   mapHref,
   pinHref,
+  mapPhotoHref,
   mapPendingMessage,
   BOOTH_ENTERED_KEY,
   boothEnteredThisVisit,
@@ -180,6 +181,13 @@ describe('sentMessage', () => {
   });
   it('never promises the wall before approval', () => {
     expect(sentMessage('Thanks for coming.', false, true)).toBe('Thanks for coming! Your photo joins the live wall once the hosts approve it.');
+  });
+});
+
+describe('mapPhotoHref', () => {
+  it('opens the shared map on the photo, and says which booth it came from', () => {
+    expect(mapPhotoHref('solstice-voyage', 'wanderwall', 'TH:ko-samui', 'p1')).toBe('/wanderwall?from=solstice-voyage&at=TH%3Ako-samui&photo=p1');
+    expect(mapPhotoHref('wanderwall', null, 'TH:ko-samui', null)).toBe('/wanderwall?at=TH%3Ako-samui');
   });
 });
 

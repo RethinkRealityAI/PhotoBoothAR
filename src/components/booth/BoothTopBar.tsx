@@ -217,7 +217,7 @@ export default function BoothTopBar({
             onClick={() => haptic('tap')}
             className="pressable liquid-glass-raised flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
           >
-            <ChevronLeft className="h-5 w-5" />
+            {mapTo ? <Globe2 className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
           </Link>
         )}
         {leading}

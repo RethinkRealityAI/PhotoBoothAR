@@ -46,6 +46,8 @@
   -webkit-font-smoothing: antialiased; overscroll-behavior: none;
   color-scheme: dark;
 }
+/* only a sheet, over another page (the booth's place picker): no sky, no globe */
+.ww.is-over { z-index: 70; background: none; }
 @media (min-width: 720px) { .ww { --ww-gutter: 24px; --ww-top: 68px; } }
 .ww *, .ww *::before, .ww *::after { box-sizing: border-box; }
 .ww [hidden] { display: none !important; }

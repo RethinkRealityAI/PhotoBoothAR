@@ -16,31 +16,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Camera, ChevronLeft, ChevronRight, Download, List, LocateFixed, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
+  Camera, ChevronLeft, ChevronRight, Download, List, MapPin, Maximize2, Play, Route, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { mapHref } from '../lib/guestFlow';
-import { LANDMARKS, type Landmark } from './landmarkData';
+import { LANDMARKS } from './landmarkData';
 import {
-  agoLabel, buildFeed, flagEmoji, landmarkPlace, nearestCity, nearestLandmarks, passportStamps, placeHintLandmarks, placeKey, placeTag, searchCities, searchLandmarks, stampDate,
-  type CityRow, type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
+  agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, placeTag, stampDate,
+  type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, loadCities, myShots, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
+  DEFAULT_MAP_EVENT, fetchMapEvent, fetchMapRows, myShots, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
+import PlacePicker from './PlacePicker';
 import { postcardPlan, renderPostcard } from './postcard';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
-import countriesJson from './countries.json';
 import './wanderwall.css';
 
-const COUNTRIES = countriesJson as unknown as Record<string, [string, number, number]>;
 const BEAMY = '/mascot/beamy-greet.webp';
-const LAST_PLACE_KEY = 'wanderwall.lastPlace';
 const POLL_MS = 45_000;
-/** Country buttons the place picker shows before "More countries". */
-const FIRST_COUNTRIES = 4;
 
 const BEAMY_LINES = [
   'Tap a glowing pin to fly there!',
@@ -49,264 +45,6 @@ const BEAMY_LINES = [
   'Where to next?',
   'Every pin is a real moment.',
 ];
-
-function readLastPlace(): PickedPlace | null {
-  try {
-    const raw = localStorage.getItem(LAST_PLACE_KEY);
-    const p = raw ? (JSON.parse(raw) as PickedPlace) : null;
-    return p && typeof p.lat === 'number' && typeof p.lng === 'number' && typeof p.cc === 'string' ? p : null;
-  } catch {
-    return null;
-  }
-}
-
-function cityPlace(c: CityRow): PickedPlace {
-  return { lat: c[3], lng: c[4], place: '', city: c[0], country: COUNTRIES[c[2]]?.[0] ?? c[2], cc: c[2] };
-}
-
-const samePlace = (a: PickedPlace | null, b: PickedPlace) => !!a && a.place === b.place && a.city === b.city && a.cc === b.cc;
-
-/* ── "Where was this?" ─────────────────────────────────────────────────────── */
-
-function PlacePicker({
-  shots, initialShotId, hint, onClose, onPinned,
-}: {
-  shots: MyShot[];
-  initialShotId: string | null;
-  /** Name of the Frame the photo was shot with; places it names lead the list. */
-  hint: string | null;
-  onClose: () => void;
-  onPinned: (shot: MyShot, pin: Pin) => void;
-}) {
-  const [shotId, setShotId] = useState(initialShotId ?? shots[0]?.id ?? null);
-  const shot = shots.find((s) => s.id === shotId) ?? shots[0] ?? null;
-  const hinted = useMemo(() => placeHintLandmarks(hint), [hint]);
-  // The Frame names where the photo was taken, so it beats "same as last time".
-  const [picked, setPicked] = useState<PickedPlace | null>(() => (hinted[0] ? landmarkPlace(hinted[0]) : readLastPlace()));
-  const [query, setQuery] = useState('');
-  const [country, setCountry] = useState<string | null>(null);
-  // Country buttons never scroll sideways: the first few show, "More" opens the rest.
-  const [allCountries, setAllCountries] = useState(false);
-  const [near, setNear] = useState<{ landmark: Landmark; km: number }[] | null>(null);
-  const [nearCity, setNearCity] = useState<CityRow | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locError, setLocError] = useState<string | null>(null);
-  const [cities, setCities] = useState<CityRow[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const last = useMemo(() => readLastPlace(), []);
-
-  // the city list is only needed for typed searches and "my city"
-  useEffect(() => {
-    if (query.trim().length < 2 || cities) return;
-    let off = false;
-    loadCities().then((c) => { if (!off) setCities(c); }).catch(() => { /* landmarks still search */ });
-    return () => { off = true; };
-  }, [query, cities]);
-
-  const locate = useCallback(() => {
-    if (!('geolocation' in navigator)) {
-      setLocError('This browser cannot share a location. Search for the place instead.');
-      return;
-    }
-    setLocating(true);
-    setLocError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude: lat, longitude: lng } = pos.coords;
-        const found = nearestLandmarks(lat, lng, 6, 120);
-        setNear(found);
-        setLocating(false);
-        if (found[0] && found[0].km < 1.5) setPicked(landmarkPlace(found[0].landmark));
-        loadCities()
-          .then((c) => {
-            setCities(c);
-            const city = nearestCity(lat, lng, c);
-            setNearCity(city);
-            if (city && !(found[0] && found[0].km < 1.5)) setPicked((p) => p ?? cityPlace(city));
-          })
-          .catch(() => { /* landmarks alone are fine */ });
-        track('wanderwall_located', { landmarks: found.length });
-      },
-      (err) => {
-        setLocating(false);
-        setLocError(err.code === err.PERMISSION_DENIED
-          ? 'Location is switched off for this site. Search for the place instead.'
-          : 'Could not find you just now. Search for the place instead.');
-      },
-      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
-    );
-  }, []);
-
-  const countryChips = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const l of LANDMARKS) if (!seen.has(l.cc)) seen.set(l.cc, l.country);
-    return [...seen.entries()];
-  }, []);
-
-  const q = query.trim();
-  const landmarkHits = q ? searchLandmarks(q, 10) : [];
-  const cityHits = q && cities ? searchCities(q, cities, 6) : [];
-  const browse = !q ? LANDMARKS.filter((l) => (country ? l.cc === country : true)).slice(0, country ? 40 : 12) : [];
-
-  const LandmarkRow = ({ l, km }: { l: Landmark; km?: number }) => {
-    const p = landmarkPlace(l);
-    return (
-      <button type="button" className={`ww-place${samePlace(picked, p) ? ' is-on' : ''}`} onClick={() => { sfx.tap(); setPicked(p); }}>
-        <span className="ww-emoji" aria-hidden>{l.emoji}</span>
-        <span style={{ minWidth: 0 }}>
-          <b>{l.name}</b>
-          <small>{l.city}, {l.country}</small>
-        </span>
-        {km !== undefined && <span className="ww-km">{km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`}</span>}
-      </button>
-    );
-  };
-  const CityRowBtn = ({ c, label }: { c: CityRow; label?: string }) => {
-    const p = cityPlace(c);
-    return (
-      <button type="button" className={`ww-place${samePlace(picked, p) ? ' is-on' : ''}`} onClick={() => { sfx.tap(); setPicked(p); }}>
-        <span className="ww-emoji" aria-hidden>{flagEmoji(c[2]) || '📍'}</span>
-        <span style={{ minWidth: 0 }}>
-          <b>{c[0]}</b>
-          <small>{label ?? [c[1], COUNTRIES[c[2]]?.[0] ?? c[2]].filter(Boolean).join(', ')}</small>
-        </span>
-      </button>
-    );
-  };
-
-  const confirm = async () => {
-    if (!shot || !picked || saving) return;
-    setSaving(true);
-    setError(null);
-    const res = await pinPost(shot, picked);
-    setSaving(false);
-    if (res.ok === false) {
-      setError(res.error === 'not_yours'
-        ? 'This photo was taken on another device, so it can only be pinned from there.'
-        : res.error === 'map_off'
-          ? 'The map is switched off for this event.'
-          : 'That did not go through. Check your connection and try again.');
-      return;
-    }
-    try { localStorage.setItem(LAST_PLACE_KEY, JSON.stringify(picked)); } catch { /* storage blocked */ }
-    onPinned(shot, res.pin);
-  };
-
-  return (
-    <>
-      <div className="ww-scrim" onClick={onClose} />
-      <section className="ww-sheet is-pick ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwPickTitle">
-        <div className="ww-sheet-head">
-          <h2 id="wwPickTitle" className="ww-display">Where was this?</h2>
-          <button type="button" className="ww-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
-        </div>
-        <div className="ww-sheet-body">
-          <div className="ww-pick">
-            {shot && (
-              <div className="ww-pick-shot">
-                {shot.isVideo
-                  ? <video src={shot.imageUrl} muted loop autoPlay playsInline />
-                  : <img src={shot.imageUrl} alt="Your photo" />}
-              </div>
-            )}
-            <div className="ww-pick-side">
-              {shots.length > 1 && (
-                <div className="ww-shots">
-                  {shots.slice(0, 12).map((s) => (
-                    <button key={s.id} type="button" className={`ww-thumb${s.id === shot?.id ? ' is-on' : ''}`} onClick={() => setShotId(s.id)} aria-label="Choose this photo">
-                      {s.isVideo ? <video src={s.imageUrl} muted playsInline preload="metadata" /> : <img src={s.imageUrl} alt="" loading="lazy" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="ww-btn ww-btn-primary ww-pick-locate" onClick={locate} disabled={locating}>
-                <LocateFixed size={18} />{locating ? 'Finding you…' : near ? 'Find me again' : 'Use my location'}
-              </button>
-            </div>
-            <div className="ww-pick-rest">
-              <p className="ww-note">Your exact position stays on this phone. Only the place you pick is saved.</p>
-              {locError && <p className="ww-err">{locError}</p>}
-
-              {hinted.length > 0 && !q && (
-                <>
-                  <h3 className="ww-h">From your Frame</h3>
-                  <div className="ww-places">{hinted.map((l) => <LandmarkRow key={l.id} l={l} />)}</div>
-                </>
-              )}
-
-              {last && !q && (
-                <>
-                  <h3 className="ww-h">Same as last time</h3>
-                  <div className="ww-places">
-                    <button type="button" className={`ww-place${samePlace(picked, last) ? ' is-on' : ''}`} onClick={() => setPicked(last)}>
-                      <span className="ww-emoji" aria-hidden>{flagEmoji(last.cc) || '📍'}</span>
-                      <span style={{ minWidth: 0 }}><b>{last.place || last.city}</b><small>{[last.place ? last.city : '', last.country].filter(Boolean).join(', ')}</small></span>
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {near && !q && (
-                <>
-                  <h3 className="ww-h">Near you</h3>
-                  <div className="ww-places">
-                    {nearCity && <CityRowBtn c={nearCity} label="Just the city" />}
-                    {near.map((n) => <LandmarkRow key={n.landmark.id} l={n.landmark} km={n.km} />)}
-                  </div>
-                  {near.length === 0 && !nearCity && <p className="ww-note">No famous spots within reach. Search for your city below.</p>}
-                </>
-              )}
-
-              <h3 className="ww-h">Find a place</h3>
-              <div className="ww-search">
-                <Search size={18} aria-hidden />
-                <input
-                  type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Landmark or city" aria-label="Search for a landmark or city" autoComplete="off" enterKeyHint="search"
-                />
-              </div>
-
-              {q ? (
-                <div className="ww-places" style={{ marginTop: 10 }}>
-                  {landmarkHits.map((l) => <LandmarkRow key={l.id} l={l} />)}
-                  {cityHits.map((c) => <CityRowBtn key={`${c[0]}|${c[2]}|${c[3]}`} c={c} />)}
-                  {landmarkHits.length === 0 && cityHits.length === 0 && (
-                    <p className="ww-note">{q.length < 2 || cities ? 'Nothing by that name yet. Try the city.' : 'Searching…'}</p>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="ww-chips" style={{ marginTop: 10 }}>
-                    <button type="button" className={`ww-chip${country === null ? ' is-on' : ''}`} onClick={() => setCountry(null)}>Top spots</button>
-                    {(allCountries ? countryChips : countryChips.slice(0, FIRST_COUNTRIES)).map(([cc, name]) => (
-                      <button key={cc} type="button" className={`ww-chip${country === cc ? ' is-on' : ''}`} onClick={() => setCountry(cc)}>{flagEmoji(cc)} {name}</button>
-                    ))}
-                    {!allCountries && countryChips.length > FIRST_COUNTRIES && (
-                      <button type="button" className="ww-chip" onClick={() => setAllCountries(true)} aria-expanded={false}>More countries</button>
-                    )}
-                  </div>
-                  <div className="ww-places" style={{ marginTop: 10 }}>
-                    {browse.map((l) => <LandmarkRow key={l.id} l={l} />)}
-                  </div>
-                </>
-              )}
-              {error && <p className="ww-err" role="alert">{error}</p>}
-            </div>
-          </div>
-        </div>
-        <div className="ww-sheet-foot">
-          <p>
-            {picked ? <><b>{flagEmoji(picked.cc)} {picked.place || picked.city}</b>{[picked.place ? picked.city : '', picked.country].filter(Boolean).join(', ')}</> : 'Pick a place to pin this photo.'}
-          </p>
-          <button type="button" className="ww-btn ww-btn-gold" disabled={!picked || !shot || saving} onClick={confirm}>
-            <MapPin size={18} />{saving ? 'Pinning…' : 'Pin it'}
-          </button>
-        </div>
-      </section>
-    </>
-  );
-}
 
 /* ── the page ──────────────────────────────────────────────────────────────── */
 
@@ -546,14 +284,18 @@ export default function Wanderwall() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinParam, event, shots.length, loaded]);
 
-  /* ?at=<placeKey> opens a place (share links) */
+  /* ?at=<placeKey> opens a place (share links); ?photo=<postId> opens on that
+     photo, and finds its place by itself when `at` is missing or out of date */
   const atParam = search.get('at');
+  const photoParam = search.get('photo');
   const atDone = useRef(false);
   useEffect(() => {
-    if (!atParam || atDone.current || !globeReady || !loaded) return;
+    if ((!atParam && !photoParam) || atDone.current || !globeReady || !loaded) return;
+    const at = photoSpot(feed, photoParam, atParam);
+    if (at === null) return; // not on the map yet: the next refresh may bring it
     atDone.current = true;
-    if (mediaPlaces.some((p) => p.key === atParam)) window.setTimeout(() => select(atParam), 900);
-  }, [atParam, globeReady, loaded, mediaPlaces, select]);
+    window.setTimeout(() => select(at.key, at.index), 900);
+  }, [atParam, photoParam, globeReady, loaded, feed, select]);
 
   const onPinned = useCallback((shot: MyShot, pin: Pin) => {
     setPicker(null);
@@ -579,6 +321,15 @@ export default function Wanderwall() {
       }, 350);
     });
   }, [refresh, select, say, slug]);
+
+  const pinShot = async (where: PickedPlace, shotId: string): Promise<string | null> => {
+    const shot = shots.find((x) => x.id === shotId);
+    if (!shot) return 'That photo is no longer on this device.';
+    const res = await pinPost(shot, where);
+    if (res.ok === false) return PIN_PROBLEM[res.error];
+    onPinned(shot, res.pin);
+    return null;
+  };
 
   /* replay the trip: oldest place first */
   useEffect(() => {
@@ -914,7 +665,7 @@ export default function Wanderwall() {
       )}
 
       {picker && shots.length > 0 && (
-        <PlacePicker shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} onClose={() => setPicker(null)} onPinned={onPinned} />
+        <PlacePicker shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} confirmLabel="Pin it" busyLabel="Pinning…" onClose={() => setPicker(null)} onConfirm={pinShot} />
       )}
 
       {postcard && (
