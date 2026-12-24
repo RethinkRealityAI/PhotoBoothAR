@@ -16,6 +16,13 @@ import { useDialog } from '../../lib/useDialog';
 import TagEditor from '../tags/TagEditor';
 import type { TagSuggestions } from '../tags/useTagSuggestions';
 import type { PostTagging } from '../../lib/postTags';
+import { useCaptionIdeas } from '../booth/useCaptionIdeas';
+import PhotoCheckNotice from '../booth/PhotoCheckNotice';
+import { CaptionIdeas, IdeasButton } from '../magic/moments/guestPhotoAi';
+import type { KitMagic } from '../magic/Magic';
+import { checkNotice } from '../../lib/photoAi/checkNotice';
+import type { PhotoAiFeatures } from '../../lib/photoAi/spec';
+import { haptic } from '../../lib/haptics';
 
 export interface PostProgress {
   done: number;
@@ -39,10 +46,29 @@ interface Props {
     onChange: (v: PostTagging) => void;
     suggestions: TagSuggestions;
   };
+  /** What Photo AI does at this event. Absent = nothing about it is shown. */
+  photoAi?: { eventId: string; features: PhotoAiFeatures; magic: KitMagic };
+}
+
+/** "Suggest a caption" for one photo of the batch. */
+function ItemCaption({ item, eventId, magic, onPick, disabled }: {
+  item: UploadItem;
+  eventId: string;
+  magic: KitMagic;
+  onPick: (caption: string) => void;
+  disabled: boolean;
+}) {
+  const { state, ask } = useCaptionIdeas(eventId, async () => item.file);
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <CaptionIdeas state={state} message={item.message} onPick={(c) => { haptic('select'); onPick(c); }} magic={magic} disabled={disabled} />
+      <IdeasButton state={state} onAsk={() => { haptic('tap'); ask(); }} disabled={disabled} className="self-start px-3" />
+    </div>
+  );
 }
 
 export default function DetailsAndPost({
-  items, frames, guestName, onGuestName, onUpdate, onPost, posting, progress, tagging,
+  items, frames, guestName, onGuestName, onUpdate, onPost, posting, progress, tagging, photoAi,
 }: Props) {
   const [tagsOpen, setTagsOpen] = useState(true);
   /** The photo whose own names are being edited (one at a time). */
@@ -57,6 +83,10 @@ export default function DetailsAndPost({
     confirming,
   );
   const [sharedMsg, setSharedMsg] = useState('');
+
+  const notice = photoAi
+    ? checkNotice(photoAi.features, items.length > 1 ? 'photos' : items[0]?.kind === 'video' ? 'video' : 'photo')
+    : null;
 
   const applyMsgToAll = () => {
     const v = sharedMsg.slice(0, 100);
@@ -166,6 +196,15 @@ export default function DetailsAndPost({
                 </button>
               )}
             </div>
+            {photoAi?.features.captions && item.kind === 'image' && (
+              <ItemCaption
+                item={item}
+                eventId={photoAi.eventId}
+                magic={photoAi.magic}
+                disabled={posting}
+                onPick={(message) => onUpdate(item.id, { message })}
+              />
+            )}
             {tagging && taggingItem === item.id && (
               <div className="pt-3 px-1">
                 <TagEditor
@@ -185,6 +224,7 @@ export default function DetailsAndPost({
 
       {/* Post button */}
       <div className="shrink-0">
+        {notice && photoAi && <PhotoCheckNotice notice={notice} magic={photoAi.magic} />}
         <button
           onClick={() => setConfirming(true)}
           disabled={posting || items.length === 0}

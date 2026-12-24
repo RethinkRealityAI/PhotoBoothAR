@@ -12,7 +12,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, MapPin, RefreshCw, X } from 'lucide-react';
 import { haptic } from '../../lib/haptics';
-import { canRetry, pinQueue, trayView, unsafeToLeave } from '../../lib/pinQueue';
+import { canRetry, pinQueue, settled, trayView, unsafeToLeave } from '../../lib/pinQueue';
 import { mapPhotoHref } from '../../lib/guestFlow';
 
 /** Long enough to read the place and tap it, short enough to clear the next pose. */
@@ -24,7 +24,7 @@ export default function PinTray({ eventId, mapWall, visible }: { eventId: string
   const view = trayView(jobs);
   const tone = view?.tone ?? null;
   const unsafe = unsafeToLeave(jobs);
-  const doneCount = jobs.filter((j) => j.status === 'done').length;
+  const doneCount = jobs.filter(settled).length;
 
   useEffect(() => { if (doneCount > 0) haptic('success'); }, [doneCount]);
   useEffect(() => { if (tone === 'failed') haptic('error'); }, [tone]);
@@ -82,7 +82,7 @@ export default function PinTray({ eventId, mapWall, visible }: { eventId: string
                 <MapPin className="h-3 w-3" />
               </span>
             </span>
-            {view.tone === 'done' && !view.job.pendingApproval ? (
+            {view.onMap ? (
               <Link
                 to={mapPhotoHref(eventId, mapWall, view.job.placeKey, view.job.postId)}
                 onClick={() => haptic('tap')}

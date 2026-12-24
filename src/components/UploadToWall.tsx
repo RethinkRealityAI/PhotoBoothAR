@@ -29,6 +29,7 @@ import { UploadItem } from './upload/types';
 import { compositeUpload, DEFAULT_CROP } from './booth/capture';
 import { buildCatalog } from '../lib/catalog';
 import { submitPostDetailed } from '../lib/db';
+import { isPrivateTry } from '../lib/privateTry';
 import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames, getCoverNames } from '../lib/session';
 import { COVER_MAX_GUESTS, coverExperiences, normalizeCovers, normalizeNames } from '../lib/cover/spec';
 import { frameIsPlainImage, uploadFrameChoices } from '../lib/uploadFrames';
@@ -41,6 +42,9 @@ import { useEvent } from '../events/EventContext';
 import { useEntitlements } from '../lib/entitlements';
 import { themeMagic } from './magic/Magic';
 import { UploadDoneCard } from './magic/moments/guestBooth';
+import { usePhotoAi } from '../lib/photoAi/client';
+import { batchLanding, batchWords, waitsForCheck } from '../lib/photoAi/landing';
+import { useLandings, type SentPhoto } from './booth/useLandings';
 
 type Step = 'upload' | 'frame' | 'details' | 'done';
 
@@ -91,6 +95,11 @@ function UploadInner() {
   /** People + hashtags for the whole batch (platform events only). */
   const [batchTagging, setBatchTagging] = useState<PostTagging>(EMPTY_TAGGING);
   const taggingOn = source === 'db';
+  // Photo AI: caption ideas, the honest line, and following photos that are
+  // looked at before they show. Never on a coded event.
+  const photoAi = usePhotoAi(source === 'db' && !isPrivateTry(eventId) ? eventId : '');
+  const [checking, setChecking] = useState<SentPhoto[]>([]);
+  const landed = useLandings(checking);
   const tagSuggestions = useTagSuggestions(taggingOn && step === 'details');
 
   const itemsRef = useRef(items);
@@ -300,7 +309,7 @@ function UploadInner() {
         // failure branch is unchanged: a null post still just counts as failed.
         // Tags: the batch's names + this photo's own, the batch's hashtags.
         const people = taggingOn ? normalizePeople([...batchTagging.people, ...(item.people ?? [])]) : [];
-        const { post, deleteToken } = await submitPostDetailed(eventId, {
+        const { post, deleteToken, checking: looking } = await submitPostDetailed(eventId, {
           blob,
           mediaType: item.kind,
           message: item.message || undefined,
@@ -320,6 +329,9 @@ function UploadInner() {
             createdAt: Date.now(),
             deleteToken,
           });
+          if (post.approved !== false && waitsForCheck(looking, photoAi)) {
+            setChecking((cur) => [...cur, { id: post.id, token: deleteToken ?? null }]);
+          }
           done += 1;
           postedIds.push(item.id);
         } else {
@@ -339,7 +351,7 @@ function UploadInner() {
     }
     setResult({ posted: done, failed, postedIds });
     setStep('done');
-  }, [posting, items, frames, frameChoices, platform, letteringCtx, guestName, eventId, watermark, taggingOn, batchTagging]);
+  }, [posting, items, frames, frameChoices, platform, letteringCtx, guestName, eventId, watermark, taggingOn, batchTagging, photoAi]);
 
   const reset = useCallback(() => {
     items.forEach((i) => URL.revokeObjectURL(i.srcUrl));
@@ -348,6 +360,7 @@ function UploadInner() {
     setSelectedIds(new Set());
     setProgress(null);
     setResult(null);
+    setChecking([]);
     setBatchTagging(EMPTY_TAGGING);
     setStep('upload');
   }, [items]);
@@ -531,6 +544,7 @@ function UploadInner() {
                     posting={posting}
                     progress={progress}
                     tagging={taggingOn ? { value: batchTagging, onChange: setBatchTagging, suggestions: tagSuggestions } : undefined}
+                    photoAi={source === 'db' ? { eventId, features: photoAi, magic: themeMagic(config.theme, config.accentHexes) } : undefined}
                   />
                 </div>
                 {!posting && (
@@ -551,6 +565,10 @@ function UploadInner() {
                 initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
                 <UploadDoneCard
                   posted={result.posted}
+                  words={batchWords(batchLanding([
+                    ...checking.map((p) => landed.get(p.id) ?? 'checking'),
+                    ...Array.from({ length: result.posted - checking.length }, () => 'up' as const),
+                  ]))}
                   failed={result.failed}
                   thumbs={items.filter((i) => i.kind === 'image' && result.postedIds.includes(i.id)).map((i) => i.srcUrl)}
                   magic={themeMagic(config.theme, config.accentHexes)}

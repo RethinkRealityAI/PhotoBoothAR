@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinQueue, trayView, unsafeToLeave, type PinJobInput, type PinOutcome, type SendOutcome } from './pinQueue';
+import type { LandingAnswer } from './photoAi/landing';
 
 const place = { lat: 9.5, lng: 100, place: 'Chaweng Beach', city: 'Ko Samui', country: 'Thailand', cc: 'TH' };
 const okSend = (id = 'p1'): SendOutcome => ({ ok: true, postId: id, token: `t-${id}`, pendingApproval: false });
@@ -120,6 +121,54 @@ describe('pinQueue', () => {
     q.add(input());
     await flush();
     expect(q.jobs()).toBe(q.jobs());
+  });
+});
+
+describe('a photo Photo AI looks at first', () => {
+  const sendChecking = async (): Promise<SendOutcome> => ({ ok: true, postId: 'p1', token: 't-p1', pendingApproval: false, checking: true });
+
+  it('is not called pinned before it shows on the map', async () => {
+    const q = createPinQueue();
+    const look = vi.fn(async (): Promise<LandingAnswer> => ({ status: 'ok', approved: true }));
+    q.add(input({ send: sendChecking, look }));
+    await flush();
+    expect(q.jobs()[0]).toMatchObject({ status: 'done', landing: 'checking' });
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'busy', onMap: false });
+    expect(unsafeToLeave(q.jobs())).toBe(false); // the photo is in
+    q.clearDone();
+    expect(q.jobs()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(look).toHaveBeenCalledWith({ id: 'p1', token: 't-p1' });
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', onMap: true, title: 'Pinned to Chaweng Beach' });
+  });
+
+  it('leaves a held photo to the host, with no link and no reason', async () => {
+    const q = createPinQueue();
+    q.add(input({ send: sendChecking, look: async () => ({ status: 'flagged', approved: false }) }));
+    q.add(input());
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', onMap: false, title: '2 shots sent', line: 'The host will take a look at one of them first.' });
+    q.dismiss(q.jobs()[1].id);
+    expect(trayView(q.jobs())).toMatchObject({ title: 'Sent', line: 'The host will take a look at this one first.' });
+  });
+
+  it('stops asking about a photo that left the list', async () => {
+    const q = createPinQueue();
+    const look = vi.fn(async (): Promise<LandingAnswer> => ({ status: 'checking', approved: false }));
+    const id = q.add(input({ send: sendChecking, look }));
+    await vi.advanceTimersByTimeAsync(2500);
+    q.dismiss(id);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(look).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the words of an event whose host approves every photo', async () => {
+    const q = createPinQueue();
+    const look = vi.fn(async (): Promise<LandingAnswer> => ({ status: 'ok', approved: false }));
+    q.add(input({ send: async () => ({ ok: true, postId: 'p', token: 't', pendingApproval: true, checking: true }), look }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(look).not.toHaveBeenCalled();
+    expect(trayView(q.jobs())?.line).toBe('On the map once the hosts approve');
   });
 });
 
