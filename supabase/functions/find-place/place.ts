@@ -112,6 +112,12 @@ export function fold(s: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+/** One town, however it is spelled: Koh Samui = Ko Samui, Danang = Da Nang, Saigon = Ho Chi Minh City. */
+export function townKey(name: string): string {
+  const s = fold(name).replace(/^koh /, 'ko ').replace(/ city$/, '').replace(/ /g, '');
+  return s === 'saigon' ? 'hochiminh' : s;
+}
+
 /** The model's answer, checked. Anything malformed is dropped, never repaired. */
 export function readAnswer(raw: unknown): { status: Status; places: Candidate[] } {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -157,17 +163,19 @@ export function distanceKm(aLat: number, aLng: number, bLat: number, bLng: numbe
 export function toRow(c: Candidate, cities: readonly CityRow[]): PlaceRow | null {
   const km = (t: CityRow) => distanceKm(c.lat, c.lng, t[3], t[4]);
   const country = cities.filter((t) => t[2] === c.cc);
-  const named = fold(c.city);
+  const named = townKey(c.city);
   // two towns can share a name inside one country: the nearer one is meant
-  const town = country.filter((t) => fold(t[0]) === named).sort((a, b) => km(a) - km(b))[0];
+  const town = country.filter((t) => townKey(t[0]) === named).sort((a, b) => km(a) - km(b))[0];
   let at = { lat: c.lat, lng: c.lng };
   let approx = false;
   if (town !== undefined) {
     if (km(town) > TOWN_KM) { at = { lat: town[3], lng: town[4] }; approx = true; }
   } else if (!country.some((t) => km(t) <= COUNTRY_KM)) return null;
+  // our spelling of the town, so one town never becomes two pins on the map
+  const city = town !== undefined && fold(town[0]) !== fold(c.city) ? town[0] : c.city;
   const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
   return {
-    key: placeRowKey(c), name: c.name, city: c.city, country: c.country, cc: c.cc,
+    key: placeRowKey({ ...c, city }), name: c.name, city, country: c.country, cc: c.cc,
     lat: r5(at.lat), lng: r5(at.lng), approx, emoji: c.emoji, blurb: c.blurb,
   };
 }

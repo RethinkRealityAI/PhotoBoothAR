@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_QUERY, cleanNear, cleanQuery, placeRowKey, readAnswer, toRow, userPrompt, type Candidate, type CityRow,
+  MAX_QUERY, cleanNear, cleanQuery, placeRowKey, readAnswer, toRow, townKey, userPrompt, type Candidate, type CityRow,
 } from '../../supabase/functions/find-place/place';
 
 const crystal: Candidate = {
@@ -52,6 +52,15 @@ describe('find-place: where the pin goes', () => {
     expect(toRow({ ...crystal, city: 'Ban Tai' }, CITIES)).toMatchObject({ lat: 9.485, approx: false });
     expect(toRow({ ...crystal, city: 'Ban Tai', lat: -8.7, lng: 115.2 }, CITIES)).toBeNull();
     expect(toRow({ ...crystal, city: 'Atlantis', cc: 'ZZ' }, CITIES)).toBeNull();
+  });
+  it('a town keeps our spelling, so it never becomes two pins', () => {
+    const ours = toRow(crystal, CITIES);
+    for (const city of ['Koh Samui', 'Kosamui', 'KO SAMUI CITY']) {
+      expect(toRow({ ...crystal, city }, CITIES)).toMatchObject({ city: 'Ko Samui', key: ours?.key });
+    }
+    expect(townKey('Saigon')).toBe(townKey('Ho Chi Minh City'));
+    expect(townKey('Danang')).toBe(townKey('Đà Nẵng'));
+    expect(townKey('Ko Samui')).not.toBe(townKey('Ko Samet'));
   });
   it('one key per place, whatever the spelling', () => {
     expect(placeRowKey({ cc: 'VN', city: 'Đà Nẵng', name: 'Mỹ Khê' })).toBe(placeRowKey({ cc: 'VN', city: 'da nang', name: 'my khe' }));
