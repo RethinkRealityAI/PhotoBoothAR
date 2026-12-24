@@ -284,7 +284,7 @@ export function useCameraStream(
         if (lensId !== null) {
           localStream = await openWideLens(lensId, tuningRef.current);
         } else if (strict && reopening) {
-          const opened = await openFacingCamera(facingMode, { tuning: tuningRef.current, isCancelled: () => cancelled });
+          const opened = await openFacingCamera(facingMode, { tuning: tuningRef.current, isCancelled: () => cancelled, mainLens: opts.wideLens === true });
           localStream = opened.stream;
           if (opened.via !== 'first' && !cancelled) {
             onIncidentRef.current?.({
@@ -437,7 +437,8 @@ export function useCameraStream(
       if (!alive) return;
       let deviceId: string | undefined;
       try { deviceId = track.getSettings().deviceId; } catch { deviceId = undefined; }
-      setBackLenses(list.filter((d) => facingOfLabel(d.label) === 'environment').map((d) => d.label));
+      // The open one is marked, for the telemetry.
+      setBackLenses(list.filter((d) => facingOfLabel(d.label) === 'environment').map((d) => (d.label === track.label ? `${d.label} (open)` : d.label)));
       setWideId(wideRefusedRef.current ? null : pickWideLens(list, { deviceId, label: track.label }));
     });
     return () => { alive = false; };

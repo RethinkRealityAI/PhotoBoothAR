@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTO_EV_MIN, PICTURE_ZOOM, SAMPLE_H, SAMPLE_W, brightnessLabel, cameraZoomUseful, clampZoom, lensAfterPinch, nextAutoEv, nextZoomStop, pinchZoom,
+  AUTO_EV_MIN, PICTURE_ZOOM, SAMPLE_H, SAMPLE_W, SUBJECT_FLOOR, brightnessLabel, cameraZoomUseful, clampZoom, faceBox, lensAfterPinch, liftFor, nextAutoEv, nextZoomStop, pinchZoom,
   readPicture, shareAbove, snapEv, toneFor, wideLensRange, wideStop, zoomLabel, zoomRange, zoomStops,
 } from './boothPicture';
 
@@ -43,17 +43,52 @@ describe('automatic exposure', () => {
       }
     }
   });
-  it('stops at one stop, and before the guest gets dark', () => {
+  it('stops at two stops, and before the guest gets too dark to lift', () => {
     expect(settle({ sky: 900, skyRows: 8, rest: 200 }).at(-1)).toBe(AUTO_EV_MIN);
     const end = settle({ sky: 900, skyRows: 8, rest: 90 }).at(-1)!;
-    expect(shot(end, { sky: 900, skyRows: 8, rest: 90 }).subject).toBeGreaterThanOrEqual(79);
+    expect(end).toBeLessThan(-1);
+    expect(shot(end, { sky: 900, skyRows: 8, rest: 90 }).subject).toBeGreaterThanOrEqual(SUBJECT_FLOOR - 1);
     expect(settle({ sky: 900, skyRows: 8, rest: 60 }).at(-1)).toBe(0);
+  });
+  it('takes a white sky down in a few steps, not ten', () => {
+    // Beach sun: a quarter of the picture white, 1.6 stops over.
+    const seen = settle({ sky: 420, skyRows: 8, rest: 130 });
+    expect(shareAbove(shot(seen[3], { sky: 420, skyRows: 8, rest: 130 }), 250)).toBe(0);
   });
   it('gives the exposure back when the bright background is gone', () => {
     expect(settle({ sky: 150, skyRows: 8, rest: 120 }, -1).at(-1)).toBe(0);
   });
+  it('measures a tracked face where it is, not the middle', () => {
+    const px = new Uint8ClampedArray(SAMPLE_W * SAMPLE_H * 4).fill(240);
+    for (let y = 2; y < 8; y++) for (let x = 0; x < 5; x++) px.fill(50, (y * SAMPLE_W + x) * 4, (y * SAMPLE_W + x) * 4 + 4);
+    expect(readPicture(px)!.subject).toBe(240);
+    const at = (x: number, y: number) => ({ x: x / SAMPLE_W, y: y / SAMPLE_H });
+    const box = faceBox([at(2, 2), at(2, 8), at(0, 5), at(5, 5)], 1080, 1920)!;
+    expect(readPicture(px, box)!.subject).toBe(50);
+    // A landscape camera frame shows only its middle third in the 9:16 picture.
+    expect(faceBox([{ x: 0.05, y: 0.4 }, { x: 0.15, y: 0.6 }], 1920, 1080)).toBeNull();
+    const mid = faceBox([{ x: 0.45, y: 0.4 }, { x: 0.55, y: 0.6 }], 1920, 1080)!;
+    expect(mid.x0).toBeCloseTo(0.342, 2);
+    expect(mid.y0).toBeCloseTo(0.4, 5);
+  });
   it('ignores a sample of the wrong size', () => {
     expect(readPicture(new Uint8Array(16))).toBeNull();
+  });
+});
+
+describe('lift for faces and shadows', () => {
+  it('gives back what the camera took off, and nothing on a normal picture', () => {
+    const r = shot(0, { sky: 200, skyRows: 8, rest: 120 });
+    expect(liftFor(0, r)).toBe(0);
+    expect(liftFor(-0.6, r)).toBe(0.5);
+    expect(liftFor(-2, r)).toBe(1);
+  });
+  it('lifts a guest who is dark against a bright background on any phone', () => {
+    expect(liftFor(0, shot(0, { sky: 255, skyRows: 10, rest: 55 }))).toBe(0.7);
+    expect(liftFor(0, shot(0, { sky: 255, skyRows: 10, rest: 130 }))).toBe(0);
+  });
+  it('leaves a dark room dark', () => {
+    expect(liftFor(0, shot(0, { sky: 90, skyRows: 10, rest: 40 }))).toBe(0);
   });
 });
 
