@@ -38,6 +38,8 @@ export interface MapPost {
   width: number | null;
   height: number | null;
   tags?: string[] | null;
+  /** Photo AI's search words (migration 068). */
+  ai_tags?: string[] | null;
 }
 
 /** What a guest picks in "Where was this?". */
