@@ -4,7 +4,7 @@
  * "any camera will do" request, and the booth only un-mirrored it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraBusyCopy, facingOf, facingOfLabel, openFacingCamera, openWideLens, pickWideLens, type Facing } from './camera';
+import { cameraBusyCopy, facingOf, facingOfLabel, openFacingCamera, openWideLens, pickMainLens, pickWideLens, type Facing } from './camera';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 
@@ -150,6 +150,20 @@ describe('the ultra-wide back lens (.5×)', () => {
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } });
     await expect(openWideLens('b2')).rejects.toMatchObject({ name: 'OverconstrainedError' });
     expect(stop).toHaveBeenCalled();
+  });
+  it('is told from the main lens on a phone that opens the wide one as "the back camera"', async () => {
+    const d2 = (deviceId: string, label: string) => ({ deviceId, label });
+    const fold = [d2('f', 'camera 1, facing front'), d2('b2', 'camera 2, facing back'), d2('b0', 'camera 0, facing back')];
+    expect(pickMainLens(fold)).toBe('b0');
+    expect(pickMainLens(fold.slice(0, 2))).toBeNull();
+    expect(pickMainLens([d2('a', 'Back Camera'), d2('b', 'Back Ultra Wide Camera')])).toBeNull();
+    const { calls } = phone();
+    expect(idOf((await openFacingCamera('environment', { wait: noWait, mainLens: true })).stream)).toBe('b0');
+    expect(calls[0].deviceId).toEqual({ exact: 'b0' });
+    // The main lens will not open by name: the browser's own choice, as before.
+    const held = phone({ held: (call) => (call === 1 ? ['b0'] : []) });
+    expect((await openFacingCamera('environment', { wait: noWait, mainLens: true })).via).toBe('first');
+    expect(held.calls[1].facingMode).toEqual({ exact: 'environment' });
   });
   it('says so in its own words', () => {
     expect(cameraBusyCopy('environment', true).title).toContain('wide');

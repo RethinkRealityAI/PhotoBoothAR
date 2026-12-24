@@ -13,17 +13,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { nativeExposure, nativeZoom, setCameraControls } from '../../lib/cameraControls';
 import {
-  AUTO_EV_STEP, SAMPLE_H, SAMPLE_W, WIDE_LENS_ZOOM, cameraZoomUseful, clampZoom, lensAfterPinch, nextAutoEv, nextZoomStop, pinchZoom, readPicture,
+  AUTO_EV_STEP, SAMPLE_H, SAMPLE_W, WIDE_LENS_ZOOM, cameraZoomUseful, clampZoom, faceBox, lensAfterPinch, liftFor, nextAutoEv, nextZoomStop, pinchZoom, readPicture,
   snapEv, toneFor, wideLensRange, wideStop, zoomRange,
   type ZoomRange,
 } from '../../lib/boothPicture';
+import { getLatestFaceKeypoints, getLatestHeadPose } from '../../lib/faceRig';
 import { track } from '../../lib/telemetry';
 import { coverFit } from './capture';
 import type { StageAdjust } from './StageCanvas';
 import type { WideLens } from './useCameraStream';
 
 /** Time for the camera to settle on a new exposure before it is judged again. */
-const AUTO_PERIOD_MS = 700;
+const AUTO_PERIOD_MS = 600;
 
 export interface BoothPicture {
   zoom: number;
@@ -64,13 +65,17 @@ export function useBoothPicture(opts: {
   const { enabled, stream, ready, videoRef, facing, live, auto, wide } = opts;
   const canChangeLensRef = useRef(opts.canChangeLens);
   canChangeLensRef.current = opts.canChangeLens;
-  const adjustRef = useRef<StageAdjust>({ zoom: 1, tone: 0 });
+  const adjustRef = useRef<StageAdjust>({ zoom: 1, tone: 0, lift: 0 });
   const [zoom, setZoomState] = useState(1);
   const [brightness, setBrightnessState] = useState(0);
   const [pinching, setPinching] = useState(false);
   const zoomRef = useRef(1);
   const brightnessRef = useRef(0);
+  const facingRef = useRef(facing);
+  facingRef.current = facing;
   const autoEvRef = useRef(0);
+  /** Where the automatic part settled on each camera: a flip back starts there, not white again. */
+  const settledEvRef = useRef({ user: 0, environment: 0 });
   /** The camera refused its own zoom: this stream is zoomed on the picture. */
   const [zoomRefused, setZoomRefused] = useState<MediaStream | null>(null);
 
@@ -125,12 +130,12 @@ export function useBoothPicture(opts: {
   // guest's settings back, and only then.
   useEffect(() => {
     if (camera.track === null) return;
-    autoEvRef.current = 0;
+    autoEvRef.current = auto && camera.exposure !== null ? settledEvRef.current[facingRef.current] : 0;
     zoomRef.current = clampZoom(zoomRef.current, range);
     setZoomState(zoomRef.current);
     if (zoomRef.current !== lensX || adjustRef.current.zoom !== 1) applyZoom(zoomRef.current);
-    if (brightnessRef.current !== 0) applyExposure();
-  }, [camera, range, lensX, applyZoom, applyExposure]);
+    if (brightnessRef.current !== 0 || autoEvRef.current !== 0) applyExposure();
+  }, [camera, range, lensX, applyZoom, applyExposure, auto]);
 
   // What phones offer, once per camera opened (PostHog).
   useEffect(() => {
@@ -143,34 +148,46 @@ export function useBoothPicture(opts: {
     });
   }, [camera, facing]);
 
-  // Automatic protection of bright backgrounds, in the camera only: a picture
-  // that has already clipped cannot be repaired by drawing it differently.
+  // Bright backgrounds, automatically: the camera holds the sky (a picture that
+  // has already clipped cannot be repaired by drawing it differently) and the
+  // drawing gives faces and shadows their light back. A camera without exposure
+  // control (iPhone) gets the second half, for a guest who is dark against it.
   useEffect(() => {
-    if (!auto || !live || camera.track === null || camera.exposure === null || brightness !== 0) return;
+    if (!auto || camera.track === null || brightness !== 0) { adjustRef.current.lift = 0; return; }
+    if (!live) return; // the review keeps the picture as it was taken
     const c = document.createElement('canvas');
     c.width = SAMPLE_W;
     c.height = SAMPLE_H;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
-    const step = Math.max(AUTO_EV_STEP, camera.exposure.step);
-    let lowest = 0;
+    const step = camera.exposure === null ? 0 : Math.max(AUTO_EV_STEP, camera.exposure.step);
+    let lowest = 0, mostLift = 0;
     const id = window.setInterval(() => {
       const v = videoRef.current;
       if (!v || v.readyState < 2 || v.videoWidth === 0 || document.visibilityState === 'hidden') return;
       try {
         coverFit(ctx, v, v.videoWidth, v.videoHeight, SAMPLE_W, SAMPLE_H);
-        const reading = readPicture(ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H).data);
+        // A face Look is on: measure the face itself, wherever it is.
+        const face = getLatestHeadPose() !== null ? getLatestFaceKeypoints() : null;
+        const reading = readPicture(
+          ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H).data,
+          face && faceBox([face.forehead, face.chin, face.leftEar, face.rightEar], v.videoWidth, v.videoHeight),
+        );
         if (reading === null) return;
-        const next = nextAutoEv(autoEvRef.current, reading, step);
+        const next = step === 0 ? 0 : nextAutoEv(autoEvRef.current, reading, step);
+        const lift = liftFor(next, reading);
+        adjustRef.current.lift = lift;
+        if (lift > mostLift) mostLift = lift;
         if (next === autoEvRef.current) return;
         autoEvRef.current = next;
+        settledEvRef.current[facing] = next;
         applyExposure();
         if (next < lowest) lowest = next;
       } catch { /* not readable this time */ }
     }, AUTO_PERIOD_MS);
     return () => {
       window.clearInterval(id);
-      if (lowest < 0) track('auto_exposure', { lowest_ev: lowest, facing });
+      if (lowest < 0 || mostLift > 0) track('auto_exposure', { lowest_ev: lowest, most_lift: mostLift, facing });
     };
   }, [auto, live, camera, brightness, videoRef, applyExposure, facing]);
 

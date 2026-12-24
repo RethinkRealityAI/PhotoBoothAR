@@ -306,6 +306,18 @@ export function pickWideLens(
   return next?.id ?? null;
 }
 
+/**
+ * The main back lens (what a phone's own camera calls 1×) when an Android
+ * browser lists more than one: camera 0. Asked only for "the back camera", some
+ * Samsungs open number 2, the ultra-wide (Dapo's Fold, Dec 24 2026), so the
+ * booth's 1× was already .5×. Null = let the browser choose.
+ */
+export function pickMainLens(devices: ReadonlyArray<Pick<MediaDeviceInfo, 'deviceId' | 'label'>>): string | null {
+  const backs = devices.filter((d) => d.deviceId !== '' && /^camera2? \d+,/i.test(d.label) && facingOfLabel(d.label) === 'environment');
+  if (backs.length < 2) return null;
+  return backs.find((d) => /^camera2? 0,/i.test(d.label))?.deviceId ?? null;
+}
+
 /** A depth or macro sensor answering as "the next back camera" is this small. */
 const WIDE_MIN_SIDE = 1000;
 
@@ -358,7 +370,11 @@ const FACING_RETRY_MS = [800, 1500] as const;
  */
 export async function openFacingCamera(
   facing: Facing,
-  opts: { tuning?: CameraTuning | null; isCancelled?: () => boolean; wait?: (ms: number) => Promise<void> } = {},
+  opts: {
+    tuning?: CameraTuning | null; isCancelled?: () => boolean; wait?: (ms: number) => Promise<void>;
+    /** Back camera: ask for the main lens by name first (pickMainLens). */
+    mainLens?: boolean;
+  } = {},
 ): Promise<FacingCamera> {
   assertCameraCapable();
   const wait = opts.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -389,7 +405,10 @@ export async function openFacingCamera(
   });
   const exact = tiers.map((t) => ({ facingMode: { exact: facing }, ...t }));
 
-  let stream = await attempt(exact);
+  const mainId = opts.mainLens === true && facing === 'environment' ? pickMainLens(await listVideoInputs()) : null;
+  let stream = mainId === null ? null : await attempt([{ deviceId: { exact: mainId }, ...tiers[0] }]);
+  if (stream) return done(stream, 'first');
+  stream = await attempt(exact);
   if (stream) return done(stream, 'first');
   // "No camera like that" does not change with time; "busy" does.
   const busy = () => classifyCameraError(lastError) !== 'OverconstrainedError';

@@ -19,6 +19,7 @@
 import {
   useRef, useEffect, forwardRef, useImperativeHandle, useCallback,
 } from 'react';
+import { BacklightLift, drawLiftOnce } from './backlight';
 import { drawGlitterFall, preloadBurstArt } from './burstDraw';
 import {
   ShaderRunner, createShadeGate, canReuseShade, markShaded, invalidateShadeGate,
@@ -82,6 +83,8 @@ export interface StageAdjust {
   zoom: number;
   /** -1 (darker) to 1 (lighter); black stays black and white stays white. */
   tone: number;
+  /** 0..1: light for the faces and shadows only, never the sky (backlight.ts). */
+  lift: number;
 }
 
 interface Props {
@@ -402,6 +405,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   /** Full-res runner for stills — built on the first capture, kept until unmount. */
   const captureRunnerRef = useRef<ShaderRunner | null>(null);
   const lastLayersRef = useRef<CaptureLayers | null>(null);
+  const liftRef = useRef(new BacklightLift());
   const rafRef = useRef<number>(0);
   const overlayImgRef = useRef<HTMLImageElement | null>(null);
   const eventConfigRef = useRef(eventConfig);
@@ -688,6 +692,14 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       ctx.drawImage(ctx.canvas, 0, 0);
       ctx.restore();
     }
+
+    // Step 2c: Backlight. The camera held the bright sky; faces and shadows get
+    // the light back. Not on a Scene, whose place was lit by its own picture.
+    const lift = adjustRef?.current?.lift ?? 0;
+    if (shadeGate !== null) {
+      liftRef.current.ease(lift);
+      if (!scene) liftRef.current.draw(ctx, w, h);
+    } else if (!scene) drawLiftOnce(ctx, w, h, liftRef.current.now);
 
     // Step 3: Three.js canvas
     const threeId = threeCanvasIdRef.current;
