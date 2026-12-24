@@ -71,7 +71,9 @@ import { TimerControl } from './booth/BoothCaptureControls';
 import {
   buildDeck, initialCategory, initialCategoryWhenReady, type DeckCategory, type DeckSelection,
 } from '../lib/boothDeck';
-import { buildLookStrip, isPaintLook } from '../lib/lookStrip';
+import { activeLookIds, buildLookStrip, isPaintLook } from '../lib/lookStrip';
+import { arrangeLooks } from '../lib/lookFavourites';
+import { useLookPrefs } from './booth/useLookPrefs';
 import { NEXT_FRAME_GAP_MS, nextFrame } from '../lib/nextFrame';
 import { fxPalette } from '../lib/fxSprites';
 import { mouthAnchor } from '../lib/faceFx';
@@ -1069,6 +1071,20 @@ export default function Booth() {
     const world = withWorldLooks(catalog);
     return (eventConfig.decorSets ?? []).length > 0 ? withDecorFrames(world) : world;
   }, [catalog, source, eventConfig.decorSets]);
+  const deckSections = useMemo(
+    () => buildDeck(deckCatalog),
+    [deckCatalog],
+  );
+  /**
+   * Every Look in the order THIS guest sees: their favourites, what they use
+   * most, then the host's order (lib/lookFavourites). Anything that steps
+   * through Looks steps through this. Legacy booths never read it.
+   */
+  const guestLooks = useLookPrefs(eventId, source === 'db');
+  const lookStrip = useMemo(
+    () => (source === 'db' ? arrangeLooks(buildLookStrip(deckSections), guestLooks.order) : []),
+    [source, deckSections, guestLooks.order],
+  );
 
   // Pre-select from route param
   useEffect(() => {
@@ -2902,8 +2918,9 @@ export default function Booth() {
   // further down — the swipe must work whichever tab the deck happens to show.
   const filterOptions = useMemo(
     // Sky effects are not part of the swipe: they open the AR page.
-    () => catalog.filter((e) => e.kind === 'shader' && !!e.config?.shader?.shaderId && !isSkyShaderId(e.config.shader.shaderId)),
-    [catalog],
+    () => (source === 'db' ? lookStrip.map((i) => i.exp) : catalog)
+      .filter((e) => e.kind === 'shader' && !!e.config?.shader?.shaderId && !isSkyShaderId(e.config.shader.shaderId)),
+    [source, lookStrip, catalog],
   );
   const stepFilter = useCallback((dir: 'left' | 'right') => {
     if (filterOptions.length === 0) return;
@@ -2998,31 +3015,27 @@ export default function Booth() {
     setPaintExp(null);
     setSceneExp(null);
   };
-  const deckSections = useMemo(
-    () => buildDeck(deckCatalog),
-    [deckCatalog],
-  );
-  // Raised eyebrows walk the same row of Frames the guest sees, in its order.
+  // Raised eyebrows walk the same row of Frames the guest sees, in
+  // their own order (favourites, then most used).
   // Only while framing a shot: never under a countdown or over the review, never
   // on an AR page (another page load), never twice inside NEXT_FRAME_GAP_MS.
   useEffect(() => {
     goNextFrameRef.current = () => {
       const now = performance.now();
       if (phase !== 'camera' || arFrameId !== null || askName || askCoverNames || now - nextFrameAtRef.current < NEXT_FRAME_GAP_MS) return;
-      const strip = buildLookStrip(deckSections);
       // A Frame that has to ask for a name first is for a tap, not an eyebrow.
       const asks = (exp: Experience) => {
         const cover = coverTemplateOfId(exp.id);
         if (cover) return coverWantsGuestNames(coverSettings.find((c) => c.template === cover) ?? null) && !hasAskedCoverNames(eventId);
         return exp.config?.lettering?.token === 'guestName' && !guestName.trim() && !hasSkippedGuestName(eventId);
       };
-      const next = nextFrame(strip, frameExp?.id ?? null, (i) => asks(i.exp));
+      const next = nextFrame(lookStrip, frameExp?.id ?? null, (i) => asks(i.exp));
       if (next === null) return;
       nextFrameAtRef.current = now;
       haptic('select');
       handleSelectFrame(next.exp);
       // Have the one after ready, so the next raise swaps at once.
-      const after = nextFrame(strip, next.exp.id, (i) => asks(i.exp));
+      const after = nextFrame(lookStrip, next.exp.id, (i) => asks(i.exp));
       for (const url of assetUrlsOf(after?.exp)) if (/\.(png|webp|jpe?g|avif)(\?|$)/i.test(url)) { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; }
     };
   });
@@ -3049,6 +3062,17 @@ export default function Booth() {
     paintId: paintExp?.id ?? null,
     sceneId: doorway ? `${SCENE_PREFIX}${doorway.id}` : sceneExp?.id ?? null,
   }), [effectId, frameExp, attachExp, paintExp, sceneExp, doorway]);
+  // A shot reached the review screen: the Looks in it count as used, which is
+  // what brings a guest's regulars to the front next time.
+  const prevPhaseRef = useRef(phase);
+  useEffect(() => {
+    const from = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+    if (phase !== 'review' || (from !== 'camera' && from !== 'flash')) return;
+    guestLooks.countShot(activeLookIds(lookStrip, deckSelection));
+    // Only the moment of arrival matters, with the Looks as they were then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
   const [deckCategory, setDeckCategory] = useState<DeckCategory | null>(null);
   // Open on whatever is already applied (an /experience/:id link or the
   // event's default), else the first category — but only once the catalog has
@@ -3894,7 +3918,8 @@ export default function Booth() {
           {phase === 'camera' && ready && !uiHidden && !placingFrame && lookDeckUi && (
             <div className="absolute inset-x-0 bottom-0 z-20">
               <BoothLookDeck
-                sections={deckSections}
+                strip={lookStrip}
+                guestLooks={guestLooks}
                 selection={deckSelection}
                 sparkles={sparkles}
                 onToggleSparkles={setSparkles}
@@ -4034,7 +4059,8 @@ export default function Booth() {
         <LooksSheet
           open={moreOpen}
           onClose={() => setMoreOpen(false)}
-          sections={deckSections}
+          strip={lookStrip}
+          guestLooks={guestLooks}
           selection={deckSelection}
           sparkles={sparkles}
           onToggleSparkles={setSparkles}

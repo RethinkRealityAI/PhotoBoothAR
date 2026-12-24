@@ -11,18 +11,24 @@
  * open, because looks combine (a frame + a 3D piece + an effect) — "Done"
  * closes it.
  *
+ * Every tile carries a heart; the Favourites chip gathers the hearted ones,
+ * where holding and dragging changes their order (FavouriteLooks). While the
+ * sheet is open its other chips keep the order it opened with, so hearting
+ * several in a row never moves the next one out from under the finger.
+ *
  * Replaces PickerDrawer on platform events only; legacy events keep it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Ban, Check, RefreshCw, Sparkles, X } from 'lucide-react';
-import { LookTileLoading } from './LookLoading';
-import LookThumb, { TAB_ICON } from './LookThumb';
+import { Ban, Heart, RefreshCw, Sparkles, X } from 'lucide-react';
+import FavouriteLooks from './FavouriteLooks';
+import SheetLookTile from './SheetLookTile';
+import { TAB_ICON } from './LookThumb';
+import type { GuestLooks } from './useLookPrefs';
 import { useStore } from '../../store';
-import { isPristine, type DeckSection, type DeckSelection } from '../../lib/boothDeck';
+import { isPristine, type DeckSelection } from '../../lib/boothDeck';
 import {
   activeLookIds,
-  buildLookStrip,
   clearTabAction,
   lookChips,
   looksForChip,
@@ -31,14 +37,19 @@ import {
   tabIsClear,
   type LookChip,
   type LookHandlers,
+  type LookItem,
   LOOK_NONE_LABEL,
 } from '../../lib/lookStrip';
 import { haptic } from '../../lib/haptics';
 
+type SheetChip = LookChip | 'favourites';
+
 export interface LooksSheetProps extends LookHandlers {
   open: boolean;
   onClose: () => void;
-  sections: DeckSection[];
+  /** Every Look, already in this guest's order. */
+  strip: LookItem[];
+  guestLooks: GuestLooks;
   selection: DeckSelection;
   sparkles: boolean;
   onToggleSparkles: (v: boolean) => void;
@@ -47,18 +58,48 @@ export interface LooksSheetProps extends LookHandlers {
 }
 
 export default function LooksSheet({
-  open, onClose, sections, selection, sparkles, onToggleSparkles,
+  open, onClose, strip, guestLooks, selection, sparkles, onToggleSparkles,
   onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene, onClearAll, pendingIds,
 }: LooksSheetProps) {
   const reduced = useReducedMotion() ?? false;
-  const strip = useMemo(() => buildLookStrip(sections), [sections]);
   const activeIds = useMemo(() => activeLookIds(strip, selection), [strip, selection]);
-  const chips = useMemo(() => lookChips(strip), [strip]);
-  const [chip, setChip] = useState<LookChip>('all');
+  const favourites = useMemo(() => {
+    const byId = new Map(strip.map((i) => [i.exp.id, i]));
+    return [...guestLooks.favourites].map((id) => byId.get(id)).filter((i): i is LookItem => i !== undefined);
+  }, [strip, guestLooks.favourites]);
+  const chips = useMemo(() => {
+    const kinds: { key: SheetChip; label: string; count: number }[] = lookChips(strip);
+    if (strip.length === 0) return kinds;
+    const mine = { key: 'favourites' as const, label: 'Favourites', count: favourites.length };
+    return kinds[0].key === 'all' ? [kinds[0], mine, ...kinds.slice(1)] : [...kinds, mine];
+  }, [strip, favourites.length]);
+  const [chip, setChip] = useState<SheetChip>('all');
   // A chip that no longer exists (catalog changed) falls back to the first.
-  const current: LookChip = chips.some((c) => c.key === chip) ? chip : (chips[0]?.key ?? 'all');
-  const groups = looksForChip(strip, current);
+  const current: SheetChip = chips.some((c) => c.key === chip) ? chip : (chips[0]?.key ?? 'all');
+  /** The order the sheet opened with, held until it closes. */
+  const openOrderRef = useRef<Map<string, number> | null>(null);
+  if (!open) openOrderRef.current = null;
+  else if (openOrderRef.current === null) openOrderRef.current = new Map(strip.map((i, k) => [i.exp.id, k]));
+  const openOrder = openOrderRef.current;
+  const held = openOrder === null ? strip : [...strip].sort(
+    (a, b) => (openOrder.get(a.exp.id) ?? openOrder.size) - (openOrder.get(b.exp.id) ?? openOrder.size),
+  );
+  const groups = current === 'favourites' ? [] : looksForChip(held, current);
   const handlers: LookHandlers = { onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene };
+
+  const tile = (item: LookItem) => {
+    const on = activeIds.has(item.exp.id);
+    return (
+      <SheetLookTile
+        item={item}
+        on={on}
+        pending={on && (pendingIds?.has(item.exp.id) ?? false)}
+        favourite={guestLooks.favourites.has(item.exp.id)}
+        onTap={() => { haptic('select'); runLookAction(lookTapAction(item, on), handlers); }}
+        onFavourite={() => haptic(guestLooks.toggle(item.exp.id, 'sheet') ? 'success' : 'toggle')}
+      />
+    );
+  };
 
   // Honest states for the event's own frames (the catalog alone cannot tell
   // "still loading" from "failed" from "genuinely none") — PickerDrawer's rule.
@@ -133,7 +174,7 @@ export default function LooksSheet({
               <div role="tablist" aria-label="Look categories" className="flex shrink-0 gap-2 overflow-x-auto px-5 pb-3 pt-1 hide-scrollbar">
                 {chips.map((c) => {
                   const on = c.key === current;
-                  const ChipIcon = c.key === 'all' ? null : TAB_ICON[c.key];
+                  const ChipIcon = c.key === 'all' ? null : c.key === 'favourites' ? Heart : TAB_ICON[c.key];
                   return (
                     <button
                       key={c.key}
@@ -204,6 +245,10 @@ export default function LooksSheet({
                 </div>
               )}
 
+              {current === 'favourites' && (
+                <FavouriteLooks items={favourites} tile={tile} onMove={guestLooks.move} />
+              )}
+
               {groups.map((g) => {
                 const Icon = TAB_ICON[g.tab];
                 return (
@@ -247,48 +292,9 @@ export default function LooksSheet({
                           </button>
                         );
                       })()}
-                      {g.items.map((item) => {
-                        const on = activeIds.has(item.exp.id);
-                        const pending = on && (pendingIds?.has(item.exp.id) ?? false);
-                        return (
-                          <button
-                            key={item.exp.id}
-                            type="button"
-                            aria-pressed={on}
-                            aria-busy={pending || undefined}
-                            onClick={() => { haptic('select'); runLookAction(lookTapAction(item, on), handlers); }}
-                            className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-                          >
-                            <span
-                              className={`pressable relative block aspect-square w-full overflow-hidden rounded-2xl ${on ? 'is-selected' : ''}`}
-                              style={{
-                                background: 'rgba(9, 11, 20, 0.5)',
-                                boxShadow: on
-                                  ? '0 0 0 2px var(--color-accent), 0 0 20px -4px rgba(var(--accent-rgb),0.85)'
-                                  : 'inset 0 0 0 1px rgba(255,255,255,0.14)',
-                              }}
-                            >
-                              <LookThumb item={item} />
-                              {on && !pending && (
-                                <span
-                                  aria-hidden
-                                  className="pointer-events-none absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full"
-                                  style={{ background: 'var(--color-accent)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }}
-                                >
-                                  <Check className="h-3 w-3 text-[color:var(--on-accent)]" strokeWidth={3} />
-                                </span>
-                              )}
-                              {pending && <LookTileLoading exp={item.exp} size={56} />}
-                            </span>
-                            <span
-                              className="line-clamp-2 w-full font-sans text-[12px] leading-tight"
-                              style={{ color: on ? 'var(--color-brand-fg)' : 'rgba(205,210,235,0.85)', fontWeight: on ? 600 : 400 }}
-                            >
-                              {item.title}
-                            </span>
-                          </button>
-                        );
-                      })}
+                      {g.items.map((item) => (
+                        <div key={item.exp.id}>{tile(item)}</div>
+                      ))}
                     </div>
                   </section>
                 );
