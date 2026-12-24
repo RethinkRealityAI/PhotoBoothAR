@@ -25,6 +25,9 @@ import type { WideLens } from './useCameraStream';
 
 /** Time for the camera to settle on a new exposure before it is judged again. */
 const AUTO_PERIOD_MS = 600;
+/** Once the picture has held steady for STEADY_LOOKS looks it is read half as often: each look costs the face tracker time. */
+const STEADY_PERIOD_MS = 1200;
+const STEADY_LOOKS = 4;
 
 export interface BoothPicture {
   zoom: number;
@@ -161,8 +164,8 @@ export function useBoothPicture(opts: {
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     const step = camera.exposure === null ? 0 : Math.max(AUTO_EV_STEP, camera.exposure.step);
-    let lowest = 0, mostLift = 0;
-    const id = window.setInterval(() => {
+    let lowest = 0, mostLift = 0, steady = 0;
+    const look = () => {
       const v = videoRef.current;
       if (!v || v.readyState < 2 || v.videoWidth === 0 || document.visibilityState === 'hidden') return;
       try {
@@ -178,15 +181,19 @@ export function useBoothPicture(opts: {
         const lift = liftFor(next, reading);
         adjustRef.current.lift = lift;
         if (lift > mostLift) mostLift = lift;
-        if (next === autoEvRef.current) return;
+        if (next === autoEvRef.current) { steady++; return; }
+        steady = 0;
         autoEvRef.current = next;
         settledEvRef.current[facing] = next;
         applyExposure();
         if (next < lowest) lowest = next;
       } catch { /* not readable this time */ }
-    }, AUTO_PERIOD_MS);
+    };
+    let id = 0;
+    const again = () => { id = window.setTimeout(() => { look(); again(); }, steady >= STEADY_LOOKS ? STEADY_PERIOD_MS : AUTO_PERIOD_MS); };
+    again();
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(id);
       if (lowest < 0 || mostLift > 0) track('auto_exposure', { lowest_ev: lowest, most_lift: mostLift, facing });
     };
   }, [auto, live, camera, brightness, videoRef, applyExposure, facing]);
