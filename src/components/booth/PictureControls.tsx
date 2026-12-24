@@ -16,7 +16,34 @@ import { track } from '../../lib/telemetry';
 const CIRCLE = 'pressable liquid-glass-raised flex h-11 w-11 items-center justify-center rounded-full';
 const LIT = { borderColor: 'var(--color-accent)', color: 'var(--color-accent)' };
 
-export function ZoomButton({ zoom, onStep }: { zoom: number; onStep: () => void }) {
+/** One capsule: .5× (only where the phone goes wider than 1×) above the button that steps 1×, 2×, 3×. */
+export function ZoomButton({ zoom, onStep, wide, onWide, wideOff = false }: {
+  zoom: number; onStep: () => void; wide: number | null; onWide: () => void; wideOff?: boolean;
+}) {
+  if (wide === null) return <ZoomStep zoom={zoom} onStep={onStep} className={CIRCLE} />;
+  const on = zoom < 1;
+  const half = 'pressable flex h-11 w-11 items-center justify-center rounded-full';
+  return (
+    <div role="group" aria-label="Zoom" className="liquid-glass-raised flex w-11 flex-col items-center rounded-full">
+      <button
+        type="button"
+        onClick={() => { haptic('select'); onWide(); }}
+        aria-pressed={on}
+        disabled={wideOff}
+        aria-label={`Wide view, ${zoomLabel(wide)}`}
+        title="Wide view"
+        data-booth-wide={on ? 'on' : 'off'}
+        className={`${half} font-sans text-[13px] font-semibold tabular-nums text-brand-fg disabled:opacity-40`}
+        style={on ? { color: LIT.color } : undefined}
+      >
+        {zoomLabel(on ? zoom : wide)}
+      </button>
+      <ZoomStep zoom={Math.max(1, zoom)} onStep={onStep} className={half} />
+    </div>
+  );
+}
+
+function ZoomStep({ zoom, onStep, className }: { zoom: number; onStep: () => void; className: string }) {
   return (
     <button
       type="button"
@@ -24,7 +51,7 @@ export function ZoomButton({ zoom, onStep }: { zoom: number; onStep: () => void 
       aria-label={`Zoom: ${zoomLabel(zoom)}. Tap to change, or pinch the picture`}
       title="Zoom"
       data-booth-zoom={zoom}
-      className={`${CIRCLE} font-sans text-[13px] font-semibold tabular-nums text-brand-fg`}
+      className={`${className} font-sans text-[13px] font-semibold tabular-nums text-brand-fg`}
       style={zoom !== 1 ? LIT : undefined}
     >
       {zoomLabel(zoom)}

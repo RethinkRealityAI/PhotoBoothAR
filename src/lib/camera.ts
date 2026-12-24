@@ -280,8 +280,59 @@ export function facingOfLabel(label: string | null | undefined): Facing | null {
   return null;
 }
 
+/**
+ * The ultra-wide back lens (".5×") among the cameras a browser lists, or null.
+ * iPhones name it. Android browsers only number their cameras ("camera2 0,
+ * facing back" is the main one, and the ultra-wide is the next back camera),
+ * so there it is the lowest-numbered back camera above the one that is open.
+ * Many phones list no second back camera to a web page: then there is none.
+ */
+export function pickWideLens(
+  devices: ReadonlyArray<Pick<MediaDeviceInfo, 'deviceId' | 'label'>>,
+  current: { deviceId?: string; label: string },
+): string | null {
+  const others = devices.filter((d) => d.deviceId !== '' && d.deviceId !== current.deviceId
+    && d.label !== current.label && facingOfLabel(d.label) === 'environment');
+  if (/ultra[\s-]?wide/i.test(current.label)) return null; // already on it
+  const named = others.find((d) => /ultra[\s-]?wide/i.test(d.label));
+  if (named) return named.deviceId;
+  const number = (label: string) => { const m = /^camera2? (\d+),/i.exec(label); return m ? Number(m[1]) : null; };
+  const main = number(current.label);
+  if (main === null) return null;
+  const next = others
+    .map((d) => ({ id: d.deviceId, n: number(d.label) }))
+    .filter((d): d is { id: string; n: number } => d.n !== null && d.n > main)
+    .sort((a, b) => a.n - b.n)[0];
+  return next?.id ?? null;
+}
+
+/** A depth or macro sensor answering as "the next back camera" is this small. */
+const WIDE_MIN_SIDE = 1000;
+
+/** Open the ultra-wide lens itself, or throw: never another camera instead. */
+export async function openWideLens(deviceId: string, tuning?: CameraTuning | null): Promise<MediaStream> {
+  assertCameraCapable();
+  let lastError: unknown;
+  for (const tier of videoTiers(tuning)) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId }, ...tier }, audio: false });
+      const track = stream.getVideoTracks()[0];
+      const { width, height } = track?.getSettings?.() ?? {};
+      const small = width !== undefined && height !== undefined && Math.max(width, height) < WIDE_MIN_SIDE;
+      if (!small && facingOf(track) !== 'user') return stream;
+      stopStream(stream);
+      throw Object.assign(new Error('Not a usable wide lens'), { name: 'OverconstrainedError' });
+    } catch (e) {
+      lastError = e;
+      if (classifyCameraError(e) === 'NotAllowedError') throw e;
+    }
+  }
+  throw lastError;
+}
+
 /** What the guest reads when a switch could not open that camera. */
-export function cameraBusyCopy(facing: Facing): { title: string; line: string } {
+export function cameraBusyCopy(facing: Facing, wide = false): { title: string; line: string } {
+  if (wide) return { title: 'The wide lens did not open', line: 'You are back on 1×. Zoom still works as before.' };
   const name = facing === 'environment' ? 'back' : 'selfie';
   return { title: `The ${name} camera is busy`, line: 'Close other apps or tabs that use the camera, then switch again.' };
 }

@@ -132,10 +132,31 @@ export function clampZoom(z: number, r: ZoomRange): number {
   return Math.abs(c - 1) < 0.04 ? 1 : Math.round(c * 100) / 100; // settles on exactly 1x
 }
 
-/** The button's stops: wider where the camera can, then 1x, 2x and 3x. */
+/** The zoom button's stops. Wider than 1x has a button of its own (wideStop). */
 export function zoomStops(r: ZoomRange): number[] {
-  const stops = [1, 2, 3].filter((z) => z <= r.max);
-  return r.min <= 0.9 ? [Math.round(r.min * 100) / 100, ...stops] : stops;
+  return [1, 2, 3].filter((z) => z <= r.max);
+}
+
+/** What the picture counts as on a separate ultra-wide lens at that lens's own 1x. */
+export const WIDE_LENS_ZOOM = 0.5;
+
+/** The wide button's zoom: the camera's own widest, else the ultra-wide lens, else none. */
+export function wideStop(r: ZoomRange, hasLens: boolean): number | null {
+  if (r.min <= 0.9) return Math.round(r.min * 100) / 100;
+  return hasLens ? WIDE_LENS_ZOOM : null;
+}
+
+/** The guest's range while the ultra-wide lens is open: its own 1x is 0.5x. */
+export function wideLensRange(r: ZoomRange): ZoomRange {
+  return { min: WIDE_LENS_ZOOM, max: Math.min(CAMERA_ZOOM_MAX, r.max * WIDE_LENS_ZOOM) };
+}
+
+/**
+ * Which lens a finished pinch asks for. `raw` is the zoom the fingers spelled
+ * out, before it was held inside the open lens's range.
+ */
+export function lensAfterPinch(raw: number, onWide: boolean): 'wide' | 'main' {
+  return onWide ? (raw >= 1 ? 'main' : 'wide') : (raw <= 0.8 ? 'wide' : 'main');
 }
 
 /** One tap on the button: the next stop up, then round to the first. */
@@ -144,9 +165,9 @@ export function nextZoomStop(z: number, r: ZoomRange): number {
   return stops.find((s) => s > z + 0.05) ?? stops[0];
 }
 
-/** "1×", "2×", "1.7×", "0.6×". */
+/** "1×", "2×", "1.7×", ".5×", as phone cameras write it. */
 export function zoomLabel(z: number): string {
-  return `${Number(z.toFixed(1))}×`;
+  return `${Number(z.toFixed(1))}×`.replace(/^0\./, '.');
 }
 
 /** The zoom while two fingers are `distance` apart, having started at `from` apart. */

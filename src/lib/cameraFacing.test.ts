@@ -4,7 +4,7 @@
  * "any camera will do" request, and the booth only un-mirrored it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraBusyCopy, facingOf, facingOfLabel, openFacingCamera, type Facing } from './camera';
+import { cameraBusyCopy, facingOf, facingOfLabel, openFacingCamera, openWideLens, pickWideLens, type Facing } from './camera';
 
 const named = (name: string) => Object.assign(new Error(name), { name });
 
@@ -114,5 +114,44 @@ describe('facingOf', () => {
   it('names the busy camera in the guest note', () => {
     expect(cameraBusyCopy('environment').title).toContain('back');
     expect(cameraBusyCopy('user').title).toContain('selfie');
+  });
+});
+
+describe('the ultra-wide back lens (.5×)', () => {
+  const d = (deviceId: string, label: string) => ({ deviceId, label });
+  const samsung = [d('f', 'camera2 1, facing front'), d('b3', 'camera2 3, facing back'), d('b2', 'camera2 2, facing back'), d('b0', 'camera2 0, facing back')];
+  it('is the next back camera after the main one on Android', () => {
+    expect(pickWideLens(samsung, { deviceId: 'b0', label: 'camera2 0, facing back' })).toBe('b2');
+    expect(pickWideLens(samsung, { label: 'camera2 0, facing back' })).toBe('b2');
+  });
+  it('is the one an iPhone names', () => {
+    const list = [d('1', 'Front Camera'), d('2', 'Back Telephoto Camera'), d('3', 'Back Ultra Wide Camera'), d('4', 'Back Camera'), d('5', 'Front Ultra Wide Camera')];
+    expect(pickWideLens(list, { deviceId: '4', label: 'Back Camera' })).toBe('3');
+    expect(pickWideLens(list, { deviceId: '3', label: 'Back Ultra Wide Camera' })).toBeNull();
+  });
+  it('is nothing where the browser lists one back camera, or says nothing', () => {
+    expect(pickWideLens([d('f', 'camera2 1, facing front'), d('b0', 'camera2 0, facing back')], { deviceId: 'b0', label: 'camera2 0, facing back' })).toBeNull();
+    expect(pickWideLens([d('', ''), d('', '')], { label: '' })).toBeNull();
+    expect(pickWideLens([d('a', 'Back Camera'), d('b', 'Back Telephoto Camera')], { deviceId: 'a', label: 'Back Camera' })).toBeNull();
+  });
+  it('opens that lens or throws, never another camera', async () => {
+    phone();
+    expect(idOf(await openWideLens('b2'))).toBe('b2');
+    const { opened } = phone({ held: () => ['b2'] });
+    await expect(openWideLens('b2')).rejects.toMatchObject({ name: 'NotReadableError' });
+    expect(opened).toHaveLength(0);
+  });
+  it('refuses a selfie camera or a tiny depth sensor, and lets it go', async () => {
+    const { opened } = phone();
+    await expect(openWideLens('f')).rejects.toMatchObject({ name: 'OverconstrainedError' });
+    expect(opened.every((t) => t.stopped)).toBe(true);
+    const stop = vi.fn();
+    const track = { label: 'camera2 2, facing back', stop, getSettings: () => ({ facingMode: 'environment', width: 640, height: 480 }) };
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } });
+    await expect(openWideLens('b2')).rejects.toMatchObject({ name: 'OverconstrainedError' });
+    expect(stop).toHaveBeenCalled();
+  });
+  it('says so in its own words', () => {
+    expect(cameraBusyCopy('environment', true).title).toContain('wide');
   });
 });
