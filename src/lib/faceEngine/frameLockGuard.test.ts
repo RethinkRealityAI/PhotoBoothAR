@@ -47,7 +47,7 @@ describe('frameLockShouldUseLive', () => {
     const g = createFrameLockGuard();
     frameLockShouldUseLive(g, 1300, 1000);
     frameLockShouldUseLive(g, 1310, 1305); // 1 fresh
-    expect(frameLockShouldUseLive(g, 1500, 1305)).toBe(true); // stale again
+    expect(frameLockShouldUseLive(g, 1306 + FRAME_LOCK_STALE_MS, 1305)).toBe(true); // stale again
     expect(g.freshRun).toBe(0);
     expect(g.fallbacks).toBe(1); // never re-locked, so not a second fallback
   });
@@ -69,13 +69,14 @@ describe('frameLockShouldUseLive', () => {
 
   it('falls back to live when samples keep coming but their frames trail the camera too far', () => {
     const g = createFrameLockGuard();
-    // A slowed tracker: a new sample every 200 ms, each from a frame 2 samples old.
+    // A slowed tracker: samples keep coming, each from a frame past the lag limit.
+    const old = FRAME_LOCK_MAX_LAG_MS + 50;
     expect(frameLockShouldUseLive(g, 1000, 1000, 1000 - 100)).toBe(false); // 100 ms behind: locked
-    expect(frameLockShouldUseLive(g, 1200, 1200, 1200 - 400)).toBe(true); // 400 ms behind: live
+    expect(frameLockShouldUseLive(g, 1200, 1200, 1200 - old)).toBe(true); // too far behind: live
     expect(g.fallbacks).toBe(1);
     // Fresh samples whose frames are still too old never re-lock.
-    expect(frameLockShouldUseLive(g, 1400, 1400, 1000)).toBe(true);
-    expect(frameLockShouldUseLive(g, 1600, 1600, 1200)).toBe(true);
+    expect(frameLockShouldUseLive(g, 1400, 1400, 1400 - old)).toBe(true);
+    expect(frameLockShouldUseLive(g, 1600, 1600, 1600 - old)).toBe(true);
     // The tracker recovers: two fresh samples within the lag budget re-lock.
     expect(frameLockShouldUseLive(g, 1700, 1690, 1640)).toBe(true);
     expect(frameLockShouldUseLive(g, 1750, 1740, 1690)).toBe(false);
@@ -100,6 +101,16 @@ describe('frameLockShouldUseLive', () => {
     // Under the resume limit for two samples: locks again.
     expect(frameLockShouldUseLive(g, 1600, 1600, 1600 - 100)).toBe(true);
     expect(frameLockShouldUseLive(g, 1700, 1700, 1700 - 100)).toBe(false);
+  });
+
+  it('a tracker slowed by the expression reader or a warm phone keeps the picture locked', () => {
+    const g = createFrameLockGuard();
+    // 5 samples/s, each handed over ~180 ms after its frame: 380 ms at the worst moment.
+    for (let t = 1000; t < 5000; t += 16) {
+      const key = 1000 + Math.floor((t - 1000) / 200) * 200;
+      expect(frameLockShouldUseLive(g, t, key, key - 180)).toBe(false);
+    }
+    expect(g.fallbacks).toBe(0);
   });
 
   it('holdLive: once live it stays live until released, then re-locks normally', () => {

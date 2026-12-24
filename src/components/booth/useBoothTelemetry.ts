@@ -14,11 +14,15 @@ import {
 } from '../../lib/cameraWatch';
 import { facingOf } from '../../lib/camera';
 import { reportIncident, track } from '../../lib/telemetry';
-import { getActiveFaceEngineInfo, subscribeFaceEngine } from '../../lib/faceEngine';
+import { getActiveFaceEngineInfo, subscribeFaceEngine, takeTrackingQuality } from '../../lib/faceEngine';
 
 const WATCH_EVERY_MS = 1000;
 /** Consecutive frozen checks before the picture counts as frozen (~2 s). */
 const FROZEN_CHECKS = 2;
+/** One `tracking_quality` per minute at most, and one when a stretch on camera ends. */
+const QUALITY_EVERY_MS = 60_000;
+/** A shorter stretch than this says nothing. */
+const QUALITY_MIN_S = 8;
 
 export interface BoothTelemetryInput {
   enabled: boolean;
@@ -194,6 +198,22 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
     onChange();
     return subscribeFaceEngine(onChange);
   }, [enabled]);
+
+  // How well Props and Paint held on, per stretch of live camera.
+  useEffect(() => {
+    if (!enabled || !live) return;
+    takeTrackingQuality(); // start this stretch from zero
+    const send = () => {
+      const q = takeTrackingQuality();
+      if (q === null || q.seconds < QUALITY_MIN_S) return;
+      track('tracking_quality', {
+        engine: q.engine, seconds: q.seconds, poses_per_sec: q.posesPerSec,
+        live_pct: q.livePct, fallbacks: q.fallbacks, lag_ms: q.lagMs,
+      });
+    };
+    const id = window.setInterval(send, QUALITY_EVERY_MS);
+    return () => { window.clearInterval(id); send(); };
+  }, [enabled, live]);
 
   // Look switches (Frames / Props / Paint / Effects).
   const prevLooks = useRef(looks);
