@@ -61,7 +61,7 @@ export interface MapRows {
   failed: boolean;
 }
 
-const POST_COLS = 'id, created_at, image_url, media_type, duration_ms, message, guest_name, width, height, tags';
+const POST_COLS = 'id, created_at, image_url, media_type, duration_ms, message, guest_name, width, height, tags, ai_tags';
 
 /** Every pin on this map (its own event's and every linked event's) with its post. Posts RLS decides what a visitor may see. */
 export async function fetchMapRows(slug: string): Promise<MapRows> {

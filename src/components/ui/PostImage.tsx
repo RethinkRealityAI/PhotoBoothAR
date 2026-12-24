@@ -39,12 +39,15 @@ export interface PostImageProps {
   eager?: boolean;
   /** One of the first photos a guest sees: fetched at once, ahead of the rest. */
   priority?: boolean;
+  /** Ask for the whole picture at its own proportions, wherever this renders
+   *  (outside an event the default crops the sides; see below). */
+  whole?: boolean;
   draggable?: boolean;
   onClick?: () => void;
 }
 
 export default function PostImage({
-  src, alt, className, style, displayWidth, eager = false, priority = false, draggable, onClick,
+  src, alt, className, style, displayWidth, eager = false, priority = false, whole = false, draggable, onClick,
 }: PostImageProps) {
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   // `resize=cover` with only a width keeps the ORIGINAL height: a 1080×1920
@@ -55,7 +58,7 @@ export default function PostImage({
   // builds and coded events keep the URL they shipped with.
   const event = useOptionalEvent();
   const platform = event?.source === 'db' && !IS_LEGACY_BUILD;
-  const optimized = transformedUrl(src, { width: pixelWidth(displayWidth, dpr), resize: platform ? 'contain' : 'cover' });
+  const optimized = transformedUrl(src, { width: pixelWidth(displayWidth, dpr), resize: platform || whole ? 'contain' : 'cover' });
   // `failed` is keyed on src: a re-used component instance showing a DIFFERENT
   // photo must get a fresh attempt, or one bad image would permanently downgrade
   // every later one that lands in the same slot.

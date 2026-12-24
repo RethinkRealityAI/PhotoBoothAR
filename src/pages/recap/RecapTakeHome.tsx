@@ -11,30 +11,19 @@
  * what is actually available — lib/recapKeepsake.takeHomeChoices). With a
  * single option there is no chooser at all, just the button and its preview.
  *
- * "Every photo" reuses lib/bulkSave — the procedure MyPhotos uses — because
- * mobile Safari honours ONE programmatic download per gesture: the bytes are
- * collected once (with honest progress), then a fresh tap hands them to the
- * share sheet (iOS → Photos) or saves a single .zip.
+ * "Every photo" runs on useAlbumSave (lib/bulkSave, the procedure MyPhotos
+ * uses): collected once with honest progress, then a fresh tap hands the files
+ * to the share sheet (iOS → Photos) or saves a single .zip.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Clapperboard, Download, Images, LayoutGrid, Loader2, Share } from 'lucide-react';
 import type { Post } from '../../types';
 import type { KeepsakeDownloadId } from '../../lib/keepsakeSettings';
 import { COLLAGE_BLURBS, COLLAGE_LABELS, COLLAGE_TEMPLATES, type CollageTemplate } from '../../lib/recapCollage';
 import { TAKE_HOME_LABELS } from '../../lib/recapKeepsake';
-import {
-  ArchiveTooBigError,
-  ZipLimitError,
-  archiveOf,
-  canShareFiles,
-  collectFiles,
-  downloadBlob,
-  shareFiles,
-  type CollectedFile,
-} from '../../lib/bulkSave';
 import PostImage from '../../components/ui/PostImage';
-import { shareableVideo } from '../../lib/mp4Export';
 import RecapCollageCard, { type CollageHandle, type CollagePhase } from './RecapCollageCard';
+import { useAlbumSave } from './useAlbumSave';
 import { K_BODY, K_EYEBROW, K_GLASS, K_H2, K_PRIMARY, K_SECONDARY } from './recapStyles';
 
 const ICONS: Record<KeepsakeDownloadId, typeof Clapperboard> = {
@@ -49,12 +38,6 @@ const BLURBS: Record<KeepsakeDownloadId, string> = {
   photos: 'Every shot, full size',
 };
 
-type PhotoSave =
-  | { phase: 'idle' }
-  | { phase: 'collecting'; done: number; total: number }
-  | { phase: 'ready'; files: CollectedFile[]; failed: number }
-  | { phase: 'error'; message: string };
-
 function pluralize(n: number, one: string, many: string) {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 }
@@ -63,6 +46,7 @@ export default function RecapTakeHome({
   choices,
   film,
   photos,
+  best,
   ownIds,
   title,
   subtitle,
@@ -73,6 +57,8 @@ export default function RecapTakeHome({
   choices: readonly KeepsakeDownloadId[];
   film: { filmUrl: string; posterUrl: string } | null;
   photos: readonly Post[];
+  /** The same photos with the event's highlights first: what the pictures here are made of. */
+  best: readonly Post[];
   ownIds: ReadonlySet<string>;
   title: string;
   subtitle: string;
@@ -86,8 +72,7 @@ export default function RecapTakeHome({
   const [collage, setCollage] = useState<{ phase: CollagePhase; count: number }>({ phase: 'loading', count: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [photoSave, setPhotoSave] = useState<PhotoSave>({ phase: 'idle' });
-  const shareable = useMemo(() => canShareFiles(), []);
+  const { save: photoSave, shareable, collect: collectPhotos, handOff } = useAlbumSave(photos, { filePrefix, title, zipName: 'album' });
 
   const onCollagePhase = useCallback((phase: CollagePhase, count: number) => setCollage({ phase, count }), []);
 
@@ -107,49 +92,9 @@ export default function RecapTakeHome({
     }
   }
 
-  async function collectPhotos() {
-    const items = photos.map((p) => ({
-      id: p.id,
-      url: p.image_url,
-      kind: p.media_type === 'video' ? ('video' as const) : ('image' as const),
-      createdAt: Date.parse(p.created_at) || 0,
-    }));
-    setPhotoSave({ phase: 'collecting', done: 0, total: items.length });
-    try {
-      const res = await collectFiles(items, {
-        filePrefix,
-        prepareVideo: shareableVideo,
-        onProgress: (done, total) => setPhotoSave({ phase: 'collecting', done, total }),
-      });
-      if (res.files.length === 0) {
-        setPhotoSave({ phase: 'error', message: 'We couldn’t download any photos just now. Check your connection and try again.' });
-        return;
-      }
-      setPhotoSave({ phase: 'ready', files: res.files, failed: res.failures.length });
-    } catch (e) {
-      setPhotoSave({
-        phase: 'error',
-        message: e instanceof ArchiveTooBigError
-          ? 'That’s more than this device can hold at once — save your favourites one by one below.'
-          : 'Something went wrong collecting the photos. Try again in a moment.',
-      });
-    }
-  }
-
-  async function handOff(mode: 'share' | 'zip') {
-    if (photoSave.phase !== 'ready') return;
+  async function saveFiles(mode: 'share' | 'zip') {
     setError(null);
-    if (mode === 'share') {
-      const out = await shareFiles(photoSave.files, { title });
-      if (out === 'shared' || out === 'cancelled') return;
-    }
-    try {
-      downloadBlob(archiveOf(photoSave.files), `${(filePrefix || 'event').replace(/[^A-Za-z0-9]+/g, '-')}-album.zip`);
-    } catch (e) {
-      setError(e instanceof ZipLimitError
-        ? 'That’s too many photos for one file on this device — save your favourites one by one below.'
-        : 'We couldn’t make the file on this device. Try another browser.');
-    }
+    setError((await handOff(mode)).error);
   }
 
   /* ── The one button ─────────────────────────────────────────────── */
@@ -182,13 +127,13 @@ export default function RecapTakeHome({
     button = (
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         {shareable && (
-          <button type="button" onClick={() => void handOff('share')} className={`${K_PRIMARY} w-full sm:w-auto`}>
+          <button type="button" onClick={() => void saveFiles('share')} className={`${K_PRIMARY} w-full sm:w-auto`}>
             <Share className="w-4 h-4" aria-hidden /> Save to Photos
           </button>
         )}
         <button
           type="button"
-          onClick={() => void handOff('zip')}
+          onClick={() => void saveFiles('zip')}
           className={shareable ? `${K_SECONDARY} w-full sm:w-auto` : `${K_PRIMARY} w-full sm:w-auto`}
         >
           <Download className="w-4 h-4" aria-hidden /> Download .zip
@@ -323,7 +268,7 @@ export default function RecapTakeHome({
         <div hidden={active !== 'collage'}>
           <RecapCollageCard
             ref={collageRef}
-            photos={photos}
+            photos={best}
             ownIds={ownIds}
             template={template}
             title={title}
@@ -334,7 +279,7 @@ export default function RecapTakeHome({
           />
         </div>
       )}
-      {active === 'photos' && <PhotosPreview photos={photos} />}
+      {active === 'photos' && <PhotosPreview photos={best} />}
     </section>
   );
 }

@@ -32,6 +32,9 @@ import { fetchPostsResult } from '../../lib/db';
 import { uploadAsset } from '../../lib/db';
 import { sendKeepsakePreview, sendKeepsakes } from '../../lib/keepsakeContacts';
 import { KeepsakeEditor } from './keepsake/KeepsakeEditor';
+import HighlightsEditor from './keepsake/HighlightsEditor';
+import { fetchHighlights, usePhotoAi } from '../../lib/photoAi/client';
+import { HIGHLIGHTS_MAX, albumHighlights, leadWithHighlights } from '../../lib/photoAi/highlights';
 import { themeMagic } from '../../components/magic/Magic';
 import { WentLiveCelebration } from '../../components/magic/moments/hostEvent';
 import {
@@ -123,6 +126,7 @@ function DownloadQr({ url, fileName }: { url: string; fileName: string }) {
 export default function ShareKit() {
   const { config, basePath, status, eventId, eventUuid, refreshConfig } = useEvent();
   const { push } = useToast();
+  const photoAi = usePhotoAi(eventUuid !== null ? eventId : '');
   const [goingLive, setGoingLive] = useState(false);
   /** Bumped only on a CONFIRMED go-live: plays the event's celebration once. */
   const [celebrate, setCelebrate] = useState(0);
@@ -291,6 +295,7 @@ export default function ShareKit() {
         {eventUuid !== null && (
           <KeepsakeEditor eventUuid={eventUuid} eventName={config.copy.fullName} variant="panel" />
         )}
+        {eventUuid !== null && photoAi.highlights && <HighlightsEditor key={eventId} eventSlug={eventId} magic={magic} />}
         {eventUuid !== null && (
           <KeepsakePanel
             eventUuid={eventUuid}
@@ -359,9 +364,14 @@ function KeepsakePanel({
    */
   async function buildCollageUrl(): Promise<string | null> {
     try {
-      const { rows, failed } = await fetchPostsResult(eventSlug);
+      const [{ rows, failed }, best] = await Promise.all([
+        fetchPostsResult(eventSlug),
+        fetchHighlights(eventSlug, HIGHLIGHTS_MAX).catch(() => null),
+      ]);
       if (failed || rows.length === 0) return null;
-      const chosen = pickCollagePhotos(stillPhotos(rows), new Set<string>(), 'mosaic');
+      // The event's best shots first, when it has them, as the album does.
+      const led = leadWithHighlights(rows, albumHighlights(rows, (best ?? []).map((h) => h.postId)));
+      const chosen = pickCollagePhotos(stillPhotos(led), new Set<string>(), 'mosaic');
       if (chosen.length === 0) return null;
       const images = await loadCollageImages(chosen.map((p) => p.image_url));
       const layout = collageLayout(

@@ -84,6 +84,20 @@ export function savePhoto(eventId: string, photo: SavedPhoto): void {
   }
 }
 
+/** The guest changed the caption on their own photo: this device's copy says the same. */
+export function setSavedPhotoMessage(eventId: string, id: string, message: string): void {
+  try {
+    const all = getSavedPhotos(eventId);
+    if (!all.some((p) => p.id === id)) return;
+    const next = all.map((p) => (p.id === id ? { ...p, message: message || undefined } : p));
+    if (isPrivateTry(eventId)) setPrivateGallery(eventId, next);
+    else localStorage.setItem(scopedKey(eventId, 'gallery'), JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent('gallery:changed'));
+  } catch {
+    /* non-fatal: the server holds the caption */
+  }
+}
+
 /**
  * Drop these ids from this device's gallery in ONE write and one
  * `gallery:changed` (a bulk removal used to rewrite the list once per photo).

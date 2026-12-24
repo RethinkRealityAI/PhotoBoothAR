@@ -93,6 +93,8 @@ import {
   filmEntitled,
   filmPaths,
   isKeepsakeDue,
+  FILM_HIGHLIGHTS_ASK,
+  pickFilmHighlights,
   pickFilmPhotos,
   workerAuthorized,
   type FilmPost,
@@ -719,10 +721,21 @@ async function prepareFilm(sb: Service, ev: DueEvent) {
   const stills = pickFilmPhotos((rows ?? []) as FilmPost[], Number.MAX_SAFE_INTEGER);
   if (stills.length < FILM_MIN_PHOTOS) return null;
 
+  // The event's best shots make the film when it has them (Photo AI). Never a
+  // reason to lose the film: no answer = the spread across the night, as before.
+  let best: unknown = null;
+  try {
+    const res = await sb.rpc('event_highlights', { p_slug: ev.slug, p_limit: FILM_HIGHLIGHTS_ASK });
+    if (res.error) console.warn('[send-keepsakes] autopilot: event_highlights failed', ev.slug, res.error);
+    else best = res.data;
+  } catch (e) {
+    console.warn('[send-keepsakes] autopilot: event_highlights failed', ev.slug, e);
+  }
+
   const payload = buildEventFilmPayload({
     eventName: (ev.name ?? '').trim() || 'Our event',
     accent: accentOf(ev.config),
-    photos: pickFilmPhotos(stills),
+    photos: pickFilmHighlights(stills, best),
     totalPhotos: stills.length,
     // The host's theme, music and sign-off (config.keepsakes), normalised in
     // autopilot.ts against the same closed sets as src/lib/keepsakeSettings.ts.

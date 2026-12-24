@@ -18,7 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Check, Coins, Copy, FolderOpen, Gift, Image as ImageIcon, KeyRound,
-  LayoutGrid, Palette, QrCode, Settings, ShieldCheck, Sparkles, Trophy, Wand2, X,
+  LayoutGrid, Palette, QrCode, Settings, ShieldCheck, Sparkles, Trophy, Wand2,
 } from 'lucide-react';
 import { useCopilotStore } from '../../lib/copilotStore';
 import { useAiAccess } from '../../lib/aiAccess';
@@ -31,8 +31,6 @@ import { checkoutReturned } from '../../lib/funnelEvents';
 import { themeMagic } from '../../components/magic/Magic';
 import { HostLoader, PaymentCelebration } from '../../components/magic/moments/hostHome';
 import { useAiJobSweep } from '../../lib/useAiJobSweep';
-import { subscribeToPosts } from '../../lib/db';
-import type { Post } from '../../types';
 import EventProvider, { useEvent } from '../../events/EventContext';
 import { StudioBaseContext } from '../../components/admin/studioBase';
 import { StudioAccessContext, fetchStudioAccess } from '../../components/admin/studioAccess';
@@ -176,38 +174,12 @@ type ModerationMode = 'post' | 'pre';
 
 /**
  * Wall tab wrapper: the per-event moderation-mode toggle (events.config
- * .moderation, migration 014) plus a live pending-approval queue for 'pre'
- * events, stacked above the existing Moderation screen. Rendered inside
- * EventProvider, so useEvent()/event theming work as in the admin screens.
+ * .moderation, migration 014) and the wall design, stacked above the
+ * Moderation screen, which holds the queue of photos waiting for a decision.
  */
 function ModerationTab({ eventUuid }: { eventUuid: string }) {
-  const { eventId } = useEvent(); // slug — posts.event_id = events.slug
   const [mode, setModeState] = useState<ModerationMode | null>(null); // null = loading
   const [saving, setSaving] = useState(false);
-  const [pending, setPending] = useState<Post[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  /** The pending read failed — distinct from an empty approval queue. */
-  const [pendingFailed, setPendingFailed] = useState(false);
-
-  const loadPending = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('posts')
-      .select('*')
-      .eq('event_id', eventId)
-      .eq('approved', false)
-      .eq('hidden', false)
-      .order('created_at', { ascending: false });
-    if (error) {
-      // This used to `return` with `pending` left at [], and the queue below
-      // only renders when pending.length > 0 — so a failed read showed the host
-      // NOTHING, and guest photos waiting on approval never went live.
-      console.error('[ModerationTab] pending fetch', error);
-      setPendingFailed(true);
-      return;
-    }
-    setPendingFailed(false);
-    setPending((data as Post[]) ?? []);
-  }, [eventId]);
 
   useEffect(() => {
     let alive = true;
@@ -218,27 +190,8 @@ function ModerationTab({ eventUuid }: { eventUuid: string }) {
       const m = ((data?.config ?? {}) as Record<string, unknown>).moderation;
       setModeState(m === 'pre' ? 'pre' : 'post');
     })();
-    loadPending();
-    // Raw subscription (no visibleOnly): this queue exists precisely to see
-    // unapproved posts arrive live.
-    const unsub = subscribeToPosts(eventId, {
-      onInsert: (p) => {
-        if (p.approved || p.hidden) return;
-        setPending((prev) => (prev.some((x) => x.id === p.id) ? prev : [p, ...prev]));
-      },
-      onUpdate: (p) => {
-        setPending((prev) => {
-          if (p.approved || p.hidden) return prev.filter((x) => x.id !== p.id);
-          return prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev];
-        });
-      },
-      onDelete: (id) => setPending((prev) => prev.filter((x) => x.id !== id)),
-    });
-    return () => {
-      alive = false;
-      unsub();
-    };
-  }, [eventUuid, eventId, loadPending]);
+    return () => { alive = false; };
+  }, [eventUuid]);
 
   const setMode = async (next: ModerationMode) => {
     if (saving || mode === null || mode === next) return;
@@ -256,26 +209,18 @@ function ModerationTab({ eventUuid }: { eventUuid: string }) {
     setSaving(false);
   };
 
-  /** Approve (approved=true → beams onto the wall) or reject (hidden=true). */
-  const decide = async (id: string, approve: boolean) => {
-    setBusyId(id);
-    const patch = approve ? { approved: true } : { hidden: true };
-    const { error } = await supabase.from('posts').update(patch).eq('id', id).eq('event_id', eventId);
-    if (error) console.error('[ModerationTab] decide', error);
-    else setPending((prev) => prev.filter((x) => x.id !== id));
-    setBusyId(null);
-  };
-
+  // Photos waiting for a decision come first on the page, then these two, then
+  // show/hide/delete for the rest: one scroll, so a phone never gets a sliver.
   return (
-    <div className="absolute inset-0 flex flex-col">
-      <div className="shrink-0 z-20 px-6 md:px-8 pt-4 flex flex-col gap-3">
+    <Moderation controls={(
+      <div className="grid items-stretch gap-3 xl:grid-cols-2">
         {/* Mode toggle */}
         <div className="glass rounded-2xl border border-gold-400/10 px-4 py-3 flex flex-wrap items-center gap-3">
           <div className="min-w-0">
-            <p className="font-label uppercase tracking-luxe text-[11px] text-champagne/70">Moderation mode</p>
-            <p className="font-sans text-[11px] text-champagne/40">
+            <p className="font-label uppercase tracking-luxe text-xs text-champagne/80">Moderation mode</p>
+            <p className="font-sans text-xs text-champagne/65">
               {mode === 'pre'
-                ? 'New posts wait below for your approval before they hit the wall.'
+                ? 'New posts wait for your approval before they hit the wall.'
                 : 'New posts hit the wall instantly; hide anything after the fact.'}
             </p>
           </div>
@@ -296,73 +241,8 @@ function ModerationTab({ eventUuid }: { eventUuid: string }) {
         </div>
 
         <WallDesign />
-
-        {/* A failed read is reported, never left silent: an invisible queue and
-            an empty queue look identical to a host, and the difference is
-            whether guests' photos are stuck. */}
-        {pendingFailed && pending.length === 0 && (
-          <div role="alert" className="glass rounded-2xl border border-amber-400/30 px-4 py-3">
-            <p className="font-sans text-xs text-amber-200/90 leading-relaxed">
-              We couldn’t load the approval queue — if guests have posted, their photos may
-              be waiting. This is not confirmation that the queue is empty.
-            </p>
-            <button
-              onClick={loadPending}
-              className="mt-2 min-h-11 rounded-lg px-4 bg-white/[0.06] font-label uppercase tracking-luxe text-[11px] text-brand-fg"
-            >
-              Try again
-            </button>
-          </div>
-        )}
-
-        {/* Pending queue — shown whenever unapproved posts exist (they can
-            linger after switching back to instant mode). */}
-        {pending.length > 0 && (
-          <div className="glass rounded-2xl border border-amber-400/20 px-4 py-3">
-            <p className="font-label uppercase tracking-luxe text-[11px] text-amber-300 mb-2">
-              Awaiting approval · {pending.length}
-            </p>
-            <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-1">
-              {pending.map((p) => (
-                <div key={p.id} className="shrink-0 w-24 flex flex-col gap-1.5">
-                  {p.media_type === 'video' ? (
-                    <video src={p.image_url} muted playsInline preload="metadata" className="w-24 h-32 object-cover rounded-xl" />
-                  ) : (
-                    <img src={p.image_url} alt={p.guest_name ?? 'Pending post'} className="w-24 h-32 object-cover rounded-xl" loading="lazy" />
-                  )}
-                  <p className="font-sans text-[11px] text-champagne/50 truncate">{p.guest_name ?? 'Anonymous'}</p>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => decide(p.id, true)}
-                      disabled={busyId === p.id}
-                      title="Approve — beams onto the wall"
-                      aria-label="Approve"
-                      className="flex-1 min-h-11 flex items-center justify-center py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-40"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => decide(p.id, false)}
-                      disabled={busyId === p.id}
-                      title="Reject (hide)"
-                      aria-label="Hide"
-                      className="flex-1 min-h-11 flex items-center justify-center py-1.5 rounded-lg bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors disabled:opacity-40"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
-
-      {/* The existing show/hide/delete moderation grid, unchanged. */}
-      <div className="flex-1 relative overflow-hidden">
-        <Moderation />
-      </div>
-    </div>
+    )} />
   );
 }
 

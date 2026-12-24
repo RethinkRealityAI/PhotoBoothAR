@@ -19,6 +19,7 @@ import {
 import ReportIssueButton from '../../components/support/ReportIssueButton';
 import { ConsoleEmpty, ConsoleKeyBeamy, ConsoleLoading } from '../../components/magic/moments/guestWall';
 import { callManagerApi } from '../../lib/managerApi';
+import { usePhotoAi } from '../../lib/photoAi/client';
 import { useDialog } from '../../lib/useDialog';
 import {
   QUEUE_FILTERS,
@@ -68,7 +69,7 @@ function fmtTime(ts: string): string {
 /* ── Post card ─────────────────────────────────────────────────────── */
 
 function PostCard({
-  post, busy, selected, isNew, onHide, onApprove, onDelete, onSelect,
+  post, busy, selected, isNew, veil, onHide, onApprove, onDelete, onSelect,
 }: {
   post: Post;
   busy: boolean;
@@ -77,12 +78,18 @@ function PostCard({
   /** Arrived in the last poll — a quiet marker so a thumb already in motion
    *  can see the grid changed under it. */
   isNew: boolean;
+  /** This event has the safety check: a photo that is not approved may be one
+   *  it held back, so it stays covered until someone chooses to look. */
+  veil: boolean;
   onHide: (v: boolean) => void;
   onApprove: (v: boolean) => void;
   onDelete: () => void;
   onSelect: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const covered = veil && !post.approved && !seen;
+  const media = `w-full h-full object-cover ${covered ? 'scale-125 blur-2xl' : ''}`;
   return (
     <article
       onPointerDown={onSelect}
@@ -99,18 +106,29 @@ function PostCard({
       {/* Phone: a wide row with a thumbnail, so a full decision fits on one
           line and the buttons can be finger-sized. Tablet and up: the card
           stands up into a grid tile. */}
-      <div className="relative shrink-0 w-28 sm:w-full aspect-square sm:aspect-[3/4] bg-black/40">
+      <div className="relative shrink-0 w-28 sm:w-full aspect-square sm:aspect-[3/4] bg-black/40 overflow-hidden">
         {post.media_type === 'video' ? (
-          <video src={post.image_url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+          <video src={post.image_url} muted playsInline preload="metadata" className={media} />
         ) : (
-          <img src={post.image_url} alt="" loading="lazy" className="w-full h-full object-cover" />
+          <img src={post.image_url} alt="" loading="lazy" className={media} />
+        )}
+        {veil && !post.approved && (
+          <button
+            type="button"
+            onClick={() => setSeen((v) => !v)}
+            aria-pressed={seen}
+            aria-label={seen ? 'Cover this photo again' : 'Look at this photo'}
+            className="absolute inset-0 grid place-items-center"
+          >
+            {!seen && <span className="mt-6 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">Tap to look</span>}
+          </button>
         )}
         <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
           {post.hidden && (
             <span className="px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold uppercase tracking-widest text-red-300">Hidden</span>
           )}
           {!post.approved && !post.hidden && (
-            <span className="px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold uppercase tracking-widest text-amber-300">Pending</span>
+            <span className="px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold uppercase tracking-widest text-amber-300">Waiting</span>
           )}
           {post.media_type === 'video' && (
             <span className="px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-semibold uppercase tracking-widest text-[color:var(--color-accent)]">Video</span>
@@ -125,7 +143,7 @@ function PostCard({
         {post.message && <p className="text-[11px] text-brand-muted/80 line-clamp-2 sm:hidden">{post.message}</p>}
         {/* ≥44px on every control: this is operated one-handed, at speed, by
             someone watching a room rather than the screen. */}
-        <div className="mt-auto flex gap-1.5">
+        <div className="mt-auto flex flex-wrap gap-1.5">
           <button
             onClick={() => onApprove(!post.approved)}
             disabled={busy}
@@ -134,13 +152,14 @@ function PostCard({
               post.approved ? MINT_SOFT : MINT_SOLID
             }`}
           >
-            {post.approved ? <ShieldCheck className="w-4 h-4" /> : <ShieldOff className="w-4 h-4" />}
+            {/* The icon gives way on a grid tile, or Delete is cut off. */}
+            {post.approved ? <ShieldCheck className="w-4 h-4 sm:hidden" /> : <ShieldOff className="w-4 h-4 sm:hidden" />}
             {post.approved ? 'Approved' : 'Approve'}
           </button>
           <button
             onClick={() => onHide(!post.hidden)}
             disabled={busy}
-            title={post.hidden ? 'Put back on the wall' : 'Take off the wall'}
+            title={post.hidden ? (post.approved ? 'Put back on the wall' : 'Put back in Waiting') : 'Take off the wall'}
             className="flex-1 flex items-center justify-center gap-1.5 min-h-11 px-2 rounded-xl border border-white/10 bg-white/[0.06] hover:bg-white/[0.12] text-[10px] font-semibold uppercase tracking-widest text-brand-fg/85 transition-colors disabled:opacity-40"
           >
             {post.hidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
@@ -346,6 +365,7 @@ function WallSettingsDrawer({
 export default function ManagerConsole() {
   const { slug = '' } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { safety } = usePhotoAi(slug);
 
   const [token, setToken] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('boot');
@@ -706,7 +726,7 @@ export default function ManagerConsole() {
                   active ? 'is-selected bg-white/[0.14] text-brand-fg' : 'bg-white/[0.05] text-brand-muted/80 hover:text-brand-fg'
                 }`}
               >
-                {f === 'all' ? 'All' : f}
+                {f === 'all' ? 'All' : f === 'pending' ? 'Waiting' : f}
                 <span
                   className={`ml-1.5 tabular-nums ${
                     urgent ? 'text-amber-300' : active ? 'text-brand-fg/80' : 'text-brand-muted/65'
@@ -770,6 +790,7 @@ export default function ManagerConsole() {
                 busy={busyIds.has(post.id)}
                 selected={i === cursor}
                 isNew={newIds.has(post.id)}
+                veil={safety}
                 onSelect={() => setCursor(i)}
                 onHide={(hidden) => mutatePost(post.id, 'set_post_hidden', { hidden }, { postId: post.id, hidden })}
                 onApprove={(approved) => mutatePost(post.id, 'set_post_approved', { approved }, { postId: post.id, approved })}

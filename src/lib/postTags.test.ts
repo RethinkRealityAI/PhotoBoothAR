@@ -7,12 +7,13 @@ import {
   postTagging, searchPosts, searchSuggestions, tagKey, tagStats, withoutPerson, withoutTag,
 } from './postTags';
 
-const post = (o: { people?: string[]; tags?: string[]; guest_name?: string | null; message?: string | null; id?: string }) => ({
+const post = (o: { people?: string[]; tags?: string[]; guest_name?: string | null; message?: string | null; id?: string; ai_tags?: string[] }) => ({
   id: o.id ?? Math.random().toString(36),
   people: o.people ?? [],
   tags: o.tags ?? [],
   guest_name: o.guest_name ?? null,
   message: o.message ?? null,
+  ai_tags: o.ai_tags ?? [],
 });
 
 describe('normalizing', () => {
@@ -142,5 +143,69 @@ describe('search', () => {
     expect(t.you).toBeNull();
     expect(t.tags.map((x) => x.label)).toEqual(['Dancefloor']);
     expect(t.people).toEqual([]);
+  });
+});
+
+describe('smart search: what is in the picture', () => {
+  const posts = [
+    post({ id: 'sunset', guest_name: 'Kemi', ai_tags: ['sunset', 'beach', 'palm tree'] }),
+    post({ id: 'sunny', guest_name: 'Sunny Bello', ai_tags: ['cake'] }),
+    post({ id: 'hash', tags: ['SunsetParty'], ai_tags: ['cherry', 'glass', 'leaf'] }),
+    post({ id: 'dog', guest_name: 'Ada', ai_tags: ['dog', 'beach', 'fireworks'] }),
+    post({ id: 'plain', message: 'no words for this' }),
+  ];
+  const ids = (q: string, things = true) => searchPosts(posts, parseSearch(q), { things }).map((p) => p.id);
+
+  it('finds a thing by word start, after what guests said themselves', () => {
+    expect(ids('sun')).toEqual(['sunny', 'hash', 'sunset']);
+    expect(ids('tree')).toEqual(['sunset']);
+    expect(ids('unset')).toEqual([]);
+  });
+
+  it('is off unless asked for', () => {
+    expect(ids('sun', false)).toEqual(['sunny', 'hash']);
+    expect(searchPosts(posts, parseSearch('beach'))).toEqual([]);
+    expect(searchSuggestions(posts).things).toEqual([]);
+  });
+
+  it('never answers a #hashtag or an @name with one', () => {
+    expect(ids('#beach')).toEqual([]);
+    expect(ids('#sunset')).toEqual(['hash']);
+    expect(ids('@dog')).toEqual([]);
+    expect(searchSuggestions(posts, { query: '#be', things: true }).things).toEqual([]);
+    expect(searchSuggestions(posts, { query: '@be', things: true }).things).toEqual([]);
+  });
+
+  it('reads plurals both ways, and while they are being typed', () => {
+    for (const q of ['beach', 'beache', 'beaches']) expect(ids(q), q).toEqual(['sunset', 'dog']);
+    expect(ids('dogs')).toEqual(['dog']);
+    expect(ids('cherries')).toEqual(['hash']);
+    expect(ids('glasses')).toEqual(['hash']);
+    expect(ids('leaves')).toEqual(['hash']);
+    expect(ids('firework')).toEqual(['dog']);
+    expect(ids('beaching')).toEqual([]);
+  });
+
+  it('takes several words, small ones aside, and a name with a thing', () => {
+    expect(ids('sunset at the beach')).toEqual(['sunset']);
+    expect(ids('ada beach')).toEqual(['dog']);
+    expect(ids('cake beach')).toEqual([]);
+  });
+
+  it('offers things as plain words with the count a tap gives', () => {
+    const s = searchSuggestions(posts, { things: true, limit: 2 });
+    expect(s.things[0]).toEqual({ label: 'beach', key: 'beach', count: 2 });
+    expect(s.things).toHaveLength(2);
+    expect(searchSuggestions(posts, { query: 'su', things: true }).things).toEqual([{ label: 'sunset', key: 'sunset', count: 2 }]);
+  });
+
+  it('keeps them out of the guest\'s own tags and names', () => {
+    expect(postTagging(posts[0])).toEqual({ people: [], tags: [] });
+    expect(tagStats(posts).tags.map((t) => t.label)).toEqual(['SunsetParty']);
+    expect(searchSuggestions(posts, { things: true }).tags.map((t) => t.label)).toEqual(['SunsetParty']);
+  });
+
+  it('survives a row without them', () => {
+    expect(searchPosts([{ ai_tags: null }, { ai_tags: 'x' }, {}], parseSearch('x'), { things: true })).toEqual([]);
   });
 });

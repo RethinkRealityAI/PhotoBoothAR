@@ -7,6 +7,7 @@ import {
   sendOffFooterLines,
   sentMessage,
   skipBoothSplash,
+  linkedMapHref,
   mapHref,
   pinHref,
   mapPhotoHref,
@@ -167,6 +168,13 @@ describe('booth entered this visit (skip the splash on the way back)', () => {
 });
 
 describe('sentMessage', () => {
+  it('says where the shot really is while Photo AI looks at it', () => {
+    expect(sentMessage('Thanks for coming.', false, false, 'Your photo lands on the live wall in a moment.'))
+      .toBe('Thanks for coming! Your photo lands on the live wall in a moment.');
+    // the host approving every photo keeps its own words
+    expect(sentMessage('', false, true, 'x')).toBe('Thanks for celebrating! Your photo joins the live wall once the hosts approve it.');
+  });
+
   it('thanks once and mentions the wall once, with the right noun', () => {
     expect(sentMessage('Thank you for celebrating Mariba & Philip. Your photo just landed on the wall!', true, false))
       .toBe('Thank you for celebrating Mariba & Philip! Your video is on the live wall.');
@@ -196,5 +204,15 @@ describe('pinHref with a Frame hint', () => {
     expect(pinHref('solstice-voyage', 'p1', 'wanderwall', 'Ha Long Bay')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
     expect(pinHref('wanderwall', 'p1', null, '  ')).toBe('/wanderwall?pin=p1');
     expect(pinHref('wanderwall', 'p1')).toBe('/wanderwall?pin=p1');
+  });
+});
+
+describe('linkedMapHref', () => {
+  it('carries what the link was opened for to the shared map', () => {
+    const to = mapHref('solstice-voyage', 'wanderwall');
+    expect(linkedMapHref(to, '')).toBe(to);
+    expect(linkedMapHref(to, '?story=2026-12-24')).toBe('/wanderwall?from=solstice-voyage&story=2026-12-24');
+    expect(linkedMapHref(to, '?pin=p1&near=Ha%20Long%20Bay&x=1')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
+    expect(linkedMapHref('/wanderwall', '?photo=p1')).toBe('/wanderwall?photo=p1');
   });
 });

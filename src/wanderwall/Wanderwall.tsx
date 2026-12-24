@@ -16,11 +16,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Camera, ChevronLeft, ChevronRight, Download, Images, List, MapPin, Maximize2, Play, Route, Share2, Sparkles, Square, Volume2, VolumeX, X,
+  BookOpen, Camera, ChevronLeft, ChevronRight, Download, Images, List, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
-import { mapHref } from '../lib/guestFlow';
+import { linkedMapHref, mapHref } from '../lib/guestFlow';
 import { transformedUrl } from '../lib/mediaUrl';
+import { fetchPhotoAi, usePhotoAi } from '../lib/photoAi/client';
+import { dayLabel, localDay } from '../lib/photoAi/tripDays';
 import { LANDMARKS } from './landmarkData';
 import {
   agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, placeTag, stampDate,
@@ -34,10 +36,15 @@ import type { FoundPlace } from './placeFinder';
 import PlacePicker from './PlacePicker';
 import Gallery from './Gallery';
 import { galleryItems, type GalleryItem } from './gallery';
+import MapPhoto from './MapPhoto';
+import MapSearch from './MapSearch';
+import TripStory from './TripStory';
+import { placeList, storyDay, storyDays, storyPath, storyProblem, storyShots } from './storyView';
 import { postcardPlan, renderPostcard } from './postcard';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
 import './wanderwall.css';
+import './photoAi.css';
 
 const BEAMY = '/mascot/beamy-greet.webp';
 const POLL_MS = 45_000;
@@ -78,8 +85,13 @@ export default function Wanderwall() {
   const [mediaIdx, setMediaIdx] = useState(0);
   const [listOpen, setListOpen] = useState(false);
   const [picker, setPicker] = useState<{ shotId: string | null; hint?: string | null } | null>(null);
-  /** The full-screen gallery: which photo it opens on, and whether as a grid. */
-  const [gallery, setGallery] = useState<{ id: string | null; grid: boolean } | null>(null);
+  /** The full-screen gallery: which photo it opens on, whether as a grid, and
+   *  the photos to swipe through when they are not all of them (a search, a story). */
+  const [gallery, setGallery] = useState<{ id: string | null; grid: boolean; only?: GalleryItem[] } | null>(null);
+  const [finding, setFinding] = useState(false);
+  const lastFind = useRef('');
+  /** The day the trip story is open on. */
+  const [story, setStory] = useState<string | null>(null);
   const [added, setAdded] = useState<FoundPlace[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -99,6 +111,17 @@ export default function Wanderwall() {
   const place: FeedPlace | null = selected ? mediaPlaces.find((p) => p.key === selected) ?? null : null;
   const media: FeedMedia | null = place ? place.media[Math.min(mediaIdx, place.media.length - 1)] ?? null : null;
   const allPhotos = useMemo(() => galleryItems(mediaPlaces), [mediaPlaces]);
+  const photoAi = usePhotoAi(event ? slug : '');
+  const taken = useMemo(() => storyShots(rows.pins, rows.posts), [rows]);
+  const days = useMemo(() => storyDays(taken, story), [taken, story]);
+  const tellsStories = photoAi.story && days.length > 0;
+  const dayItems = useCallback((day: string) => {
+    const at = new Map(allPhotos.map((i) => [i.media.id, i]));
+    return taken
+      .filter((s) => localDay(s.createdAt, s.lng) === day)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      .flatMap((s) => at.get(s.id) ?? []);
+  }, [taken, allPhotos]);
   /** The sights photographed in the open city, each leading to its first photo. */
   const sights = useMemo(() => {
     const seen = new Map<string, { name: string; first: number; count: number }>();
@@ -138,14 +161,8 @@ export default function Wanderwall() {
       else if (!res.event.enabled) setEventError('off');
       // This event's photos land on another event's map: that is its map.
       else if (res.event.wall !== null) {
-        const here = new URLSearchParams(window.location.search);
-        const pin = here.get('pin');
-        const near = here.get('near');
-        const to = mapHref(slug, res.event.wall);
-        navigate(
-          pin ? `${to}&pin=${encodeURIComponent(pin)}${near ? `&near=${encodeURIComponent(near)}` : ''}` : to,
-          { replace: true },
-        );
+        // What the link asked to open (a pin, a photo, a story) goes along.
+        navigate(linkedMapHref(mapHref(slug, res.event.wall), window.location.search), { replace: true });
       } else setEvent(res.event);
     });
     // Remember the event the guest came from BEFORE reading their shots, so
@@ -281,6 +298,8 @@ export default function Wanderwall() {
     sfx.select();
     sfx.whoosh();
     setListOpen(false);
+    setFinding(false);
+    setStory(null);
     setSelected(p.key);
     setMediaIdx(idx);
     g?.endSummon();
@@ -334,6 +353,37 @@ export default function Wanderwall() {
     window.setTimeout(() => select(at.key, at.index), 900);
   }, [atParam, photoParam, globeReady, loaded, feed, select]);
 
+  /* ?story=YYYY-MM-DD opens the trip story on that day; anything else, on the newest */
+  const storyParam = search.get('story');
+  const storyDone = useRef(false);
+  useEffect(() => {
+    if (storyParam === null || storyDone.current || !event || !loaded || !globeReady) return;
+    let off = false;
+    void fetchPhotoAi(slug).then((on) => {
+      if (off) return;
+      storyDone.current = true;
+      const day = storyDay(storyParam) ?? days[0]?.day ?? null;
+      if (!on.story) say(`${storyProblem('off').title}.`);
+      else if (day === null) say('No day has a story here yet.');
+      else setStory(day);
+    });
+    return () => { off = true; };
+  }, [storyParam, event, loaded, globeReady, slug, days, say]);
+  const openStory = (from: string) => {
+    sfx.tap();
+    setTour(null);
+    setListOpen(false);
+    setStory(days[0].day);
+    track('wanderwall_story', { from, days: days.length });
+  };
+  const closeStory = () => {
+    setStory(null);
+    if (storyParam === null) return;
+    const next = new URLSearchParams(search);
+    next.delete('story');
+    setSearch(next, { replace: true });
+  };
+
   const onPinned = useCallback((shot: MyShot, pin: Pin) => {
     setPicker(null);
     knownRef.current.add(pin.post_id);
@@ -378,9 +428,12 @@ export default function Wanderwall() {
     return () => window.clearTimeout(t);
   }, [tour, select]);
 
-  const share = async (key: string, city: string, photoId: string | null) => {
-    const url = `${window.location.origin}/wanderwall/${slug}?at=${encodeURIComponent(key)}${photoId !== null ? `&photo=${encodeURIComponent(photoId)}` : ''}`;
-    const title = `${city} on Wanderwall`;
+  const share = (key: string, city: string, photoId: string | null) => shareLink(
+    `/wanderwall/${slug}?at=${encodeURIComponent(key)}${photoId !== null ? `&photo=${encodeURIComponent(photoId)}` : ''}`,
+    `${city} on Wanderwall`,
+  );
+  const shareLink = async (path: string, title: string) => {
+    const url = `${window.location.origin}${path}`;
     sfx.tap();
     try {
       if (navigator.share) await navigator.share({ title, url });
@@ -395,9 +448,11 @@ export default function Wanderwall() {
     setGallery({ id, grid });
     track('wanderwall_gallery', { grid, photos: allPhotos.length });
   };
-  /** Closing on a photo leaves the globe on that photo when a place was open. */
+  /** Closing on a photo leaves the globe on that photo when a place was open;
+   *  a gallery opened from a search or a story goes back to it. */
   const closeGallery = (at: GalleryItem | null) => {
     setGallery(null);
+    if (gallery?.only) return;
     if (at && selected && at.media.id !== media?.id) select(at.placeKey, at.indexInPlace);
   };
 
@@ -504,7 +559,7 @@ export default function Wanderwall() {
   return (
     <div
       ref={rootRef}
-      className={`ww${ready ? ' is-ready' : ''}${place ? ' has-card' : ''}${picker || listOpen || postcard ? ' has-sheet' : ''}`}
+      className={`ww${ready ? ' is-ready' : ''}${place ? ' has-card' : ''}${picker || listOpen || postcard || finding || story !== null ? ' has-sheet' : ''}`}
       data-brand="2"
     >
       <div className="ww-sky" aria-hidden />
@@ -524,6 +579,11 @@ export default function Wanderwall() {
           <Link className="ww-icon ww-icon-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'top' }); }} aria-label="Take a photo" title="Take a photo">
             <Camera size={18} />
           </Link>
+          {allPhotos.length > 0 && (
+            <button type="button" className="ww-icon" onClick={() => { sfx.tap(); setTour(null); setFinding(true); track('wanderwall_search'); }} aria-label="Search the map" title="Search">
+              <Search size={18} />
+            </button>
+          )}
           <button type="button" className="ww-icon" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
@@ -543,10 +603,15 @@ export default function Wanderwall() {
           <div><dt>Photos</dt><dd>{feed.stats.media}</dd></div>
           <div><dt>km</dt><dd>{feed.stats.km.toLocaleString('en-US')}</dd></div>
         </dl>
-        <div className="ww-actions">
+        <div className={`ww-actions${tellsStories ? ' has-story' : ''}`}>
           {unpinned.length > 0 && (
             <button type="button" className="ww-btn ww-btn-gold" onClick={() => { sfx.tap(); setPicker({ shotId: unpinned[0].id }); }}>
               <MapPin size={17} />Pin {unpinned.length === 1 ? 'your photo' : `${unpinned.length} photos`}
+            </button>
+          )}
+          {tellsStories && (
+            <button type="button" className="ww-btn" onClick={() => openStory('hero')}>
+              <BookOpen size={17} />Trip story
             </button>
           )}
           {allPhotos.length > 0 && (
@@ -555,7 +620,7 @@ export default function Wanderwall() {
             </button>
           )}
           {feed.journey.length > 1 && (
-            <button type="button" className="ww-btn" onClick={() => { sfx.tap(); setTour(0); }}>
+            <button type="button" className="ww-btn ww-replay" onClick={() => { sfx.tap(); setTour(0); }}>
               <Route size={17} />Replay the trip
             </button>
           )}
@@ -672,6 +737,13 @@ export default function Wanderwall() {
                 </div>
               ) : (
                 <>
+                {tellsStories && (
+                  <button type="button" className="ww-story-entry" onClick={() => openStory('places')}>
+                    <span className="ww-story-fan" aria-hidden>{dayItems(days[0].day).slice(0, 3).map((i) => <span key={i.media.id}><MapPhoto media={i.media} width={160} /></span>)}</span>
+                    <span><b className="ww-display">Trip story</b><small>{dayLabel(days[0].day)}: {placeList(days[0].places, 2)}</small></span>
+                    <ChevronRight size={18} aria-hidden />
+                  </button>
+                )}
                 {stamps.length > 0 && (
                   <>
                     <h3 className="ww-h" style={{ marginTop: 0 }}>
@@ -714,6 +786,11 @@ export default function Wanderwall() {
                 <Link className="ww-btn ww-btn-primary" style={{ width: '100%', marginTop: 14 }} to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}>
                   <Camera size={18} />Snap a photo
                 </Link>
+                {tellsStories && feed.journey.length > 1 && (
+                  <button type="button" className="ww-btn ww-replay-row" onClick={() => { sfx.tap(); setListOpen(false); setTour(0); }}>
+                    <Route size={17} />Replay the trip
+                  </button>
+                )}
                 <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 10 }} onClick={makePostcard}>
                   <Sparkles size={17} />Make a trip postcard
                 </button>
@@ -772,11 +849,31 @@ export default function Wanderwall() {
         </>
       )}
 
+      {finding && allPhotos.length > 0 && (
+        <MapSearch
+          items={allPhotos} things={photoAi.search} startQuery={lastFind.current} covered={gallery !== null}
+          onQuery={(q) => { lastFind.current = q; }}
+          onOpen={(found, id) => { setGallery({ id, grid: false, only: found }); track('wanderwall_search_opened', { found: found.length }); }}
+          onFly={(key) => select(key)}
+          onClose={() => setFinding(false)}
+        />
+      )}
+
+      {story !== null && tellsStories && (
+        <TripStory
+          slug={slug} days={days} startDay={story} items={allPhotos} dayItems={dayItems} boothHref={boothHref} covered={gallery !== null}
+          onFly={(to) => { closeStory(); select(to.placeKey, to.indexInPlace); }}
+          onOpenPhoto={(list, id) => setGallery({ id, grid: false, only: list })}
+          onShare={(day, title) => { track('wanderwall_story_shared'); void shareLink(storyPath(slug, DEFAULT_MAP_EVENT, day), title); }}
+          onClose={closeStory}
+        />
+      )}
+
       {gallery && allPhotos.length > 0 && (
         <Gallery
-          items={allPhotos} startId={gallery.id} startGrid={gallery.grid}
+          items={gallery.only ?? allPhotos} startId={gallery.id} startGrid={gallery.grid}
           onClose={closeGallery}
-          onShowOnMap={(at) => { setGallery(null); select(at.placeKey, at.indexInPlace); }}
+          onShowOnMap={(at) => { setGallery(null); if (story !== null) closeStory(); select(at.placeKey, at.indexInPlace); }}
           onShare={(at) => void share(at.placeKey, at.city, at.media.id)}
         />
       )}
