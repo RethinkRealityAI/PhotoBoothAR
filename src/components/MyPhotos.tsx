@@ -37,7 +37,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { getSavedPhotos } from '../lib/session';
+import { getSavedPhotos, setSavedPhotoMessage } from '../lib/session';
 import { fetchMyPostsResult } from '../lib/db';
 import { isDeleteToken, removeKindFor } from '../lib/postDelete';
 import ConfirmModal from './ui/ConfirmModal';
@@ -100,12 +100,18 @@ import {
   BackIcon,
   PlayIcon,
 } from './ui/MediaIcons';
-import { Check, Film, Trash2 } from 'lucide-react';
-import { themeMagic, type KitMagic } from './magic/Magic';
+import { Check, Film, PenLine, Trash2 } from 'lucide-react';
+import { MagicCelebration, themeMagic, type KitMagic } from './magic/Magic';
 import { KeepsakesEmptyNote } from './magic/moments/guestBooth';
 import { readPostParam } from '../lib/wallFindYours';
 import PostHandoff from './booth/PostHandoff';
 import AlbumOptIn from './booth/AlbumOptIn';
+import CaptionEditor from './booth/CaptionEditor';
+import { useLandings } from './booth/useLandings';
+import { isPrivateTry } from '../lib/privateTry';
+import { fetchPhotoIdeas, usePhotoAi, type PhotoIdeas } from '../lib/photoAi/client';
+import { anyPhotoAi } from '../lib/photoAi/spec';
+import { ownPhotoLine } from '../lib/photoAi/captionIdeas';
 
 /** Matches the MediaIcons call shape so the recap button sits with the rest. */
 function FilmIcon({ size = 16 }: { size?: number }) {
@@ -155,6 +161,9 @@ function savedToMedia(s: SavedPhoto): GalaMedia {
     deleteToken: s.deleteToken,
   };
 }
+
+/** Photos not on the wall that this phone asks the server about, newest first. */
+const MAX_ASKED = 12;
 
 /** The shape the pure keepsake helpers work in. */
 function toKeepsake(m: GalaMedia): KeepsakeItem {
@@ -987,6 +996,8 @@ function MediaCard({
   selecting = false,
   selected = false,
   onToggleSelect,
+  status = null,
+  onEditCaption,
 }: {
   media: GalaMedia;
   featured: boolean;
@@ -1001,6 +1012,10 @@ function MediaCard({
   selected?: boolean;
   /** Absent in select mode = this tile cannot be removed from this phone. */
   onToggleSelect?: (m: GalaMedia) => void;
+  /** Photo AI: where it is while it is not on the wall ("The host is taking a look"). */
+  status?: string | null;
+  /** Absent = this phone cannot change this caption (or captions are off). */
+  onEditCaption?: (m: GalaMedia) => void;
 }) {
   const [downloading, setDownloading] = useState(false);
   const canShare = typeof navigator !== 'undefined' && !!navigator.share;
@@ -1113,7 +1128,24 @@ function MediaCard({
           background: 'linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.45) 55%, transparent 100%)',
         }}
       >
-        {media.message && (
+        {status !== null && (
+          <p className="self-start rounded-full bg-black/60 px-2.5 py-1 font-sans text-[12px] leading-tight text-brand-fg ring-1 ring-white/20">
+            {status}
+          </p>
+        )}
+        {onEditCaption ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); haptic('tap'); onEditCaption(media); }}
+            aria-label={media.message ? `Edit caption: ${media.message}` : 'Add a caption'}
+            className="pressable flex min-h-11 w-full items-center gap-2 px-0.5 text-left"
+          >
+            <span className={`min-w-0 flex-1 text-[13px] leading-snug line-clamp-2 ${media.message ? 'font-serif italic text-brand-fg/90' : 'font-sans text-brand-fg/80'}`}>
+              {media.message || 'Add a caption'}
+            </span>
+            <PenLine className="h-4 w-4 shrink-0 text-[color:var(--color-accent)]" aria-hidden />
+          </button>
+        ) : media.message && (
           <p className="font-serif italic text-[13px] text-brand-fg/90 leading-snug line-clamp-2 px-0.5">
             {media.message}
           </p>
@@ -1195,18 +1227,33 @@ function Lightbox({
   media,
   filePrefix,
   onClose,
+  status = null,
+  caption,
 }: {
   media: GalaMedia;
   filePrefix: string;
   onClose: () => void;
+  /** See MediaCard. */
+  status?: string | null;
+  /** Absent = this phone cannot change this caption (or captions are off). */
+  caption?: { token: string; magic: KitMagic; editNow: boolean; onSaved: (message: string) => void };
 }) {
-  const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Your moment');
+  const [editing, setEditing] = useState(caption?.editNow === true);
+  /** Counts the saves: each one gets its little burst. */
+  const [saved, setSaved] = useState(0);
+  // Escape leaves the editor first, then the viewer.
+  const closeRef = useRef(onClose);
+  closeRef.current = editing ? () => setEditing(false) : onClose;
+  const close = useCallback(() => closeRef.current(), []);
+  const { panelRef, dialogProps } = useDialog<HTMLDivElement>(close, 'Your moment');
   const [downloading, setDownloading] = useState(false);
   const canShare = typeof navigator !== 'undefined' && !!navigator.share;
   const isVideo = media.media_type === 'video';
   // The viewer prefetches as it opens, so one tap opens the share sheet.
   const share = useOneShare(media, filePrefix, canShare);
   const sharing = share.phase === 'preparing';
+  // With a caption row under it, a tall photo gives way so nothing leaves the screen.
+  const fit = caption || status !== null ? ' max-h-[calc(100dvh-15rem)] object-contain' : '';
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -1225,12 +1272,13 @@ function Lightbox({
 
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-safe-bottom [--safe-bottom:1rem]"
+      // The editor sits at the top of a phone, so the keyboard never covers the field.
+      className={`fixed inset-0 z-50 flex justify-center p-4 pb-safe-bottom [--safe-bottom:1rem] ${editing ? 'items-start overflow-y-auto sm:items-center' : 'items-center'}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
-      onClick={onClose}
+      onClick={editing ? undefined : onClose}
       style={{ background: 'rgba(0,0,0,0.92)', backdropFilter: 'blur(14px)' }}
     >
       {/* A full-bleed viewer, so not Modal-shaped — but a dialog all the same,
@@ -1245,6 +1293,18 @@ function Lightbox({
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
       >
+        {editing && caption ? (
+          <CaptionEditor
+            postId={media.id}
+            deleteToken={caption.token}
+            imageUrl={media.image_url}
+            isVideo={isVideo}
+            message={media.message ?? ''}
+            magic={caption.magic}
+            onCancel={() => setEditing(false)}
+            onSaved={(message) => { setEditing(false); setSaved((n) => n + 1); caption.onSaved(message); }}
+          />
+        ) : (<>
         {isVideo ? (
           <video
             src={media.image_url}
@@ -1254,22 +1314,38 @@ function Lightbox({
             playsInline
             controls
             preload="auto"
-            className="w-full rounded-2xl"
+            className={`w-full rounded-2xl${fit}`}
             style={{ background: 'rgba(0,0,0,0.6)', boxShadow: '0 0 60px rgba(var(--accent-rgb),0.18)' }}
           />
         ) : (
           <img
             src={media.image_url}
             alt={media.message || 'Your moment'}
-            className="w-full rounded-2xl"
+            className={`w-full rounded-2xl${fit}`}
             style={{ boxShadow: '0 0 60px rgba(var(--accent-rgb),0.18)' }}
           />
         )}
 
+        {status !== null && (
+          <p className="mt-3 text-center font-sans text-[14px] text-brand-fg px-4">{status}</p>
+        )}
         {media.message && (
           <p className="mt-3 text-center font-serif italic text-brand-fg/85 text-sm px-4">
             {media.message}
           </p>
+        )}
+        {caption && (
+          <div className="mt-1 flex justify-center">
+            <button
+              type="button"
+              onClick={() => { haptic('tap'); setEditing(true); }}
+              className="pressable inline-flex min-h-11 items-center gap-2 rounded-xl px-4 font-sans text-[14px] font-semibold text-brand-fg"
+            >
+              <PenLine className="h-4 w-4 text-[color:var(--color-accent)]" aria-hidden />
+              {media.message ? 'Edit caption' : 'Add a caption'}
+            </button>
+            <MagicCelebration fire={saved} magic={caption.magic} count={18} beamy={false} />
+          </div>
         )}
 
         <div className="flex gap-3 mt-4">
@@ -1325,6 +1401,7 @@ function Lightbox({
         >
           <CloseIcon size={16} />
         </button>
+        </>)}
       </motion.div>
     </motion.div>
   );
@@ -1363,6 +1440,16 @@ export default function MyPhotos() {
   /** `?post=<id>`: the "scan to get this photo" QR from a booth phone
    *  (lib/postHandoff). Platform events only. */
   const handoffId = source === 'db' ? readPostParam(location.search) : null;
+
+  /* ── Photo AI: captions and held photos ────────────────────────────
+     Only for photos this phone can prove are its own. A photo that is not on
+     the wall never comes back from the server read, so a local record with a
+     token is asked about: with the host, or on its way. */
+  const photoAi = usePhotoAi(source === 'db' && !isPrivateTry(eventId) ? eventId : '');
+  const photoAiOn = anyPhotoAi(photoAi);
+  const [ownState, setOwnState] = useState<ReadonlyMap<string, PhotoIdeas>>(() => new Map());
+  const [editNow, setEditNow] = useState(false);
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
 
   const fetchAndMerge = useCallback(async () => {
     const [saved, server] = await Promise.all([
@@ -1411,6 +1498,41 @@ export default function MyPhotos() {
     window.addEventListener('gallery:changed', handler);
     return () => window.removeEventListener('gallery:changed', handler);
   }, [fetchAndMerge]);
+
+  // One string, so a reread of the gallery that changes nothing asks nothing.
+  const missing = photoAiOn && !serverFailed
+    ? media.filter((m) => m.origin === 'local' && isDeleteToken(m.deleteToken)).slice(0, MAX_ASKED).map((m) => `${m.id} ${m.deleteToken}`).join('|')
+    : '';
+  // One still being looked at: read the gallery again once it is up or held.
+  const following = useMemo(
+    () => media.filter((m) => m.origin === 'local' && ownState.get(m.id)?.status === 'checking').map((m) => ({ id: m.id, token: m.deleteToken ?? null })),
+    [media, ownState],
+  );
+  const landed = useLandings(following);
+  useEffect(() => { if (landed.size > 0) void fetchAndMerge(); }, [landed, fetchAndMerge]);
+  useEffect(() => {
+    if (missing === '') return;
+    let live = true;
+    void Promise.all(missing.split('|').map(async (one) => {
+      const [id, token] = one.split(' ');
+      return [id, await fetchPhotoIdeas(id, token)] as const;
+    })).then((all) => {
+      if (live) setOwnState(new Map(all.flatMap(([id, res]) => (res.ok === true ? [[id, res.value] as const] : []))));
+    });
+    return () => { live = false; };
+  }, [missing, landed]);
+
+  const statusOf = (m: GalaMedia) => (m.origin === 'local' ? ownPhotoLine(ownState.get(m.id) ?? null) : null);
+  const canCaption = (m: GalaMedia) => photoAi.captions && isDeleteToken(m.deleteToken)
+    && (m.origin === 'db' || (ownState.has(m.id) && ownState.get(m.id)!.status !== 'flagged'));
+  const captionSaved = (id: string, message: string) => {
+    const put = (m: GalaMedia) => (m.id === id ? { ...m, message: message || null } : m);
+    setMedia((all) => all.map(put));
+    setLightbox((cur) => (cur ? put(cur) : cur));
+    setSavedPhotoMessage(eventId, id, message);
+  };
+  const openEditor = (m: GalaMedia) => { setEditNow(true); setLightbox(m); };
+  const openViewer = useCallback((m: GalaMedia) => { setEditNow(false); setLightbox(m); }, []);
 
   /** What the gallery shows: everything not on its way out. */
   const shown = useMemo(
@@ -1684,7 +1806,9 @@ export default function MyPhotos() {
                         featured={featured}
                         playing={playingIds.has(m.id)}
                         register={register}
-                        onView={setLightbox}
+                        onView={openViewer}
+                        status={statusOf(m)}
+                        onEditCaption={canCaption(m) ? openEditor : undefined}
                         filePrefix={config.copy.filePrefix}
                         onRemove={canRemove && removeKindFor(m) !== 'none' ? (x) => removeItems([x]) : undefined}
                         selecting={selecting}
@@ -1721,6 +1845,10 @@ export default function MyPhotos() {
             media={lightbox}
             filePrefix={config.copy.filePrefix}
             onClose={() => setLightbox(null)}
+            status={statusOf(lightbox)}
+            caption={canCaption(lightbox)
+              ? { token: lightbox.deleteToken!, magic, editNow, onSaved: (message) => captionSaved(lightbox.id, message) }
+              : undefined}
           />
         )}
       </AnimatePresence>

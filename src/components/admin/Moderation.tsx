@@ -5,21 +5,28 @@
  * Wall Moderation — review, show/hide, and delete guest photo posts.
  * Realtime via subscribeToPosts; controls what the projected wall displays.
  */
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Trash2, RefreshCw, Check, X, Wifi, Play } from 'lucide-react';
 import EventBackground from '../ui/EventBackground';
-import { fetchPostsResult, setPostHidden, deletePost, subscribeToPosts, setPostTagging } from '../../lib/db';
+import { fetchPostsResult, fetchUnapprovedPosts, setPostApproved, setPostHidden, deletePost, subscribeToPosts, setPostTagging } from '../../lib/db';
 import { postTagging, withoutPerson, withoutTag } from '../../lib/postTags';
 import { useEvent } from '../../events/EventContext';
 import { useStudioBase } from './studioBase';
 import { themeMagic } from '../magic/Magic';
 import { WallEmptyNote } from '../magic/moments/hostEvent';
+import { standingOf, STANDING_LABEL, type Standing } from '../../lib/photoAi/moderation';
+import { heldReason } from '../../lib/photoAi/spec';
+import { useHeldPhotos } from '../photoAi/useHeldPhotos';
+import WaitingTray from '../photoAi/WaitingTray';
+import type { WaitingPhoto } from '../photoAi/WaitingCard';
 import type { Post } from '../../types';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
 /* ------------------------------------------------------------------ */
+
+const newestFirst = (a: Post, b: Post) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
 
 function timeAgo(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -40,15 +47,29 @@ interface PostCardProps {
   onUpdate: (p: Post) => void;
   /** Platform studio: show the photo's tags with a remove control each. */
   canEditTags?: boolean;
+  /** Where the photo really is: on the wall, hidden, or not approved yet. */
+  standing: Standing;
 }
 
-function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: PostCardProps) {
+function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false, standing }: PostCardProps) {
   const { eventId } = useEvent();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Not approved yet: the button lets it onto the wall instead of hiding it. */
+  const waiting = standing !== 'live' && standing !== 'hidden';
+  /** Hidden without ever being approved (left out by the host): keep it covered. */
+  const covered = !post.approved && (post.hidden || standing === 'checking' || standing === 'held');
 
   const toggleHidden = async () => {
     setBusy(true);
+    // Un-hiding a photo nobody approved would only put it back in the queue:
+    // "Show" means on the wall.
+    if (!post.approved && (post.hidden || waiting)) {
+      const shown = await setPostApproved(eventId, post.id);
+      if (shown) onUpdate({ ...post, approved: true, hidden: false });
+      setBusy(false);
+      return;
+    }
     const ok = await setPostHidden(eventId, post.id, !post.hidden);
     if (ok) onUpdate({ ...post, hidden: !post.hidden });
     setBusy(false);
@@ -86,20 +107,20 @@ function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: 
       }`}
     >
       {/* Thumbnail */}
-      <div className="relative">
+      <div className="relative overflow-hidden">
         {post.media_type === 'video' ? (
           <video
             src={post.image_url}
             muted
             playsInline
             preload="metadata"
-            className={`w-full aspect-[9/16] object-cover transition-all ${post.hidden ? 'grayscale' : ''}`}
+            className={`w-full aspect-[9/16] object-cover transition-all ${post.hidden ? 'grayscale' : ''}${covered ? ' blur-2xl scale-125' : ''}`}
           />
         ) : (
           <img
             src={post.image_url}
             alt={post.guest_name ?? 'Guest photo'}
-            className={`w-full aspect-[9/16] object-cover transition-all ${post.hidden ? 'grayscale' : ''}`}
+            className={`w-full aspect-[9/16] object-cover transition-all ${post.hidden ? 'grayscale' : ''}${covered ? ' blur-2xl scale-125' : ''}`}
             loading="lazy"
           />
         )}
@@ -126,8 +147,8 @@ function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: 
           </div>
         )}
         {/* Status badge */}
-        <div className={`absolute top-2 left-2 text-[10px] font-label uppercase tracking-widest px-2 py-0.5 rounded-full ${post.hidden ? 'bg-noir-800/80 text-champagne/40' : 'bg-emerald-900/80 text-emerald-400'}`}>
-          {post.hidden ? 'Hidden' : 'Visible'}
+        <div className={`absolute top-2 left-2 text-[10px] font-label uppercase tracking-widest px-2 py-0.5 rounded-full ${post.hidden ? 'bg-noir-800/80 text-champagne/40' : waiting ? 'bg-amber-950/85 text-amber-300' : 'bg-emerald-900/80 text-emerald-400'}`}>
+          {STANDING_LABEL[standing]}
         </div>
       </div>
 
@@ -195,15 +216,15 @@ function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: 
             <button
               onClick={toggleHidden}
               disabled={busy}
-              aria-label={post.hidden ? 'Show on the wall' : 'Hide from the wall'}
+              aria-label={post.hidden || waiting ? 'Show on the wall' : 'Hide from the wall'}
               className={`flex-1 min-h-11 flex items-center justify-center gap-1.5 rounded-xl text-xs font-label uppercase tracking-wider transition-colors ${
-                post.hidden
+                post.hidden || waiting
                   ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
                   : 'bg-red-500/15 text-red-300 hover:bg-red-500/25'
               } disabled:opacity-40`}
             >
-              {post.hidden ? <Eye className="w-4 h-4 shrink-0" aria-hidden /> : <EyeOff className="w-4 h-4 shrink-0" aria-hidden />}
-              {post.hidden ? 'Show' : 'Hide'}
+              {post.hidden || waiting ? <Eye className="w-4 h-4 shrink-0" aria-hidden /> : <EyeOff className="w-4 h-4 shrink-0" aria-hidden />}
+              {post.hidden || waiting ? 'Show' : 'Hide'}
             </button>
             <button
               onClick={handleDelete}
@@ -225,7 +246,10 @@ function PostCard({ post, onRefresh, onDelete, onUpdate, canEditTags = false }: 
 /* Main Moderation                                                      */
 /* ------------------------------------------------------------------ */
 
-export default function Moderation() {
+export default function Moderation({ controls }: {
+  /** The event studio's own wall controls, shown under what is waiting. */
+  controls?: ReactNode;
+} = {}) {
   const { eventId, basePath, config } = useEvent();
   const studioBase = useStudioBase();
   const platform = studioBase.startsWith('/host/');
@@ -237,6 +261,16 @@ export default function Moderation() {
   /** The post read failed — distinct from an event with nothing to moderate. */
   const [loadFailed, setLoadFailed] = useState(false);
   const unsubRef = useRef<(() => void) | null>(null);
+  /** The read of unapproved photos failed: an unseen queue is not an empty one. */
+  const [waitingFailed, setWaitingFailed] = useState(false);
+  const checks = useHeldPhotos(eventId, platform);
+  const { refresh: refreshChecks, refreshSoon } = checks;
+  /** Photos the database confirmed are waiting for the host's own yes. Until it
+   *  has, an unapproved photo counts as being checked, so one that is about to
+   *  go up by itself never flashes past as a question. */
+  const [forHost, setForHost] = useState<ReadonlySet<string>>(new Set());
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -245,9 +279,38 @@ export default function Moderation() {
     const { rows, failed } = await fetchPostsResult(eventId, { includeHidden: true });
     setLoadFailed(failed);
     // Newest first
-    setPosts(rows.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+    setPosts(rows.sort(newestFirst));
     setLoading(false);
-  }, [eventId]);
+    if (platform) void refreshChecks();
+  }, [eventId, platform, refreshChecks]);
+
+  // Beside every read of the checks, read what is not approved: it finds photos
+  // the big list missed, and notices when the live connection has gone quiet.
+  const { reads, checking: checkingIds } = checks;
+  useEffect(() => {
+    if (!platform || loading || reads === 0) return;
+    let live = true;
+    void (async () => {
+      const rows = await fetchUnapprovedPosts(eventId);
+      if (!live) return;
+      setWaitingFailed(rows === null);
+      if (rows === null) return;
+      const now = new Map(rows.map((p) => [p.id, p]));
+      setForHost(new Set(rows.filter((p) => !checkingIds.has(p.id)).map((p) => p.id)));
+      const have = postsRef.current;
+      if (have.some((p) => !p.approved && !p.hidden && !now.has(p.id))) {
+        // Decided somewhere else and we were not told: read the list again.
+        const fresh = await fetchPostsResult(eventId, { includeHidden: true });
+        if (live && !fresh.failed) setPosts(fresh.rows.sort(newestFirst));
+        return;
+      }
+      const missing = rows.filter((p) => !have.some((x) => x.id === p.id));
+      if (missing.length > 0) setPosts((prev) => [...prev, ...missing.filter((p) => !prev.some((x) => x.id === p.id))].sort(newestFirst));
+    })();
+    return () => { live = false; };
+    // `reads` is the clock; the set it came with is the one to compare against.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reads, loading, platform, eventId]);
 
   // Realtime subscription
   useEffect(() => {
@@ -259,10 +322,13 @@ export default function Moderation() {
           if (prev.some((x) => x.id === p.id)) return prev;
           return [p, ...prev];
         });
+        if (platform && !p.approved && !p.hidden) refreshSoon(800);
       },
       onUpdate: (p) => {
         setConnected(true);
         setPosts((prev) => prev.map((x) => (x.id === p.id ? p : x)));
+        // The check just finished with it: held, or on to the host's own yes.
+        if (platform && !p.approved && !p.hidden) refreshSoon();
       },
       onDelete: (id) => {
         setConnected(true);
@@ -276,7 +342,7 @@ export default function Moderation() {
       clearTimeout(tid);
       unsub();
     };
-  }, [eventId, load]);
+  }, [eventId, load, platform, refreshSoon]);
 
   const handleUpdate = useCallback((p: Post) => {
     setPosts((prev) => prev.map((x) => (x.id === p.id ? p : x)));
@@ -286,7 +352,40 @@ export default function Moderation() {
     setPosts((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
-  const visible = posts.filter((p) => !p.hidden).length;
+  // ── Where every photo stands ──
+  const { held, checking } = checks;
+  const reasons = useMemo(() => new Map((held ?? []).map((h) => [h.post_id, h.reason])), [held]);
+  const open = useMemo(() => ({ held: new Set(reasons.keys()), checking }), [reasons, checking]);
+  const standing = (p: Post): Standing => {
+    const s = standingOf(p, open);
+    return platform && s === 'approval' && !forHost.has(p.id) ? 'checking' : s;
+  };
+  // Held photos come from their own read, so one the post list missed still shows.
+  const waiting: WaitingPhoto[] = platform ? [
+    ...(held ?? [])
+      .filter((h) => !posts.some((p) => p.id === h.post_id && (p.approved || p.hidden)))
+      .map((h) => ({
+        id: h.post_id, url: h.image_url, video: h.media_type === 'video', guest: h.guest_name, message: h.message,
+        createdAt: h.created_at, reason: heldReason(h.reason), veiled: true,
+      })),
+    ...posts.filter((p) => standing(p) === 'approval').map((p) => ({
+      id: p.id, url: p.image_url, video: p.media_type === 'video', guest: p.guest_name, message: p.message,
+      // Covered while the reasons are not known: it may be one the check held.
+      createdAt: p.created_at, reason: null, veiled: held === null,
+    })),
+  ] : [];
+  const checkingNow = platform ? posts.filter((p) => standing(p) === 'checking').length : 0;
+  const decide = useCallback(async (id: string, show: boolean) => {
+    // Held photos go through the check's own door, which records the decision.
+    const ok = reasons.has(id) ? await checks.decide(id, show)
+      : show ? await setPostApproved(eventId, id) : await setPostHidden(eventId, id, true);
+    if (ok) setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, ...(show ? { approved: true, hidden: false } : { hidden: true }) } : p)));
+    return ok;
+  }, [reasons, checks.decide, eventId]);
+  // What waits is in the tray above; the grid is everything else.
+  const grid = platform ? posts.filter((p) => !['held', 'approval'].includes(standing(p))) : posts;
+
+  const visible = posts.filter((p) => standing(p) === 'live').length;
   const hidden = posts.filter((p) => p.hidden).length;
   const videos = posts.filter((p) => p.media_type === 'video').length;
 
@@ -324,6 +423,17 @@ export default function Moderation() {
             </button>
           </div>
         </header>
+
+        {waitingFailed && !loadFailed && (
+          <div role="alert" className="glass rounded-2xl border border-amber-400/30 px-4 py-3 flex flex-wrap items-center gap-3">
+            <p className="font-sans text-[13px] text-amber-200/90 leading-relaxed">
+              We could not see which photos are waiting for you. There may be some.
+            </p>
+            <button onClick={load} className="min-h-11 rounded-full px-5 bg-white/[0.08] font-sans text-[13px] font-medium text-brand-fg">Try again</button>
+          </div>
+        )}
+        {platform && !loading && <WaitingTray photos={waiting} checking={checkingNow} onDecide={decide} magic={magic} />}
+        {controls}
 
         {/* Stats bar */}
         {!loading && posts.length > 0 && (
@@ -398,10 +508,11 @@ export default function Moderation() {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {posts.map((post) => (
+            {grid.map((post) => (
               <PostCard
                 key={post.id}
                 post={post}
+                standing={standing(post)}
                 onRefresh={load}
                 onUpdate={handleUpdate}
                 onDelete={handleDelete}

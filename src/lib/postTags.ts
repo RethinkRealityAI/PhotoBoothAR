@@ -175,6 +175,8 @@ interface Searchable {
   tags?: unknown;
   guest_name?: string | null;
   message?: string | null;
+  /** Photo AI's words for what is in the picture. Searched only when asked to (`things`). */
+  ai_tags?: unknown;
 }
 
 /** Everyone a photo names: its tagged people and whoever posted it. */
@@ -231,22 +233,94 @@ function wordPrefix(hay: string, needle: string): boolean {
   return hay.split(' ').some((w) => w.startsWith(needle));
 }
 
+/** A word as people may type it: "beach" and "beaches", "cherry" and "cherries", "leaf" and "leaves". */
+function wordForms(w: string): string[] {
+  if (w.length < 3) return [w];
+  const forms = [w];
+  // stored in the plural
+  if (/[^s]s$/.test(w)) forms.push(w.slice(0, -1));
+  if (/ies$/.test(w)) forms.push(`${w.slice(0, -3)}y`);
+  if (/ves$/.test(w)) forms.push(`${w.slice(0, -3)}f`);
+  // stored in the singular
+  if (/(?:s|x|z|ch|sh|o)$/.test(w)) forms.push(`${w}es`);
+  if (/[^aeiou]y$/.test(w)) forms.push(`${w.slice(0, -1)}ies`);
+  if (/[^f]fe?$/.test(w)) forms.push(`${w.replace(/fe?$/, '')}ves`);
+  forms.push(`${w}s`);
+  return forms;
+}
+
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'in', 'of', 'on', 'the', 'with']);
+
+/** The words of a query that say something ("sunset at the beach" → sunset, beach). */
+export function queryWords(key: string): string[] {
+  const all = key.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const telling = all.filter((w) => !SMALL_WORDS.has(w));
+  return telling.length > 0 ? telling : all;
+}
+
+/** Does a typed word name this thing? By word start, like names, in the singular or the plural. */
+export function thingMatches(thingKey: string, word: string): boolean {
+  return thingKey.split(' ').some((w) => wordForms(w).some((f) => f.startsWith(word)));
+}
+
+/** What the AI noted in a photo, as keys. */
+export function thingsIn(aiTags: unknown): string[] {
+  if (!Array.isArray(aiTags)) return [];
+  return [...new Set(aiTags.map((t) => (typeof t === 'string' ? tagKey(t) : '')).filter(Boolean))];
+}
+
+export interface SearchOptions {
+  /** Smart search is on for this event: plain words also find what the AI noted in the picture. */
+  things?: boolean;
+}
+
+/** What a photo is compared by. */
+interface SearchKeys { names: string[]; tags: string[]; message: string; things: string[] }
+
+function searchKeys(p: Searchable, opts: SearchOptions): SearchKeys {
+  return {
+    names: namesOn(p).map(tagKey),
+    tags: normalizeTags(p.tags).map(tagKey),
+    message: tagKey(p.message ?? ''),
+    things: opts.things === true ? thingsIn(p.ai_tags) : [],
+  };
+}
+
+/** 'own' = the guest's hashtags, names or message say it; 'thing' = only the picture does. */
+function hitKind(k: SearchKeys, q: SearchQuery): 'own' | 'thing' | null {
+  if (q.kind === 'none') return null;
+  const tagHit = (w: string) => k.tags.some((t) => t.startsWith(w.replace(/^#/, '')));
+  const nameHit = (w: string) => k.names.some((n) => wordPrefix(n, w));
+  if (q.kind === 'tag') return tagHit(q.key) ? 'own' : null;
+  if (q.kind === 'person') return nameHit(q.key) ? 'own' : null;
+  if (nameHit(q.key) || tagHit(q.key) || k.message.includes(q.key)) return 'own';
+  if (k.things.length === 0) return null;
+  // Every word counts, wherever it is said: "ada beach" is Ada's beach photos.
+  const words = queryWords(q.key);
+  const seen = (w: string) => k.things.some((t) => thingMatches(t, w));
+  return words.some(seen) && words.every((w) => seen(w) || nameHit(w) || tagHit(w)) ? 'thing' : null;
+}
+
 /**
  * The photos a query finds, in the wall's own order.
  *  - #tag: hashtags starting with it ("#after" finds #afterparty);
  *  - @name or plain words: a tagged name or the poster's name with a word
  *    starting with it ("tun" finds "Tunde Bello"); plain words also match
- *    hashtags and the photo's message.
+ *    hashtags and the photo's message;
+ *  - with smart search (`things`), plain words also find what is IN the
+ *    picture ("sun" finds a photo noted as sunset). Those come after the
+ *    photos whose guests said it themselves.
  */
-export function searchPosts<T extends Searchable>(posts: readonly T[], q: SearchQuery): T[] {
+export function searchPosts<T extends Searchable>(posts: readonly T[], q: SearchQuery, opts: SearchOptions = {}): T[] {
   if (q.kind === 'none') return [];
-  return posts.filter((p) => {
-    const tagHit = () => normalizeTags(p.tags).some((t) => tagKey(t).startsWith(q.key.replace(/^#/, '')));
-    const nameHit = () => namesOn(p).some((n) => wordPrefix(tagKey(n), q.key));
-    if (q.kind === 'tag') return tagHit();
-    if (q.kind === 'person') return nameHit();
-    return nameHit() || tagHit() || tagKey(p.message ?? '').includes(q.key);
-  });
+  const own: T[] = [];
+  const seen: T[] = [];
+  for (const p of posts) {
+    const hit = hitKind(searchKeys(p, opts), q);
+    if (hit === 'own') own.push(p);
+    else if (hit === 'thing') seen.push(p);
+  }
+  return [...own, ...seen];
 }
 
 /** How many photos name this person (equal or first-name match). */
@@ -260,6 +334,25 @@ export interface SearchSuggestions {
   you: (TagCount & { label: string }) | null;
   tags: TagCount[];
   people: TagCount[];
+  /** Things in the pictures ("beach"), smart search only: plain words, never a guest's hashtag. */
+  things: TagCount[];
+}
+
+/**
+ * The things most photos show, each counted as the photos searching for it
+ * finds (so the number on a chip is the number a tap gives).
+ */
+function thingCounts(posts: readonly Searchable[], needle: string, limit: number): TagCount[] {
+  const keys = posts.map((p) => searchKeys(p, { things: true }));
+  const noted = new Map<string, number>();
+  for (const k of keys) for (const t of k.things) noted.set(t, (noted.get(t) ?? 0) + 1);
+  const words = queryWords(needle);
+  return [...noted]
+    .filter(([t]) => words.every((w) => thingMatches(t, w)))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([key]) => ({ label: key, key, count: keys.filter((k) => hitKind(k, { kind: 'text', key, label: key }) !== null).length }))
+    .sort(byCount);
 }
 
 /**
@@ -269,7 +362,7 @@ export interface SearchSuggestions {
  */
 export function searchSuggestions<T extends Searchable>(
   posts: readonly T[],
-  opts: { query?: string; viewerNames?: readonly string[]; limit?: number } = {},
+  opts: { query?: string; viewerNames?: readonly string[]; limit?: number } & SearchOptions = {},
 ): SearchSuggestions {
   const limit = opts.limit ?? 6;
   const stats = tagStats(posts);
@@ -293,6 +386,7 @@ export function searchSuggestions<T extends Searchable>(
     you,
     tags: stats.tags.filter(tagMatch).slice(0, limit),
     people: stats.people.filter(personMatch).filter(notYou).slice(0, limit),
+    things: opts.things === true && (q.kind === 'text' || q.kind === 'none') ? thingCounts(posts, needle, limit) : [],
   };
 }
 

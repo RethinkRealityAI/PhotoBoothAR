@@ -351,6 +351,8 @@ export interface Post {
   people?: string[] | null;
   /** Hashtags WITHOUT '#', case as typed (migration 061). */
   tags?: string[] | null;
+  /** Photo AI's search words for what is in the picture (migration 068). Never shown as the guest's own. */
+  ai_tags?: string[] | null;
 }
 
 /**

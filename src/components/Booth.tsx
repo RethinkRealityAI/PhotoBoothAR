@@ -102,6 +102,12 @@ import SendOff from './booth/SendOff';
 import SendFailed from './booth/SendFailed';
 import PinTray from './booth/PinTray';
 import { useMapPlace } from './booth/useMapPlace';
+import { lookAtPhoto, type SentPhoto } from './booth/useLandings';
+import { usePhotoAi } from '../lib/photoAi/client';
+import { isPrivateTry } from '../lib/privateTry';
+import { anyPhotoAi } from '../lib/photoAi/spec';
+import { waitsForCheck } from '../lib/photoAi/landing';
+import { placeLine } from '../lib/photoAi/captionIdeas';
 import { pinQueue, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
@@ -150,7 +156,7 @@ import {
 } from '../lib/studio/triggers';
 import { makeBeamSpec } from '../lib/studio/beam';
 import { emitFx } from '../lib/studio/fxBus';
-import { submitPostDetailed, getStudioSettings } from '../lib/db';
+import { submitPostDetailed, getStudioSettings, type SubmitPostResult } from '../lib/db';
 import { DEFAULT_STUDIO_SETTINGS, HEAD_SCALE_MIN, HEAD_SCALE_MAX, type StudioSettings } from '../lib/studio/occluder';
 import {
   savePhoto, addCompletedChallenge, getCompletedChallenges, setGuestName, getGuestName, hasSkippedGuestName, skipGuestName, rememberTaggedNames,
@@ -938,7 +944,15 @@ export default function Booth() {
   // The photo is sent and pinned in the background (lib/pinQueue) while the
   // camera is already live again; nothing here leaves the booth.
   const toMap = source === 'db' && eventConfig.mapOnly === true;
-  const mapPlace = useMapPlace(toMap, frameExp?.name ?? null, phase);
+  // Photo AI (lib/photoAi): caption ideas, and the look before a photo shows.
+  // Never on a coded event or in the private demo, whose photos stay on the phone.
+  const photoAi = usePhotoAi(source === 'db' && !isPrivateTry(eventId) ? eventId : '');
+  const photoAiOn = anyPhotoAi(photoAi);
+  /** The post the Sent screen follows until it is up. */
+  const [checkingPost, setCheckingPost] = useState<SentPhoto | null>(null);
+  // A map event that also has a wall asks for the place later, but knowing it
+  // now (the Frame's sight, the last pin) makes the captions about it.
+  const mapPlace = useMapPlace(toMap || (photoAiOn && eventConfig.mapEnabled === true), frameExp?.name ?? null, phase);
   /** The place sheet: 'choose' only changes the place, 'send' also sends. */
   const [placeSheet, setPlaceSheet] = useState<{ then: null | (() => void) } | null>(null);
   const placeForSendRef = useRef(mapPlace);
@@ -2804,6 +2818,7 @@ export default function Booth() {
         height: isVideo ? PREVIEW_H : CAPTURE_H,
         // Photo tags (platform review panel only; absent = none).
         ...(tagging ? { people: tagging.people, tags: tagging.tags } : {}),
+        ...(photoAiOn ? { place: placeLine(placeForSendRef.current.place) } : {}),
       });
 
       /** What this device keeps of a post that is in. */
@@ -2833,7 +2848,7 @@ export default function Booth() {
           isVideo,
           timeoutMs: sendTimeoutFor(blob),
           send: async (): Promise<SendOutcome> => {
-            const { post, error, deleteToken } = await submit();
+            const { post, error, deleteToken, checking } = await submit();
             if (!post) {
               track(...postSendFailed(error ?? 'unknown', funnelMedia));
               return { ok: false, error: error ?? 'network' };
@@ -2843,9 +2858,10 @@ export default function Booth() {
             if (taggedChallenge) addCompletedChallenge(eventId, taggedChallenge.id);
             // No token = this phone cannot prove the photo is its own.
             return deleteToken
-              ? { ok: true, postId: post.id, token: deleteToken, pendingApproval: post.approved === false }
+              ? { ok: true, postId: post.id, token: deleteToken, pendingApproval: post.approved === false, checking: waitsForCheck(checking, photoAi) }
               : { ok: false, error: 'not_yours' };
           },
+          look: (sentPost) => lookAtPhoto(sentPost.id, sentPost.token),
           pin: async (sentPost, where): Promise<PinOutcome> => {
             const { pinPost } = await import('../wanderwall/mapData');
             const res = await pinPost(sentPost, where);
@@ -2871,7 +2887,7 @@ export default function Booth() {
 
       // Bounded wait: a stalled upload resolves as a 'network' failure (the
       // honest SendFailed screen with Retry) instead of "Beaming…" forever.
-      const { post, error, deleteToken } = await withTimeout(
+      const { post, error, deleteToken, checking } = await withTimeout<SubmitPostResult>(
         submit(),
         sendTimeoutFor(blob),
         { post: null, error: 'network' },
@@ -2891,6 +2907,7 @@ export default function Booth() {
       // success screen must say "sent for review", not promise the wall.
       setPendingApproval(post.approved === false);
       setSentPostId(post.id);
+      setCheckingPost(waitsForCheck(checking, photoAi) ? { id: post.id, token: deleteToken ?? null } : null);
 
       keep(post, deleteToken);
       // Remember the name (so challenge mode doesn't re-ask) + mark the
@@ -2904,7 +2921,7 @@ export default function Booth() {
 
       setPhase('success');
     },
-    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId, source, toMap, eventConfig.copy.filePrefix],
+    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId, source, toMap, eventConfig.copy.filePrefix, photoAi, photoAiOn],
   );
 
   const handleSend = useCallback(
@@ -4214,6 +4231,8 @@ export default function Booth() {
             onChange: () => setPlaceSheet({ then: null }),
             onAskThen: (send) => setPlaceSheet({ then: send }),
           } : undefined}
+          photoAi={photoAi}
+          takenAt={photoAi.captions ? placeLine(mapPlace.place) : ''}
         />
       )}
       {placeSheet && phase === 'review' && capturedDataUrl && (
@@ -4348,6 +4367,7 @@ export default function Booth() {
           blob={capturedMediaTypeRef.current === 'video' ? capturedBlobRef : null}
           postId={sentPostId}
           placeHint={frameExp?.name ?? null}
+          checking={checkingPost}
         />
       )}
 

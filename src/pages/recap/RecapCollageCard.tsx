@@ -63,7 +63,8 @@ export default function RecapCollageCard({
   onPhase,
 }: {
   ref?: Ref<CollageHandle>;
-  /** The album, newest first. Clips are filtered out here, not by the caller. */
+  /** The album: its highlights first when it has them, then newest first. Clips
+   *  are filtered out here, not by the caller. */
   photos: readonly Post[];
   /** This device's own post ids — they are placed first and never cut. */
   ownIds: ReadonlySet<string>;

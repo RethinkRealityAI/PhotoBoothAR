@@ -9,18 +9,21 @@
  * ("That's you", when we know their name and photos name them), then the most
  * used hashtags and the most tagged people, each with a count. Typing narrows
  * the chips and shows the matching photos as a grid; a tap opens the wall's
- * own lightbox on top. Every rule is lib/postTags (tested); this is only UI.
+ * own lightbox on top. With smart search on (Photo AI), plain words also find
+ * what is in a picture, and those things get chips of their own, without a '#'.
+ * Every rule is lib/postTags (tested); this is only UI.
  *
  * A dialog (useDialog → aria-modal), so the wall's keyboard paging stands down
  * while it is open, and Escape closes it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Download, Hash, Search, Sparkles, UserRound, X, Play } from 'lucide-react';
+import { Download, Hash, Image as ImageIcon, Search, Sparkles, UserRound, X, Play } from 'lucide-react';
 import type { Post } from '../../types';
 import { useDialog } from '../../lib/useDialog';
 import { haptic } from '../../lib/haptics';
 import { parseSearch, searchPosts, searchSuggestions, type TagCount } from '../../lib/postTags';
+import { usePhotoAi } from '../../lib/photoAi/client';
 import { BeamyNote, MagicScope, themeMagic } from '../magic/Magic';
 import { useEvent } from '../../events/EventContext';
 
@@ -39,7 +42,8 @@ interface Props {
 }
 
 export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPost, onClose, onSaveResults }: Props) {
-  const { config } = useEvent();
+  const { config, eventId } = useEvent();
+  const things = usePhotoAi(eventId).search;
   const reduced = useReducedMotion() ?? false;
   const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Search the wall');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,12 +53,12 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
 
   const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
   const q = useMemo(() => parseSearch(query), [query]);
-  const results = useMemo(() => searchPosts(posts, q), [posts, q]);
+  const results = useMemo(() => searchPosts(posts, q, { things }), [posts, q, things]);
   const chips = useMemo(
-    () => searchSuggestions(posts, { query, viewerNames, limit: query.trim() === '' ? 8 : 6 }),
-    [posts, query, viewerNames],
+    () => searchSuggestions(posts, { query, viewerNames, limit: query.trim() === '' ? 8 : 6, things }),
+    [posts, query, viewerNames, things],
   );
-  const nothingTagged = chips.you === null && chips.tags.length === 0 && chips.people.length === 0 && query.trim() === '';
+  const nothingTagged = chips.you === null && chips.tags.length === 0 && chips.people.length === 0 && chips.things.length === 0 && query.trim() === '';
 
   const pick = (value: string) => {
     haptic('select');
@@ -66,20 +70,25 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
     ? {}
     : { initial: { opacity: 0, y: 8, scale: 0.94 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: { delay: 0.03 * i, duration: 0.28, ease: [0.22, 1, 0.36, 1] as const } });
 
-  const chip = (c: TagCount, kind: 'tag' | 'person', i: number) => (
+  const Icon = { tag: Hash, person: UserRound, thing: ImageIcon };
+  const typed = { tag: '#', person: '@', thing: '' };
+  const chip = (c: TagCount, kind: 'tag' | 'person' | 'thing', i: number) => {
+    const Mark = Icon[kind];
+    return (
     <motion.button
       key={`${kind}:${c.key}`}
       type="button"
       {...stagger(i)}
-      onClick={() => pick(kind === 'tag' ? `#${c.label}` : `@${c.label}`)}
+      onClick={() => pick(`${typed[kind]}${c.label}`)}
       className="wall-tab wall-glass pressable inline-flex items-center gap-1.5 rounded-full pl-3 pr-2 min-h-11 font-sans font-medium text-champagne hover:text-ivory transition-colors"
       style={px(14)}
     >
-      {kind === 'tag' ? <Hash className="h-4 w-4 opacity-80" aria-hidden /> : <UserRound className="h-4 w-4 opacity-80" aria-hidden />}
+      <Mark className="h-4 w-4 opacity-80" aria-hidden />
       <span className="max-w-[16ch] truncate">{c.label}</span>
       <span className="rounded-full bg-white/10 px-2 py-0.5 tabular-nums text-champagne/80" style={px(12)}>{c.count}</span>
     </motion.button>
-  );
+    );
+  };
 
   return (
     <motion.div
@@ -98,7 +107,7 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
         >
           {/* Search box */}
           <div className="flex items-center gap-2">
-            <label className="wall-glass flex flex-1 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12">
+            <label className="wall-glass flex flex-1 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12 focus-within:ring-2 focus-within:ring-[color:var(--color-accent)]">
               <Search className="h-5 w-5 shrink-0 text-[color:var(--color-accent)]" aria-hidden />
               <input
                 ref={inputRef}
@@ -106,10 +115,12 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
                 enterKeyHint="search"
                 autoComplete="off"
                 autoCapitalize="off"
+                // The pill wears the focus ring: the site-wide one draws a box inside it.
+                style={{ outline: 'none' }}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search #hashtags or names"
-                aria-label="Search the wall by hashtag or name"
+                placeholder={things ? 'Try beach, cake or a name' : 'Search #hashtags or names'}
+                aria-label={things ? 'Search the wall by what is in a photo, a hashtag or a name' : 'Search the wall by hashtag or name'}
                 className="flex-1 min-w-0 bg-transparent font-sans text-[16px] text-ivory placeholder-champagne/50 outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               {query !== '' && (
@@ -185,6 +196,15 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
                   </section>
                 )}
 
+                {chips.things.length > 0 && (
+                  <section className="mb-4" aria-label="Things in the photos">
+                    <h3 className="mb-2 font-label uppercase tracking-wide text-champagne/65" style={px(12)}>In the photos</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {chips.things.map((c, i) => chip(c, 'thing', chips.tags.length + chips.people.length + i + 1))}
+                    </div>
+                  </section>
+                )}
+
                 {/* Results */}
                 {q.kind !== 'none' && (
                   <section aria-live="polite" aria-label="Photos found">
@@ -206,7 +226,7 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
                     </div>
                     {results.length === 0 ? (
                       <p className="font-sans text-champagne/70" style={px(14)}>
-                        Nothing matches “{q.label}” yet. Try another name or hashtag above.
+                        Nothing matches “{q.label}” yet. {things ? 'Try another word, a name or a hashtag.' : 'Try another name or hashtag above.'}
                       </p>
                     ) : (
                       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">

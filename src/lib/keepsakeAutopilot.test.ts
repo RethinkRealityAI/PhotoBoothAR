@@ -13,6 +13,7 @@ import {
   filmPaths,
   isKeepsakeDue,
   keepsakeDueAt,
+  pickFilmHighlights,
   pickFilmPhotos,
   workerAuthorized,
   FILM_COPY_MAX,
@@ -243,6 +244,27 @@ describe('film choice mirrors keepsakeSettings', () => {
       const s = normalizeKeepsakeSettings(raw);
       expect(filmChoice(raw)).toEqual({ theme: s.theme, music: s.music });
     }
+  });
+});
+
+describe('pickFilmHighlights', () => {
+  const stills = Array.from({ length: 20 }, (_, i) => post(i + 1));
+  const rows = (...n: number[]) => n.map((i) => ({ post_id: post(i).id, pinned: false }));
+
+  it('takes the best six and plays them in the order of the night', () => {
+    const out = pickFilmHighlights(stills, rows(17, 3, 9, 12, 5, 8, 1, 2));
+    expect(out).toEqual([3, 5, 8, 9, 12, 17].map((i) => post(i)));
+  });
+  it('uses four or five highlights as they are rather than padding with lesser shots', () => {
+    expect(pickFilmHighlights(stills, rows(9, 2, 14, 6))).toEqual([2, 6, 9, 14].map((i) => post(i)));
+  });
+  it('is exactly the old choice when there are too few, none, or no readable answer', () => {
+    const before = pickFilmPhotos(stills);
+    const bad: unknown[] = [null, undefined, 'x', {}, [], [null, 7, {}], rows(1, 2, 3), rows(1, 1, 1, 1), rows(1, 2, 3, 99)];
+    for (const r of bad) expect(pickFilmHighlights(stills, r)).toEqual(before);
+  });
+  it('skips highlights that are not stills of this event and still fills six', () => {
+    expect(pickFilmHighlights(stills, rows(98, 99, 1, 2, 3, 4, 5, 6, 7))).toHaveLength(FILM_MAX_PHOTOS);
   });
 });
 
