@@ -43,6 +43,21 @@ records the decision (same trigger); that is the false alarm rate.
 - Guest words go to the model only inside `fenced()`.
 - Old photos are not looked at: those guests were never told.
 
+## Highlights
+
+`event_highlights(slug)` picks and orders (best first, the host's own on top).
+Everything else is `src/lib/photoAi/highlights.ts` (at least 4 to show, at most
+16) and `highlightLayout.ts` (where each photo goes, own proportions, tested).
+
+- The album `/r/<slug>`: `RecapHighlights`, and the hero, the opening and the
+  collage take their photos from `leadWithHighlights`. No highlights = the same
+  array as before, so nothing changes. The album never waits more than 2.5 s.
+- The host: Share & Print, `keepsake/HighlightsEditor.tsx`. Picks live in
+  `app_settings` `highlights`; if they could not be READ, nothing can be saved.
+- The next-day film: `pickFilmHighlights` in `send-keepsakes/autopilot.ts`; fewer
+  than 4 stills = the old spread across the night. The collage in a hand-sent
+  keepsake email leads with highlights too.
+
 ## Files
 
 - `supabase/functions/photo-ai/`: `index.ts`, and pure `prompt.ts`, `story.ts`,

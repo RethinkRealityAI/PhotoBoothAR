@@ -32,6 +32,8 @@ import { ArrowRight, Check, RotateCcw, Share2 } from 'lucide-react';
 import type { Post } from '../../types';
 import { loadEventConfig, type EventLoad, type RuntimeEvent } from '../../events/runtime';
 import { fetchEventFilm, fetchPostsResult } from '../../lib/db';
+import { fetchHighlights } from '../../lib/photoAi/client';
+import { HIGHLIGHTS_MAX, albumHighlights, leadWithHighlights } from '../../lib/photoAi/highlights';
 import { getSavedPhotos } from '../../lib/session';
 import { recapAccess, recapCountLine, recapCounts, stillPhotos } from '../../lib/eventRecap';
 import { keepsakeTheme, normalizeKeepsakeSettings } from '../../lib/keepsakeSettings';
@@ -49,6 +51,7 @@ import { copyText } from '../../lib/clipboard';
 import FetchFailed from '../../components/ui/FetchFailed';
 import RecapHero from './RecapHero';
 import RecapAlbum from './RecapAlbum';
+import RecapHighlights from './RecapHighlights';
 import RecapIntro from './RecapIntro';
 import RecapReveal, { hasWebGL, type RevealEnd } from './RecapReveal';
 import type { HeroLanding } from './BeamReveal';
@@ -64,6 +67,16 @@ const REPLAY_MIN_POSTS = 3;
 
 /** Same bound, same reason, as EVENT_LOAD_DEADLINE_MS in EventContext. */
 const RECAP_LOAD_DEADLINE_MS = 10_000;
+
+/** The highlights may never hold the album up: past this it opens without them. */
+const HIGHLIGHTS_WAIT_MS = 2500;
+
+/** The ids of the event's best shots, best first. Off, none, slow or broken = none. */
+async function highlightIds(slug: string): Promise<string[]> {
+  const late = new Promise<null>((resolve) => { setTimeout(() => resolve(null), HIGHLIGHTS_WAIT_MS); });
+  const found = await Promise.race([fetchHighlights(slug, HIGHLIGHTS_MAX), late]).catch(() => null);
+  return (found ?? []).map((h) => h.postId);
+}
 
 /**
  * Reveal `[data-reveal]` sections as they come into view.
@@ -126,6 +139,8 @@ type LoadState =
       event: RuntimeEvent;
       posts: Post[];
       postsFailed: boolean;
+      /** The event's best shots, best first (lib/photoAi). Empty = the album as it always was. */
+      highlights: string[];
       /** The next-day keepsake film (migration 050); null = none, for any reason. */
       film: { filmUrl: string; posterUrl: string } | null;
     };
@@ -200,14 +215,15 @@ export default function EventRecap() {
         // rather than pretending the night had no photos in it.
         // The film is read beside the album and can only ever add a block:
         // a failed read is the same as no film.
-        const [posts, film] = await Promise.all([
+        const [posts, film, highlights] = await Promise.all([
           fetchPostsResult(event.eventId).catch(() => ({ rows: [], failed: true })),
           fetchEventFilm(event.eventId).catch(() => null),
+          highlightIds(event.eventId),
         ]);
         if (!alive) return;
         settled = true;
         clearTimeout(deadline);
-        setState({ phase: 'ready', event, posts: posts.rows, postsFailed: posts.failed, film });
+        setState({ phase: 'ready', event, posts: posts.rows, postsFailed: posts.failed, highlights, film });
       });
 
     return () => { alive = false; clearTimeout(deadline); };
@@ -233,6 +249,9 @@ export default function EventRecap() {
   const posts = ready?.posts ?? [];
   const ownPhotos = useMemo(() => posts.filter((p) => savedIds.has(p.id)), [posts, savedIds]);
   const counts = useMemo(() => recapCounts(posts), [posts]);
+  const highlights = useMemo(() => (ready === null ? [] : albumHighlights(ready.posts, ready.highlights)), [ready]);
+  /** The album with its best shots first: what the hero, the opening and the collage are made of. */
+  const best = useMemo(() => leadWithHighlights(posts, highlights), [posts, highlights]);
 
   // The host's keepsake look. TOTAL: a missing, junk or newer-build config
   // renders exactly the Beamwall defaults, because the link is already mailed.
@@ -461,7 +480,7 @@ export default function EventRecap() {
           eyebrow={eyebrow}
           eventDate={event.startsAt ?? null}
           line={sealedLine(counts.moments)}
-          posts={posts}
+          posts={best}
           theme={theme}
           reducedMotion={reduceNow}
           measure={measureHero}
@@ -483,7 +502,7 @@ export default function EventRecap() {
           eyebrow={eyebrow}
           title={copy.fullName}
           countLine={countLine}
-          photos={posts}
+          photos={best}
           reducedMotion={reducedMotion}
           play={introLifted && !heroLanded}
           actions={
@@ -496,11 +515,23 @@ export default function EventRecap() {
 
         {settings.beamy && <RecapBeamyCard greeting={greeting} />}
 
+        {highlights.length > 0 && (
+          <RecapHighlights
+            photos={highlights}
+            title={copy.fullName}
+            filePrefix={copy.filePrefix}
+            magic={themeMagic(event.config.theme, [theme.palette.accent, theme.palette.glow])}
+            play={introLifted}
+            reducedMotion={reduceNow}
+          />
+        )}
+
         {choices.length > 0 && (
           <RecapTakeHome
             choices={choices}
             film={state.film}
             photos={posts}
+            best={best}
             ownIds={savedIds}
             title={copy.fullName}
             subtitle={countLine}
