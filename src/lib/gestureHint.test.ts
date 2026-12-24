@@ -29,6 +29,10 @@ describe('gestureNudge', () => {
   it('names one gesture and keeps the result a surprise', () => {
     expect(gestureNudge(coach, known())).toEqual({ source: 'smile', glyph: '😄', text: 'Smile big for a surprise' });
   });
+  it('says what raising the eyebrows does when it changes the Frame', () => {
+    const brow = gestureCoachFor([{ id: 'n', source: 'browRaise', action: { type: 'nextFrame' } }]);
+    expect(gestureNudge(brow, known())?.text).toBe('Raise your eyebrows to change Frame');
+  });
   it('moves on to a gesture the guest does not know, then goes quiet', () => {
     expect(gestureNudge(coach, known('smile'))?.source).toBe('wink');
     expect(gestureNudge(coach, known('smile', 'wink'))).toBeNull();

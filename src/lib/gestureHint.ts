@@ -14,7 +14,7 @@
  *    gesture per visit;
  *  - the card opens only when the guest taps the button (or the nudge).
  */
-import type { CoachStep, GestureCoach } from './gestureCoach';
+import { coachResult, type CoachStep, type GestureCoach } from './gestureCoach';
 import type { TriggerSource } from './studio/triggers';
 
 type KV = Pick<Storage, 'getItem' | 'setItem'>;
@@ -60,11 +60,14 @@ export interface GestureNudge {
 /**
  * The nudge for the Look that is on: its first gesture this guest has not been
  * nudged about (or done) yet, or null when they know them all. Keeps the
- * result a surprise; the card names it.
+ * result a surprise; the card names it. Changing Frame is a control, not a
+ * surprise, so that one says what it does.
  */
 export function gestureNudge(coach: GestureCoach | null, known: ReadonlySet<TriggerSource>): GestureNudge | null {
   const step: CoachStep | undefined = coach?.steps.find((s) => !known.has(s.source));
-  return step ? { source: step.source, glyph: step.glyph, text: `${step.doThis} for a surprise` } : null;
+  if (!step) return null;
+  const why = step.result === coachResult({ type: 'nextFrame' }) ? 'to change Frame' : 'for a surprise';
+  return { source: step.source, glyph: step.glyph, text: `${step.doThis} ${why}` };
 }
 
 /** Did this change of Looks bring in a Look that reacts? (Taking one off does not count.) */

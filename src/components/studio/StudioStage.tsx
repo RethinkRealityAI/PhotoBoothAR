@@ -383,6 +383,10 @@ export default function StudioStage({
       }
       return;
     }
+    if (a.type === 'nextFrame') {
+      showToast(`${label} → next Frame (in the booth)`);
+      return;
+    }
     if (a.type === 'filterPulse') {
       if (mode === 'preview') startPulse(a.shaderId, a.durationMs);
       else showToast(`${label} → filter pulse`);

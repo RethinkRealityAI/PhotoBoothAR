@@ -80,6 +80,7 @@ const TRIGGER_ACTION_TYPES: Record<TriggerAction['type'], true> = {
   filterPulse: true,
   beam: true,
   animate: true,
+  nextFrame: true,
 };
 
 /** Highest tier PLUS the Studio add-on (granted per org, on no plan), so every

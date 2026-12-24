@@ -58,6 +58,12 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }
 
+/** The picture a Paint button wears when its look has none of its own: the design
+ *  on our stand-in guest (scripts/paint-thumbs). Null when there is no design. */
+export function paintThumbUrl(design: unknown): string | null {
+  return typeof design === 'string' && design !== 'none' && DESIGN_ID.test(design) ? `/paint-thumbs/${design}.webp` : null;
+}
+
 /** A colour string → normalized lowercase `#rrggbb`, or null. */
 export function normalizeHex(input: unknown): string | null {
   if (typeof input !== 'string') return null;

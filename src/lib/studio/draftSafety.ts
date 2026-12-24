@@ -277,6 +277,8 @@ function triggersOf(v: unknown): TriggerConfig[] {
       out.push({ id, source: source as TriggerConfig['source'], action: { type: 'burst', style: action.style as never } });
     } else if (action.type === 'reveal' && typeof action.objectId === 'string') {
       out.push({ id, source: source as TriggerConfig['source'], action: { type: 'reveal', objectId: action.objectId } });
+    } else if (action.type === 'nextFrame') {
+      out.push({ id, source: source as TriggerConfig['source'], action: { type: 'nextFrame' } });
     } else if (action.type === 'filterPulse') {
       out.push({
         id,

@@ -18,8 +18,9 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { BurstStyle } from '../../lib/studio/triggers';
-import { FX_W as W, FX_H as H, addParticles, burstParticles, stepParticles, type FxParticle } from '../../lib/burstFx';
-import { drawBurst } from './burstDraw';
+import { FX_W as W, FX_H as H, addParticles, burstParticles, followMouth, stepParticles, type FxAnchor, type FxParticle } from '../../lib/burstFx';
+import { drawBurst, preloadBurstArt, warmBurstArt } from './burstDraw';
+import { DEFAULT_FX_PALETTE } from '../../lib/fxSprites';
 
 export interface TriggerEffectsHandle {
   /** Spawn a burst of the given style (no-op if the canvas isn't ready). */
@@ -28,10 +29,36 @@ export interface TriggerEffectsHandle {
   readonly canvas: HTMLCanvasElement | null;
 }
 
-const TriggerEffects = forwardRef<TriggerEffectsHandle, { className?: string }>(function TriggerEffects(
-  { className },
+/** Bursts whose pieces are on the festive sheet, so other events never fetch it. */
+const FESTIVE: ReadonlySet<BurstStyle> = new Set<BurstStyle>(['gifts', 'candyCanes', 'bells']);
+
+interface Props {
+  className?: string;
+  /** The styles this surface may fire: their art is fetched before the first gesture. */
+  styles?: readonly BurstStyle[];
+  /** 'r,g,b' foil colours (lib/fxSprites fxPalette of the event's accents). */
+  palette?: readonly string[];
+  /** Where the guest's mouth is right now (null = no face): kisses and fire start there. */
+  mouth?: () => FxAnchor | null;
+}
+
+const TriggerEffects = forwardRef<TriggerEffectsHandle, Props>(function TriggerEffects(
+  { className, styles, palette = DEFAULT_FX_PALETTE, mouth },
   ref,
 ) {
+  const paletteRef = useRef(palette);
+  const mouthRef = useRef(mouth);
+  useEffect(() => { paletteRef.current = palette; mouthRef.current = mouth; });
+  const festive = styles?.some((s) => FESTIVE.has(s)) === true;
+  useEffect(() => {
+    let alive = true;
+    // After the camera and the tracker have had their turn on the network.
+    const t = window.setTimeout(() => {
+      void preloadBurstArt(festive).then(() => { if (alive) warmBurstArt(paletteRef.current); });
+    }, 1200);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [festive]);
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particlesRef = useRef<FxParticle[]>([]);
   const rafRef = useRef<number>(0);
@@ -44,13 +71,19 @@ const TriggerEffects = forwardRef<TriggerEffectsHandle, { className?: string }>(
   const tick = (now: number) => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) { runningRef.current = false; return; }
-    const dt = Math.min(Math.max((now - lastRef.current) / 1000, 0.001), 0.05);
+    // A phone drawing 8 pictures a second still sees a burst last as long as it
+    // was meant to: the time is made up in short steps, so nothing jumps.
+    const elapsed = Math.min(Math.max((now - lastRef.current) / 1000, 0.001), 0.25);
     lastRef.current = now;
-    clockRef.current += dt;
+    clockRef.current += elapsed;
 
     const list = particlesRef.current;
-    const born = stepParticles(list, dt, Math.random);
-    if (born.length > 0) addParticles(list, born);
+    if (mouthRef.current && list.some((p) => p.kind === 'jet')) followMouth(list, mouthRef.current());
+    const steps = Math.ceil(elapsed / 0.05);
+    for (let i = 0; i < steps; i++) {
+      const born = stepParticles(list, elapsed / steps, Math.random);
+      if (born.length > 0) addParticles(list, born);
+    }
 
     draw(ctx);
 
@@ -72,7 +105,8 @@ const TriggerEffects = forwardRef<TriggerEffectsHandle, { className?: string }>(
   useImperativeHandle(ref, () => ({
     fire(style: BurstStyle) {
       if (!canvasRef.current) return;
-      addParticles(particlesRef.current, burstParticles(style, Math.random));
+      void preloadBurstArt(FESTIVE.has(style));
+      addParticles(particlesRef.current, burstParticles(style, Math.random, { palette: paletteRef.current, mouth: mouthRef.current?.() ?? null }));
       start();
     },
     get canvas() { return canvasRef.current; },

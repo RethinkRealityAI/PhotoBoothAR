@@ -71,8 +71,12 @@ import { TimerControl } from './booth/BoothCaptureControls';
 import {
   buildDeck, initialCategory, initialCategoryWhenReady, type DeckCategory, type DeckSelection,
 } from '../lib/boothDeck';
-import { isPaintLook } from '../lib/lookStrip';
+import { buildLookStrip, isPaintLook } from '../lib/lookStrip';
+import { NEXT_FRAME_GAP_MS, nextFrame } from '../lib/nextFrame';
+import { fxPalette } from '../lib/fxSprites';
+import { mouthAnchor } from '../lib/faceFx';
 import { mergePaintLayers } from '../lib/paintSlot';
+import { paintTriggers } from '../lib/facePaint/reactions';
 import {
   isPortalArId, isPortalLook, isSceneLook, portalWorldOf, sceneExperiences, sceneOf, PORTAL_PREFIX, SCENE_PREFIX, type SceneWorld,
 } from '../lib/scenes/sceneSpec';
@@ -114,7 +118,7 @@ import LightingTuner from './booth/LightingTuner';
 import { getHandTrackerError, initializeHandLandmarker } from '../lib/handTracking';
 import { fitStageBox, fillStageBox, stageBleed, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
 import ReportIssueButton from './support/ReportIssueButton';
-import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate } from '../lib/faceRig';
+import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate, getLatestHeadPose } from '../lib/faceRig';
 import { detectHandsNow, getLatestHandFrame, resetHandRig } from '../lib/handRig';
 import { GUEST_HAND_TRACKING, isHandAnchorId } from '../lib/handPose';
 import { isHandOnlyLook } from '../lib/studio/sceneFamilies';
@@ -128,7 +132,9 @@ import {
   isLayerVisible,
   resolvePulseShader,
   pulseRestoreValue,
+  parseTriggers,
   shouldRunTriggers,
+  withEventTriggers,
   type AnimatePreset,
   type TriggerConfig,
   type TriggerEvent,
@@ -1648,21 +1654,22 @@ export default function Booth() {
   // id; a composite sets attachExp === frameExp, so parse it once (single-source
   // scenes stay byte-identical — the one experience is the only one parsed).
   // Event-wide power-ups (setup wizard) ride after the filter's own triggers,
-  // so a filter that already maps the same gesture keeps its own action
-  // (collectTriggers dedupes by id; power-up ids are prefixed). Absent on
-  // every event that never set them → the list below is unchanged.
+  // so a filter that already maps the same gesture keeps its own action and
+  // the event's answer to that gesture steps aside (withEventTriggers). Absent
+  // on every event that never set them → the list below is unchanged.
   const eventPowerUps = eventConfig.powerUps;
+  // A living paint's own gesture (lib/facePaint/reactions.ts): the burst that
+  // goes off as its second coat spreads. A Look that already uses the gesture
+  // keeps its own burst; the coat spreads either way.
+  const paintOwn = useMemo<TriggerConfig[]>(
+    () => (source !== 'db' ? [] : paintTriggers([attachExp, paintExp].flatMap((e) => (e?.config?.layers ?? []).filter((l) => l.hidden !== true).map((l) => (l.facePaint as { design?: string } | undefined)?.design)))),
+    [source, attachExp, paintExp],
+  );
   const allTriggers = useMemo<TriggerConfig[]>(
     () => (source !== 'db'
       ? []
-      : collectTriggers([
-        attachExp,
-        frameExp,
-        effectExp,
-        paintExp,
-        eventPowerUps ? { id: 'event:powerUps', config: { triggers: eventPowerUps } } : null,
-      ])),
-    [source, attachExp, frameExp, effectExp, paintExp, eventPowerUps],
+      : withEventTriggers(withEventTriggers(collectTriggers([attachExp, frameExp, effectExp, paintExp]), paintOwn), parseTriggers(eventPowerUps))),
+    [source, attachExp, frameExp, effectExp, paintExp, paintOwn, eventPowerUps],
   );
   // The guest's gesture switch (top bar; lib/gestureToggle.ts). Off = the
   // engine sees no triggers at all: no detection loop, no bursts or beams, no
@@ -1688,8 +1695,8 @@ export default function Booth() {
     [source],
   );
   const lookTriggers = useMemo<TriggerConfig[]>(
-    () => (source !== 'db' || !gesturesOn ? [] : collectTriggers([attachExp, frameExp, effectExp, paintExp])),
-    [source, attachExp, frameExp, effectExp, paintExp, gesturesOn],
+    () => (source !== 'db' || !gesturesOn ? [] : withEventTriggers(collectTriggers([attachExp, frameExp, effectExp, paintExp]), paintOwn)),
+    [source, attachExp, frameExp, effectExp, paintExp, paintOwn, gesturesOn],
   );
 
   // ── Face-tracking engine (per filter) ─────────────────────────────────
@@ -2133,8 +2140,18 @@ export default function Booth() {
       }
     } else if (a.type === 'filterPulse') {
       startFilterPulse(a.shaderId, a.durationMs);
+    } else if (a.type === 'nextFrame') {
+      goNextFrameRef.current();
     }
   }, [startFilterPulse, attachLayers, guestName, source, layerVisible]);
+  /** Raised eyebrows: on to the next Frame (assigned below, once the Look row exists). */
+  const goNextFrameRef = useRef<() => void>(() => {});
+  const nextFrameAtRef = useRef(-Infinity);
+  /** Foil, petals and butterflies in the event's own colours. */
+  const fxColors = useMemo(() => fxPalette(eventConfig.accentHexes), [eventConfig.accentHexes]);
+  const fxStyles = useMemo(() => triggers.flatMap((t) => (t.action.type === 'burst' ? [t.action.style] : [])), [triggers]);
+  const fxZoom = picture.zoom;
+  const fxMouth = useCallback(() => mouthAnchor(getLatestHeadPose(), { mirror: facingMode === 'user', zoom: fxZoom }), [facingMode, fxZoom]);
   const handleTriggerEventRef = useRef(handleTriggerEvent);
   useEffect(() => { handleTriggerEventRef.current = handleTriggerEvent; }, [handleTriggerEvent]);
 
@@ -2985,6 +3002,30 @@ export default function Booth() {
     () => buildDeck(deckCatalog),
     [deckCatalog],
   );
+  // Raised eyebrows walk the same row of Frames the guest sees, in its order.
+  // Only while framing a shot: never under a countdown or over the review, never
+  // on an AR page (another page load), never twice inside NEXT_FRAME_GAP_MS.
+  useEffect(() => {
+    goNextFrameRef.current = () => {
+      const now = performance.now();
+      if (phase !== 'camera' || arFrameId !== null || askName || askCoverNames || now - nextFrameAtRef.current < NEXT_FRAME_GAP_MS) return;
+      const strip = buildLookStrip(deckSections);
+      // A Frame that has to ask for a name first is for a tap, not an eyebrow.
+      const asks = (exp: Experience) => {
+        const cover = coverTemplateOfId(exp.id);
+        if (cover) return coverWantsGuestNames(coverSettings.find((c) => c.template === cover) ?? null) && !hasAskedCoverNames(eventId);
+        return exp.config?.lettering?.token === 'guestName' && !guestName.trim() && !hasSkippedGuestName(eventId);
+      };
+      const next = nextFrame(strip, frameExp?.id ?? null, (i) => asks(i.exp));
+      if (next === null) return;
+      nextFrameAtRef.current = now;
+      haptic('select');
+      handleSelectFrame(next.exp);
+      // Have the one after ready, so the next raise swaps at once.
+      const after = nextFrame(strip, next.exp.id, (i) => asks(i.exp));
+      for (const url of assetUrlsOf(after?.exp)) if (/\.(png|webp|jpe?g|avif)(\?|$)/i.test(url)) { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; }
+    };
+  });
   // What Beamy's intro shows: only what this booth really has (lib/boothIntro).
   const introCtx: IntroContext = useMemo(() => {
     const { looks, worldFrames } = introLooksFrom(catalog);
@@ -3482,6 +3523,7 @@ export default function Booth() {
                   videoRef={videoRef}
                   effectId={stageShaderId(effectId)}
                   sparkles={sparkles}
+                  realSparkles={source === 'db'}
                   mirror={isFront}
                   overlayUrl={worldLayer || stageOverlays ? null : (is2DOverlay ? frameArt : null)}
                   overlayTransform={overlayTransform}
@@ -3539,6 +3581,7 @@ export default function Booth() {
                     onAssetReady={markAssetLoaded}
                     onAssetError={handleAssetError}
                     powerFx={powerFxActive}
+                    paintReacts={gesturesOn}
                     // StageCanvas composites this canvas exactly when is3D
                     // (threeCanvasId above): hide the live copy so 3D is drawn once.
                     // PLATFORM only: legacy surfaces (the engine resolver's own
@@ -3635,7 +3678,7 @@ export default function Booth() {
                   screen and the live preview came out brighter than the photo the
                   guest keeps. `opacity-0` rather than `hidden` because the
                   component hardcodes `display: block`. */}
-              {hasTriggers && <TriggerEffects ref={triggerFxRef} className="absolute inset-0 w-full h-full pointer-events-none opacity-0" />}
+              {hasTriggers && <TriggerEffects ref={triggerFxRef} styles={fxStyles} palette={fxColors} mouth={fxMouth} className="absolute inset-0 w-full h-full pointer-events-none opacity-0" />}
               <div
                 className="absolute top-4 inset-x-0 z-30 flex flex-col items-center gap-2 pointer-events-none"
                 // The platform stage now starts at the top of the screen, so
