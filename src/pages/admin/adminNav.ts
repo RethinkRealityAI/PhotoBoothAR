@@ -9,7 +9,7 @@
  */
 
 export type AdminNavId =
-  | 'overview' | 'usage' | 'customers' | 'events' | 'photo-ai' | 'support'
+  | 'overview' | 'analytics' | 'customers' | 'events' | 'photo-ai' | 'support'
   | 'payments' | 'catalog' | 'credits'
   | 'library' | 'home-assets' | 'landing' | 'reveals' | 'qr-cards'
   | 'features' | 'users' | 'audit' | 'admins' | 'connector';
@@ -32,7 +32,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: 'Run',
     items: [
       { id: 'overview', to: '/admin', end: true, label: 'Overview' },
-      { id: 'usage', to: '/admin/usage', label: 'Usage & capacity' },
+      { id: 'analytics', to: '/admin/analytics', label: 'Analytics' },
       { id: 'customers', to: '/admin/customers', label: 'Customers' },
       { id: 'events', to: '/admin/events', label: 'Events' },
       { id: 'photo-ai', to: '/admin/photo-ai', label: 'Photo AI' },

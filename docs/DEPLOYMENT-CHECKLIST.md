@@ -411,14 +411,16 @@ Environment variables add `VITE_SW` = `off` (builds scope) and redeploy. Every
 visitor's worker and saved files are removed on their next page load. Delete
 the variable and redeploy to turn it back on.
 
-## 4g. Usage & capacity dashboard — /admin/usage (added 2026-12-01)
+## 4g. Analytics and capacity — /admin/analytics (was /admin/usage)
 
 Already live: migration `057_capacity_samples` (per-minute pg_cron sample) and edge fn `admin-usage` (verify_jwt ON). The database tab works with no setup; Stripe uses the existing `STRIPE_SECRET_KEY`. Two optional secrets fill in the rest, both added at https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/functions/secrets :
 
 | Secret | Where to get it | Shows |
 |---|---|---|
-| `POSTHOG_PERSONAL_API_KEY` | https://us.posthog.com/settings/user-api-keys (scope: Query read, project 767934) | visitors per day, busiest 5 minutes, events vs the free 1M |
+| `POSTHOG_PERSONAL_API_KEY` | https://us.posthog.com/settings/user-api-keys (scope: Query read, project 767934) | visitors per day, busiest 5 minutes, events vs the free 1M, and in Analytics the guest journey, shots taken, saves and failed sends |
 | `NETLIFY_API_TOKEN` | https://app.netlify.com/user/applications#personal-access-tokens | bandwidth used this billing period |
+
+The analytics pages and their agent run on migration `069_analytics` and edge fn `admin-analytics` (verify_jwt ON, five files: index.ts, catalog.ts, agent.ts, posthog.ts, deno.json; both live since 2026-12-24). The agent uses the existing `GEMINI_API_KEY`; `GEMINI_MODEL_ANALYTICS` overrides its model. AI list prices are rows in `analytics.ai_prices`: update them when a provider changes a price.
 
 Optional overrides: `POSTHOG_PROJECT_ID` (767934), `POSTHOG_HOST` (https://us.posthog.com), `NETLIFY_ACCOUNT_SLUG` (rethinkrealityai). After a plan change (spend cap off, compute upgrade) update `PLAN_LIMITS` in `src/lib/capacity.ts`.
 
