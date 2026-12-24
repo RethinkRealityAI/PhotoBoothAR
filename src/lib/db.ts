@@ -455,6 +455,28 @@ export async function setPostHidden(eventId: string, id: string, hidden: boolean
   return true;
 }
 
+/** Host: let a photo onto every screen, whatever kept it off (waiting for a
+ *  yes, held by the safety check, or hidden). Zero rows is not success. */
+export async function setPostApproved(eventId: string, id: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('posts').update({ approved: true, hidden: false }).eq('id', id).eq('event_id', eventId).select('id');
+  if (error) console.error('[db] setPostApproved', error);
+  return !error && (data?.length ?? 0) > 0;
+}
+
+/** Every photo waiting for a decision. The full list stops at the server's row
+ *  cap, and a photo stuck past it would never reach a host. Null on failure. */
+export async function fetchUnapprovedPosts(eventId: string): Promise<Post[] | null> {
+  const { data, error } = await supabase
+    .from('posts').select('*').eq('event_id', eventId).eq('approved', false).eq('hidden', false)
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error('[db] fetchUnapprovedPosts', error);
+    return null;
+  }
+  return (data ?? []) as Post[];
+}
+
 /** The names and hashtags already on an event's wall (newest 400 visible
  *  photos), for tag suggestions. [] on failure: suggestions are a nicety. */
 export async function fetchTagCorpus(
@@ -754,6 +776,8 @@ export interface SubmitPostInput {
   /** Photo tags (migration 061, lib/postTags). Cleaned again on the server. */
   people?: string[];
   tags?: string[];
+  /** Where it was taken, when the booth knows (a Frame's place). Only helps Photo AI's captions. */
+  place?: string;
 }
 
 /** Legacy direct upload+insert path — grandfathered RLS allows it for the
@@ -813,6 +837,8 @@ export interface SubmitPostResult {
    * on the legacy direct-insert fallback below, which bypasses `finalize`.
    */
   deleteToken?: string;
+  /** Photo AI is looking at it first: it reaches the wall or map in a couple of seconds. */
+  checking?: boolean;
 }
 
 /** Decode the `{ error }` body of a submit-post FunctionsHttpError, same idiom
@@ -910,10 +936,11 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
         // guest who tagged nobody is byte-identical to before.
         ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
         ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+        ...(input.place ? { place: input.place } : {}),
       },
     });
     if (finErr) throw finErr;
-    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string } | null;
+    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
     const post = (finBody?.post ?? fin) as Post | null;
     if (!post?.id) throw new Error('submit-post finalize returned no post');
     // The delete token rides the finalize RESPONSE and nothing else — never a
@@ -922,7 +949,11 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
     // and two different secrets under one name in one scope is how they get
     // swapped.)
     const minted = finBody?.deleteToken;
-    return isDeleteToken(minted) ? { post, deleteToken: minted } : { post };
+    return {
+      post,
+      ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
+      ...(finBody?.check === 'running' ? { checking: true } : {}),
+    };
   } catch (e) {
     if (LEGACY_EVENT_IDS.has(eventId)) {
       console.warn('[db] submitPost edge function failed — falling back to direct upload', e);

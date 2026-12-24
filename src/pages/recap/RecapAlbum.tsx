@@ -144,7 +144,7 @@ function Tile({
 
 /* ── The full-bleed viewer ──────────────────────────────────────────── */
 
-function Viewer({
+export function Viewer({
   post,
   filePrefix,
   onClose,
@@ -154,6 +154,13 @@ function Viewer({
   onClose: () => void;
 }) {
   const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Moment');
+  // The viewer is a full-screen overlay on a page that scrolls; letting the page
+  // scroll underneath it is the classic mobile overlay bug.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
   const isVideo = post.media_type === 'video';
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/88 p-4 animate-rise-in">
@@ -213,15 +220,6 @@ export default function RecapAlbum({
 }) {
   const [open, setOpen] = useState<Post | null>(null);
   const onOpen = useCallback((p: Post) => setOpen(p), []);
-
-  // The viewer is a full-screen overlay on a page that scrolls; letting the page
-  // scroll underneath it is the classic mobile overlay bug.
-  useEffect(() => {
-    if (open === null) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
-  }, [open]);
 
   return (
     <>

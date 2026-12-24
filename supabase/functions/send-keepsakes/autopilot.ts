@@ -138,6 +138,27 @@ export function pickFilmPhotos(posts: FilmPost[], max = FILM_MAX_PHOTOS): FilmPo
   return out;
 }
 
+/** How many highlights to ask for: some may be clips, which the film leaves out. */
+export const FILM_HIGHLIGHTS_ASK = 24;
+
+/**
+ * The film's photos, preferring the event's highlights. `rows` is the answer of
+ * `event_highlights` (migration 068: best first, the host's own picks on top),
+ * or anything at all when that read failed. The best FILM_MAX_PHOTOS stills are
+ * put back in the order the night went. Fewer than FILM_MIN_PHOTOS of them
+ * (feature off, an older event, an error) = pickFilmPhotos, exactly as before.
+ */
+export function pickFilmHighlights(stills: FilmPost[], rows: unknown): FilmPost[] {
+  const byId = new Map(stills.map((p) => [p.id, p]));
+  const best = new Map<string, FilmPost>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const id = (r as { post_id?: unknown } | null)?.post_id;
+    const post = typeof id === 'string' ? byId.get(id) : undefined;
+    if (post !== undefined && best.size < FILM_MAX_PHOTOS) best.set(post.id, post);
+  }
+  return pickFilmPhotos(best.size >= FILM_MIN_PHOTOS ? [...best.values()] : stills);
+}
+
 /* ── The host's film choices (events.config.keepsakes) ─────────────────────
  * MIRRORS of src/lib/keepsakeSettings.ts — this file is deployed alone with
  * index.ts and cannot import src/. src/lib/keepsakeAutopilot.test.ts pins the

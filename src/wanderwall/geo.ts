@@ -38,6 +38,8 @@ export interface MapPost {
   width: number | null;
   height: number | null;
   tags?: string[] | null;
+  /** Photo AI's search words (migration 068). */
+  ai_tags?: string[] | null;
 }
 
 /** What a guest picks in "Where was this?". */
@@ -65,6 +67,8 @@ export interface FeedMedia {
   place: string;
   credit: string;
   tags: string[];
+  /** Photo AI's words for what is in the picture: for search only, never shown as the guest's own. */
+  things?: string[];
   mine: boolean;
 }
 
@@ -209,7 +213,7 @@ export function searchLandmarks(query: string, limit = 12, list: readonly Landma
 
 /** Names a Frame may use for a place the landmark list knows by another
  *  (both folded: no accents, lower case). Whole words only. */
-const HINT_ALIASES: Readonly<Record<string, string>> = {
+export const HINT_ALIASES: Readonly<Record<string, string>> = {
   saigon: 'ho chi minh city', 'ha long bay': 'ha long', 'koh samui': 'ko samui',
 };
 
@@ -330,6 +334,7 @@ export function buildFeed(
       place: pin.place,
       credit: post.guest_name ?? '',
       tags: post.tags ?? [],
+      things: post.ai_tags ?? [],
       mine: opts.mine?.has(post.id) ?? false,
     });
   }

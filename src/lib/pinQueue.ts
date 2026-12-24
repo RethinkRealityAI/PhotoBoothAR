@@ -10,13 +10,24 @@
  * back. A photo that did not send STAYS in the list until it is retried or
  * dismissed: nothing is lost behind a cheerful message.
  *
+ * With Photo AI on, the photo is out of sight for the 2 to 3 seconds it is
+ * looked at (`checking`), so "pinned" is only said once the server says it is up.
+ *
  * No React and no Supabase here: the caller brings `send` and `pin`, and the
  * whole flow is tested in pinQueue.test.ts.
  */
 import type { PickedPlace } from '../wanderwall/geo';
+import { followLanding, HELD_LINE, type Landing, type LandingAnswer } from './photoAi/landing';
 
 export type SendOutcome =
-  | { ok: true; postId: string; token: string; pendingApproval: boolean }
+  | {
+      ok: true;
+      postId: string;
+      token: string;
+      pendingApproval: boolean;
+      /** Out of sight until Photo AI has looked at it. */
+      checking?: boolean;
+    }
   | { ok: false; error: string };
 export type PinOutcome = { ok: true } | { ok: false; error: string };
 
@@ -29,6 +40,8 @@ export interface PinJobInput {
   /** Uploads the post. May run again on a retry. */
   send: () => Promise<SendOutcome>;
   pin: (post: { id: string; token: string }, place: PickedPlace) => Promise<PinOutcome>;
+  /** Where a photo that is being looked at stands now. Null = no answer. */
+  look?: (post: { id: string; token: string }) => Promise<LandingAnswer | null>;
   /** How long one upload may take before the guest is told. */
   timeoutMs: number;
   /** Lets a failed photo be saved to the phone. */
@@ -44,9 +57,13 @@ export interface PinJob extends PinJobInput {
   postId: string | null;
   token: string | null;
   pendingApproval: boolean;
+  landing: Landing;
   /** Goes up with every upload attempt, so a late answer to an old one is told apart. */
   attempt: number;
 }
+
+/** Nothing left to wait for: pinned, and we know whether it shows. */
+export const settled = (job: Pick<PinJob, 'status' | 'landing'>): boolean => job.status === 'done' && job.landing !== 'checking';
 
 /** Trying again gives the same answer: only saving the photo helps. */
 const PERMANENT = new Set(['video_not_allowed', 'quota_exceeded', 'post_limit_reached', 'storage_full', 'not_yours', 'map_off', 'bad_place']);
@@ -111,7 +128,18 @@ export function createPinQueue(): PinQueue {
   }
 
   async function sent(id: number, out: Extract<SendOutcome, { ok: true }>): Promise<void> {
-    patch(id, { postId: out.postId, token: out.token, pendingApproval: out.pendingApproval });
+    const checking = out.checking === true && !out.pendingApproval;
+    patch(id, { postId: out.postId, token: out.token, pendingApproval: out.pendingApproval, landing: checking ? 'checking' : 'up' });
+    if (checking) {
+      const look = find(id)?.look;
+      const stop = followLanding(
+        async () => {
+          if (!find(id)) { stop(); return null; } // the guest let it go
+          return look ? look({ id: out.postId, token: out.token }) : null;
+        },
+        (landing) => { if (find(id)) patch(id, { landing }); },
+      );
+    }
     await pin(id);
   }
 
@@ -142,14 +170,14 @@ export function createPinQueue(): PinQueue {
   return {
     add: (input) => {
       const id = nextId++;
-      set([...list, { ...input, id, status: 'waiting', error: null, postId: null, token: null, pendingApproval: false, attempt: 0 }]);
+      set([...list, { ...input, id, status: 'waiting', error: null, postId: null, token: null, pendingApproval: false, landing: 'up', attempt: 0 }]);
       pump();
       return id;
     },
     retry,
     retryAll: () => list.forEach((j) => retry(j.id)),
     dismiss: (id) => drop((j) => j.id === id),
-    clearDone: () => drop((j) => j.status === 'done'),
+    clearDone: () => drop(settled),
     subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     jobs: () => list,
   };
@@ -171,6 +199,8 @@ export interface TrayView {
   line: string;
   /** The photo shown: the failed one, else the newest. */
   job: PinJob;
+  /** True when a tap can show the photo on the map. */
+  onMap: boolean;
   /** Every failed photo when `tone` is 'failed'. */
   failed: number;
 }
@@ -194,15 +224,24 @@ export function trayView(jobs: readonly PinJob[]): TrayView | null {
   const failed = jobs.filter((j) => j.status === 'failed');
   if (failed.length > 0) {
     const job = failed[0];
-    return { tone: 'failed', job, failed: failed.length, title: failed.length === 1 ? `Your ${plural(1, job.isVideo)} is not on the map` : `${failed.length} shots are not on the map`, line: failLine(job) };
+    return { tone: 'failed', job, onMap: false, failed: failed.length, title: failed.length === 1 ? `Your ${plural(1, job.isVideo)} is not on the map` : `${failed.length} shots are not on the map`, line: failLine(job) };
   }
   const newest = jobs[jobs.length - 1];
-  const busy = jobs.filter((j) => j.status !== 'done');
+  const busy = jobs.filter((j) => !settled(j));
   if (busy.length > 0) {
     const job = busy[busy.length - 1];
-    return { tone: 'busy', job, failed: 0, title: busy.length === 1 ? `Pinning to ${nameOf(job.place)}` : `Pinning ${busy.length} shots`, line: 'Keep shooting' };
+    return { tone: 'busy', job, onMap: false, failed: 0, title: busy.length === 1 ? `Pinning to ${nameOf(job.place)}` : `Pinning ${busy.length} shots`, line: 'Keep shooting' };
   }
   const done = jobs.length;
-  if (newest.pendingApproval) return { tone: 'done', job: newest, failed: 0, title: `${done === 1 ? 'Sent' : `${done} shots sent`}`, line: 'On the map once the hosts approve' };
-  return { tone: 'done', job: newest, failed: 0, title: done === 1 ? `Pinned to ${nameOf(newest.place)}` : `${done} shots pinned`, line: 'See it on the map' };
+  const sentTitle = done === 1 ? 'Sent' : `${done} shots sent`;
+  if (newest.pendingApproval) return { tone: 'done', job: newest, onMap: false, failed: 0, title: sentTitle, line: 'On the map once the hosts approve' };
+  const held = jobs.filter((j) => j.landing === 'held');
+  if (held.length > 0) {
+    return {
+      tone: 'done', job: held[held.length - 1], onMap: false, failed: 0, title: sentTitle,
+      line: done === 1 ? HELD_LINE : `The host will take a look at ${held.length === 1 ? 'one of them' : `${held.length} of them`} first.`,
+    };
+  }
+  if (newest.landing === 'late') return { tone: 'done', job: newest, onMap: false, failed: 0, title: sentTitle, line: 'On the map as soon as it has been checked' };
+  return { tone: 'done', job: newest, onMap: true, failed: 0, title: done === 1 ? `Pinned to ${nameOf(newest.place)}` : `${done} shots pinned`, line: 'See it on the map' };
 }

@@ -1,0 +1,198 @@
+/* Wanderwall: search and the trip story. Same glass, same tokens as
+   wanderwall.css; sheets lay themselves out by their own width (@container). */
+
+/* ── the top bar has four buttons now: a narrow phone gives them the room ── */
+@media (max-width: 379px) {
+  .ww .ww-top { gap: 6px; padding-inline: 12px; }
+  .ww .ww-top-right { gap: 5px; }
+  .ww .ww-brand { gap: 7px; font-size: 15px; }
+  .ww .ww-brand small { letter-spacing: 0.03em; }
+}
+/* with a story, a phone's two spare buttons are the story and the photos: the
+   replay moves into Places (the postcard already lives there) */
+@media (max-width: 559px) { .ww .ww-actions.has-story .ww-replay { display: none; } }
+@media (max-width: 899px) { .ww .ww-actions.has-story .ww-hero-extra { display: none; } }
+.ww .ww-replay-row { width: 100%; margin-top: 10px; }
+
+/* ── search ── */
+.ww .ww-sheet.is-search { height: 88dvh; }
+.ww .ww-sheet-head h2:focus-visible { outline: 0; }
+.ww-find-box { flex: none; margin: 0 20px 4px; }
+.ww .ww-find-box input { min-height: 54px; padding-right: 52px; border-radius: 999px; padding-left: 48px; }
+.ww .ww-find-box input:focus-visible { outline: 0; border-radius: 999px; }
+.ww .ww-find-box input::-webkit-search-cancel-button { display: none; }
+.ww .ww-find-box > svg { left: 18px; color: #fff; }
+.ww-find-clear { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--ww-fg2); }
+.ww-find-clear:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.ww .is-search .ww-h, .ww .is-story .ww-h { font-size: 12px; }
+.ww .is-search .ww-chips { gap: 8px; }
+.ww-idea { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: 14px; animation: ww-rise 0.42s var(--ww-ease) both; }
+.ww-idea-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-idea small { font-size: 12.5px; }
+.ww .ww-idea.is-thing { min-height: 48px; padding: 0 14px 0 5px; }
+.ww-idea-pic { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; background: rgba(26, 23, 64, 0.35); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75); }
+.ww-idea-pic :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.ww-idea-pic .ww-play { display: none; }
+.ww-find-cities { margin-top: 10px; }
+.ww-find-cities .ww-place > svg { flex: none; margin-left: auto; color: var(--ww-muted); }
+.ww-find-city { min-width: 0; }
+.ww-find-city b { overflow: hidden; text-overflow: ellipsis; }
+.ww-found { display: grid; gap: 16px 10px; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+.ww-found.is-few { grid-template-columns: repeat(2, minmax(0, 220px)); }
+.ww-found > li { min-width: 0; animation: ww-rise 0.42s var(--ww-ease) both; }
+.ww-found :where(button) { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; border-radius: 16px; }
+.ww-found-pic { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: rgba(26, 23, 64, 0.35); box-shadow: 0 14px 28px -18px rgba(10, 8, 50, 0.9); transition: transform 0.25s var(--ww-ease), box-shadow 0.2s; }
+.ww-found button:hover .ww-found-pic { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 20px 34px -18px rgba(10, 8, 50, 0.9); }
+.ww-found button:active .ww-found-pic { transform: scale(0.98); }
+.ww-found-pic :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.ww-found-pic .ww-play { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(26, 23, 64, 0.72); }
+.ww-found-pic em { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 700; color: var(--ww-ink); background: #fff; }
+.ww-found b { display: block; margin-top: 7px; font-size: 14px; font-weight: 650; line-height: 1.25; overflow-wrap: break-word; }
+.ww-found small { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.3; color: var(--ww-muted); overflow-wrap: break-word; }
+@container (min-width: 600px) { .ww-found { gap: 20px 12px; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } }
+.ww-find-more { display: flex; margin: 18px auto 0; }
+.ww-find-none { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 10px 0; }
+.ww-find-none > img { width: 96px; height: auto; }
+.ww-find-none > div { flex: 1 1 240px; min-width: 0; display: grid; gap: 6px; }
+.ww-find-none b { font-size: 19px; font-weight: 750; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ww-find-none .ww-chips { margin-top: 6px; }
+
+/* ── trip story: a page of a travel journal ── */
+.ww .ww-sheet.is-story { height: 95dvh; max-height: 95dvh; background-color: rgba(38, 35, 122, 0.8); }
+@media (min-width: 600px) {
+  .ww .ww-sheet.is-search { height: min(720px, calc(100dvh - 48px)); }
+  .ww .ww-sheet.is-story { width: min(760px, calc(100vw - 32px)); height: min(900px, calc(100dvh - 40px)); max-height: none; }
+  .ww .ww-sheet.is-story.has-days { width: min(1000px, calc(100vw - 32px)); }
+}
+.is-story > :not(.ww-story-glow) { position: relative; }
+/* the day's first photo, out of focus, colours the top of its page */
+.ww-story-glow { position: absolute; left: -10%; top: -90px; width: 120%; height: 420px; max-width: none; object-fit: cover; opacity: 0.85; mix-blend-mode: soft-light; filter: blur(44px) saturate(1.5) brightness(1.15); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); pointer-events: none; animation: ww-fade 0.8s both; }
+.ww .is-story .ww-sheet-head { padding-bottom: 8px; }
+.ww .is-story .ww-sheet-head h2 { font-size: 17px; }
+.ww-story { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ww-story-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 32px; container-type: inline-size; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.35) transparent; }
+
+/* days: arrows round the day on a narrow sheet, a contents column on a wide one */
+.ww-story-days { flex: none; padding: 0 14px 10px; }
+.ww-story-turn { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ww-story-turn .ww-icon[disabled] { opacity: 0.32; cursor: default; }
+.ww-story-now { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; font-size: 15px; }
+.ww-story-now:hover { background: rgba(255, 255, 255, 0.1); }
+.ww-story-now svg { transition: rotate 0.25s var(--ww-ease); }
+.ww-story-now[aria-expanded='true'] svg { rotate: 180deg; }
+.ww .ww-story-pick { max-height: 40dvh; overflow-y: auto; justify-content: center; margin-top: 8px; animation: ww-fade 0.25s both; }
+.ww-story-pick .ww-chip { font-size: 14px; }
+.ww-story-pick .ww-chip small { display: none; }
+.ww-story-rail { display: none; }
+.ww-story-tab { position: relative; display: block; width: 100%; min-height: 56px; padding: 9px 14px 9px 18px; border: 0; border-radius: 16px; background: none; text-align: left; color: var(--ww-fg2); transition: background-color 0.2s; }
+.ww-story-tab b { display: block; font-size: 15px; font-weight: 650; }
+.ww-story-tab small { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ww-muted); }
+.ww-story-tab:hover { background: rgba(255, 255, 255, 0.08); }
+.ww-story-tab.is-on { color: #fff; background: rgba(255, 255, 255, 0.14); }
+.ww-story-tab.is-on::before { content: ''; position: absolute; left: 7px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--ww-gold); }
+@container (min-width: 780px) {
+  .ww-story { flex-direction: row; }
+  .ww-story-days { width: 226px; padding: 0 4px 20px 14px; overflow-y: auto; scrollbar-width: none; }
+  .ww-story-turn, .ww .ww-story-pick { display: none; }
+  .ww-story-rail { display: grid; gap: 4px; }
+  .ww-story-scroll { padding: 0 36px 44px 28px; }
+}
+
+/* the page */
+.ww-story-page { max-width: 700px; margin-inline: auto; padding-top: 6px; }
+.ww-story-date { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--ww-fg2); animation: ww-fade 0.5s both; }
+.ww-story-date b { font-size: 56px; font-weight: 800; line-height: 0.9; letter-spacing: -0.05em; color: var(--ww-gold); }
+.ww .ww-story-title { margin-top: 14px; font-size: clamp(34px, 10.5cqw, 60px); font-weight: 800; line-height: 1; letter-spacing: -0.04em; text-wrap: balance; overflow-wrap: anywhere; }
+.ww .ww-story-intro { margin-top: 16px; font-size: clamp(18px, 5cqw, 22px); line-height: 1.42; letter-spacing: -0.01em; color: var(--ww-fg); text-wrap: pretty; }
+.ww-story-told > .ww-story-title { animation: ww-story-up 0.75s var(--ww-ease) both; }
+.ww-story-told > .ww-story-intro { animation: ww-story-up 0.75s 0.12s var(--ww-ease) both; }
+.ww-story-told > .ww-story-stops, .ww-story-told > .ww-story-do, .ww-story-told > .ww-story-photos { animation: ww-story-up 0.75s 0.24s var(--ww-ease) both; }
+@keyframes ww-story-up { from { opacity: 0; transform: translateY(22px); } }
+
+/* stops hang on a dashed thread, like the route on the globe */
+.ww .ww-story-stops { margin-top: 30px; }
+.ww-story-stop { position: relative; display: grid; gap: 14px; padding: 0 0 38px 26px; }
+.ww-story-stop::before { content: ''; position: absolute; left: 5px; top: 30px; bottom: -4px; border-left: 2px dashed rgba(255, 255, 255, 0.38); }
+.ww-story-stop:last-child::before { display: none; }
+.ww-story-stop::after { content: ''; position: absolute; left: 0; top: 17px; width: 12px; height: 12px; border-radius: 50%; background: var(--ww-gold); box-shadow: 0 0 0 4px rgba(255, 197, 107, 0.22); }
+.ww-story-words { min-width: 0; }
+.ww-story-place { display: block; min-height: 44px; margin: 0; padding: 7px 0 8px; border: 0; background: none; text-align: left; font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -0.025em; }
+.ww-story-last { white-space: nowrap; }
+.ww-story-last > i { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 -4px 9px; vertical-align: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); transition: background-color 0.2s, color 0.2s; }
+.ww-story-place:hover i { color: var(--ww-ink); background: #fff; }
+.ww .ww-story-words > p { font-size: 17px; line-height: 1.55; color: var(--ww-fg2); text-wrap: pretty; }
+.ww-story-photos { min-width: 0; display: grid; gap: 8px; }
+.ww-story-row { display: flex; gap: 8px; max-width: 100%; }
+.ww-story-photo { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: rgba(26, 23, 64, 0.35); box-shadow: 0 20px 36px -24px rgba(8, 6, 40, 0.95); transition: transform 0.3s var(--ww-ease), box-shadow 0.2s; }
+.ww-story-photo:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 24px 40px -24px rgba(8, 6, 40, 0.95); }
+.ww-story-photo:active { transform: scale(0.985); }
+.ww-story-photo :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ww-story-photo .ww-play { position: absolute; right: 9px; bottom: 9px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(26, 23, 64, 0.72); }
+.ww .ww-story-closing { max-width: 21em; margin: 4px auto 0; text-align: center; font-family: 'Caveat', cursive; font-weight: 600; font-size: clamp(27px, 7.4cqw, 34px); line-height: 1.16; text-wrap: balance; }
+.ww-story-do { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 28px; }
+.ww .ww-story-told > .ww-story-photos { margin-top: 24px; }
+.ww-story-more { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); max-width: 700px; margin: 40px auto 0; }
+.ww-story-more .ww-place > span { flex: 1; min-width: 0; }
+.ww-story-more .ww-place.is-later { text-align: right; }
+.ww-story-more svg { flex: none; color: var(--ww-muted); }
+/* room to breathe: one or two photos stand beside their words, side about */
+@container (min-width: 560px) {
+  .ww-story-page { padding-top: 14px; }
+  .ww-story-stop { padding-left: 34px; padding-bottom: 52px; }
+  .ww-story-stop.is-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 26px; align-items: start; }
+  .ww-story-stop.is-side:nth-child(even) .ww-story-words { order: 2; }
+  .ww-story-place { font-size: 26px; }
+  .ww-story-date b { font-size: 68px; }
+}
+/* photos rise into the page as you scroll to them */
+@supports (animation-timeline: view()) {
+  .ww-story-stop .ww-story-row, .ww .ww-story-closing { animation: ww-story-up linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+}
+
+/* the page being written */
+.ww-writing { display: grid; justify-items: center; gap: 18px; padding: 34px 0 20px; animation: ww-fade 0.5s both; }
+.ww-writing-desk { position: relative; width: min(100%, 320px); height: 258px; }
+.ww-writing-beamy { position: absolute; left: 50%; top: 0; width: 132px; height: auto; margin-left: -66px; animation: ww-bob 1.8s ease-in-out infinite; filter: drop-shadow(0 0 26px rgba(212, 214, 255, 0.7)); }
+.ww-writing-page { position: absolute; left: 50%; bottom: 0; width: 214px; height: 152px; margin-left: -107px; border-radius: 14px; background: #f6f4ff; box-shadow: 0 26px 50px -24px rgba(8, 6, 40, 0.95), inset 0 1px 0 #fff; rotate: -1.5deg; }
+.ww-writing-page > svg { position: absolute; left: 23px; top: 28px; display: block; stroke: #4840c6; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.ww-writing-page > svg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 5.4s linear infinite; }
+.ww-writing-pencil { position: absolute; left: 23px; top: 28px; width: 0; height: 0; opacity: 0; offset-rotate: 0deg; animation: 5.4s linear infinite; }
+.ww-writing-pencil svg { display: block; translate: -3px -36px; filter: drop-shadow(0 6px 6px rgba(26, 23, 64, 0.3)); }
+@keyframes ww-ink-0 { 0%, 2% { stroke-dashoffset: 1; opacity: 0; } 2.1% { stroke-dashoffset: 1; opacity: 1; } 31%, 94% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes ww-pencil-0 { 0%, 2% { offset-distance: 0%; opacity: 0; } 2.1% { offset-distance: 0%; opacity: 1; } 31% { offset-distance: 100%; opacity: 1; } 31.1%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes ww-ink-1 { 0%, 32% { stroke-dashoffset: 1; opacity: 0; } 32.1% { stroke-dashoffset: 1; opacity: 1; } 61%, 94% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes ww-pencil-1 { 0%, 32% { offset-distance: 0%; opacity: 0; } 32.1% { offset-distance: 0%; opacity: 1; } 61% { offset-distance: 100%; opacity: 1; } 61.1%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes ww-ink-2 { 0%, 62% { stroke-dashoffset: 1; opacity: 0; } 62.1% { stroke-dashoffset: 1; opacity: 1; } 93%, 94% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes ww-pencil-2 { 0%, 62% { offset-distance: 0%; opacity: 0; } 62.1% { offset-distance: 0%; opacity: 1; } 93% { offset-distance: 100%; opacity: 1; } 93.1%, 100% { offset-distance: 100%; opacity: 0; } }
+.ww-writing-pic { position: absolute; bottom: 34px; width: 92px; height: 122px; padding: 5px 5px 16px; border-radius: 8px; background: #fff; box-shadow: 0 18px 30px -18px rgba(8, 6, 40, 0.9); animation: ww-writing-in 0.7s var(--ww-ease) both; }
+.ww-writing-pic :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; border-radius: 4px; }
+.ww-writing-pic .ww-play { display: none; }
+.ww-writing-pic.is-0 { left: 0; rotate: -11deg; animation-delay: 0.3s; }
+.ww-writing-pic.is-1 { right: 0; rotate: 9deg; animation-delay: 0.9s; }
+.ww-writing-pic.is-2 { left: 4px; bottom: 112px; rotate: 8deg; animation-delay: 1.5s; }
+@keyframes ww-writing-in { from { opacity: 0; transform: translateY(-40px) scale(1.15); } }
+.ww .ww-writing-line { min-height: 1.4em; font-family: 'Caveat', cursive; font-weight: 600; font-size: 27px; line-height: 1.2; text-align: center; animation: ww-story-up 0.5s var(--ww-ease) both; }
+
+/* the way in from the Places sheet */
+.ww-story-entry { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 84px; margin-bottom: 18px; padding: 10px 16px 10px 14px; border: 0; border-radius: 22px; text-align: left; background-color: rgba(255, 255, 255, 0.16); box-shadow: var(--ww-edge-hi), 0 18px 34px -24px var(--ww-shadow); transition: background-color 0.2s, transform 0.18s var(--ww-ease); }
+.ww-story-entry:hover { background-color: rgba(255, 255, 255, 0.22); }
+.ww-story-entry:active { transform: scale(0.98); }
+.ww-story-entry > span:nth-child(2) { flex: 1; min-width: 0; }
+.ww-story-entry b { display: block; font-size: 19px; font-weight: 750; letter-spacing: -0.02em; }
+.ww-story-entry small { display: block; font-size: 13px; line-height: 1.35; color: var(--ww-fg2); }
+.ww-story-entry > svg { flex: none; color: var(--ww-muted); }
+.ww-story-fan { position: relative; flex: none; width: 74px; height: 64px; }
+.ww-story-fan > span { position: absolute; left: 14px; top: 2px; width: 45px; height: 60px; border-radius: 9px; overflow: hidden; background: rgba(26, 23, 64, 0.5); box-shadow: 0 0 0 2px #fff, 0 8px 16px -8px rgba(8, 6, 40, 0.9); }
+.ww-story-fan > span:nth-child(1) { rotate: -13deg; left: 2px; }
+.ww-story-fan > span:nth-child(2) { rotate: 11deg; left: 27px; }
+.ww-story-fan > span:nth-child(3) { rotate: -1deg; }
+.ww-story-fan :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.ww-story-fan .ww-play { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* the words and photos still arrive, without travelling */
+  @keyframes ww-story-up { from { opacity: 0; } }
+  @keyframes ww-writing-in { from { opacity: 0; } }
+  .ww-idea, .ww-found > li { animation-name: ww-fade; animation-delay: 0s !important; }
+  .ww-writing-beamy { animation: none; }
+}

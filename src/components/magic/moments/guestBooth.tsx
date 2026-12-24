@@ -334,8 +334,10 @@ const FAN = [
  * the photos that went up, and Beamy. `thumbs` are object URLs the page
  * already holds (images only); `fire` replays the burst.
  */
-export function UploadDoneCard({ posted, failed, thumbs, magic, fire, onMore, onWall }: {
+export function UploadDoneCard({ posted, failed, thumbs, magic, fire, onMore, onWall, words = null }: {
   posted: number;
+  /** Some are not up yet (Photo AI looks first, or the host does): what to say instead. */
+  words?: { beamy: string; title: string; line: string } | null;
   failed: number;
   thumbs: string[];
   magic: KitMagic;
@@ -367,15 +369,21 @@ export function UploadDoneCard({ posted, failed, thumbs, magic, fire, onMore, on
             </div>
           )}
           <BeamySays
-            line={posted === 1 ? 'Your shot is up on the wall!' : 'Your shots are up on the wall!'}
+            line={words?.beamy ?? (posted === 1 ? 'Your shot is up on the wall!' : 'Your shots are up on the wall!')}
             size={shown.length > 0 ? 'h-16' : 'h-24'}
           />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="font-serif italic text-3xl text-foil-static">On the wall</h2>
-          <p className="mt-2 font-sans text-sm text-brand-muted/65">
-            {posted} {posted === 1 ? 'item is' : 'items are'} now live
-            {failed > 0 && ` · ${failed} couldn’t be posted`}.
+          <h2 className="font-serif italic text-3xl text-foil-static">{words?.title ?? 'On the wall'}</h2>
+          <p aria-live="polite" className={`mt-2 font-sans text-sm ${words ? 'text-brand-fg/85' : 'text-brand-muted/65'}`}>
+            {words ? (
+              <>{words.line}{failed > 0 && ` ${failed} couldn’t be posted.`}</>
+            ) : (
+              <>
+                {posted} {posted === 1 ? 'item is' : 'items are'} now live
+                {failed > 0 && ` · ${failed} couldn’t be posted`}.
+              </>
+            )}
           </p>
           <div className="mt-7 flex gap-3">
             <button onClick={onMore}

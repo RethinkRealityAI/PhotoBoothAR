@@ -7,7 +7,7 @@
  * Subscribes to realtime so two admin tabs stay in sync.
  */
 import { useEffect, useState, useCallback, useRef, useMemo, type KeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   QrCode, Trophy, BarChart2, Info, ExternalLink, Copy, Check,
   Wifi, RefreshCw, Sparkles, Globe, User, Rows3, Timer, Gauge,
@@ -31,6 +31,8 @@ import { fetchEventDetails, saveEventDetails, setOpeningLook, type EventDetails,
 import { effectiveOpeningLookId, openingLookErrorCopy } from '../../lib/openingLook';
 import { tabIndexForKey } from '../../lib/wizard/tabKeys';
 import PhotoDestinationSetting from './PhotoDestinationSetting';
+import PhotoAiSetting from './PhotoAiSetting';
+import { fetchPhotoAiOffered } from '../../lib/photoAi/client';
 
 /** Platform-only: tuck expert controls behind one disclosure. Legacy events
  *  (the frozen sites) render the children exactly as before. */
@@ -203,12 +205,13 @@ function UrlRow({ label, url, icon }: { label: string; url: string; icon: React.
 /* Main Settings                                                         */
 /* ------------------------------------------------------------------ */
 
-type SettingsTab = 'event' | 'screen' | 'booth' | 'links';
+type SettingsTab = 'event' | 'screen' | 'booth' | 'links' | 'ai';
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'event', label: 'Event' },
   { id: 'screen', label: 'Big screen' },
   { id: 'booth', label: 'Booth' },
   { id: 'links', label: 'Links' },
+  { id: 'ai', label: 'Photo AI' },
 ];
 
 export default function Settings() {
@@ -336,10 +339,23 @@ export default function Settings() {
   //    switching tabs never drops an edit that was meant to be kept. Legacy
   //    (/admin) renders every section, unchanged.
   const tabbed = base.startsWith('/host/') && isDbEvent;
-  const [tab, setTab] = useState<SettingsTab>(hasDetails ? 'event' : 'screen');
+  // `?tab=ai` opens one tab directly (the dashboard's Photo AI card links there).
+  const [asked] = useSearchParams();
+  const [picked, setTab] = useState<SettingsTab>(
+    () => SETTINGS_TABS.find((t) => t.id === asked.get('tab'))?.id ?? (hasDetails ? 'event' : 'screen'));
+  // Photo AI has a tab only where the platform offers it. Null = not known yet.
+  const [aiOffered, setAiOffered] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!tabbed) return;
+    let live = true;
+    void fetchPhotoAiOffered(eventId).then((v) => { if (live) setAiOffered(v); });
+    return () => { live = false; };
+  }, [tabbed, eventId]);
+  const tab: SettingsTab = (picked === 'ai' && aiOffered === false) || (picked === 'event' && !hasDetails)
+    ? (hasDetails ? 'event' : 'screen') : picked;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const show = (t: SettingsTab) => !tabbed || tab === t;
-  const tabs = hasDetails ? SETTINGS_TABS : SETTINGS_TABS.filter((t) => t.id !== 'event');
+  const tabs = SETTINGS_TABS.filter((t) => (t.id !== 'event' || hasDetails) && (t.id !== 'ai' || aiOffered === true));
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = tabs.findIndex((t) => t.id === tab);
     const next = tabIndexForKey(e.key, at, tabs.length);
@@ -506,7 +522,7 @@ export default function Settings() {
         </header>
 
         {tabbed && (
-          <div className="wz-tabs self-start -mb-2" role="tablist" aria-label="Settings sections" onKeyDown={onTabKey}>
+          <div className="wz-tabs self-start -mb-2 max-[479px]:w-full max-[479px]:justify-between max-[479px]:!gap-0" role="tablist" aria-label="Settings sections" onKeyDown={onTabKey}>
             {tabs.map((t, i) => {
               const on = t.id === tab;
               return (
@@ -519,7 +535,7 @@ export default function Settings() {
                   aria-controls="settings-panel"
                   aria-selected={on}
                   tabIndex={on ? 0 : -1}
-                  className="wz-tab min-h-11"
+                  className="wz-tab min-h-11 max-[479px]:!px-2 max-[479px]:!text-[12.5px]"
                   onClick={() => setTab(t.id)}
                 >
                   {t.label}
@@ -592,6 +608,11 @@ export default function Settings() {
             )}
           </section>
         )}
+
+        {/* Photo AI: only on events that are offered it (never coded events) */}
+        {tabbed && tab === 'ai' && (aiOffered
+          ? <PhotoAiSetting onMapSetting={() => setTab('screen')} />
+          : <div className="h-72 animate-pulse rounded-2xl glass" role="status" aria-label="Loading" />)}
 
         {/* Where photos go: live wall, Wanderwall map, or both, and which map */}
         {show('screen') && <PhotoDestinationSetting />}
