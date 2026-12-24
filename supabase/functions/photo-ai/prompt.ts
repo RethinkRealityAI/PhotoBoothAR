@@ -121,6 +121,13 @@ export function checkText(input: { eventName: string; place: string; message: st
   ].join('\n');
 }
 
+/** Ideas the guest has already seen, so "New ideas" really are new. */
+export function avoidText(raw: unknown): string {
+  if (!Array.isArray(raw)) return '';
+  const seen = raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(-9);
+  return seen.length ? `\nAlready suggested, write three different ones: ${seen.map((s) => fenced(s.slice(0, CAPTION_MAX))).join(' ')}` : '';
+}
+
 // ── Reading the answers ─────────────────────────────────────────────────────
 
 /** Words that describe people. A tag holding one is dropped, whatever the model was told. */

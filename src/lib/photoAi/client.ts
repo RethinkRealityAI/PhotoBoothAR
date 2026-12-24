@@ -85,10 +85,10 @@ async function call<T>(body: Record<string, unknown>, read: (data: Record<string
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 /** Three caption ideas for a photo that has not been sent yet. Sends a 640 px copy; nothing is stored. */
-export async function suggestCaptions(eventSlug: string, sessionId: string, photo: Blob, place = ''): Promise<PhotoAiResult<string[]>> {
+export async function suggestCaptions(eventSlug: string, sessionId: string, photo: Blob, place = '', avoid: string[] = []): Promise<PhotoAiResult<string[]>> {
   const image = await fileToImagePart(photo, 640, 0.8);
   if (!image) return { ok: false, error: 'bad_image' };
-  return call({ action: 'captions', eventSlug, sessionId, image, place }, (d) => strings(d.captions));
+  return call({ action: 'captions', eventSlug, sessionId, image, place, avoid }, (d) => strings(d.captions));
 }
 
 export interface PhotoIdeas {

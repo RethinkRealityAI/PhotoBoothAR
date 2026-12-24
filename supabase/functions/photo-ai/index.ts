@@ -7,9 +7,9 @@
  *        ideas. Called by submit-post right after it saves the post. Anyone may
  *        call it, because it can only act on a photo that is still waiting
  *        (post_checks.status = 'checking', claimed once). -> { status }
- *   'captions'     { eventSlug, sessionId, image: { data, mimeType }, place? }
+ *   'captions'     { eventSlug, sessionId, image: { data, mimeType }, place?, avoid? }
  *        Caption ideas for a photo the guest has not posted yet, asked for by a
- *        tap. Nothing is stored. -> { captions: string[] }
+ *        tap; `avoid` = ideas already shown. Nothing is stored. -> { captions: string[] }
  *   'photo_ideas'  { postId, deleteToken }
  *        The guest's own photo: where its check stands, and its caption ideas.
  *        -> { status, approved, captions, message }
@@ -35,7 +35,7 @@ import { createClient } from '@supabase/supabase-js';
 import { geminiUsage, logAiCall, NO_USAGE, type AiFeature, type TokenUsage } from './aiLog.ts';
 import {
   CAPTION_MAX, CAPTION_PROMPT, CAPTION_SCHEMA, CHECK_PROMPT, CHECK_SCHEMA, STORY_PROMPT, STORY_SCHEMA,
-  TEXT_CHECK_PROMPT, TEXT_CHECK_SCHEMA, checkText, cleanCaptions, fenced, readCheck, readGemini, type GeminiOutcome,
+  TEXT_CHECK_PROMPT, TEXT_CHECK_SCHEMA, avoidText, checkText, cleanCaptions, fenced, readCheck, readGemini, type GeminiOutcome,
 } from './prompt.ts';
 import { STORY_MIN_PHOTOS, readStory, storyStops, storyText, type StoryPin } from './story.ts';
 
@@ -323,7 +323,7 @@ async function handleCheck(sb: Client, body: Record<string, unknown>): Promise<R
 // ── captions before posting ─────────────────────────────────────────────────
 
 async function handleCaptions(sb: Client, body: Record<string, unknown>, ip: string): Promise<Response> {
-  const { eventSlug, sessionId, image, place } = body;
+  const { eventSlug, sessionId, image, place, avoid } = body;
   if (typeof eventSlug !== 'string' || !SLUG_RE.test(eventSlug)) return json(400, { error: 'invalid_event' });
   if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) return json(400, { error: 'invalid_session_id' });
   const img = (image ?? {}) as { data?: unknown; mimeType?: unknown };
@@ -347,7 +347,7 @@ async function handleCaptions(sb: Client, body: Record<string, unknown>, ip: str
     system: CAPTION_PROMPT,
     parts: [
       { inlineData: { mimeType: img.mimeType, data: img.data } },
-      { text: `Event: ${fenced(String(event.name ?? ''))}\n${typeof place === 'string' && place.trim() ? `Taken at: ${fenced(place.slice(0, 120))}` : 'Taken at: not known'}` },
+      { text: `Event: ${fenced(String(event.name ?? ''))}\n${typeof place === 'string' && place.trim() ? `Taken at: ${fenced(place.slice(0, 120))}` : 'Taken at: not known'}${avoidText(avoid)}` },
     ],
     schema: CAPTION_SCHEMA,
     maxTokens: 300,
@@ -469,7 +469,7 @@ async function handleStory(sb: Client, body: Record<string, unknown>, ip: string
     .eq('map_id', mapSlug)
     .eq('posts.approved', true).eq('posts.hidden', false)
     .gte('posts.created_at', from).lt('posts.created_at', to)
-    .limit(500);
+    .limit(1000);
   if (pinErr) throw pinErr;
   const pins: StoryPin[] = (rows ?? []).map((r) => {
     const p = r.posts as unknown as { created_at: string; message: string | null; ai_tags: string[] | null };

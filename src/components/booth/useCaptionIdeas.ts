@@ -19,6 +19,7 @@ export function useCaptionIdeas(eventId: string, photo: () => Promise<Blob | nul
   }, []);
   const latest = useRef({ photo, place });
   latest.current = { photo, place };
+  const seen = useRef<string[]>([]);
 
   const ask = useCallback(() => {
     const put = (s: IdeasState) => { now.current = s; if (live.current) setState(s); };
@@ -28,8 +29,9 @@ export function useCaptionIdeas(eventId: string, photo: () => Promise<Blob | nul
     void (async () => {
       const blob = await latest.current.photo().catch(() => null);
       const res = blob
-        ? await suggestCaptions(eventId, getSessionId(eventId), blob, latest.current.place)
+        ? await suggestCaptions(eventId, getSessionId(eventId), blob, latest.current.place, seen.current)
         : { ok: false as const, error: 'bad_image' };
+      if (res.ok) seen.current = [...seen.current, ...res.value].slice(-9);
       put(answerIdeas(now.current, asked.ask, res));
     })();
   }, [eventId]);
