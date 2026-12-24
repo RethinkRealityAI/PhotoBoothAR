@@ -7,6 +7,7 @@ import {
   sendOffFooterLines,
   sentMessage,
   skipBoothSplash,
+  linkedMapHref,
   mapHref,
   pinHref,
   mapPhotoHref,
@@ -203,5 +204,15 @@ describe('pinHref with a Frame hint', () => {
     expect(pinHref('solstice-voyage', 'p1', 'wanderwall', 'Ha Long Bay')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
     expect(pinHref('wanderwall', 'p1', null, '  ')).toBe('/wanderwall?pin=p1');
     expect(pinHref('wanderwall', 'p1')).toBe('/wanderwall?pin=p1');
+  });
+});
+
+describe('linkedMapHref', () => {
+  it('carries what the link was opened for to the shared map', () => {
+    const to = mapHref('solstice-voyage', 'wanderwall');
+    expect(linkedMapHref(to, '')).toBe(to);
+    expect(linkedMapHref(to, '?story=2026-12-24')).toBe('/wanderwall?from=solstice-voyage&story=2026-12-24');
+    expect(linkedMapHref(to, '?pin=p1&near=Ha%20Long%20Bay&x=1')).toBe('/wanderwall?from=solstice-voyage&pin=p1&near=Ha%20Long%20Bay');
+    expect(linkedMapHref('/wanderwall', '?photo=p1')).toBe('/wanderwall?photo=p1');
   });
 });

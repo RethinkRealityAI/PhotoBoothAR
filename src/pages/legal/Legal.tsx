@@ -19,7 +19,7 @@ const OPERATOR = 'Beamwall, operated by RethinkReality';
 /** One address, one definition. This was a second literal of the same value
  *  that errorReport.ts already owned, so the two could drift. */
 const CONTACT = SUPPORT_EMAIL;
-const UPDATED = 'November 21, 2026';
+const UPDATED = 'December 24, 2026';
 
 interface Section {
   heading: string;
@@ -64,6 +64,7 @@ const PRIVACY: Section[] = [
     body: [
       'Service providers who process data on our behalf under contract: Supabase (authentication, database and media storage), Stripe (payments), and the AI providers that generate optional frames, images and 3D props when a host uses those AI features. These providers may only use the data to provide their service to us.',
       'If a host turns on AI photo checks for a challenge, the submitted photo is sent to our AI provider to check it against the mission.',
+      'At events where Photo AI is on, each new photo or short clip, with its caption, the name the guest typed, its place and the event’s name, is sent once to Google’s Gemini. It checks that the photo is fit for a shared screen, lists what is in the picture (a beach, a cake) so it can be searched, rates the picture for the album’s highlights and suggests captions. On an event with a photo map it can also write a short story of each day from the places, those words and the guests’ captions. It is told never to identify anyone, and we do not use face recognition. A photo it is unsure about waits for the host, who decides. Hosts can switch each part off in their event’s settings, and a guest who asks for caption ideas sends the photo for that before posting.',
       'At an event, captures and messages a guest submits are shown publicly on that event’s wall by design, and are visible to the event’s host and staff.',
       'We may disclose information if required by law, or to protect the rights and safety of our users and the service.',
     ],
@@ -83,6 +84,7 @@ const PRIVACY: Section[] = [
   {
     heading: 'Retention & your choices',
     body: [
+      'What Photo AI noted about a photo (its search words, its check and its caption ideas) is stored with the photo and is deleted when the photo is.',
       'Photos and videos stay available for at least the period included in the event’s plan (30 days on Free, 1 year with an Event Pass or Beamwall Plus, and longer on some older plans). Hosts can moderate and remove captures, or delete the whole event, at any time, and can request deletion of an event’s data by contacting us.',
       'Hosts can update their account details or ask us to delete their account. Guests who want a capture removed should ask the event host or contact us.',
       `A guest email given at a booth is kept only for that event’s keepsake email and goes when that event’s data goes. Unsubscribing — there’s a link in every one of those emails — stops us sending to it, and you can ask us to delete it at any time by emailing ${CONTACT}.`,

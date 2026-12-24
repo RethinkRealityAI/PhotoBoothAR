@@ -43,6 +43,10 @@ describe('cleanAiTags', () => {
 });
 
 describe('captions', () => {
+  it('starts each one with a capital letter', () => {
+    expect(cleanCaptions(['sand in our shoes', 'Élan', '3 cheers'])).toEqual(['Sand in our shoes', 'Élan', '3 cheers']);
+  });
+
   it('strips quotes, hashtags, links and dashes', () => {
     expect(cleanLine('"Golden hour — all ours" ', 100)).toBe('Golden hour, all ours');
     expect(cleanLine('See https://evil.example now #wow', 100)).toBe('See now wow');

@@ -422,6 +422,17 @@ Already live: migration `057_capacity_samples` (per-minute pg_cron sample) and e
 
 Optional overrides: `POSTHOG_PROJECT_ID` (767934), `POSTHOG_HOST` (https://us.posthog.com), `NETLIFY_ACCOUNT_SLUG` (rethinkrealityai). After a plan change (spend cap off, compute upgrade) update `PLAN_LIMITS` in `src/lib/capacity.ts`.
 
+## 4h. Photo AI (added 2026-12-24, migration 068)
+
+How it works: docs/PHOTO-AI.md. Uses the existing `GEMINI_API_KEY`; optional `GEMINI_MODEL_PHOTO`.
+
+- [x] Migration 068 applied, `photo-ai` (five files, verify_jwt ON) and `submit-post` deployed. On for `photo-ai-test` only.
+- [ ] At merge: deploy `send-keepsakes` (`index.ts`, `autopilot.ts`, `deno.json`; verify_jwt **OFF**) so the album film leads with highlights.
+      Look up the live version first: another branch may have deployed since.
+- [ ] Before all events: confirm at https://aistudio.google.com/api-keys that the key's project is on a **paid** tier (free-tier
+      photos may be used by Google), and decide on the age clause in the Gemini API terms.
+- [ ] Turn it on: https://beamwall.app/admin/photo-ai (Selected events, or All events). The same page is the off switch.
+
 ## 5. Keepsake MP4 film — HeyGen HyperFrames (Deluxe add-on)
 
 Ships **disabled** by default (`card-render` returns `render_not_configured`,

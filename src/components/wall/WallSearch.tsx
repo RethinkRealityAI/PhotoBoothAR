@@ -107,7 +107,7 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
         >
           {/* Search box */}
           <div className="flex items-center gap-2">
-            <label className="wall-glass flex flex-1 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12">
+            <label className="wall-glass flex flex-1 min-w-0 items-center gap-2.5 rounded-full pl-4 pr-1.5 min-h-12 focus-within:ring-2 focus-within:ring-[color:var(--color-accent)]">
               <Search className="h-5 w-5 shrink-0 text-[color:var(--color-accent)]" aria-hidden />
               <input
                 ref={inputRef}
@@ -115,6 +115,8 @@ export default function WallSearch({ posts, initialQuery, viewerNames, onOpenPos
                 enterKeyHint="search"
                 autoComplete="off"
                 autoCapitalize="off"
+                // The pill wears the focus ring: the site-wide one draws a box inside it.
+                style={{ outline: 'none' }}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={things ? 'Try beach, cake or a name' : 'Search #hashtags or names'}

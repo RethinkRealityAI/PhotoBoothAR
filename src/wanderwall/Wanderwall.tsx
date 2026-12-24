@@ -19,7 +19,7 @@ import {
   BookOpen, Camera, ChevronLeft, ChevronRight, Download, Images, List, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
-import { mapHref } from '../lib/guestFlow';
+import { linkedMapHref, mapHref } from '../lib/guestFlow';
 import { transformedUrl } from '../lib/mediaUrl';
 import { fetchPhotoAi, usePhotoAi } from '../lib/photoAi/client';
 import { dayLabel, localDay } from '../lib/photoAi/tripDays';
@@ -161,14 +161,8 @@ export default function Wanderwall() {
       else if (!res.event.enabled) setEventError('off');
       // This event's photos land on another event's map: that is its map.
       else if (res.event.wall !== null) {
-        const here = new URLSearchParams(window.location.search);
-        const pin = here.get('pin');
-        const near = here.get('near');
-        const to = mapHref(slug, res.event.wall);
-        navigate(
-          pin ? `${to}&pin=${encodeURIComponent(pin)}${near ? `&near=${encodeURIComponent(near)}` : ''}` : to,
-          { replace: true },
-        );
+        // What the link asked to open (a pin, a photo, a story) goes along.
+        navigate(linkedMapHref(mapHref(slug, res.event.wall), window.location.search), { replace: true });
       } else setEvent(res.event);
     });
     // Remember the event the guest came from BEFORE reading their shots, so
