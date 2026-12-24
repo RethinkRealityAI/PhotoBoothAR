@@ -230,4 +230,15 @@ describe('hybridBlendInterval: expressions never take more than a fifth of the t
     expect(hybridBlendInterval(30)).toBe(150);
     expect(hybridBlendInterval(400)).toBe(HYBRID_BLEND_MAX_INTERVAL_MS);
   });
+  it('slows to the longest interval while the pose needs the time, and never stops', () => {
+    expect(hybridBlendInterval(0, true)).toBe(HYBRID_BLEND_MAX_INTERVAL_MS);
+    const e = createMediapipeEngine();
+    e.setPlatformPath(true);
+    const v = vid();
+    const read = (now: number, poseFirst: boolean) => { frame++; return e.pollBlendshapes(v, now, poseFirst) !== null; };
+    expect(read(1000, true)).toBe(true);
+    expect(read(1100, true)).toBe(false);
+    expect(read(1000 + HYBRID_BLEND_MAX_INTERVAL_MS, true)).toBe(true);
+    expect(read(1100 + HYBRID_BLEND_MAX_INTERVAL_MS, false)).toBe(true); // still again: full rate
+  });
 });

@@ -24,6 +24,7 @@ const h = vi.hoisted(() => {
     mpReady: false,
     mpPolls: 0,
     mpBlendPolls: 0,
+    mpPoseFirst: false,
     /** Last setPlatformPath / setFrameSnapshot values the manager pushed. */
     mpPlatform: null as boolean | null,
     mpSnapshot: false,
@@ -37,6 +38,8 @@ const h = vi.hoisted(() => {
     /** When true, each xr8 poll() runs an inference (lastInferenceMs advances). */
     xr8Infers: false,
     xr8LastInf: -Infinity,
+    /** How old the camera frame under each 8th Wall sample is, ms. */
+    xr8FrameAge: 0,
     xr8Topology: { pointsPerDetection: 478, indices: new Uint32Array(852 * 3), uvs: new Float32Array(478 * 2) },
     reports: [] as string[],
     /** Report contexts, same order as `reports`. */
@@ -82,7 +85,7 @@ vi.mock('./xr8Engine', () => ({
       isReady: () => ready,
       poll: (_v, now) => {
         if (ready && s.xr8Infers) s.xr8LastInf = now;
-        return ready ? sample(now, null) : null;
+        return ready ? { ...sample(now, null), frameMs: now - s.xr8FrameAge } : null;
       },
       lastInferenceMs: () => s.xr8LastInf,
       prewarm: (v: HTMLVideoElement) => { s.xr8Prewarms.push({ video: v, beforeInit: !initCalled }); },
@@ -122,7 +125,7 @@ vi.mock('./mediapipeEngine', () => ({
     getLatestLandmarks: () => (h.state.mpReady ? MP_LANDMARKS : null),
     isReady: () => h.state.mpReady,
     poll: (_v: unknown, now: number) => { h.state.mpPolls++; return h.state.mpReady ? sample(now, { smile: 1 }) : null; },
-    pollBlendshapes: (_v: unknown, now: number) => { h.state.mpBlendPolls++; return h.state.mpReady ? sample(now, { smile: 0.5 }) : null; },
+    pollBlendshapes: (_v: unknown, now: number, poseFirst?: boolean) => { h.state.mpBlendPolls++; h.state.mpPoseFirst = poseFirst === true; return h.state.mpReady ? sample(now, { smile: 0.5 }) : null; },
     lastInferenceMs: () => 77,
     dispose: () => {},
   }),
@@ -198,10 +201,10 @@ let m: Mgr;
 beforeEach(async () => {
   Object.assign(h.state, {
     xr8Created: 0, xr8Alive: 0, xr8MaxAlive: 0, xr8Disposed: 0, xr8Running: 0, xr8Init: 'resolve', xr8Ctl: [],
-    mpInits: 0, mpInit: 'resolve', mpCtl: [], mpReady: false, mpPolls: 0, mpBlendPolls: 0,
+    mpInits: 0, mpInit: 'resolve', mpCtl: [], mpReady: false, mpPolls: 0, mpBlendPolls: 0, mpPoseFirst: false,
     mpPlatform: null, mpSnapshot: false, mpOnLost: null,
     mpFrame: { width: 1080, height: 1920, tag: 'mp' }, xr8Frame: { width: 1280, height: 720, tag: 'xr8' },
-    xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity,
+    xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity, xr8FrameAge: 0,
     reports: [], reportCtx: [], gl: null, glProbes: 0, prefetchHang: false, dl: null,
   });
   setSearch('');
@@ -491,6 +494,41 @@ describe('face-engine manager', () => {
       release(); // idempotent
       expect(m.getTrackedFrame()).toBeNull();
       expect(h.state.mpSnapshot).toBe(false); // MediaPipe never paid for a copy in xr8 mode
+    });
+
+    it('hybrid: the expression reader gives way while the picture is on the live camera, only if somebody draws it', async () => {
+      await m.initFaceEngine();
+      m.setFaceTrackingMode('hybrid');
+      await until(() => m.getActiveFaceEngineInfo().active === 'hybrid');
+      const release = m.retainFrameLock();
+      m.pollFaceEngine(video, 100);
+      expect(m.getTrackedFrame()).not.toBeNull();
+      m.pollFaceEngine(video, 120);
+      expect(h.state.mpPoseFirst).toBe(false);
+      // Every sample now comes from a frame far too old: the guard shows the live camera.
+      h.state.xr8FrameAge = 900;
+      m.pollFaceEngine(video, 140);
+      expect(m.getTrackedFrame()).toBeNull();
+      m.pollFaceEngine(video, 160);
+      expect(h.state.mpPoseFirst).toBe(true);
+      release();
+      m.pollFaceEngine(video, 180);
+      expect(h.state.mpPoseFirst).toBe(false);
+    });
+
+    it('takeTrackingQuality: poses a second, live share and lag, then starts over', async () => {
+      await m.initFaceEngine();
+      expect(m.takeTrackingQuality()).toBeNull(); // nothing drawn yet
+      m.retainFrameLock();
+      m.pollFaceEngine(video, 1000);
+      m.takeTrackingQuality();
+      for (let t = 1100; t <= 2000; t += 100) {
+        h.state.xr8FrameAge = t > 1500 ? 900 : 100;
+        m.pollFaceEngine(video, t);
+        m.getTrackedFrame();
+      }
+      expect(m.takeTrackingQuality()).toEqual({ engine: 'xr8', seconds: 1, posesPerSec: 10, livePct: 50, fallbacks: 1, lagMs: 100 });
+      expect(m.takeTrackingQuality()).toBeNull();
     });
 
     it('MediaPipe pose: off by default (one constant flips it); ?framelock=1 turns it on and only THEN does MediaPipe snapshot', async () => {

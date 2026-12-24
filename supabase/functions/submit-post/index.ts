@@ -78,6 +78,10 @@ const IP_QUOTA_MAX = 600;
 /** Absolute per-event daily ceiling — applies to EVERY tier, including
  *  unlimited ones (an abuse backstop, not a plan limit). */
 const EVENT_DAILY_MAX = 2000;
+/** Events with NO upload rate limits at all (the three backstops above are
+ *  skipped). Owner-approved, one slug at a time. It lives here and not in
+ *  events.config because a host can write their own config. */
+const UNMETERED_EVENTS = new Set(['solstice-voyage']); // Dapo, 2026-12-24
 /** Self-deletes per (event, session) per hour. A guest clearing out a night's
  *  worth of shots stays well inside it; a loop does not. */
 const DELETE_QUOTA_MAX = 30;
@@ -416,15 +420,17 @@ async function handleInit(sb: Client, body: Record<string, unknown>, ip: string)
   //   1. per (event, session): 30/h  — the original quota, same keys as before.
   //   2. per (event, IP):     150/h  — 'ip:*' bucket; stops session-id rotation.
   //   3. per event/day:      2000/d  — 'day:*' bucket; absolute ceiling, ALL tiers.
-  if (!(await bumpQuota(sb, event.slug, sessionId, QUOTA_WINDOW_MS, QUOTA_MAX_POSTS))) {
-    return json(429, { error: 'quota_exceeded' });
-  }
-  if (!(await bumpQuota(sb, event.slug, `ip:${ip}`, QUOTA_WINDOW_MS, IP_QUOTA_MAX))) {
-    return json(429, { error: 'rate_limited' });
-  }
-  const day = new Date().toISOString().slice(0, 10);
-  if (!(await bumpQuota(sb, event.slug, `day:${day}`, DAY_MS, EVENT_DAILY_MAX))) {
-    return json(429, { error: 'event_daily_cap' });
+  if (!UNMETERED_EVENTS.has(event.slug)) {
+    if (!(await bumpQuota(sb, event.slug, sessionId, QUOTA_WINDOW_MS, QUOTA_MAX_POSTS))) {
+      return json(429, { error: 'quota_exceeded' });
+    }
+    if (!(await bumpQuota(sb, event.slug, `ip:${ip}`, QUOTA_WINDOW_MS, IP_QUOTA_MAX))) {
+      return json(429, { error: 'rate_limited' });
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    if (!(await bumpQuota(sb, event.slug, `day:${day}`, DAY_MS, EVENT_DAILY_MAX))) {
+      return json(429, { error: 'event_daily_cap' });
+    }
   }
 
   const path = `${event.slug}/${sessionId}/${crypto.randomUUID()}.${ext.toLowerCase()}`;
