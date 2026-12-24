@@ -124,6 +124,7 @@ const EFFECT_META: Record<string, { group: string; tags: LookTag[] }> = {
   'aurora-lumina': { group: 'Glow & light', tags: FUN },
   'lantern-glow': { group: 'Glow & light', tags: ['wedding', 'gala', 'party'] },
   'tropic-sunset': { group: 'Glow & light', tags: ['wedding', 'party', 'birthday'] },
+  'beach-day': { group: 'Glow & light', tags: ['party', 'birthday', 'wedding'] },
   'deep-blue': { group: 'Glow & light', tags: ['party', 'birthday'] },
   'midnight-gold': { group: 'Sparkle', tags: ['party', 'gala'] },
   'city-rain': { group: 'Neon', tags: ['party'] },
