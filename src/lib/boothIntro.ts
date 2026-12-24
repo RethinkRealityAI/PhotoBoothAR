@@ -329,8 +329,8 @@ export function defaultIntroStep(id: IntroStepId, ctx: IntroContext): IntroStep 
       const two = ctx.gestures.slice(0, 2).map((g) => `${g.gesture}: ${g.effect.charAt(0).toLowerCase()}${g.effect.slice(1)}.`);
       // Looks that react but no event power-ups: say so, and point at the button.
       const body = two.length > 0
-        ? `${two.join(' ')} Tap the hand button for every move.`
-        : 'Some Looks come alive when you smile or open your mouth. Tap the hand button to see what to try.';
+        ? `${two.join(' ')} When the hand button glows, tap it for every move, or to turn them off.`
+        : 'Some Looks come alive when you smile or open your mouth. When the hand button glows, tap it to see the moves or turn them off.';
       return {
         id, eyebrow: 'Gestures',
         title: 'Your moves do magic',

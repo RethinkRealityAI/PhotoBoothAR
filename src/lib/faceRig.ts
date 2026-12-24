@@ -24,6 +24,8 @@ import { OneEuroVec3, OneEuroQuat, type OneEuroConfig, type Vec3, type Quat } fr
 import { SteadyPoseFilter } from './steadyPoseFilter';
 import { faceInferenceMs, getExtraFaces, isFrameLockActive, isLegacyFaceSession, pollFaceEngine } from './faceEngine';
 import type { FaceKeypoints, FaceSample } from './faceEngine/types';
+import { headRollDeg, type HeadPose } from './faceFx';
+import { HEAD_TILT_KEY, headTiltScore } from './studio/triggers';
 
 export interface AnchorPreset {
   id: HeadAnchor;
@@ -183,9 +185,25 @@ let _hasBlend = false;
 
 /** `null` = this sample carries no expression output → keep the previous stash
  *  (8th Wall without blendshapes); `{}` = no face → clear it so nothing latches. */
+/** How far the head leans, 0..1 (triggers.headTiltScore); 0 with no face. */
+let _headTilt = 0;
+const _rawPose: HeadPose = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+function rawPose(): HeadPose {
+  _rawPose.px = _gPos.x; _rawPose.py = _gPos.y; _rawPose.pz = _gPos.z;
+  _rawPose.qx = _gQuat.x; _rawPose.qy = _gQuat.y; _rawPose.qz = _gQuat.z; _rawPose.qw = _gQuat.w;
+  return _rawPose;
+}
+
+/** The latest raw head pose, or null when no face was seen just now. Read, never keep. */
+export function getLatestHeadPose(): HeadPose | null {
+  return _gHas && performance.now() - _gSeen < 600 ? rawPose() : null;
+}
+
 function stashBlendshapes(scores: Record<string, number> | null, now: number): void {
   if (scores === null) return;
   _blendScores = scores;
+  // The head's lean rides with the expressions so the trigger engine reads one map.
+  if (!isLegacyFaceSession()) _blendScores[HEAD_TILT_KEY] = _headTilt;
   _blendT = now;
   _hasBlend = true;
 }
@@ -626,11 +644,13 @@ function detectIfDue(video: HTMLVideoElement, now: number) {
   if (p.poseHasExpr) stashBlendshapes(s.blendshapes, s.t);
   stashFaceKeypoints(s.keypoints);
   if (!s.matrix) {
+    _headTilt = 0;
     _rawPoseTap?.(s, null, null);
     return;
   }
   _mat.fromArray(s.matrix);
   _mat.decompose(_gPos, _gQuat, _gScale); // raw, un-mirrored
+  _headTilt = headTiltScore(headRollDeg(rawPose()));
   const prevSeen = _gSeen;
   // Multi-face: a promoted primary is another PERSON — snap the filter, never glide across.
   const hadFace = _gHas && s.subjectChanged !== true;

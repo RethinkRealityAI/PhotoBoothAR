@@ -160,6 +160,8 @@ interface Props {
    * only when the scene's triggers carry a beam action.
    */
   powerFx?: boolean;
+  /** False while the guest has gestures switched off: a reacting paint shows both its coats. */
+  paintReacts?: boolean;
   /**
    * A StageCanvas copies this canvas into its composite (threeCanvasId points
    * here). The wrapper then renders at opacity 0 — still rendering, never
@@ -312,7 +314,7 @@ function AnimatedPiece({ animation, reveal, pulse, children }: { animation?: Lay
   return <group ref={ref}>{children}</group>;
 }
 
-export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'booth-video', mirror = true, occlude = false, headScale = 1, onFaceVisible, onHandVisible, pieces, reveal = false, dpr = [1, 2], lightingPreset = 'legacy', onAssetReady, onAssetError, powerFx = false, composited = false, multiFace = false, layerId = 'booth-3d-layer', maxFps = 0, hideStaleModels = false }: Props) {
+export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'booth-video', mirror = true, occlude = false, headScale = 1, onFaceVisible, onHandVisible, pieces, reveal = false, dpr = [1, 2], lightingPreset = 'legacy', onAssetReady, onAssetError, powerFx = false, paintReacts = true, composited = false, multiFace = false, layerId = 'booth-3d-layer', maxFps = 0, hideStaleModels = false }: Props) {
   // Extra faces 8th Wall can track right now (0 unless opted in AND a multi-face
   // 8th Wall engine is the active pose engine on a platform session).
   const extraSlots = useSyncExternalStore(
@@ -401,7 +403,7 @@ export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'b
             if (p.facePaint !== undefined) {
               return (
                 <Suspense key={i} fallback={null}>
-                  <FacePaintLayer spec={p.facePaint} videoId={videoId} mirror={mirror} onVisibilityChange={i === 0 ? onFaceVisible : undefined} />
+                  <FacePaintLayer spec={p.facePaint} videoId={videoId} mirror={mirror} reacts={paintReacts} onVisibilityChange={i === 0 ? onFaceVisible : undefined} />
                 </Suspense>
               );
             }

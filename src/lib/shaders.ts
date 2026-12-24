@@ -66,6 +66,40 @@ float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 screenBlend(vec3 a, vec3 b){ return 1.0 - (1.0 - a) * (1.0 - b); }
 `;
 
+/**
+ * Real glitter and real lens bokeh, for every sparkle effect. No drawn stars:
+ * a fleck is a tiny tumbling mirror that is dull most of the time and blazes
+ * for an instant, and a light behind the focus is a disc with a brighter rim.
+ * One hashed cell per layer, so a pixel costs a few hashes, not a 28-star loop.
+ * `side` keeps the big lights off the face (0 in the middle, 1 at the edges).
+ */
+const GLITTER = `
+vec4 fleckLayer(vec2 uv, float scale, float fall, float seed){
+  vec2 q = vec2(uv.x + 0.012 * sin(uTime * 0.7 + uv.y * 6.0 + seed), uv.y - uTime * fall) * scale + seed * 7.3;
+  vec2 id = floor(q);
+  float h = hash21(id + seed), h2 = hash21(id + seed + 5.3);
+  vec2 f = fract(q) - 0.5 - (vec2(h2, fract(h * 17.0)) - 0.5) * 0.62;
+  float turn = abs(sin(uTime * (0.7 + 1.9 * h2) + h * 40.0));
+  float rot = h * 20.0 + uTime * (h2 - 0.5) * 2.0;
+  f = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * f;
+  float size = 0.045 + 0.055 * h2;
+  float plate = smoothstep(1.0, 0.55, max(abs(f.x) / size, abs(f.y) / (size * (0.25 + 0.75 * turn))));
+  float blaze = pow(turn, 26.0);
+  float halo = exp(-dot(f, f) / (size * size * 3.2)) * blaze;
+  return vec4(plate * (0.16 + 0.55 * turn * turn), halo + plate * blaze, h, step(0.45, hash21(id + seed + 9.1)));
+}
+vec4 bokehLayer(vec2 uv, float scale, float seed){
+  vec2 q = uv * scale + vec2(0.05 * sin(uTime * 0.21 + seed), -uTime * 0.035 + seed * 3.7);
+  vec2 id = floor(q);
+  float h = hash21(id + seed), h2 = hash21(id + seed + 3.1);
+  float rad = 0.16 + 0.17 * h2;
+  float d = length(fract(q) - 0.5 - (vec2(h2, fract(h * 13.0)) - 0.5) * (1.0 - 2.0 * rad) * 0.9);
+  float disc = smoothstep(rad, rad * 0.93, d) * (0.62 + 0.38 * smoothstep(rad * 0.5, rad * 0.96, d));
+  return vec4(disc * (0.55 + 0.45 * sin(uTime * (0.5 + h) + h2 * 20.0)), h, h2, step(0.52, hash21(id + seed + 6.4)));
+}
+float sideWeight(vec2 uv){ return smoothstep(0.16, 0.52, length((uv - vec2(0.5, 0.52)) * vec2(1.0, 0.86))); }
+`;
+
 const compose = (effect: string) => `${HEADER}\n${effect}`;
 
 export const SHADERS: ShaderDef[] = [
@@ -81,48 +115,101 @@ export const SHADERS: ShaderDef[] = [
   {
     id: 'champagne-sparkle',
     name: 'Champagne Sparkle',
-    description: 'Procedural gold glitter that twinkles over you — additively layered.',
+    description: 'Gold glitter falling and catching the light, with soft golden lights out of focus behind.',
     animated: true,
-    fragment: compose(`
-float sparklePoint(vec2 uv, vec2 center, float size, float phase){
-  float d = length(uv - center);
-  float core = smoothstep(size, 0.0, d);
-  float angle = atan(uv.y - center.y, uv.x - center.x);
-  float cross4 = pow(abs(sin(angle * 2.0)), 8.0);
-  float star = smoothstep(size * 3.0, 0.0, d) * cross4;
-  return (core + star * 0.4) * (0.6 + 0.4 * sin(phase));
-}
+    fragment: compose(`${GLITTER}
 void main(){
   vec4 base = texture2D(uTexture, vUv);
-  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
-  vec2 uv = vUv * aspect;
-  vec3 goldA = vec3(0.831, 0.686, 0.216);
-  vec3 goldB = vec3(0.910, 0.780, 0.400);
-  vec3 ivory = vec3(0.984, 0.953, 0.851);
-  vec3 sparkles = vec3(0.0);
-  for (int i = 0; i < 28; i++) {
-    float fi = float(i);
-    vec2 cell = vec2(mod(fi, 7.0), floor(fi / 7.0)) / vec2(7.0, 4.0);
-    vec2 jitter = vec2(hash21(cell + 0.1), hash21(cell + 0.7));
-    vec2 center = (cell + jitter * 0.9) * aspect;
-    center.x = mod(center.x, aspect.x);
-    float sz = 0.004 + hash21(cell + 1.3) * 0.008;
-    float speed = 0.8 + hash21(cell + 2.1) * 2.0;
-    float phase = uTime * speed + hash21(cell + 3.7) * 6.28318;
-    float drift = hash21(cell + 4.2) * 6.28318;
-    vec2 pos = center + vec2(cos(drift + uTime * 0.3), sin(drift * 1.3 + uTime * 0.2)) * 0.02;
-    float sp = sparklePoint(uv, pos, sz, phase);
-    float t = fract(fi * 0.137);
-    vec3 col = mix(goldA, mix(goldB, ivory, t * 2.0 - 1.0), t);
-    sparkles += sp * col;
+  vec2 uv = vUv * vec2(uResolution.x / uResolution.y, 1.0);
+  vec3 col = base.rgb;
+  float side = sideWeight(vUv);
+  for (int k = 0; k < 2; k++) {
+    vec4 b = bokehLayer(uv, 5.2 + 3.1 * float(k), 1.0 + float(k) * 4.0);
+    vec3 tint = mix(vec3(1.0, 0.66, 0.26), vec3(1.0, 0.86, 0.60), b.y);
+    col = screenBlend(col, tint * b.x * b.w * side * uSparkle * 0.55);
   }
-  vec3 result = base.rgb + sparkles * uSparkle * 1.4;
-  result = mix(result, result * vec3(1.05, 1.01, 0.88), uWarmth * 0.4);
-  gl_FragColor = vec4(result, base.a);
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    vec4 g = fleckLayer(uv, 15.0 + 9.0 * fk, 0.060 - 0.014 * fk, 2.0 + fk * 3.0);
+    vec3 gold = mix(vec3(0.86, 0.54, 0.16), vec3(1.0, 0.86, 0.52), g.z);
+    float w = g.w * (0.35 + 0.65 * side) * uSparkle;
+    col = mix(col, gold, clamp(g.x * w * 1.25, 0.0, 1.0));
+    col = screenBlend(col, clamp(vec3(1.0, 0.94, 0.78) * g.y * w * 1.3, 0.0, 1.0));
+  }
+  col = mix(col, col * vec3(1.05, 1.01, 0.88), uWarmth * 0.4);
+  gl_FragColor = vec4(col, base.a);
 }`),
     params: [
       { key: 'uSparkle', label: 'Sparkle', min: 0, max: 1.2, step: 0.01, default: 0.75 },
       { key: 'uWarmth', label: 'Warmth', min: 0, max: 1, step: 0.05, default: 0.5 },
+    ],
+  },
+
+  {
+    // A mirror ball over the dance floor: its spots slide across the ROOM, so
+    // they light what they fall on instead of lying over the picture.
+    id: 'disco-ball',
+    name: 'Disco Ball',
+    description: 'Mirror-ball lights sweeping over you and the room, in warm white and party colours.',
+    animated: true,
+    fragment: compose(`
+vec3 spots(vec2 p, float spin, float scale, float seed){
+  // Rows of mirrors on a ball, thrown flat: rows bow, and the outer ones run faster.
+  vec2 q = p - vec2(0.28, -0.35);
+  float r = length(q), a = atan(q.x, q.y);
+  vec2 g = vec2(a * scale * 0.95 + spin * uTime, r * scale * 1.15 + seed);
+  g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 id = floor(g);
+  float h = hash21(id + seed);
+  vec2 f = abs(fract(g) - 0.5) / vec2(0.24, 0.30);
+  // A square of mirror gone soft in flight.
+  float s = smoothstep(1.0, 0.35, pow(pow(f.x, 3.0) + pow(f.y, 3.0), 0.333));
+  vec3 tint = h < 0.55 ? vec3(1.0, 0.95, 0.84) : h < 0.70 ? vec3(1.0, 0.42, 0.72) : h < 0.85 ? vec3(0.42, 0.72, 1.0) : vec3(0.80, 0.56, 1.0);
+  return tint * s * (0.35 + 0.65 * fract(h * 7.0)) * step(0.22, fract(h * 23.0));
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec2 uv = vUv * vec2(uResolution.x / uResolution.y, 1.0);
+  vec3 col = base.rgb;
+  // The lights go down first, or the spots have nothing to do.
+  col = mix(col, col * vec3(0.66, 0.60, 0.80), uContrast * 0.75);
+  vec3 light = spots(uv, 0.30, 7.6, 1.0) + spots(uv, -0.18, 4.6, 6.0) * 0.5;
+  // Light multiplies the surface under it, with a little haze in the air.
+  col += base.rgb * light * 1.15 * uIntensity + light * 0.07 * uIntensity;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Lights', min: 0, max: 1.4, step: 0.05, default: 0.95 },
+      { key: 'uContrast', label: 'Dim the room', min: 0, max: 1, step: 0.05, default: 0.6 },
+    ],
+  },
+
+  {
+    // The portrait photographer's trick: string lights far behind the lens's focus.
+    id: 'gold-bokeh',
+    name: 'Gold Bokeh',
+    description: 'Big soft lights glowing out of focus around you, like a portrait taken at night.',
+    animated: true,
+    fragment: compose(`${GLITTER}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec2 uv = vUv * vec2(uResolution.x / uResolution.y, 1.0);
+  vec3 col = base.rgb;
+  float side = sideWeight(vUv);
+  col *= 1.0 - 0.34 * side * uContrast;
+  col = mix(col, col * vec3(1.07, 1.0, 0.88), uWarmth * 0.5);
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k);
+    vec4 b = bokehLayer(uv, 3.1 + 1.7 * fk, 2.0 + fk * 4.3);
+    vec3 tint = b.y < 0.6 ? vec3(1.0, 0.72, 0.34) : b.y < 0.85 ? vec3(1.0, 0.88, 0.68) : vec3(1.0, 0.45, 0.36);
+    col = screenBlend(col, tint * b.x * b.w * side * uIntensity * (0.95 - 0.12 * fk));
+  }
+  gl_FragColor = vec4(col, base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Lights', min: 0, max: 1.3, step: 0.05, default: 0.9 },
+      { key: 'uWarmth', label: 'Warmth', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'uContrast', label: 'Dim the edges', min: 0, max: 1, step: 0.05, default: 0.6 },
     ],
   },
 
@@ -462,43 +549,30 @@ void main(){
   {
     id: 'laser-sparkle',
     name: 'Laser Sparkle',
-    description: 'Festival glitter in magenta, cyan and lime — twinkles over the frame.',
+    description: 'Foil glitter in pink, blue and violet, with club lights glowing out of focus.',
     animated: true,
-    fragment: compose(`
-float sparklePoint(vec2 uv, vec2 center, float size, float phase){
-  float d = length(uv - center);
-  float core = smoothstep(size, 0.0, d);
-  float angle = atan(uv.y - center.y, uv.x - center.x);
-  float cross4 = pow(abs(sin(angle * 2.0)), 8.0);
-  float star = smoothstep(size * 3.0, 0.0, d) * cross4;
-  return (core + star * 0.4) * (0.6 + 0.4 * sin(phase));
+    fragment: compose(`${GLITTER}
+vec3 party(float h){
+  return h < 0.34 ? vec3(1.0, 0.18, 0.61) : h < 0.67 ? vec3(0.10, 0.82, 1.0) : vec3(0.72, 0.36, 1.0);
 }
 void main(){
   vec4 base = texture2D(uTexture, vUv);
-  vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
-  vec2 uv = vUv * aspect;
-  vec3 magenta = vec3(1.0, 0.176, 0.608);
-  vec3 cyan    = vec3(0.098, 0.890, 1.0);
-  vec3 lime    = vec3(0.776, 1.0, 0.102);
-  vec3 sparkles = vec3(0.0);
-  for (int i = 0; i < 28; i++) {
-    float fi = float(i);
-    vec2 cell = vec2(mod(fi, 7.0), floor(fi / 7.0)) / vec2(7.0, 4.0);
-    vec2 jitter = vec2(hash21(cell + 0.1), hash21(cell + 0.7));
-    vec2 center = (cell + jitter * 0.9) * aspect;
-    center.x = mod(center.x, aspect.x);
-    float sz = 0.004 + hash21(cell + 1.3) * 0.008;
-    float speed = 0.8 + hash21(cell + 2.1) * 2.0;
-    float phase = uTime * speed + hash21(cell + 3.7) * 6.28318;
-    float drift = hash21(cell + 4.2) * 6.28318;
-    vec2 pos = center + vec2(cos(drift + uTime * 0.3), sin(drift * 1.3 + uTime * 0.2)) * 0.02;
-    float sp = sparklePoint(uv, pos, sz, phase);
-    float t = fract(fi * 0.137);
-    vec3 col = t < 0.33 ? mix(magenta, cyan, t * 3.0) : t < 0.66 ? mix(cyan, lime, (t - 0.33) * 3.0) : mix(lime, magenta, (t - 0.66) * 3.0);
-    sparkles += sp * col;
+  vec2 uv = vUv * vec2(uResolution.x / uResolution.y, 1.0);
+  vec3 col = base.rgb;
+  float side = sideWeight(vUv);
+  for (int k = 0; k < 2; k++) {
+    vec4 b = bokehLayer(uv, 4.6 + 3.3 * float(k), 3.0 + float(k) * 5.0);
+    col = screenBlend(col, party(b.y) * b.x * b.w * side * uSparkle * 0.55);
   }
-  vec3 result = base.rgb + sparkles * uSparkle * 1.4;
-  gl_FragColor = vec4(result, base.a);
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    vec4 g = fleckLayer(uv, 15.0 + 9.0 * fk, 0.062 - 0.014 * fk, 5.0 + fk * 3.0);
+    vec3 foil = party(fract(g.z * 7.0));
+    float w = g.w * (0.35 + 0.65 * side) * uSparkle * 0.85;
+    col = mix(col, foil, clamp(g.x * w * 1.25, 0.0, 1.0));
+    col = screenBlend(col, clamp(mix(foil, vec3(1.0), 0.72) * g.y * w * 1.3, 0.0, 1.0));
+  }
+  gl_FragColor = vec4(col, base.a);
 }`),
     params: [{ key: 'uSparkle', label: 'Sparkle', min: 0, max: 1.5, step: 0.05, default: 0.9 }],
   },
@@ -522,12 +596,7 @@ vec3 blur9(vec2 uv, float radius){
   acc += texture2D(uTexture, uv + vec2(-px.x, px.y)).rgb * 0.1;
   return acc;
 }
-float glint(vec2 uv, vec2 c, float size, float phase){
-  vec2 d = uv - c;
-  float core = smoothstep(size, 0.0, length(d));
-  float rays = smoothstep(size * 4.0, 0.0, abs(d.x) + abs(d.y) * 6.0) + smoothstep(size * 4.0, 0.0, abs(d.y) + abs(d.x) * 6.0);
-  return (core + rays * 0.35) * pow(0.5 + 0.5 * sin(phase), 3.0);
-}
+${GLITTER}
 void main(){
   vec4 base = texture2D(uTexture, vUv);
   vec3 pink = vec3(1.0, 0.18, 0.60);
@@ -549,14 +618,12 @@ void main(){
   vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
   vec2 uv = vUv * aspect;
   vec3 spark = vec3(0.0);
-  for (int i = 0; i < 24; i++) {
-    float fi = float(i);
-    vec2 cell = vec2(mod(fi, 6.0), floor(fi / 6.0)) / vec2(6.0, 4.0);
-    vec2 c = (cell + vec2(hash21(cell + 0.3), hash21(cell + 0.9)) * 0.9) * aspect;
-    c += vec2(sin(uTime * 0.25 + fi), cos(uTime * 0.2 + fi * 1.7)) * 0.015;
-    float sz = 0.003 + hash21(cell + 1.7) * 0.006;
-    float ph = uTime * (0.9 + hash21(cell + 2.3) * 1.8) + hash21(cell + 3.1) * 6.28318;
-    spark += glint(uv, c, sz, ph) * mix(pink, mix(gold, vec3(1.0), 0.35), step(0.55, hash21(cell + 4.4)));
+  float side = sideWeight(vUv);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec4 g = fleckLayer(uv, 16.0 + 11.0 * fk, 0.045 - 0.012 * fk, 4.0 + fk * 3.0);
+    vec3 foil = mix(pink, mix(gold, vec3(1.0), 0.35), step(0.5, g.z));
+    spark += (foil * g.x + mix(foil, vec3(1.0), 0.7) * g.y) * g.w * (0.4 + 0.6 * side);
   }
   col += spark * uSparkle * 1.3;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);

@@ -172,7 +172,7 @@ describe('booth intro: reading the booth', () => {
   });
   it('reads power-ups from booth triggers or preset ids', () => {
     expect(introGestures(['event-pu:smile-sparkles', 'peace-hearts', 'nope'])).toEqual([
-      { gesture: 'Smile', effect: 'Sparkles shower down' },
+      { gesture: 'Smile', effect: 'Gold glitter falls' },
       { gesture: 'Peace sign', effect: 'Hearts float up' },
     ]);
   });

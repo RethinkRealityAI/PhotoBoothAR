@@ -3,6 +3,9 @@ import type { FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 import {
   createMediapipeEngine,
   detectInputSize,
+  hybridBlendInterval,
+  HYBRID_BLEND_INTERVAL_MS,
+  HYBRID_BLEND_MAX_INTERVAL_MS,
   sampleFromResult,
   DETECT_THROWS_BEFORE_RESET,
 } from './mediapipeEngine';
@@ -215,5 +218,16 @@ describe('mediapipe engine detection path', () => {
     for (let i = 0; i < DETECT_THROWS_BEFORE_RESET * 2; i++) e.poll(v, 100 + i * 40);
     expect(fl.resets).toBe(0);
     expect(lost).toHaveLength(0);
+  });
+});
+
+describe('hybridBlendInterval: expressions never take more than a fifth of the time', () => {
+  it('keeps the full rate while a reading is cheap', () => {
+    expect(hybridBlendInterval(0)).toBe(HYBRID_BLEND_INTERVAL_MS);
+    expect(hybridBlendInterval(10)).toBe(HYBRID_BLEND_INTERVAL_MS);
+  });
+  it('spaces readings out as they get dearer, but never so far a wink is missed', () => {
+    expect(hybridBlendInterval(30)).toBe(150);
+    expect(hybridBlendInterval(400)).toBe(HYBRID_BLEND_MAX_INTERVAL_MS);
   });
 });

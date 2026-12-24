@@ -18,6 +18,10 @@ import {
   quadPts, ribbonPath, rng, roundEnds, snowflakePath, soft, softBlob, spiralPts, starPath, taperPath, type PaintContext,
 } from './shapes';
 import { cloudPath } from './shapes';
+import {
+  champagnePop, festivalGems, galaxyVeil, jackFrost, jadeScales, lightTheTree, midasGold, midnightClock, moltenLava, nordicKnit, oceanGlow, type LiveDraw,
+} from './livePaints';
+import { SIDES, c, edge, eyeCentre, flowPts, glint, shift, sided, withTransform, type Side } from './kit';
 
 export const FACE_PAINT_DESIGN_IDS = [
   'game-day',
@@ -66,6 +70,18 @@ export const FACE_PAINT_DESIGN_IDS = [
   'blue-porcelain',
   'coral-reef',
   'midnight-fireworks',
+  // Living paints (livePaints.ts): real materials, most with a second coat a gesture sets off
+  'midas-gold',
+  'festival-gems',
+  'galaxy-veil',
+  'molten-lava',
+  'jack-frost',
+  'light-the-tree',
+  'nordic-knit',
+  'midnight-clock',
+  'champagne-pop',
+  'jade-scales',
+  'ocean-glow',
 ] as const;
 export type FacePaintDesignId = (typeof FACE_PAINT_DESIGN_IDS)[number];
 
@@ -104,7 +120,20 @@ export interface FacePaintDesign {
    * facePaint.test.ts pins that).
    */
   shimmer?: true;
+  /**
+   * What the paint is made of (FacePaintLayer lights it per pixel). `slots`
+   * gives each colour slot a material, `draw` is the material-aware painter;
+   * `coat` when a gesture spreads a second coat from there (reactions.ts).
+   */
+  live?: { draw: LiveDraw; slots: PaintMaterial[]; coat?: SpreadFrom };
+  /** This colour slot is gold leaf: whatever is painted in it glints like metal. */
+  foilSlot?: number;
 }
+
+/** foil = metal leaf · glitter = loose flakes · glow = lit from inside · matte = plain pigment. */
+export type PaintMaterial = 'foil' | 'glitter' | 'glow' | 'matte';
+/** Where on the face a second coat starts spreading. */
+export type SpreadFrom = 'mouth' | 'brow' | 'edges';
 
 /** Picker shelves, in display order. The builder hides a shelf with no designs. */
 export const FACE_PAINT_CATEGORIES = [
@@ -125,54 +154,6 @@ export function categoryOf(d: Pick<FacePaintDesign, 'category'>): FacePaintCateg
 
 /** Fallback when the event theme is unreadable (the platform's beam gold). */
 export const DEFAULT_THEME: ThemeColors = { accent: '#d4a017', accent2: '#f3d47a', accent3: '#7a5a18' };
-
-type Side = 'L' | 'R';
-const SIDES: Side[] = ['L', 'R'];
-
-/** Per-side landmark accessor + the outward x sign (screen left is −x). */
-function sided(f: FaceFrame, s: Side) {
-  const L = s === 'L';
-  return {
-    out: L ? -1 : 1,
-    eyeOuter: L ? f.eyeOuterL : f.eyeOuterR,
-    eyeInner: L ? f.eyeInnerL : f.eyeInnerR,
-    eyeTop: L ? f.eyeTopL : f.eyeTopR,
-    eyeBot: L ? f.eyeBotL : f.eyeBotR,
-    brow: L ? f.browL : f.browR,
-    browOuter: L ? f.browOuterL : f.browOuterR,
-    cheek: L ? f.cheekL : f.cheekR,
-    cheekbone: L ? f.cheekboneL : f.cheekboneR,
-    underEye: L ? f.underEyeL : f.underEyeR,
-    cheekLow: L ? f.cheekLowL : f.cheekLowR,
-    side: L ? f.sideL : f.sideR,
-    temple: L ? f.templeL : f.templeR,
-    jaw: L ? f.jawL : f.jawR,
-    chinSide: L ? f.chinL : f.chinR,
-    mouth: L ? f.mouthL : f.mouthR,
-  };
-}
-
-function eyeCentre(f: FaceFrame, s: Side): Pt {
-  const k = sided(f, s);
-  return { x: (k.eyeOuter.x + k.eyeInner.x) / 2, y: (k.eyeTop.y + k.eyeBot.y) / 2 };
-}
-
-/** Softness in texture px — scales with the texture so 512/1024/2048 agree. */
-function edge(f: FaceFrame, k = 1): number {
-  return f.size * 0.006 * k;
-}
-
-function withTransform(ctx: PaintContext, at: Pt, rot: number, body: () => void): void {
-  ctx.save();
-  ctx.translate(at.x, at.y);
-  ctx.rotate(rot);
-  body();
-  ctx.restore();
-}
-
-function c(colors: string[], i: number, fallback: string): string {
-  return colors[i] ?? colors[0] ?? fallback;
-}
 
 /* ── designs ─────────────────────────────────────────────────────────── */
 
@@ -1155,14 +1136,6 @@ function segPath(ctx: PaintContext, segs: Seg[]): void {
   ctx.moveTo(segs[0][0].x, segs[0][0].y);
   for (const [, c1, c2, p3] of segs) ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p3.x, p3.y);
   ctx.closePath();
-}
-
-/** A four-point glint (the light catching glitter). */
-function glint(ctx: PaintContext, at: Pt, r: number, rot = 0): void {
-  withTransform(ctx, at, rot, () => {
-    starPath(ctx, r, r * 0.2, 4);
-    ctx.fill();
-  });
 }
 
 /** Soft, translucent wash — blush, frost, a muzzle hint. Leaves alpha at 1. */
@@ -2577,27 +2550,6 @@ function northStar(ctx: PaintContext, f: FaceFrame, colors: string[]): void {
  * rim, fine veins and a catch-light. Fixed colours (a lotus is pink whatever
  * the event's accent is); every slot stays recolourable. None is a full-face
  * mask: eyes, nose and mouth stay clear. */
-
-/** A smooth open curve through every control point (Catmull-Rom), `per` samples a span. */
-function flowPts(ctrl: Pt[], per = 12): Pt[] {
-  const out: Pt[] = [];
-  const at = (i: number): Pt => ctrl[Math.max(0, Math.min(ctrl.length - 1, i))];
-  const cr = (a: number, b: number, d: number, e: number, t: number): number =>
-    0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t);
-  for (let i = 0; i < ctrl.length - 1; i++) {
-    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
-    for (let j = i === 0 ? 0 : 1; j <= per; j++) {
-      const t = j / per;
-      out.push({ x: cr(p0.x, p1.x, p2.x, p3.x, t), y: cr(p0.y, p1.y, p2.y, p3.y, t) });
-    }
-  }
-  return out;
-}
-
-/** `base` shifted by (dx, dy) eye-spans. */
-function shift(f: FaceFrame, base: Pt, dx: number, dy: number): Pt {
-  return { x: base.x + dx * f.eyeSpan, y: base.y + dy * f.eyeSpan };
-}
 
 /** +1 when a polyline's left-of-travel normal points away from `from` at its middle, else −1. */
 function awaySign(pts: Pt[], from: Pt): 1 | -1 {
@@ -4027,6 +3979,19 @@ function midnightFireworks(ctx: PaintContext, f: FaceFrame, colors: string[]): v
 
 const draw = { gameDay, flagCheeks, eyeBlack, glitterFreckles, hearts, stars, tiger, sugarSkull, candyCane, rudolph, snowflakes, frostQueen, gingerbread };
 
+/** A living paint's registry row: `draw` alone paints its rest coat. */
+function live(
+  id: FacePaintDesignId, name: string, blurb: string, category: FacePaintCategory,
+  slots: [label: string, source: `#${string}`, material: PaintMaterial][], paint: LiveDraw, coat?: SpreadFrom,
+): FacePaintDesign {
+  return {
+    id, name, blurb, category,
+    slots: slots.map(([label, source]) => ({ label, source })),
+    draw: (ctx, f, colors) => paint(ctx, f, colors, 'rest', 'colour'),
+    live: { draw: paint, slots: slots.map((x) => x[2]), ...(coat ? { coat } : {}) },
+  };
+}
+
 export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'game-day', name: 'Game Day', blurb: 'Team stripes under the eyes', slots: [{ label: 'Stripe 1', source: 'accent' }, { label: 'Stripe 2', source: '#ffffff' }], draw: draw.gameDay },
   { id: 'flag-cheeks', name: 'Flag Cheeks', blurb: 'A waving three-band flag on each cheek', slots: [{ label: 'Band 1', source: 'accent' }, { label: 'Band 2', source: '#ffffff' }, { label: 'Band 3', source: 'accent3' }], draw: draw.flagCheeks },
@@ -4053,25 +4018,37 @@ export const FACE_PAINT_DESIGNS: readonly FacePaintDesign[] = [
   { id: 'tricolour-face', name: 'Tricolour Flag', blurb: 'A full-face three-band flag (Nigeria to start)', slots: [{ label: 'Left band', source: '#008751' }, { label: 'Middle band', source: '#ffffff' }, { label: 'Right band', source: '#008751' }], draw: tricolourFace, fullFace: true, category: 'flags' },
   { id: 'rival-flags', name: 'Rival Flags', blurb: 'Jamaica on one cheek, Nigeria on the other, a gold heart between', slots: [{ label: 'Jamaica green', source: '#009b3a' }, { label: 'Jamaica gold', source: '#fed100' }, { label: 'Nigeria green', source: '#008751' }], draw: rivalFlags, category: 'flags' },
   { id: 'saltire-cheeks', name: 'Saltire Cheeks', blurb: 'A waving diagonal-cross flag on each cheek (Jamaica to start)', slots: [{ label: 'Top and bottom', source: '#009b3a' }, { label: 'Sides', source: '#111111' }, { label: 'Cross', source: '#fed100' }], draw: saltireCheeks, category: 'flags' },
-  { id: 'wedding-rings', name: 'Wedding Rings', blurb: 'Two linked gold rings with a diamond glint and tiny hearts', slots: [{ label: 'Rings', source: 'accent2' }, { label: 'Hearts', source: '#d9573b' }, { label: 'Sparkle', source: '#ffffff' }], draw: weddingRings, category: 'celebration', shimmer: true },
-  { id: 'gilded-lace', name: 'Gilded Lace', blurb: 'Gold filigree and pearls framing the eyes', slots: [{ label: 'Lace', source: 'accent2' }, { label: 'Pearls', source: '#fff6e6' }, { label: 'Accent', source: 'accent' }], draw: gildedLace, category: 'celebration', shimmer: true },
+  { id: 'wedding-rings', name: 'Wedding Rings', blurb: 'Two linked gold rings with a diamond glint and tiny hearts', slots: [{ label: 'Rings', source: 'accent2' }, { label: 'Hearts', source: '#d9573b' }, { label: 'Sparkle', source: '#ffffff' }], draw: weddingRings, category: 'celebration', shimmer: true, foilSlot: 0 },
+  { id: 'gilded-lace', name: 'Gilded Lace', blurb: 'Gold filigree and pearls framing the eyes', slots: [{ label: 'Lace', source: 'accent2' }, { label: 'Pearls', source: '#fff6e6' }, { label: 'Accent', source: 'accent' }], draw: gildedLace, category: 'celebration', shimmer: true, foilSlot: 0 },
   { id: 'hibiscus-bloom', name: 'Hibiscus Bloom', blurb: 'A hibiscus in bloom by the eye, leaves and pollen', slots: [{ label: 'Petals', source: '#d9573b' }, { label: 'Pollen', source: '#f3c24e' }, { label: 'Leaves', source: '#2f7f73' }], draw: hibiscusBloom, category: 'celebration' },
   // Christmas, second wave — fixed festive colours like the first set.
   { id: 'holly-sprig', name: 'Holly Sprig', blurb: 'A glossy holly sprig and berries on the cheekbone, flecked with gold leaf', slots: [{ label: 'Leaves', source: '#1f7a3e' }, { label: 'Berries', source: '#c8102e' }, { label: 'Gold leaf', source: '#d9a93a' }], draw: hollySprig, category: 'holiday', shimmer: true },
   { id: 'peppermint-swirl', name: 'Peppermint Swirl', blurb: 'Wrapped peppermint swirls on rosy cheeks', slots: [{ label: 'Swirl', source: '#d4141f' }, { label: 'Candy', source: '#fbf8f3' }, { label: 'Blush', source: '#f08aa0' }], draw: peppermintSwirl, category: 'holiday' },
   { id: 'fairy-lights', name: 'Fairy Lights', blurb: 'A string of glowing Christmas bulbs draped across the brow', slots: [{ label: 'Bulb 1', source: '#ffc94d' }, { label: 'Bulb 2', source: '#ff4f6a' }, { label: 'Bulb 3', source: '#47c8ff' }], draw: fairyLights, category: 'holiday', shimmer: true },
   { id: 'nutcracker', name: 'Nutcracker', blurb: 'Toy-soldier rosy cheeks, painted brows and a curled moustache', slots: [{ label: 'Cheeks', source: '#d3263a' }, { label: 'Paint', source: '#1a1414' }, { label: 'Trim', source: '#d9a93a' }], draw: nutcracker, category: 'holiday' },
-  { id: 'north-star', name: 'North Star', blurb: 'A radiant gold star by the eye with a glitter comet tail', slots: [{ label: 'Star', source: '#e3a72f' }, { label: 'Glitter', source: '#ffe9a8' }, { label: 'Sparkle', source: '#ffffff' }], draw: northStar, category: 'holiday', shimmer: true },
+  { id: 'north-star', name: 'North Star', blurb: 'A radiant gold star by the eye with a glitter comet tail', slots: [{ label: 'Star', source: '#e3a72f' }, { label: 'Glitter', source: '#ffe9a8' }, { label: 'Sparkle', source: '#ffffff' }], draw: northStar, category: 'holiday', shimmer: true, foilSlot: 0 },
   // Travel (ports of call) — fixed colours, like the holiday sets.
   { id: 'lotus-garland', name: 'Lotus Garland', blurb: 'Pink lotus blooms on green pads sweeping from the temple along the cheekbone, flecked with gold leaf', slots: [{ label: 'Petals', source: '#f48fb1' }, { label: 'Pads', source: '#3f8f5a' }, { label: 'Gold leaf', source: '#e2b65a' }], draw: lotusGarland, category: 'travel', shimmer: true },
   { id: 'lantern-festival', name: 'Lantern Festival', blurb: 'A string of glowing silk lanterns across the brow and down one temple', slots: [{ label: 'Lantern 1', source: '#e23a2e' }, { label: 'Lantern 2', source: '#ffb347' }, { label: 'Lantern 3', source: '#2ec4c6' }], draw: lanternFestival, category: 'travel', shimmer: true },
   { id: 'orchid-vine', name: 'Orchid Vine', blurb: 'Purple and white orchids on a fine vine curling round the eye, beaded with dew', slots: [{ label: 'Orchids', source: '#9b4fd1' }, { label: 'White orchids', source: '#fbf4ff' }, { label: 'Vine', source: '#3d8b5f' }], draw: orchidVine, category: 'travel' },
-  { id: 'golden-dragon', name: 'Golden Dragon', blurb: 'A scaled gold dragon curling round one eye and over the brow, chasing a flaming pearl', slots: [{ label: 'Dragon', source: '#e3a72f' }, { label: 'Flames', source: '#d6282f' }, { label: 'Pearls', source: '#fff3c4' }], draw: goldenDragon, category: 'travel', shimmer: true },
+  { id: 'golden-dragon', name: 'Golden Dragon', blurb: 'A scaled gold dragon curling round one eye and over the brow, chasing a flaming pearl', slots: [{ label: 'Dragon', source: '#e3a72f' }, { label: 'Flames', source: '#d6282f' }, { label: 'Pearls', source: '#fff3c4' }], draw: goldenDragon, category: 'travel', shimmer: true, foilSlot: 0 },
   { id: 'harbour-neon', name: 'Harbour Neon', blurb: 'A glowing neon skyline under each eye with lights reflected down the cheeks', slots: [{ label: 'Neon 1', source: '#ff2bd6' }, { label: 'Neon 2', source: '#18e8ff' }, { label: 'Lights', source: '#ffd166' }], draw: harbourNeon, category: 'travel', shimmer: true },
-  { id: 'thai-gold', name: 'Siam Gold', blurb: 'Gold flame filigree on the forehead and temples, set with small jewels', slots: [{ label: 'Gold', source: '#e6b422' }, { label: 'Rubies', source: '#c8102e' }, { label: 'Emeralds', source: '#1fa37a' }], draw: siamGold, category: 'travel', shimmer: true },
-  { id: 'blue-porcelain', name: 'Blue Porcelain', blurb: 'White glaze and cobalt peonies sweeping round each eye, mended with seams of gold', slots: [{ label: 'Cobalt', source: '#1f4fb0' }, { label: 'Glaze', source: '#f6f8ff' }, { label: 'Gold seams', source: '#d9a83a' }], draw: bluePorcelain, category: 'travel', shimmer: true },
+  { id: 'thai-gold', name: 'Siam Gold', blurb: 'Gold flame filigree on the forehead and temples, set with small jewels', slots: [{ label: 'Gold', source: '#e6b422' }, { label: 'Rubies', source: '#c8102e' }, { label: 'Emeralds', source: '#1fa37a' }], draw: siamGold, category: 'travel', shimmer: true, foilSlot: 0 },
+  { id: 'blue-porcelain', name: 'Blue Porcelain', blurb: 'White glaze and cobalt peonies sweeping round each eye, mended with seams of gold', slots: [{ label: 'Cobalt', source: '#1f4fb0' }, { label: 'Glaze', source: '#f6f8ff' }, { label: 'Gold seams', source: '#d9a83a' }], draw: bluePorcelain, category: 'travel', shimmer: true, foilSlot: 2 },
   { id: 'coral-reef', name: 'Coral Reef', blurb: 'Mermaid scales at the temples, branching coral and little fish among the bubbles', slots: [{ label: 'Coral', source: '#ff6f5e' }, { label: 'Fish', source: '#ffa62b' }, { label: 'Sea', source: '#14b8c8' }], draw: coralReef, category: 'travel', shimmer: true },
-  { id: 'midnight-fireworks', name: 'Midnight Fireworks', blurb: 'Fireworks at the temples, with gold sparks falling over the cheekbones', slots: [{ label: 'Gold', source: '#f6c453' }, { label: 'Sparks', source: '#fdf6e6' }, { label: 'Second burst', source: '#8f6bff' }], draw: midnightFireworks, category: 'travel', shimmer: true },
+  { id: 'midnight-fireworks', name: 'Midnight Fireworks', blurb: 'Fireworks at the temples, with gold sparks falling over the cheekbones', slots: [{ label: 'Gold', source: '#f6c453' }, { label: 'Sparks', source: '#fdf6e6' }, { label: 'Second burst', source: '#8f6bff' }], draw: midnightFireworks, category: 'travel', shimmer: true, foilSlot: 0 },
+  // Living paints
+  live('midas-gold', 'Midas Gold', 'Molten gold poured over the brow. Open your mouth and it floods your whole face', 'party', [['Gold', '#e8b23a', 'foil']], midasGold, 'brow'),
+  live('festival-gems', 'Festival Gems', 'Cut gems and loose glitter sweeping under both eyes', 'party', [['Glitter', '#ff8ad4', 'glitter'], ['Second glitter', '#8fe3ff', 'glitter'], ['Gems', '#dfe9ff', 'matte']], festivalGems),
+  live('galaxy-veil', 'Galaxy Veil', 'Deep space across the eyes. Smile and the stars light up and join into constellations', 'party', [['Nebula', '#7b3cff', 'glow'], ['Stardust', '#ff4fa8', 'glow'], ['Stars', '#fff4d6', 'glitter']], galaxyVeil, 'brow'),
+  live('molten-lava', 'Molten Lava', 'Black rock at the temples. Open your mouth and it splits open and burns', 'party', [['Rock', '#231d1c', 'matte'], ['Lava', '#ff6a14', 'glow'], ['Heart of the fire', '#ffe07a', 'glow']], moltenLava, 'mouth'),
+  live('jack-frost', 'Jack Frost', 'Fern frost at the temples. Open your mouth and ice races across your face', 'holiday', [['Frost', '#e9f7ff', 'matte'], ['Ice', '#7cc4ee', 'matte'], ['Sparkle', '#ffffff', 'glitter']], jackFrost, 'edges'),
+  live('light-the-tree', 'Light the Tree', 'An evergreen garland round the eyes. Smile and every lamp and the star come on', 'holiday', [['Evergreen', '#1c6b3a', 'matte'], ['Lamps and star', '#ffc65a', 'glow'], ['Second lamps', '#e02338', 'glow']], lightTheTree, 'brow'),
+  live('nordic-knit', 'Nordic Knit', 'A Christmas jumper knitted across the cheeks, stitch by stitch', 'holiday', [['Wool', '#a81c2c', 'matte'], ['Pattern', '#f7f1e6', 'matte'], ['Trim', '#1f4d3a', 'matte']], nordicKnit),
+  live('midnight-clock', 'Midnight Clock', 'A gold clock round one eye at five to midnight. Open your mouth and it strikes twelve', 'celebration', [['Dial', '#0d1638', 'matte'], ['Gold', '#e6b64a', 'foil'], ['Fireworks', '#ff5d8f', 'glow']], midnightClock, 'brow'),
+  live('champagne-pop', 'Champagne Pop', 'Gold bubbles rising up both cheeks. Smile and the cork is out', 'celebration', [['Gold', '#e8b84a', 'foil'], ['Champagne', '#ffe9b0', 'matte'], ['Fizz', '#fff1c4', 'glitter']], champagnePop, 'mouth'),
+  live('jade-scales', 'Jade Scales', 'Dragon scales rimmed in gold. Open your mouth and they close over your whole face', 'travel', [['Scales', '#0f8f6a', 'foil'], ['Rims', '#e3b04b', 'foil'], ['Fire', '#ff8a2b', 'glow']], jadeScales, 'edges'),
+  live('ocean-glow', 'Ocean Glow', 'A night sea on the cheeks. Smile and the waves light up blue', 'travel', [['Sea', '#0a3a5c', 'matte'], ['Glow', '#2ff3ff', 'glow'], ['Foam', '#e8fbff', 'glitter']], oceanGlow, 'edges'),
 ];
 
 export const FACE_PAINT_DESIGN_MAP: Record<string, FacePaintDesign> = Object.fromEntries(

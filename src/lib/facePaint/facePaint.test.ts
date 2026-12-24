@@ -2,6 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
+import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FACE_POINTS, FACE_TRIANGLES, STANDARD_FACE_INDICES, STANDARD_FACE_UVS } from './faceTopology';
 import { FACE_LANDMARKS, faceFrameFromUvs, frameUvFromNdc, mirrorPairs, outerRingDistance } from './features';
@@ -10,7 +11,7 @@ import {
 } from './designs';
 import { logoSlots, paintFacePaint, drawFaceBase } from './painter';
 import {
-  facePaintKey, normalizeFacePaint, normalizeHex, isSafeLogoUrl, FACE_PAINT_OPACITY, MAX_FACE_PAINT_COLORS, type FacePaintSpec,
+  facePaintKey, paintThumbUrl, normalizeFacePaint, normalizeHex, isSafeLogoUrl, FACE_PAINT_OPACITY, MAX_FACE_PAINT_COLORS, type FacePaintSpec,
 } from './spec';
 import { hollyLeafPath, quadPts, ribbonPath, roundEnds, snowflakePath, softBlob, spiralPts, type PaintContext } from './shapes';
 
@@ -143,6 +144,8 @@ describe('the design registry', () => {
       'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
       'lotus-garland', 'lantern-festival', 'orchid-vine', 'golden-dragon', 'harbour-neon', 'thai-gold',
       'blue-porcelain', 'coral-reef', 'midnight-fireworks',
+      'midas-gold', 'festival-gems', 'galaxy-veil', 'molten-lava', 'jack-frost', 'light-the-tree', 'nordic-knit',
+      'midnight-clock', 'champagne-pop', 'jade-scales', 'ocean-glow',
     ]);
     // The registry and the id list agree, in order.
     expect(FACE_PAINT_DESIGNS.map((d) => d.id)).toEqual([...FACE_PAINT_DESIGN_IDS]);
@@ -173,11 +176,11 @@ describe('the design registry', () => {
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'everyday').map((d) => d.id))
       .toEqual(['game-day', 'flag-cheeks', 'eye-black', 'glitter-freckles', 'hearts', 'stars', 'tiger', 'sugar-skull']);
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'party').map((d) => d.id))
-      .toEqual(['butterfly', 'hero-mask', 'rainbow', 'lightning-bolt', 'unicorn', 'cat', 'neon-tribal']);
+      .toEqual(['butterfly', 'hero-mask', 'rainbow', 'lightning-bolt', 'unicorn', 'cat', 'neon-tribal', 'midas-gold', 'festival-gems', 'galaxy-veil', 'molten-lava']);
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'flags').map((d) => d.id))
       .toEqual(['saltire-face', 'tricolour-face', 'rival-flags', 'saltire-cheeks']);
     expect(FACE_PAINT_DESIGNS.filter((d) => categoryOf(d) === 'celebration').map((d) => d.id))
-      .toEqual(['wedding-rings', 'gilded-lace', 'hibiscus-bloom']);
+      .toEqual(['wedding-rings', 'gilded-lace', 'hibiscus-bloom', 'midnight-clock', 'champagne-pop']);
     expect(categoryOf({})).toBe(FACE_PAINT_CATEGORIES[0].id);
   });
 
@@ -212,6 +215,7 @@ describe('the design registry', () => {
 const CHRISTMAS = [
   'candy-cane', 'rudolph', 'snowflakes', 'frost-queen', 'gingerbread',
   'holly-sprig', 'peppermint-swirl', 'fairy-lights', 'nutcracker', 'north-star',
+  'jack-frost', 'light-the-tree', 'nordic-knit',
 ] as const;
 
 describe('the Christmas set', () => {
@@ -487,5 +491,15 @@ describe('skin blending helpers', () => {
     expect(frameUvFromNdc(1, -1, 0.5625, 0.5625, false)).toEqual({ u: 1, v: 0 });
     // A canvas narrower than the frame (cover crop) sees only the middle of it.
     expect(frameUvFromNdc(1, 0, 0.5, 1, false).u).toBeCloseTo(0.75);
+  });
+});
+
+describe('paintThumbUrl: the picture on a Paint button', () => {
+  it('has a picture for every design (scripts/paint-thumbs/make.mjs draws a new one)', () => {
+    const missing = FACE_PAINT_DESIGN_IDS.filter((id) => !existsSync(`public${paintThumbUrl(id)}`));
+    expect(missing).toEqual([]);
+  });
+  it('gives nothing for a logo-only look or a name that is not a design id', () => {
+    for (const bad of ['none', '', undefined, '../x', 'A B']) expect(paintThumbUrl(bad)).toBeNull();
   });
 });

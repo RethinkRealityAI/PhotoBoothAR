@@ -21,6 +21,9 @@
  *   · the look that just went on is named in a small glass pill that fades;
  *   · a labelled "More looks" pill beside the shutter opens the full sheet with
  *     category chips (LooksSheet);
+ *   · favourites: press and hold a tile, or tap the heart beside the name of
+ *     the look that just went on. They lead their tab, then the guest's most
+ *     used, then a rule and the host's order (lib/lookFavourites);
  *   · a one-time "Swipe for more looks" hint with a single nudge, remembered
  *     per device.
  * The shutter stays the hero. Looks stay combinable — a tile toggles only its
@@ -28,15 +31,17 @@
  *
  * Platform events only. Legacy events keep BoothControlDeck untouched.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowLeftRight, Ban, Circle, Dices, EyeOff, Film, LayoutGrid, Sparkles, SwitchCamera } from 'lucide-react';
 import LookThumb from './LookThumb';
+import { FavouriteHeart, HeartBadge } from './FavouriteHeart';
 import { LookTileLoading } from './LookLoading';
-import type { DeckSection, DeckSelection } from '../../lib/boothDeck';
+import type { DeckSelection } from '../../lib/boothDeck';
+import type { GuestLooks } from './useLookPrefs';
+import { ownLooksCount } from '../../lib/lookFavourites';
 import {
   activeLookIds,
-  buildLookStrip,
   centeredScrollLeft,
   deckNoneTile,
   defaultLookTab,
@@ -55,6 +60,7 @@ import {
   LOOK_NAME_MS,
   LOOK_NONE_LABEL,
   type LookHandlers,
+  type LookItem,
 } from '../../lib/lookStrip';
 import { LOOK_TAB_SHORT, type BoothTab } from '../../lib/lookTerms';
 import { deckLabels } from '../../lib/lookLabels';
@@ -81,15 +87,55 @@ function safeStorage(): Storage | null {
   }
 }
 
+/** How long a press on a tile must last to make it a favourite. */
+const HOLD_FAVOURITE_MS = 450;
+/** A finger that moves this far is swiping the row, not holding a tile. */
+const HOLD_SLOP_PX = 8;
+/** The name pill stays longer when it offers the heart: long enough to tap. */
+const NAME_WITH_HEART_MS = 3200;
+
+/** Press and hold on a tile. The click that follows a hold is swallowed, so
+ *  making a Look a favourite never also puts it on. */
+function useHold(onHold: (() => void) | undefined) {
+  const timer = useRef(0);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const stop = () => { window.clearTimeout(timer.current); start.current = null; };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  if (!onHold) return { held, bind: {} };
+  return {
+    held,
+    bind: {
+      onPointerDown: (e: React.PointerEvent) => {
+        held.current = false;
+        if (e.button !== 0) return;
+        start.current = { x: e.clientX, y: e.clientY };
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => { held.current = true; start.current = null; onHold(); }, HOLD_FAVOURITE_MS);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s = start.current;
+        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > HOLD_SLOP_PX) stop();
+      },
+      onPointerUp: stop,
+      onPointerCancel: stop,
+      onPointerLeave: stop,
+      // Android's long-press menu would open over the row.
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    },
+  };
+}
+
 /* ── Tile ─────────────────────────────────────────────────────────────── */
 
 function Tile({
-  active, label, ariaLabel, onClick, pending = null, badge, children, tileRef,
+  active, label, ariaLabel, onClick, onHold, pending = null, badge, children, tileRef,
 }: {
   active: boolean;
   label: string;
   ariaLabel: string;
   onClick: () => void;
+  onHold?: () => void;
   /** The Look this tile put on, while it is still loading. */
   pending?: Experience | null;
   badge?: ReactNode;
@@ -97,17 +143,22 @@ function Tile({
   tileRef?: (el: HTMLButtonElement | null) => void;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const hold = useHold(onHold);
   return (
     <button
       ref={tileRef}
       type="button"
-      onClick={onClick}
+      {...hold.bind}
+      onClick={() => {
+        if (hold.held.current) { hold.held.current = false; return; }
+        onClick();
+      }}
       aria-pressed={active}
       aria-busy={pending !== null || undefined}
       aria-label={ariaLabel}
       // snap-CENTER, matching `centre()` below: with snap-start a centred
       // selection was immediately re-snapped to the left edge.
-      className="group flex w-[68px] shrink-0 snap-center flex-col items-center gap-1.5 rounded-xl"
+      className="group flex w-[68px] shrink-0 snap-center select-none flex-col items-center gap-1.5 rounded-xl [-webkit-touch-callout:none]"
     >
       <span className="relative h-[60px] w-[60px]">
         <motion.span
@@ -167,7 +218,9 @@ function Divider() {
 /* ── Deck ─────────────────────────────────────────────────────────────── */
 
 export interface BoothLookDeckProps extends LookHandlers {
-  sections: DeckSection[];
+  /** Every Look, already in this guest's order. */
+  strip: LookItem[];
+  guestLooks: GuestLooks;
   selection: DeckSelection;
   sparkles: boolean;
   onToggleSparkles: (v: boolean) => void;
@@ -198,14 +251,13 @@ export interface BoothLookDeckProps extends LookHandlers {
 }
 
 export default function BoothLookDeck({
-  sections, selection, sparkles, onToggleSparkles,
+  strip, guestLooks, selection, sparkles, onToggleSparkles,
   onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene, onOpenAll, sheetOpen,
   holdForVideo, recording, shutter, onHideControls, onFlip, pendingIds,
   stripMode = false, stripShots, onOpenStripPicker,
   colorSlot = null, guestHex = null, onGuestHex, hintEnabled,
 }: BoothLookDeckProps) {
   const reduced = useReducedMotion() ?? false;
-  const strip = useMemo(() => buildLookStrip(sections), [sections]);
   const activeIds = useMemo(() => activeLookIds(strip, selection), [strip, selection]);
   const handlers: LookHandlers = { onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene };
 
@@ -224,6 +276,8 @@ export default function BoothLookDeck({
     const l = deckLabels(visible.map((i) => i.title));
     return new Map(visible.map((i, k) => [i.exp.id, l[k]]));
   }, [visible]);
+  /** How many tiles at the start of the row are the guest's own (a rule follows them). */
+  const own = useMemo(() => ownLooksCount(visible, guestLooks.order), [visible, guestLooks.order]);
   const inUse = useMemo(() => tabsInUse(strip, selection, sparkles), [strip, selection, sparkles]);
   /** A look to centre once its tab has rendered (set when a switch is needed). */
   const focusRef = useRef<string | null>(null);
@@ -246,7 +300,7 @@ export default function BoothLookDeck({
 
   // ── Name pill: announce whatever just went on, from ANY route (a tile, the
   // sheet, a stage swipe, the event default arriving).
-  const [named, setNamed] = useState<{ key: number; text: string } | null>(null);
+  const [named, setNamed] = useState<{ key: number; text: string; id: string | null } | null>(null);
   const prevSelRef = useRef<DeckSelection | null>(null);
   /** Set by "Surprise me" just before it applies, so the pill names the whole
    *  combination ("Confetti + Tiara") rather than only its frame. */
@@ -257,7 +311,12 @@ export default function BoothLookDeck({
     const surprised = surpriseTextRef.current;
     surpriseTextRef.current = null;
     if (change === null) return;
-    setNamed({ key: Date.now(), text: surprised ?? (change.on ? change.name : `${change.name} off`) });
+    setNamed({
+      key: Date.now(),
+      text: surprised ?? (change.on ? change.name : `${change.name} off`),
+      // A surprise is several Looks at once: no single one to favourite.
+      id: change.on && surprised === null ? change.id : null,
+    });
     if (change.on) {
       // A look put on from the sheet (or a default arriving) shows its tab.
       const home = tabOfLook(strip, change.id);
@@ -282,9 +341,46 @@ export default function BoothLookDeck({
   }, [tab]);
   useEffect(() => {
     if (named === null) return;
-    const t = window.setTimeout(() => setNamed(null), LOOK_NAME_MS);
+    const t = window.setTimeout(() => setNamed(null), named.id !== null ? NAME_WITH_HEART_MS : LOOK_NAME_MS);
     return () => window.clearTimeout(t);
   }, [named]);
+
+  // ── Favourites. The tile the guest pressed goes to the front of the row; the
+  // others must not slide under their thumb, so the row scrolls by exactly
+  // what the move pushed it. Snapping is off meanwhile: the browser keeps the
+  // row on the tile it last snapped to, and would follow that one to the front.
+  const snapTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(snapTimer.current), []);
+  const favourite = (id: string, via: 'hold' | 'name') => {
+    const on = guestLooks.toggle(id, via);
+    haptic(on ? 'success' : 'toggle');
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      scroller.style.scrollSnapType = 'none';
+      window.clearTimeout(snapTimer.current);
+      snapTimer.current = window.setTimeout(() => { scroller.style.scrollSnapType = ''; }, 900);
+    }
+    setHint(false);
+    setNamed({ key: Date.now(), text: on ? 'Saved. Your favourites come first' : 'No longer a favourite', id });
+  };
+  const placedRef = useRef<{ tab: BoothTab; left: Map<string, number> } | null>(null);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const before = placedRef.current;
+    const left = new Map(visible.map((i) => [i.exp.id, tileRefs.current.get(i.exp.id)?.offsetLeft ?? 0]));
+    placedRef.current = { tab, left };
+    if (!scroller || before === null || before.tab !== tab || scroller.scrollLeft < 40) return;
+    // Judge by what most of the tiles in view did: the moved one is the exception.
+    const shifts = visible
+      .filter((i) => {
+        const x = (before.left.get(i.exp.id) ?? -1e6) - scroller.scrollLeft;
+        return x > -60 && x < scroller.clientWidth;
+      })
+      .map((i) => left.get(i.exp.id)! - before.left.get(i.exp.id)!)
+      .sort((a, b) => a - b);
+    const shift = shifts[Math.floor(shifts.length / 2)] ?? 0;
+    if (shift !== 0) scroller.scrollLeft += shift;
+  }, [visible, own, tab]);
 
   // On first paint, show the applied look (an event default) mid-strip.
   const centredOnceRef = useRef(false);
@@ -424,9 +520,21 @@ export default function BoothLookDeck({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
-                className="liquid-glass-raised max-w-[80%] truncate rounded-full px-3.5 py-1.5 font-sans text-[13px] font-semibold text-brand-fg"
+                className={`liquid-glass-raised flex max-w-[86%] items-center rounded-full py-1.5 pl-3.5 font-sans text-[13px] font-semibold text-brand-fg ${named.id !== null ? 'pr-1.5' : 'pr-3.5'}`}
               >
-                {named.text}
+                <span className="min-w-0 truncate">{named.text}</span>
+                {named.id !== null && (
+                  <button
+                    type="button"
+                    onClick={() => favourite(named.id!, 'name')}
+                    aria-pressed={guestLooks.favourites.has(named.id)}
+                    aria-label={guestLooks.favourites.has(named.id) ? 'Remove from favourites' : 'Add to favourites'}
+                    // 44px to press, without making the pill any taller.
+                    className="pointer-events-auto relative ml-1 flex h-5 w-7 shrink-0 items-center justify-center before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+                  >
+                    <FavouriteHeart on={guestLooks.favourites.has(named.id)} className="h-[17px] w-[17px]" />
+                  </button>
+                )}
               </motion.span>
             ) : hint ? (
               <motion.span
@@ -595,7 +703,7 @@ export default function BoothLookDeck({
             onClick={() => {
               haptic('select');
               onToggleSparkles(!sparkles);
-              setNamed({ key: Date.now(), text: sparkles ? 'Sparkle off' : 'Sparkle' });
+              setNamed({ key: Date.now(), text: sparkles ? 'Sparkle off' : 'Sparkle', id: null });
             }}
           >
             <span className="flex h-full w-full items-center justify-center" style={{ background: 'rgba(var(--accent-rgb), 0.2)' }}>
@@ -605,18 +713,22 @@ export default function BoothLookDeck({
           )}
           {visible.length > 0 && <Divider />}
 
-          {visible.map((item) => {
+          {visible.map((item, i) => {
             const on = activeIds.has(item.exp.id);
+            const fav = guestLooks.favourites.has(item.exp.id);
             return (
+              <Fragment key={item.exp.id}>
+              {own > 0 && i === own && <Divider />}
               <Tile
-                key={item.exp.id}
                 tileRef={(el) => {
                   if (el) tileRefs.current.set(item.exp.id, el);
                   else tileRefs.current.delete(item.exp.id);
                 }}
                 active={on}
                 label={labels.get(item.exp.id) ?? item.label}
-                ariaLabel={`${item.title} (${LOOK_TAB_SHORT[item.tab]})`}
+                ariaLabel={`${item.title} (${LOOK_TAB_SHORT[item.tab]})${fav ? ', favourite' : ''}`}
+                onHold={() => favourite(item.exp.id, 'hold')}
+                badge={fav ? <HeartBadge /> : undefined}
                 pending={on && (pendingIds?.has(item.exp.id) ?? false) ? item.exp : null}
                 onClick={() => {
                   haptic('select');
@@ -626,6 +738,7 @@ export default function BoothLookDeck({
               >
                 <LookThumb item={item} />
               </Tile>
+              </Fragment>
             );
           })}
           {/* Trailing gutter so the last tile can snap clear of the faded edge. */}
