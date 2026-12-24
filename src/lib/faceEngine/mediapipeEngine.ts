@@ -35,9 +35,11 @@ export const HYBRID_BLEND_MAX_INTERVAL_MS = 200;
 /**
  * How long to leave between two expression readings when one costs `costMs` of
  * the main thread: a fifth of the time at most, so the camera picture stays
- * smooth on a slow phone and a fast one keeps the full rate. Pure.
+ * smooth on a slow phone and a fast one keeps the full rate. `poseFirst` = the
+ * head pose needs the time more right now (headMotion.ts): the longest interval. Pure.
  */
-export function hybridBlendInterval(costMs: number): number {
+export function hybridBlendInterval(costMs: number, poseFirst = false): number {
+  if (poseFirst) return HYBRID_BLEND_MAX_INTERVAL_MS;
   return Math.max(HYBRID_BLEND_INTERVAL_MS, Math.min(HYBRID_BLEND_MAX_INTERVAL_MS, costMs * 5));
 }
 
@@ -96,7 +98,7 @@ export interface MediapipeFaceEngine extends FaceEngine {
    * Hybrid only: a blendshape sample at HYBRID_BLEND_INTERVAL_MS under its own
    * gate, or null. The sample's matrix/keypoints are ignored by the caller.
    */
-  pollBlendshapes(video: HTMLVideoElement, now: number): FaceSample | null;
+  pollBlendshapes(video: HTMLVideoElement, now: number, poseFirst?: boolean): FaceSample | null;
   /** The full-res frame the latest POSE sample was computed from (frame-lock), or null. */
   getAnalysedFrame(): HTMLCanvasElement | null;
   /** Keep a full-res copy of each analysed frame (only while a surface frame-locks). */
@@ -250,10 +252,10 @@ export function createMediapipeEngine(opts: MediapipeEngineOptions = {}): Mediap
       latestLm = lm && mx && vw > 0 && vh > 0 ? { t: now, landmarks: lm, matrix: mx, aspect: vw / vh } : null;
       return sampleFromResult(out.r, now);
     },
-    pollBlendshapes(video, now) {
+    pollBlendshapes(video, now, poseFirst = false) {
       if (getFaceLandmarker() === null) return null;
       const videoTime = video.currentTime;
-      if (!shouldDetect(blendGate, now, videoTime, { minIntervalMs: hybridBlendInterval(blendCostMs) })) return null;
+      if (!shouldDetect(blendGate, now, videoTime, { minIntervalMs: hybridBlendInterval(blendCostMs, poseFirst) })) return null;
       if (platform && !claimFrameInference('face-blend')) return null;
       markDetected(blendGate, now, videoTime);
       // Expressions only: never touches the pose snapshot (8th Wall owns the pose).
