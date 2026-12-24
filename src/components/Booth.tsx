@@ -627,7 +627,7 @@ export default function Booth() {
   }, [source]);
   const {
     videoRef, stream, micTrack, ready, error, needsTap, retry,
-    facingMode, flipCamera, canFlip, switchFailed,
+    facingMode, flipCamera, canFlip, switchFailed, wide: wideCamera,
   // Platform booths with video ask for camera AND microphone in one prompt at
   // entry (Dapo, Nov 24 2026), so switching to video never asks again.
   } = useCameraStream(
@@ -644,6 +644,7 @@ export default function Booth() {
       // Platform: an iPhone's refused re-open is asked again once, then the
       // guest is offered one tap instead of the permission steps (issue #151).
       retryDeniedReopen: source === 'db',
+      wideLens: source === 'db' && arFrameId === null && worldSession === null,
     },
   );
   /**
@@ -668,6 +669,11 @@ export default function Booth() {
     setFlipping(true);
     flipCamera();
   }, [stream, flipCamera]);
+  /** 1× to .5× on phones whose ultra-wide lens is a camera of its own: held like a flip. */
+  const wideLens = useMemo(() => ({
+    ...wideCamera,
+    set: (on: boolean) => { flipFromRef.current = stream; setFlipping(true); wideCamera.set(on); },
+  }), [wideCamera, stream]);
   useEffect(() => {
     if (!flipping) return;
     if (error !== null) { setFlipping(false); return; }
@@ -882,7 +888,15 @@ export default function Booth() {
     enabled: pictureOn, stream, ready, videoRef, facing: facingMode,
     live: phase === 'camera' || phase === 'countdown',
     auto: cameraTuning === null || (cameraTuning.ev === null && cameraTuning.shutter === null && cameraTuning.iso === null),
+    wide: wideLens,
+    canChangeLens: () => phase === 'camera' && !recordingNowRef.current,
   });
+  // Which back cameras phones list to a web page, and whether .5× was found (PostHog).
+  const backLenses = wideCamera.backLenses?.join(' | ') ?? null;
+  useEffect(() => {
+    if (pictureOn && backLenses !== null) track('camera_lenses', { back: backLenses, wide_lens: wideCamera.available });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pictureOn, backLenses]);
   const [capturedDataUrl, setCapturedDataUrl] = useState<string | null>(null);
   const [capturedBlobRef, setCapturedBlobRef] = useState<Blob | null>(null);
   const [capturedDurationMs, setCapturedDurationMs] = useState<number | undefined>();
@@ -2229,7 +2243,7 @@ export default function Booth() {
   // The other camera would not open and this one came back: say so, or the
   // switch button just looks broken.
   useEffect(() => {
-    if (source === 'db' && switchFailed) setGestureToast({ ...cameraBusyCopy(switchFailed.facing), on: false, id: Date.now() });
+    if (source === 'db' && switchFailed) setGestureToast({ ...cameraBusyCopy(switchFailed.facing, switchFailed.wide), on: false, id: Date.now() });
   }, [source, switchFailed]);
 
   // ── Face/hand-tracking hint ───────────────────────────────────────────
@@ -3744,7 +3758,7 @@ export default function Booth() {
                 >
                   {pictureOn && (
                     <>
-                      <ZoomButton zoom={picture.zoom} onStep={picture.stepZoom} />
+                      <ZoomButton zoom={picture.zoom} onStep={picture.stepZoom} wide={picture.wideZoom} onWide={picture.toggleWide} wideOff={recording && picture.wideNeedsLens} />
                       <BrightnessButton value={picture.brightness} onChange={picture.setBrightness} />
                     </>
                   )}

@@ -229,8 +229,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'zoom-brightness',
         title: 'Zoom and brightness',
-        line: 'Pinch to zoom and slide to brighten or darken, like the camera guests already know, with Props staying on the face.',
-        detail: 'Auto brightness keeps a bright sky or window from washing out, on phones whose browser allows it (mainly Android).',
+        line: 'Pinch to zoom, go wide with .5× for the whole group, and slide to brighten or darken, like the camera guests already know.',
+        detail: '.5× shows on the back camera where the browser allows the wide lens. Auto brightness stops bright skies washing out (mainly Android).',
         icon: 'camera',
         added: '2026-12-22',
       },

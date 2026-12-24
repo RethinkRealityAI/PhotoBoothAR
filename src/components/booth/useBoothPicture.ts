@@ -13,12 +13,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { nativeExposure, nativeZoom, setCameraControls } from '../../lib/cameraControls';
 import {
-  AUTO_EV_STEP, SAMPLE_H, SAMPLE_W, cameraZoomUseful, clampZoom, nextAutoEv, nextZoomStop, pinchZoom, readPicture, snapEv, toneFor, zoomRange,
+  AUTO_EV_STEP, SAMPLE_H, SAMPLE_W, WIDE_LENS_ZOOM, cameraZoomUseful, clampZoom, lensAfterPinch, nextAutoEv, nextZoomStop, pinchZoom, readPicture,
+  snapEv, toneFor, wideLensRange, wideStop, zoomRange,
   type ZoomRange,
 } from '../../lib/boothPicture';
 import { track } from '../../lib/telemetry';
 import { coverFit } from './capture';
 import type { StageAdjust } from './StageCanvas';
+import type { WideLens } from './useCameraStream';
 
 /** Time for the camera to settle on a new exposure before it is judged again. */
 const AUTO_PERIOD_MS = 700;
@@ -29,6 +31,11 @@ export interface BoothPicture {
   /** Two fingers are on the picture. */
   pinching: boolean;
   stepZoom: () => void;
+  /** The .5× button: its zoom, or null where neither the camera nor another lens goes wider than 1×. */
+  wideZoom: number | null;
+  toggleWide: () => void;
+  /** .5× is another lens, which cannot open while a clip records. */
+  wideNeedsLens: boolean;
   /** Stops; 0 = Auto. */
   brightness: number;
   setBrightness: (ev: number) => void;
@@ -49,8 +56,14 @@ export function useBoothPicture(opts: {
   live: boolean;
   /** Off when a tester's `?camev=` / `?camshutter=` sets the exposure. */
   auto: boolean;
+  /** The separate ultra-wide back lens, for cameras that do not zoom out themselves. */
+  wide: WideLens;
+  /** Changing lens re-opens the camera: not while recording or counting down. */
+  canChangeLens: () => boolean;
 }): BoothPicture {
-  const { enabled, stream, ready, videoRef, facing, live, auto } = opts;
+  const { enabled, stream, ready, videoRef, facing, live, auto, wide } = opts;
+  const canChangeLensRef = useRef(opts.canChangeLens);
+  canChangeLensRef.current = opts.canChangeLens;
   const adjustRef = useRef<StageAdjust>({ zoom: 1, tone: 0 });
   const [zoom, setZoomState] = useState(1);
   const [brightness, setBrightnessState] = useState(0);
@@ -67,17 +80,21 @@ export function useBoothPicture(opts: {
     const z = nativeZoom(t);
     return { track: t, zoom: zoomRefused !== stream && cameraZoomUseful(z) ? z : null, exposure: nativeExposure(t) };
   }, [enabled, ready, stream, zoomRefused]);
-  const range = useMemo(() => zoomRange(camera.zoom), [camera]);
+  const own = useMemo(() => zoomRange(camera.zoom), [camera]);
+  const range = useMemo(() => (wide.on ? wideLensRange(own) : own), [own, wide.on]);
+  /** What the guest reads as the open lens's own 1x. */
+  const lensX = wide.on ? WIDE_LENS_ZOOM : 1;
+  const wideZoom = enabled && facing === 'environment' ? (wide.on ? WIDE_LENS_ZOOM : wideStop(own, wide.available)) : null;
 
   const applyZoom = useCallback((z: number) => {
-    if (camera.zoom === null || camera.track === null) { adjustRef.current.zoom = Math.max(1, z); return; }
+    if (camera.zoom === null || camera.track === null) { adjustRef.current.zoom = Math.max(1, z / lensX); return; }
     adjustRef.current.zoom = 1;
-    const own = Math.min(camera.zoom.max, Math.max(camera.zoom.min, z * camera.zoom.oneX));
+    const units = Math.min(camera.zoom.max, Math.max(camera.zoom.min, (z / lensX) * camera.zoom.oneX));
     const from = stream;
-    void setCameraControls(camera.track, { zoom: own }).then((ok) => {
+    void setCameraControls(camera.track, { zoom: units }).then((ok) => {
       if (!ok && camera.track?.readyState === 'live') setZoomRefused(from);
     });
-  }, [camera, stream]);
+  }, [camera, stream, lensX]);
 
   const applyExposure = useCallback(() => {
     const ev = brightnessRef.current !== 0 ? brightnessRef.current : autoEvRef.current;
@@ -111,9 +128,9 @@ export function useBoothPicture(opts: {
     autoEvRef.current = 0;
     zoomRef.current = clampZoom(zoomRef.current, range);
     setZoomState(zoomRef.current);
-    if (zoomRef.current !== 1 || adjustRef.current.zoom !== 1) applyZoom(zoomRef.current);
+    if (zoomRef.current !== lensX || adjustRef.current.zoom !== 1) applyZoom(zoomRef.current);
     if (brightnessRef.current !== 0) applyExposure();
-  }, [camera, range, applyZoom, applyExposure]);
+  }, [camera, range, lensX, applyZoom, applyExposure]);
 
   // What phones offer, once per camera opened (PostHog).
   useEffect(() => {
@@ -164,15 +181,40 @@ export function useBoothPicture(opts: {
     applyExposure();
   }, [applyExposure]);
 
+  /** The other back lens, opening at `z`: the zoom is put on the new stream when it arrives. */
+  const changeLens = useCallback((toWide: boolean, z: number) => {
+    zoomRef.current = z;
+    setZoomState(z);
+    adjustRef.current.zoom = 1;
+    wide.set(toWide);
+  }, [wide]);
+
+  /**
+   * To `z`, on the lens that suits it. Where the lens cannot change now (a clip
+   * is recording) the open one zooms as far as it goes.
+   */
+  const goTo = useCallback((z: number) => {
+    const twoLenses = wide.on || (wide.available && own.min > 0.9);
+    if (twoLenses && (z < 1) !== wide.on && canChangeLensRef.current()) changeLens(z < 1, z);
+    else setZoom(z);
+  }, [wide, own, changeLens, setZoom]);
+
+  const toggleWide = useCallback(() => {
+    if (wideZoom === null) return;
+    const next = zoomRef.current < 1 ? 1 : wideZoom;
+    goTo(next);
+    track('booth_zoom', { zoom: next, via: 'wide', by_camera: !wide.available });
+  }, [wideZoom, wide, goTo]);
+
   const stepZoom = useCallback(() => {
-    const next = nextZoomStop(zoomRef.current, range);
-    setZoom(next);
+    const next = nextZoomStop(zoomRef.current, own);
+    goTo(next);
     track('booth_zoom', { zoom: next, via: 'button', by_camera: camera.zoom !== null });
-  }, [range, setZoom, camera]);
+  }, [own, goTo, camera]);
 
   // ── Pinch ─────────────────────────────────────────────────────────────
   const fingers = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ from: number; zoom: number } | null>(null);
+  const pinch = useRef<{ from: number; zoom: number; raw: number } | null>(null);
   /** A pinch happened since the last finger left: its end is not a tap or a swipe. */
   const pinched = useRef(false);
   const spread = () => {
@@ -184,7 +226,7 @@ export function useBoothPicture(opts: {
     if (e.isPrimary) { fingers.current.clear(); pinched.current = false; }
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.current.size !== 2) return pinched.current;
-    pinch.current = { from: spread(), zoom: zoomRef.current };
+    pinch.current = { from: spread(), zoom: zoomRef.current, raw: zoomRef.current };
     pinched.current = true;
     setPinching(true);
     return true;
@@ -193,18 +235,23 @@ export function useBoothPicture(opts: {
     if (!fingers.current.has(e.pointerId)) return;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch.current !== null && fingers.current.size === 2) {
-      setZoom(pinchZoom(pinch.current.zoom, pinch.current.from, spread(), range));
+      const apart = spread();
+      if (pinch.current.from > 0 && apart > 0) pinch.current.raw = pinch.current.zoom * (apart / pinch.current.from);
+      setZoom(pinchZoom(pinch.current.zoom, pinch.current.from, apart, range));
     }
   }, [range, setZoom]);
   const onPointerEnd = useCallback((e: ReactPointerEvent) => {
     fingers.current.delete(e.pointerId);
     if (pinch.current !== null && fingers.current.size < 2) {
+      const { raw } = pinch.current;
       pinch.current = null;
       setPinching(false);
+      const toWide = lensAfterPinch(raw, wide.on) === 'wide';
+      if (wide.available && own.min > 0.9 && toWide !== wide.on) goTo(toWide ? WIDE_LENS_ZOOM : clampZoom(raw, own));
       track('booth_zoom', { zoom: zoomRef.current, via: 'pinch', by_camera: camera.zoom !== null });
     }
     return pinched.current;
-  }, [camera]);
+  }, [camera, own, wide, goTo]);
 
-  return { zoom, range, pinching, stepZoom, brightness, setBrightness, adjustRef, onPointerDown, onPointerMove, onPointerEnd };
+  return { zoom, range, pinching, stepZoom, wideZoom, toggleWide, wideNeedsLens: wide.available && !wide.on && own.min > 0.9, brightness, setBrightness, adjustRef, onPointerDown, onPointerMove, onPointerEnd };
 }

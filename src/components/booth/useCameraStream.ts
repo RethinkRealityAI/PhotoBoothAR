@@ -14,9 +14,9 @@
  * Returns { videoRef, stream, ready, error, retry, facingMode, flipCamera,
  *           canFlip }
  */
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  acquireMicTrack, applyExposureTuning, facingOf, getCameraStream, openFacingCamera, hasMultipleCameras, stopStream, classifyCameraError,
+  acquireMicTrack, applyExposureTuning, facingOf, facingOfLabel, getCameraStream, listVideoInputs, openFacingCamera, openWideLens, pickWideLens, hasMultipleCameras, stopStream, classifyCameraError,
   type Facing, type CameraFailure,
 } from '../../lib/camera';
 import type { CameraTuning } from '../../lib/cameraTuning';
@@ -72,7 +72,18 @@ interface UseCameraStream {
   flipCamera: () => void;
   canFlip: boolean;
   /** The camera a switch could not open (the previous one is back on); `id` is new each time. */
-  switchFailed: { facing: Facing; id: number } | null;
+  switchFailed: { facing: Facing; id: number; wide: boolean } | null;
+  /** The ultra-wide back lens, where the browser lists it as a camera of its own (opts.wideLens). */
+  wide: WideLens;
+}
+
+export interface WideLens {
+  available: boolean;
+  /** The ultra-wide lens is the one open (or opening). */
+  on: boolean;
+  set: (on: boolean) => void;
+  /** Labels of the back cameras the browser listed (telemetry); null = not looked yet. */
+  backLenses: string[] | null;
 }
 
 /**
@@ -137,6 +148,8 @@ export function useCameraStream(
      * deniedReopenDelayMs, reopenNeedsTap). Platform booths only; off = shown at once, as shipped.
      */
     retryDeniedReopen?: boolean;
+    /** Look for a separate ultra-wide back lens and allow switching to it. Platform booths only. */
+    wideLens?: boolean;
   } = {},
 ): UseCameraStream {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -181,6 +194,14 @@ export function useCameraStream(
   const openedFacingRef = useRef<Facing | null>(null);
   /** The camera now opening is the way back from a switch that failed: no second way back. */
   const wayBackRef = useRef(false);
+  /** The ultra-wide lens found beside the back camera, and whether it is the one wanted. */
+  const [wideId, setWideId] = useState<string | null>(null);
+  const [wideOn, setWideOn] = useState(false);
+  const [backLenses, setBackLenses] = useState<string[] | null>(null);
+  const wideRefusedRef = useRef(false);
+  /** The lens last opened was the ultra-wide one: a change is a switch. */
+  const openedWideRef = useRef(false);
+  const lensId = wideOn && facingMode === 'environment' && sourceKey === '' ? wideId : null;
   const [switchFailed, setSwitchFailed] = useState<UseCameraStream['switchFailed']>(null);
   /** Self-healing bookkeeping (lib/cameraHealth.ts): survives the camera effect's re-runs. */
   const healRef = useRef<{ lastReacquireAt: number; inARow: number; lastReason?: CameraReacquireReason }>({
@@ -248,7 +269,8 @@ export function useCameraStream(
         micPrimedRef.current = micPrimedRef.current || prime;
         const src = sourceRef.current;
         // A flip: give the phone a moment to close the camera just released.
-        const flipping = !src && openedFacingRef.current !== null && openedFacingRef.current !== facingMode;
+        const flipping = !src && openedFacingRef.current !== null
+          && (openedFacingRef.current !== facingMode || openedWideRef.current !== (lensId !== null));
         if (flipping) {
           await new Promise((r) => setTimeout(r, FLIP_SETTLE_MS));
           if (cancelled) return;
@@ -256,9 +278,12 @@ export function useCameraStream(
         strict = !src && (flipping || facingMode === 'environment');
         const reopening = openedFacingRef.current !== null;
         openedFacingRef.current = src ? null : facingMode;
+        openedWideRef.current = lensId !== null;
         // The entry prompt's microphone is the one the visit keeps (keepMic).
         const keepPrimed = !src && prime && keepMicRef.current && withAudioRef.current;
-        if (strict && reopening) {
+        if (lensId !== null) {
+          localStream = await openWideLens(lensId, tuningRef.current);
+        } else if (strict && reopening) {
           const opened = await openFacingCamera(facingMode, { tuning: tuningRef.current, isCancelled: () => cancelled });
           localStream = opened.stream;
           if (opened.via !== 'first' && !cancelled) {
@@ -342,6 +367,18 @@ export function useCameraStream(
           deniedRetryTimer = window.setTimeout(() => { if (!cancelled && nowVisible()) bump(); }, delay);
           return;
         }
+        // The ultra-wide lens will not open: back to the main one, and it is not offered again.
+        if (lensId !== null && failure !== 'NotAllowedError' && failure !== 'webview') {
+          wideRefusedRef.current = true;
+          onIncidentRef.current?.({
+            kind: 'switch', reason: 'failed', attempt: 1,
+            detail: { facing: facingMode, lens: 'wide', last_error: err instanceof Error ? err.name : 'unknown' },
+          });
+          setSwitchFailed((prev) => ({ facing: facingMode, id: (prev?.id ?? 0) + 1, wide: true }));
+          setWideOn(false);
+          setWideId(null);
+          return;
+        }
         // The other camera will not open: go back to the one that worked and say
         // so. `facingMode` always names the camera on screen, or the mirror lies.
         if (strict && !wayBackRef.current && failure !== 'NotAllowedError' && failure !== 'webview') {
@@ -350,7 +387,7 @@ export function useCameraStream(
             kind: 'switch', reason: 'failed', attempt: 1,
             detail: { facing: facingMode, last_error: err instanceof Error ? err.name : 'unknown' },
           });
-          setSwitchFailed((prev) => ({ facing: facingMode, id: (prev?.id ?? 0) + 1 }));
+          setSwitchFailed((prev) => ({ facing: facingMode, id: (prev?.id ?? 0) + 1, wide: false }));
           setFacingMode(facingMode === 'user' ? 'environment' : 'user');
           return;
         }
@@ -386,7 +423,25 @@ export function useCameraStream(
       setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retryTick, enabled, facingMode, reacquire, playVideo, sourceKey, bump]);
+  }, [retryTick, enabled, facingMode, lensId, reacquire, playVideo, sourceKey, bump]);
+
+  // The main back camera is up: does this browser list the ultra-wide lens as
+  // a camera of its own? (An iPhone's back camera usually zooms out by itself.)
+  const wantWide = opts.wideLens === true && sourceKey === '';
+  useEffect(() => {
+    if (!wantWide || !ready || !stream || facingMode !== 'environment' || lensId !== null) return;
+    const track = stream.getVideoTracks()[0];
+    if (!track || facingOf(track) === 'user') return;
+    let alive = true;
+    void listVideoInputs().then((list) => {
+      if (!alive) return;
+      let deviceId: string | undefined;
+      try { deviceId = track.getSettings().deviceId; } catch { deviceId = undefined; }
+      setBackLenses(list.filter((d) => facingOfLabel(d.label) === 'environment').map((d) => d.label));
+      setWideId(wideRefusedRef.current ? null : pickWideLens(list, { deviceId, label: track.label }));
+    });
+    return () => { alive = false; };
+  }, [wantWide, ready, stream, facingMode, lensId]);
 
   // The microphone joins and leaves the RUNNING camera stream. It used to be a
   // dependency of the camera effect above, so switching photo -> video stopped
@@ -597,8 +652,13 @@ export function useCameraStream(
 
   const flipCamera = useCallback(() => {
     wayBackRef.current = false;
+    setWideOn(false); // the other camera, and later this one, start on the main lens
     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
   }, []);
 
-  return { videoRef, stream, micTrack, ready, error, needsTap, retry, facingMode, flipCamera, canFlip, switchFailed };
+  const wide = useMemo<WideLens>(() => ({
+    available: wideId !== null && facingMode === 'environment', on: lensId !== null, set: setWideOn, backLenses,
+  }), [wideId, facingMode, lensId, backLenses]);
+
+  return { videoRef, stream, micTrack, ready, error, needsTap, retry, facingMode, flipCamera, canFlip, switchFailed, wide };
 }

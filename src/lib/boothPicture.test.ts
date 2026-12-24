@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTO_EV_MIN, PICTURE_ZOOM, SAMPLE_H, SAMPLE_W, brightnessLabel, cameraZoomUseful, clampZoom, nextAutoEv, nextZoomStop, pinchZoom,
-  readPicture, shareAbove, snapEv, toneFor, zoomLabel, zoomRange, zoomStops,
+  AUTO_EV_MIN, PICTURE_ZOOM, SAMPLE_H, SAMPLE_W, brightnessLabel, cameraZoomUseful, clampZoom, lensAfterPinch, nextAutoEv, nextZoomStop, pinchZoom,
+  readPicture, shareAbove, snapEv, toneFor, wideLensRange, wideStop, zoomLabel, zoomRange, zoomStops,
 } from './boothPicture';
 
 /** A picture whose top rows are `sky` and the rest `rest`, as shot at `ev`: scene light, clipped at 255. */
@@ -85,10 +85,11 @@ describe('zoom', () => {
     expect(cameraZoomUseful(null)).toBe(false);
   });
   it('steps through the stops and round again', () => {
-    expect(zoomStops(wide)).toEqual([0.6, 1, 2, 3]);
+    expect(zoomStops(wide)).toEqual([1, 2, 3]);
+    expect(nextZoomStop(0.6, wide)).toBe(1);
     expect(nextZoomStop(1, wide)).toBe(2);
     expect(nextZoomStop(1.7, wide)).toBe(2);
-    expect(nextZoomStop(3, wide)).toBe(0.6);
+    expect(nextZoomStop(3, wide)).toBe(1);
     expect(nextZoomStop(3, PICTURE_ZOOM)).toBe(1);
   });
   it('follows a pinch inside the range and settles on exactly 1x', () => {
@@ -99,7 +100,18 @@ describe('zoom', () => {
     expect(pinchZoom(2, 0, 50, PICTURE_ZOOM)).toBe(2);
     expect(clampZoom(Number.NaN, PICTURE_ZOOM)).toBe(1);
   });
+  it('offers wider than 1x only where a camera or a lens can do it', () => {
+    expect(wideStop(wide, false)).toBe(0.6);
+    expect(wideStop(zoomRange({ min: 0.5, max: 10, oneX: 1 }), true)).toBe(0.5);
+    expect(wideStop(PICTURE_ZOOM, true)).toBe(0.5);
+    expect(wideStop(PICTURE_ZOOM, false)).toBeNull();
+    expect(wideLensRange(PICTURE_ZOOM)).toEqual({ min: 0.5, max: 1.5 });
+  });
+  it('changes lens at the end of a pinch, and not on a small one', () => {
+    expect([0.4, 0.8, 0.9, 1, 2].map((z) => lensAfterPinch(z, false))).toEqual(['wide', 'wide', 'main', 'main', 'main']);
+    expect([0.4, 0.9, 1, 1.4].map((z) => lensAfterPinch(z, true))).toEqual(['wide', 'wide', 'main', 'main']);
+  });
   it('labels', () => {
-    expect([zoomLabel(1), zoomLabel(1.72), zoomLabel(0.6)]).toEqual(['1×', '1.7×', '0.6×']);
+    expect([zoomLabel(1), zoomLabel(1.72), zoomLabel(0.6)]).toEqual(['1×', '1.7×', '.6×']);
   });
 });
