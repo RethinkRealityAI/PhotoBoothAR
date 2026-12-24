@@ -14,7 +14,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import {
   LayoutDashboard, Building2, CalendarRange, Receipt, Coins, Users, ScrollText, ShieldCheck, QrCode,
   LifeBuoy, Tags, ToggleLeft, Megaphone, LogOut, BookImage, House, Sparkles, Menu, X,
-  Plug, Gauge,
+  Plug, Gauge, ScanEye,
   type LucideIcon,
 } from 'lucide-react';
 import { useSession, signOut } from '../../lib/auth';
@@ -33,6 +33,7 @@ const ICONS: Record<AdminNavId, LucideIcon> = {
   usage: Gauge,
   customers: Building2,
   events: CalendarRange,
+  'photo-ai': ScanEye,
   support: LifeBuoy,
   payments: Receipt,
   catalog: Tags,

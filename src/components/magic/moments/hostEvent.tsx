@@ -13,6 +13,8 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Plus, Sparkles, Upload, Wand2, Camera, Share2, Gift } from 'lucide-react';
 import { BeamyNote, MagicCelebration, MagicScope, type KitMagic } from '../Magic';
+import PhotoAiNote from '../../photoAi/PhotoAiNote';
+import { readHostSwitches } from '../../../lib/photoAi/spec';
 import { PhoneSplash } from '../../host/create/EventDevices';
 import { EVENT_KITS, eventKitById, type EventKit } from '../../../lib/wizard/eventKits';
 import type { MagicSample } from './types';
@@ -298,6 +300,18 @@ export const SAMPLES: MagicSample[] = [
     render: (ctx) => (
       <div className="mx-auto w-full max-w-[320px]">
         <GuestPreviewPanel pack={ctx.pack} name="Maya’s 30th" tagline={eventKitById(ctx.kitId).tagline} live={false} href="#" magic={ctx.magic} />
+      </div>
+    ),
+  },
+  {
+    id: 'host-event-photo-ai',
+    title: 'Dashboard: Photo AI says hello, and photos held back',
+    where: '/host/events/:id (events that have Photo AI)',
+    audience: 'host',
+    render: (ctx) => (
+      <div className="mx-auto grid w-full max-w-2xl gap-4">
+        <PhotoAiNote kind="hello" waiting={0} on={readHostSwitches({})} magic={ctx.magic} base="/host" onDismiss={noop} />
+        <PhotoAiNote kind="waiting" waiting={2} on={null} magic={ctx.magic} base="/host" />
       </div>
     ),
   },
