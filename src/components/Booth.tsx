@@ -4219,6 +4219,7 @@ export default function Booth() {
       {placeSheet && phase === 'review' && capturedDataUrl && (
         <Suspense fallback={null}>
           <BoothPlacePicker
+            eventSlug={eventId}
             photoUrl={capturedDataUrl}
             isVideo={capturedMediaTypeRef.current === 'video'}
             hint={frameExp?.name ?? null}

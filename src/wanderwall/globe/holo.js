@@ -1,15 +1,16 @@
 /**
  * The hologram: a beam of light that shoots up from a hotspot, rings rippling
  * out on the ground, sparks rising, and a floating screen that plays the
- * sighting (video or photo) with scanlines, a colour split and a flicker.
+ * photo or clip clean and true to colour, on a rounded pane with a glass rim.
+ * Scanlines, a colour split and a flicker belong to the moment it appears.
  * Lives in world space at the focus point; the globe turns the place there.
  */
 import * as THREE from "three";
 
-// EVADE yellow hologram: gold light, amber falloff, a warm screen glow
-const TEAL = new THREE.Color("#ffd75e");
-const BLUE = new THREE.Color("#ff9f1a");
-const PINK = new THREE.Color("#fff1b8");
+// Beamwall light: frosted lavender rising into warm amber, white sparks
+const TEAL = new THREE.Color("#cfcaff");
+const BLUE = new THREE.Color("#ffc56b");
+const PINK = new THREE.Color("#ffffff");
 
 const beamVert = /* glsl */ `
   varying vec2 vUv;
@@ -71,57 +72,40 @@ const screenFrag = /* glsl */ `
   uniform float uGlitch;
   uniform vec3 uTint;
   uniform vec2 uCover; // uv scale to "cover" the panel
+  uniform vec2 uSize; // panel size, so corners stay round at any shape
   varying vec2 vUv;
   float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   void main() {
     if (vUv.y > uReveal) discard;
+    // signed distance to a rounded rectangle, in panel units (0 at the edge, negative inside)
+    float rad = 0.075 * min(uSize.x, uSize.y);
+    vec2 q = abs(vUv - 0.5) * uSize - uSize * 0.5 + rad;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+    float aa = fwidth(d) + 1e-5;
+    float shape = 1.0 - smoothstep(-aa, aa, d);
+    if (shape <= 0.0) discard;
     vec2 uv = (vUv - 0.5) * uCover + 0.5;
-    // horizontal tear now and then
+    // while it materialises: the odd torn line, and colours slightly apart
     float band = step(0.985, rnd(vec2(floor(uTime * 12.0), floor(vUv.y * 24.0))));
-    uv.x += band * (rnd(vec2(uTime)) - 0.5) * 0.08 * (0.3 + uGlitch);
-    float split = 0.004 + uGlitch * 0.02;
-    vec3 col = vec3(0.02, 0.06, 0.08);
+    uv.x += band * (rnd(vec2(uTime)) - 0.5) * 0.08 * uGlitch;
+    float split = uGlitch * 0.02;
+    vec3 col = vec3(0.09, 0.08, 0.24);
     if (uHasMap > 0.5) {
       col.r = texture2D(uMap, uv + vec2(split, 0.0)).r;
       col.g = texture2D(uMap, uv).g;
       col.b = texture2D(uMap, uv - vec2(split, 0.0)).b;
     }
-    float scan = 0.88 + 0.12 * sin(vUv.y * 420.0 + uTime * 6.0);
-    float flicker = 0.94 + 0.06 * sin(uTime * 37.0) * sin(uTime * 13.0);
-    col = mix(col, col * uTint * 1.6, 0.16) * scan * flicker;
-    // edge glow + bright scan line while materialising
-    vec2 e = min(vUv, 1.0 - vUv);
-    float edge = smoothstep(0.035, 0.0, min(e.x, e.y));
-    col += uTint * edge * 0.9;
+    float scan = 1.0 - uGlitch * (0.12 - 0.12 * sin(vUv.y * 420.0 + uTime * 6.0));
+    col = mix(col, col * uTint * 1.4, 0.2 * uGlitch) * scan;
+    // a thin glass rim, brighter along the top left like every pane on the page
+    float lit = 0.55 + 0.45 * clamp((1.0 - vUv.x + vUv.y) * 0.5 + 0.1, 0.0, 1.0);
+    float rim = smoothstep(-0.0042 - aa, -0.0042, d);
+    float sheen = smoothstep(-0.012, 0.0, d) * 0.12;
+    col = mix(col, vec3(1.0), rim * lit + sheen * (1.0 - rim));
     col += uTint * smoothstep(0.03, 0.0, abs(vUv.y - uReveal)) * step(uReveal, 0.999) * 2.0;
-    float a = (0.9 + edge * 0.1) * uOpacity;
-    gl_FragColor = vec4(col, a);
+    gl_FragColor = vec4(col, shape * uOpacity);
     #include <colorspace_fragment>
   }`;
-
-function corners(w, h, color) {
-  // sci-fi brackets around the screen
-  const L = Math.min(w, h) * 0.16;
-  const pad = 0.012;
-  const x = w / 2 + pad;
-  const y = h / 2 + pad;
-  const pts = [];
-  for (const [sx, sy] of [
-    [-1, 1],
-    [1, 1],
-    [1, -1],
-    [-1, -1],
-  ]) {
-    pts.push(sx * x, sy * y, 0, sx * (x - L), sy * y, 0);
-    pts.push(sx * x, sy * y, 0, sx * x, sy * (y - L), 0);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(
-    g,
-    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }),
-  );
-}
 
 export function createHologram(scene, { reduced, maxTex = 1024 }) {
   const group = new THREE.Group();
@@ -236,6 +220,7 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
     uGlitch: { value: 0 },
     uTint: { value: TEAL.clone() },
     uCover: { value: new THREE.Vector2(1, 1) },
+    uSize: { value: new THREE.Vector2(1, 1) },
   };
   const panel = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -250,7 +235,6 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
   );
   panel.renderOrder = 30;
   screen.add(panel);
-  let frame = null;
 
   let video = null;
   let tex = null;
@@ -283,15 +267,7 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
     panel.scale.set(state.panelW, state.panelH, 1);
     panel.position.y = state.panelH / 2;
     screenUni.uCover.value.set(1, 1);
-    if (frame) {
-      screen.remove(frame);
-      frame.geometry.dispose();
-    }
-    frame = corners(state.panelW, state.panelH, TEAL);
-    frame.position.y = state.panelH / 2;
-    frame.renderOrder = 31;
-    frame.material.depthTest = false;
-    screen.add(frame);
+    screenUni.uSize.value.set(state.panelW, state.panelH);
   }
 
   /** Shows a media item; resolves when it has a first frame (or fails quietly). */
@@ -427,7 +403,6 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
     screenUni.uGlitch.value = Math.max(0, screenUni.uGlitch.value - dt * 1.5);
     const grow = reduced ? 1 : Math.min(1, state.revealT / 0.35);
     beam.scale.set(1, grow, 1);
-    if (frame) frame.material.opacity = 0.95 * o.value * (screenUni.uReveal.value > 0.05 ? 1 : 0);
     if (video && tex && video.readyState >= 2) tex.needsUpdate = true;
   }
 

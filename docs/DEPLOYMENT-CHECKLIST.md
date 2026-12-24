@@ -135,6 +135,7 @@ PR #28 class: nothing in the repo gates a Deno import). Deploy lists:
 |---|---|---|
 | `ai-event-designer` | `index.ts` · `prompt.ts` · `tools.generated.ts` · `profiles.ts` · `deno.json` | ON |
 | `validate-challenge-photo` | `index.ts` · `deno.json` | **OFF** (anon guest check, as today) |
+| `find-place` | `index.ts` · `place.ts` · `deno.json` | **OFF** (guests add a place on the map; uses `GEMINI_API_KEY`, and `MESHY_API_KEY` for a 3D landmark) |
 | `ai-generate-image` | `index.ts` · `frameLayout.ts` · `deno.json` | ON |
 | `ai-generate-3d` | `index.ts` · `pieceGeometry.ts` · `deno.json` | ON |
 

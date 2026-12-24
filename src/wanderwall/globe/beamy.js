@@ -34,9 +34,8 @@ export async function loadBeamy({ loader, parent, anchor, height, reduced }) {
   const sc = height / (box.max.y - box.min.y);
   inner.scale.setScalar(sc);
   inner.position.y = -box.min.y * sc;
-  const center = box.getCenter(new THREE.Vector3());
-  inner.position.x = -center.x * sc;
-  inner.position.z = -center.z * sc;
+  // The model's own origin is between his feet. Its box is no guide: it also
+  // holds the folded-away light beam, which reaches far in front of him.
 
   // heading: rotate around Bobo's own up axis
   const heading = new THREE.Group();
