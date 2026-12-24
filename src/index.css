@@ -969,6 +969,24 @@ html[data-viewport-lock] :is(input:not([type="range"]):not([type="checkbox"]):no
   .route-beam > span { transform: none; animation: nav-opening-soft 1.4s ease-in-out infinite alternate; }
   .nav-opening > svg { animation: nav-opening-soft 1.4s ease-in-out infinite alternate; }
 }
+/* The booth's hand button when a Look that reacts was just picked: three soft
+   pulses in the event's colour. Reduced motion keeps the glow (it is the only
+   cue) and drops the growing ring. */
+.gesture-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.95), 0 0 24px 5px rgba(var(--accent-rgb), 0.75);
+  animation: gesture-glow 1.6s ease-in-out 3;
+}
+@keyframes gesture-glow {
+  0%, 100% { opacity: 0; transform: scale(1); }
+  45% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes gesture-glow-soft { 0%, 100% { opacity: 0; } 45% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gesture-glow { animation-name: gesture-glow-soft; } }
 @keyframes nav-opening-soft { from { opacity: 1; } to { opacity: 0.4; } }
 
 /* Booth on Chrome and Android: no blur over the live camera. These panes sit

@@ -98,7 +98,7 @@ import {
   challengeFromRouterState,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
-import { DEFAULT_BOOTH_INTRO, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
+import { DEFAULT_BOOTH_INTRO, hasGestures, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
 import ChallengeSelector from './booth/ChallengeSelector';
 
 // Foundation APIs
@@ -132,6 +132,7 @@ import {
   type AnimatePreset,
   type TriggerConfig,
   type TriggerEvent,
+  type TriggerSource,
 } from '../lib/studio/triggers';
 import { makeBeamSpec } from '../lib/studio/beam';
 import { emitFx } from '../lib/studio/fxBus';
@@ -172,6 +173,11 @@ import {
 import GestureToast from './booth/GestureToast';
 import LookLoadingPill from './booth/LookLoading';
 import GestureCoach, { GestureButton } from './booth/GestureCoach';
+import GestureHints from './booth/GestureHints';
+import {
+  GESTURE_GLOW_MS, GESTURE_NOTE_MS, GESTURE_NUDGE_MS, GESTURE_NUDGE_SETTLE_MS,
+  bringsGestures, gestureNoteSeen, gestureNudge, markGestureNoteSeen, type GestureNudge,
+} from '../lib/gestureHint';
 import { setThumbSource } from './booth/filterThumbEngine';
 import { assetUrlsOf, glbPreloadQueue, isPending, layersWantGuestInitials, layersWantGuestName, selectionSignature, withLoaded } from '../lib/boothAssets';
 import { isModelCached, modelSettled, preloadModel } from '../lib/glbCache';
@@ -2078,7 +2084,11 @@ export default function Booth() {
 
   // One fired trigger event → an effect. Kept behind a ref so the RAF loop below
   // never has to restart when React re-creates the callback.
+  /** Gestures this guest has been nudged about, read on the card, or done (lib/gestureHint.ts). */
+  const knownGesturesRef = useRef(new Set<TriggerSource>());
   const handleTriggerEvent = useCallback((e: TriggerEvent) => {
+    // Found it on their own: no nudge about this gesture later.
+    knownGesturesRef.current.add(e.source);
     const a = e.action;
     if (a.type === 'burst') {
       triggerFxRef.current?.fire(a.style);
@@ -2196,12 +2206,9 @@ export default function Booth() {
     return () => cancelAnimationFrame(raf);
   }, [source, hasTriggers, phase, ready, videoRef, triggers, needsHands]);
 
-  // A one-off guest hint when the scene has triggers. The copy names the source
-  // the HOST actually authored — it used to hard-code "Smile for a surprise", so
-  // a wink-triggered scene told every guest to do the wrong thing.
-  // Now a "Try this" card (GestureCoach) that names the gesture AND what it
-  // does, and comes back whenever the guest picks a Look with DIFFERENT
-  // gestures — not once per camera session.
+  // What the Look that is on reacts to, in the gestures the HOST authored. The
+  // "Try this" card (GestureCoach) lists them, and opens only from the hand
+  // button or the nudge; the quiet hints are lib/gestureHint.ts, further down.
   const coach = useMemo(() => (source === 'db' ? gestureCoachFor(triggers, { hands: GUEST_HAND_TRACKING }) : null), [source, triggers]);
   const coachKey = coach?.key ?? '';
   /** The Look's gestures even while the guest has them off (the card shows what they would do). */
@@ -2210,11 +2217,10 @@ export default function Booth() {
   const gestureButton = showGestureToggle(source === 'db', allTriggers.length > 0, gesturesOn);
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
-  const coachShownRef = useRef('');
 
   // Flipping the gesture switch: remember it, and say so with a small Beamy
-  // note. Turning gestures back on counts as having seen this Look's "Try
-  // this" card (the note already names the gesture), so the two never stack.
+  // note. Turning gestures back on names the first gesture, so that one gets
+  // no nudge as well.
   const [gestureToast, setGestureToast] = useState<(GestureToastCopy & { on: boolean; id: number }) | null>(null);
   const clearGestureToast = useCallback(() => setGestureToast(null), []);
   const toggleGestures = useCallback(() => {
@@ -2222,7 +2228,7 @@ export default function Booth() {
     setGesturesOn(on);
     writeGesturesOn(safeSessionStorage(), eventId, on);
     const fullCoach = on ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null;
-    if (fullCoach) coachShownRef.current = fullCoach.key;
+    if (fullCoach) knownGesturesRef.current.add(fullCoach.steps[0].source);
     setCoachOpen(false);
     setGestureToast({ ...gestureToastCopy(on, fullCoach), on, id: Date.now() });
   }, [gesturesOn, eventId, allTriggers]);
@@ -3150,20 +3156,70 @@ export default function Booth() {
     window.addEventListener('pointerdown', onTap, { capture: true, once: true });
     return () => window.removeEventListener('pointerdown', onTap, { capture: true });
   }, [cameraHintShown, dismissCameraHint]);
-  // The "Try this" card opens once per new set of gestures, after the
-  // first-run camera tip has gone (two cards at the top would stack).
-  useEffect(() => {
-    if (!coachKey) { coachShownRef.current = ''; setCoachOpen(false); return; }
-    // (camera-only — it is guidance before the shutter)
-    if (phase !== 'camera' || !ready) { setCoachOpen(false); return; }
-    if (cameraHintShown) return;
-    // A character makes its own entrance right where the card opens; its hints
-    // coach it, and the side-rail button still opens the card.
-    if (worldCharacter !== null) return;
-    if (coachShownRef.current === coachKey) return;
-    coachShownRef.current = coachKey;
+  // ── Quiet gesture hints (lib/gestureHint.ts) ──────────────────────────
+  // The card never opens by itself; it closes when the camera goes away.
+  const coachable = coachKey !== '' && phase === 'camera' && ready;
+  useEffect(() => { if (!coachable) setCoachOpen(false); }, [coachable]);
+  const openCoach = useCallback(() => {
+    for (const s of coachAll?.steps ?? []) knownGesturesRef.current.add(s.source);
     setCoachOpen(true);
-  }, [coachKey, phase, ready, cameraHintShown, worldCharacter]);
+  }, [coachAll]);
+  /** Nothing else is talking to the guest over the live camera. */
+  const hintsFree = started && !error && phase === 'camera' && ready && !uiHidden && !recording && !onboardingVisible
+    && !placingFrame && !cameraHintShown && !coachOpen && !gestureToast && !boothHint && !faceHint && !askName && !askCoverNames;
+
+  // Once per event per device: some Looks react, and this is the button to
+  // look for. Beamy's intro says the same, so a guest who read that step
+  // does not get it twice. Closing it counts; so does its own timer.
+  const [gestureNoteOwed, setGestureNoteOwed] = useState(() => source === 'db' && !gestureNoteSeen(safeLocalStorage(), eventId));
+  const gestureNote = gestureNoteOwed && hintsFree && gesturesOn && !worldMode && hasGestures(introCtx);
+  const closeGestureNote = useCallback(() => {
+    setGestureNoteOwed(false);
+    markGestureNoteSeen(safeLocalStorage(), eventId);
+  }, [eventId]);
+  useEffect(() => {
+    if (!gestureNote) return;
+    const t = window.setTimeout(closeGestureNote, GESTURE_NOTE_MS);
+    return () => window.clearTimeout(t);
+  }, [gestureNote, closeGestureNote]);
+
+  // The hand button glows when the guest picks a Look with gestures of its own.
+  // Event-wide power-ups count once, or it would glow on every Look.
+  const reactingIds = useMemo(() => (source !== 'db' || !gesturesOn ? '' : [
+    ...[attachExp, frameExp, effectExp, paintExp]
+      .flatMap((e) => (e && gestureCoachFor(collectTriggers([e]), { hands: GUEST_HAND_TRACKING }) ? [e.id] : [])),
+    ...(eventPowerUps?.length ? ['event:powerUps'] : []),
+  ].join('|')), [source, gesturesOn, attachExp, frameExp, effectExp, paintExp, eventPowerUps]);
+  const glowedForRef = useRef<string[]>([]);
+  const [gestureGlow, setGestureGlow] = useState(0);
+  const railVisible = started && !onboardingVisible && phase === 'camera' && ready && !uiHidden && !placingFrame;
+  useEffect(() => {
+    if (!railVisible) { setGestureGlow(0); return; }
+    const ids = reactingIds === '' ? [] : reactingIds.split('|');
+    const fresh = bringsGestures(glowedForRef.current, ids);
+    glowedForRef.current = ids;
+    if (!fresh) { setGestureGlow(0); return; }
+    setGestureGlow((n) => n + 1);
+    const t = window.setTimeout(() => setGestureGlow(0), GESTURE_GLOW_MS);
+    return () => window.clearTimeout(t);
+  }, [railVisible, reactingIds]);
+
+  // One line, then gone: "Smile big for a surprise". Once per gesture per visit,
+  // and only for a Look the guest has stayed on.
+  const [nudge, setNudge] = useState<GestureNudge | null>(null);
+  // A character makes its own entrance and its own hints coach it.
+  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null;
+  useEffect(() => {
+    setNudge(null);
+    const next = nudgeFree ? gestureNudge(coach, knownGesturesRef.current) : null;
+    if (next === null) return;
+    const show = window.setTimeout(() => {
+      knownGesturesRef.current.add(next.source);
+      setNudge(next);
+    }, GESTURE_NUDGE_SETTLE_MS);
+    const hide = window.setTimeout(() => setNudge(null), GESTURE_NUDGE_SETTLE_MS + GESTURE_NUDGE_MS);
+    return () => { window.clearTimeout(show); window.clearTimeout(hide); };
+  }, [coachKey, nudgeFree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
@@ -3203,8 +3259,9 @@ export default function Booth() {
             key="onboarding"
             withChallengesStep={wallSettings.showChallenges !== false && challenges.some((c) => c.active)}
             intro={source === 'db' ? { ctx: introCtx, cfg: introCfg } : undefined}
-            onDismiss={() => {
+            onDismiss={(sawGestures) => {
               if (source === 'db') {
+                if (sawGestures) closeGestureNote();
                 markIntroSeen(safeLocalStorage(), eventId);
                 // The intro taught everything the one-line tip says.
                 markCameraHintSeen(safeLocalStorage());
@@ -3693,6 +3750,7 @@ export default function Booth() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                {source === 'db' && <GestureHints note={gestureNote} onCloseNote={closeGestureNote} nudge={nudge} onOpen={openCoach} />}
                 {source === 'db' && (
                   <LookLoadingPill exp={phase === 'camera' && ready && pieceExp !== null && lookLoadingIds.has(pieceExp.id) ? pieceExp : null} />
                 )}
@@ -3722,7 +3780,7 @@ export default function Booth() {
                 className="absolute inset-0 pointer-events-none"
                 style={{ background: 'radial-gradient(120% 90% at 50% 38%, transparent 58%, rgba(0,0,0,0.4) 100%)' }}
               />
-              {/* Animated Looks: the "Try this" card for gesture Looks, and a
+              {/* Animated Looks: the "Try this" card (from the hand button), and a
                   side rail with Replay (restarts the Frame's entrance — tap it
                   as you start a clip and the clip opens on it) and a chip that
                   brings the card back. DOM only, never in a capture. */}
@@ -3735,8 +3793,9 @@ export default function Booth() {
                 />
               )}
               {phase === 'camera' && ready && !uiHidden && !placingFrame && (pictureOn || frameHasIntro || (gestureButton && !coachOpen)) && (
+                // Short screens: higher up, or the last button (the hand) sits under the tabs.
                 <div
-                  className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5 [@media(max-height:760px)]:top-[38%]"
                   data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}
@@ -3758,7 +3817,7 @@ export default function Booth() {
                       <RotateCcw className="h-[18px] w-[18px] text-brand-fg/85" aria-hidden />
                     </button>
                   )}
-                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} onOpen={() => setCoachOpen(true)} />}
+                  {gestureButton && !coachOpen && <GestureButton on={gesturesOn} glow={gestureGlow} onOpen={openCoach} />}
                 </div>
               )}
               {/* The zoom in large while two fingers are on the picture. */}
