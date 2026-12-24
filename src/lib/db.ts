@@ -754,6 +754,8 @@ export interface SubmitPostInput {
   /** Photo tags (migration 061, lib/postTags). Cleaned again on the server. */
   people?: string[];
   tags?: string[];
+  /** Where it was taken, when the booth knows (a Frame's place). Only helps Photo AI's captions. */
+  place?: string;
 }
 
 /** Legacy direct upload+insert path — grandfathered RLS allows it for the
@@ -813,6 +815,8 @@ export interface SubmitPostResult {
    * on the legacy direct-insert fallback below, which bypasses `finalize`.
    */
   deleteToken?: string;
+  /** Photo AI is looking at it first: it reaches the wall or map in a couple of seconds. */
+  checking?: boolean;
 }
 
 /** Decode the `{ error }` body of a submit-post FunctionsHttpError, same idiom
@@ -910,10 +914,11 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
         // guest who tagged nobody is byte-identical to before.
         ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
         ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+        ...(input.place ? { place: input.place } : {}),
       },
     });
     if (finErr) throw finErr;
-    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string } | null;
+    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
     const post = (finBody?.post ?? fin) as Post | null;
     if (!post?.id) throw new Error('submit-post finalize returned no post');
     // The delete token rides the finalize RESPONSE and nothing else — never a
@@ -922,7 +927,11 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
     // and two different secrets under one name in one scope is how they get
     // swapped.)
     const minted = finBody?.deleteToken;
-    return isDeleteToken(minted) ? { post, deleteToken: minted } : { post };
+    return {
+      post,
+      ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
+      ...(finBody?.check === 'running' ? { checking: true } : {}),
+    };
   } catch (e) {
     if (LEGACY_EVENT_IDS.has(eventId)) {
       console.warn('[db] submitPost edge function failed — falling back to direct upload', e);
