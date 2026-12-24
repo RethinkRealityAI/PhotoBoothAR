@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CircleHelp, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { AdminHeader, AdminNotice, AdminPage, RefreshButton, StatTile } from './AdminChrome';
+import { AdminHeader, AdminNotice, AdminPage, RefreshButton } from './AdminChrome';
 import { Link } from 'react-router-dom';
 import { fetchOverviewMetrics, fetchOrders, type OverviewMetrics } from '../../lib/admin';
 import { adminSupportCounts } from '../../lib/support';
@@ -53,6 +53,36 @@ function TriageTile({ signal }: { signal: TriageSignal }) {
       </div>
       <p className={`shrink-0 font-serif text-2xl leading-none tabular-nums ${tone.text}`}>{signal.value}</p>
     </Link>
+  );
+}
+
+/** Everything so far, in one divided panel. How it moves is on Analytics. */
+function Totals({ m }: { m: OverviewMetrics }) {
+  const facts: { label: string; value: string; sub?: string; to: string }[] = [
+    { label: 'Photos and clips', value: formatCount(m.engagement.posts), sub: 'posted to walls', to: '/admin/analytics/posting' },
+    { label: 'Events', value: formatCount(m.events.total), sub: `${m.events.live} live, ${m.events.draft} draft, ${m.events.ended} ended`, to: '/admin/events' },
+    { label: 'Organizations', value: formatCount(m.orgs), sub: `${formatCount(m.users)} people`, to: '/admin/customers' },
+    { label: 'Greeting cards', value: formatCount(m.engagement.cards), to: '/admin/analytics/growth' },
+    { label: 'Revenue', value: formatCents(m.revenueCents), sub: 'paid orders in USD', to: '/admin/payments' },
+    { label: 'Beamwall Plus', value: formatCount(m.activeSubscriptions), sub: 'running now', to: '/admin/payments' },
+    { label: 'Credits', value: formatCount(m.outstandingCredits), sub: 'not spent yet', to: '/admin/credits' },
+  ];
+  return (
+    <section aria-labelledby="overview-totals">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="overview-totals" className="font-serif text-lg font-semibold text-brand-fg">All time</h2>
+        <Link to="/admin/analytics" className="inline-flex min-h-11 items-center font-sans text-[13px] text-[color:var(--color-accent)] underline underline-offset-4">See how it is moving</Link>
+      </div>
+      <dl className="liquid-glass grid grid-cols-2 gap-px overflow-hidden rounded-3xl lg:grid-cols-4">
+        {facts.map((f, i) => (
+          <Link key={f.label} to={f.to} className={`block min-w-0 p-5 shadow-[0_0_0_0.5px_rgba(255,255,255,0.1)] transition-colors hover:bg-white/[0.05] ${i === 0 ? 'col-span-2 lg:col-span-2' : ''}`}>
+            <dt className="font-sans text-[12.5px] text-brand-muted/80">{f.label}</dt>
+            <dd className={`mt-1 font-serif font-semibold leading-none tabular-nums text-brand-fg ${i === 0 ? 'text-5xl' : 'text-2xl sm:text-3xl'}`}>{f.value}</dd>
+            {f.sub && <dd className="mt-1.5 font-sans text-[12px] text-brand-muted/75">{f.sub}</dd>}
+          </Link>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -121,28 +151,13 @@ export default function Overview() {
       </section>
 
       {state === 'loading' ? (
-        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-28 glass rounded-2xl motion-safe:animate-pulse" />)}
-        </div>
+        <div className="h-56 glass rounded-3xl motion-safe:animate-pulse" />
       ) : state === 'error' ? (
         <AdminNotice title="Couldn’t load metrics" action={{ label: 'Try again', onClick: load }}>
           The platform API didn’t respond. Check your connection and try again.
         </AdminNotice>
       ) : metrics ? (
-        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-          <StatTile label="Organizations" value={formatCount(metrics.orgs)} />
-          <StatTile label="People" value={formatCount(metrics.users)} sub="Accounts on the platform" />
-          <StatTile
-            label="Events"
-            value={formatCount(metrics.events.total)}
-            sub={`${metrics.events.live} live · ${metrics.events.draft} draft · ${metrics.events.ended} ended`}
-          />
-          <StatTile label="Active Plus" value={formatCount(metrics.activeSubscriptions)} sub="Beamwall Plus subscriptions running now" />
-          <StatTile label="Revenue" value={formatCents(metrics.revenueCents)} sub="Paid orders in USD, all time" />
-          <StatTile label="Credits outstanding" value={formatCount(metrics.outstandingCredits)} />
-          <StatTile label="Photos & videos" value={formatCount(metrics.engagement.posts)} sub="Posted to walls" />
-          <StatTile label="Greeting cards" value={formatCount(metrics.engagement.cards)} />
-        </div>
+        <Totals m={metrics} />
       ) : null}
     </AdminPage>
   );

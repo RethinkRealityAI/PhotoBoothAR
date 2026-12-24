@@ -68,7 +68,7 @@ export async function adminApi<T = unknown>(
   }
 }
 
-/** /admin/usage: capacity, growth and money from the admin-usage function
+/** Capacity and Growth in /admin/analytics: capacity, growth and money from the admin-usage function
  *  (its own function, not an admin-api action, because it reaches Stripe,
  *  PostHog and Netlify and must not slow every other admin screen). */
 export async function fetchUsageReport(days: number): Promise<AdminResult<UsageReport>> {
