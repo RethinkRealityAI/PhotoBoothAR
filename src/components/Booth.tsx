@@ -405,7 +405,7 @@ export default function Booth() {
   // no pinch or double-tap zoom, 16px fields (src/lib/boothViewport.ts).
   // Legacy builds/events keep the document exactly as shipped.
   const platformBooth = isPlatformBooth(source);
-  useViewportLock(platformBooth, true);
+  useViewportLock(platformBooth, true, (scale) => track('page_zoomed', { scale: Math.round(scale * 100) / 100 }));
 
   // Studio settings (head occlusion + size). Only platform (db) events opt in;
   // legacy/code events keep their exact shipped rendering.
