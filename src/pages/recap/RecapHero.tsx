@@ -39,7 +39,8 @@ export default function RecapHero({
   eyebrow: string;
   title: string;
   countLine: string;
-  /** The album, newest first; the first few become the fan. */
+  /** The album: its highlights first when it has them, then newest first. The
+   *  first few become the fan. */
   photos: readonly Post[];
   reducedMotion: boolean;
   /** False while the tap-to-open reveal covers the page — the hero waits for
