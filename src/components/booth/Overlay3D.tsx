@@ -347,6 +347,8 @@ export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'b
       <Canvas
         camera={{ position: RIG_CAMERA.position, fov: RIG_CAMERA.fov, near: RIG_CAMERA.near, far: RIG_CAMERA.far }}
         dpr={dpr}
+        // Layout size, not on-screen size: the booth is drawn scaled while it undoes a page zoom.
+        resize={composited ? { offsetSize: true } : undefined}
         gl={{ alpha: true, preserveDrawingBuffer: true, antialias }}
         style={{ width: '100%', height: '100%', background: 'transparent' }}
         frameloop={capped ? 'never' : 'always'}

@@ -23,6 +23,13 @@
  *   · `html[data-viewport-lock]` is set, which src/index.css uses to lift
  *     every input to 16px (iOS zooms on focus below that) — including inputs
  *     in dialogs portalled outside the booth root;
+ *   · with `zoom: true` as well, for phones that OVERRIDE the page's zoom
+ *     settings (Samsung Internet and Chrome both have an accessibility switch
+ *     that ignores the viewport meta and touch-action): a second finger is
+ *     refused as it lands, a one-finger drag on anything that does not scroll
+ *     is refused too (once the browser owns a drag, a second finger's pinch
+ *     can no longer be cancelled), and if the page still ends up zoomed the
+ *     body is shrunk back into the visible part of the screen (`fitToVisible`);
  *   · when a field loses focus the page is scrolled back to the top, because
  *     iOS scrolls the layout viewport to reveal the keyboard and leaves it.
  * Everything is restored exactly on release, and locks nest (ref-counted),
@@ -32,7 +39,7 @@
  * DOM access goes through the minimal interfaces below so the whole thing is
  * testable in vitest's node environment with plain fakes.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** Inline styles applied while locked, per element. */
 export const LOCK_STYLES = {
@@ -62,6 +69,22 @@ export const INTERACTIVE_SELECTOR =
 /** A pinch is any touch move with more than one finger down. */
 export function shouldBlockTouchMove(touchCount: number): boolean {
   return touchCount > 1;
+}
+
+/** Page zoom below this is rounding, not a zoom. */
+export const ZOOMED_SCALE = 1.02;
+
+/** What the browser is showing of the page (`window.visualViewport`). */
+export interface VisibleArea { scale: number; offsetLeft: number; offsetTop: number }
+
+/**
+ * The transform that puts a body pinned to the layout viewport exactly over
+ * the zoomed-in part of it, so the whole booth is on screen at its normal
+ * size. Null when the page is not zoomed.
+ */
+export function fitToVisible(v: VisibleArea): string | null {
+  if (!Number.isFinite(v.scale) || v.scale < ZOOMED_SCALE) return null;
+  return `translate(${v.offsetLeft}px, ${v.offsetTop}px) scale(${1 / v.scale})`;
 }
 
 export interface TapPoint { t: number; x: number; y: number }
@@ -100,11 +123,18 @@ export interface LockDocument {
   documentElement: LockElement;
   /** Optional so older fakes still satisfy it; the real DOM always has it. */
   querySelector?(selector: string): LockMeta | null;
+  defaultView?: { visualViewport?: VisibleArea | null } | null;
   body: LockElement | null;
   addEventListener(type: string, fn: Listener, opts?: AddEventListenerOptions): void;
   removeEventListener(type: string, fn: Listener, opts?: EventListenerOptions): void;
 }
+export interface LockVisualViewport extends VisibleArea {
+  addEventListener(type: string, fn: () => void): void;
+  removeEventListener(type: string, fn: () => void): void;
+}
 export interface LockWindow {
+  /** Optional: absent in old browsers and in the older test fakes. */
+  visualViewport?: LockVisualViewport | null;
   scrollTo(x: number, y: number): void;
   setTimeout(fn: () => void, ms: number): number;
   clearTimeout(id: number): void;
@@ -113,10 +143,12 @@ export interface LockWindow {
 export interface ViewportLockOptions {
   /** Also block pinch and double-tap zoom (the booth). False = scroll only. */
   zoom: boolean;
+  /** Called once per lock if the page got zoomed anyway, with the zoom. */
+  onZoomed?: (scale: number) => void;
 }
 
 interface TouchLike {
-  touches?: { length: number };
+  touches?: { length: number; [i: number]: { clientX: number; clientY: number } | undefined };
   changedTouches?: { length: number; [i: number]: { clientX: number; clientY: number } | undefined };
   target?: unknown;
   timeStamp?: number;
@@ -165,6 +197,10 @@ function lockViewportMeta(doc: LockDocument): () => void {
 /* ── Ref-counted lock ─────────────────────────────────────────────────── */
 
 let depth = 0;
+let fitDepth = 0;
+/** Where the current one-finger touch began, when its drag scrolls nothing (booth only). */
+let refusedDrag: { x: number; y: number } | null = null;
+let releaseFit: (() => void) | null = null;
 let zoomDepth = 0;
 let saved: { el: LockElement; name: string; value: string; priority: string }[] = [];
 let releaseListeners: (() => void) | null = null;
@@ -214,8 +250,15 @@ function lockTouchAction(el: LockElement): () => void {
 
 function addZoomListeners(doc: LockDocument): () => void {
   const block = (e: TouchLike) => { if (e.cancelable !== false) e.preventDefault(); };
+  // On a page that scrolls (wall, upload) nothing corrects a zoom, so a guest
+  // whose phone overrides the lock must stay able to pinch back OUT.
+  const letZoomOut = () => fitDepth === 0
+    && ((doc.defaultView?.visualViewport?.scale ?? 1) >= ZOOMED_SCALE);
   const onTouchMove = (e: TouchLike) => {
-    if (shouldBlockTouchMove(e.touches?.length ?? 0)) block(e);
+    if (shouldBlockTouchMove(e.touches?.length ?? 0)) { if (!letZoomOut()) block(e); return; }
+    if (refusedDrag === null) return;
+    const p = e.touches?.[0];
+    if (p && Math.hypot(p.clientX - refusedDrag.x, p.clientY - refusedDrag.y) > DRAG_SLOP_PX) block(e);
   };
   let lastTap: TapPoint | null = null;
   const onTouchEnd = (e: TouchLike) => {
@@ -244,6 +287,80 @@ function addZoomListeners(doc: LockDocument): () => void {
     for (const g of gestures) doc.removeEventListener(g, block as Listener, opts);
     doc.removeEventListener('touchmove', onTouchMove as Listener, opts);
     doc.removeEventListener('touchend', onTouchEnd as Listener, opts);
+  };
+}
+
+/** A tap wobbles by a few pixels; refusing that move could cost an iPhone its click. */
+export const DRAG_SLOP_PX = 8;
+
+/** Controls that need their own one-finger drag. */
+const DRAG_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+
+interface ScrollNode {
+  parentElement: ScrollNode | null;
+  scrollWidth: number; clientWidth: number;
+  scrollHeight: number; clientHeight: number;
+}
+
+/** True when a one-finger drag starting here scrolls something (or edits a field). */
+export function dragBelongsToPage(target: unknown, overflowOf: (el: ScrollNode) => { x: string; y: string }): boolean {
+  const start = target as (ScrollNode & { closest?: (sel: string) => unknown }) | null;
+  if (start === null || typeof start !== 'object' || typeof start.closest !== 'function') return true;
+  if (start.closest(DRAG_SELECTOR) !== null) return true;
+  for (let el: ScrollNode | null = start; el !== null; el = el.parentElement) {
+    const roomX = el.scrollWidth > el.clientWidth + 1;
+    const roomY = el.scrollHeight > el.clientHeight + 1;
+    if (!roomX && !roomY) continue;
+    const o = overflowOf(el);
+    if ((roomX && /auto|scroll/.test(o.x)) || (roomY && /auto|scroll/.test(o.y))) return true;
+  }
+  return false;
+}
+
+/**
+ * The booth's second line, for phones that ignore the page's zoom settings:
+ * refuse the touches a zoom starts from, and undo the zoom if one gets through.
+ */
+function holdBoothInView(doc: LockDocument, win: LockWindow, body: LockElement, onZoomed?: (scale: number) => void): () => void {
+  const opts: AddEventListenerOptions = { passive: false };
+  const block = (e: TouchLike) => { if (e.cancelable !== false) e.preventDefault(); };
+  const overflowOf = (el: ScrollNode) => {
+    const s = getComputedStyle(el as unknown as Element);
+    return { x: s.overflowX, y: s.overflowY };
+  };
+  const onTouchStart = (e: TouchLike) => {
+    if ((e.touches?.length ?? 0) > 1) { block(e); return; }
+    // Decided once per touch (the zoom lock's touchmove reads it), so a long
+    // drag never re-walks the page.
+    const p = e.touches?.[0];
+    refusedDrag = p && !dragBelongsToPage(e.target, overflowOf) ? { x: p.clientX, y: p.clientY } : null;
+  };
+  doc.addEventListener('touchstart', onTouchStart as Listener, opts);
+
+  const vv = win.visualViewport ?? null;
+  let applied = false;
+  let told = false;
+  const fit = () => {
+    if (vv === null) return;
+    const transform = fitToVisible(vv);
+    if (transform === null) {
+      if (applied) { body.style.removeProperty('transform'); body.style.removeProperty('transform-origin'); applied = false; }
+      return;
+    }
+    body.style.setProperty('transform-origin', '0 0');
+    body.style.setProperty('transform', transform);
+    applied = true;
+    if (!told) { told = true; onZoomed?.(vv.scale); }
+  };
+  vv?.addEventListener('resize', fit);
+  vv?.addEventListener('scroll', fit);
+  fit(); // the guest may arrive already zoomed in from another page
+  return () => {
+    doc.removeEventListener('touchstart', onTouchStart as Listener, opts);
+    refusedDrag = null;
+    vv?.removeEventListener('resize', fit);
+    vv?.removeEventListener('scroll', fit);
+    if (applied) { body.style.removeProperty('transform'); body.style.removeProperty('transform-origin'); }
   };
 }
 
@@ -290,12 +407,20 @@ export function lockViewport(doc: LockDocument, win: LockWindow, opts: ViewportL
   }
   depth += 1;
   const releaseZoom = opts.zoom ? lockZoom(doc) : null;
+  if (opts.zoom) {
+    if (fitDepth === 0 && doc.body) releaseFit = holdBoothInView(doc, win, doc.body, opts.onZoomed);
+    fitDepth += 1;
+  }
 
   let released = false;
   return () => {
     if (released) return;
     released = true;
     releaseZoom?.();
+    if (opts.zoom) {
+      fitDepth -= 1;
+      if (fitDepth === 0) { releaseFit?.(); releaseFit = null; }
+    }
     depth -= 1;
     if (depth > 0) return;
     releaseListeners?.();
@@ -332,9 +457,11 @@ export function _lockDepth(): { depth: number; zoomDepth: number } {
  * Hold a viewport lock while mounted and `enabled`. Callers gate `enabled` on
  * a platform event (`source === 'db'`) so legacy builds are untouched.
  */
-export function useViewportLock(enabled: boolean, zoom: boolean): void {
+export function useViewportLock(enabled: boolean, zoom: boolean, onZoomed?: (scale: number) => void): void {
+  const told = useRef(onZoomed);
+  told.current = onZoomed;
   useEffect(() => {
     if (!enabled || typeof document === 'undefined' || typeof window === 'undefined') return;
-    return lockViewport(document as unknown as LockDocument, window as unknown as LockWindow, { zoom });
+    return lockViewport(document as unknown as LockDocument, window as unknown as LockWindow, { zoom, onZoomed: (scale) => told.current?.(scale) });
   }, [enabled, zoom]);
 }

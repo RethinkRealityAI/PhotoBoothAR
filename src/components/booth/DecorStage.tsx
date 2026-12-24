@@ -716,6 +716,7 @@ export default function DecorStage({
       <div ref={layerRef} id={layerId} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
         <Canvas
           dpr={[1, 1.75]}
+          resize={{ offsetSize: true }} // see Overlay3D
           gl={{ alpha: true, preserveDrawingBuffer: true, antialias: true }}
           camera={{ fov: 60, near: 0.02, far: 60, position: [0, CAM_H, 0] }}
           style={{ width: '100%', height: '100%', background: 'transparent', pointerEvents: 'none' }}

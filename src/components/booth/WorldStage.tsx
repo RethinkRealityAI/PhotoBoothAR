@@ -1000,6 +1000,7 @@ export default function WorldStage({
       <div id={layerId} ref={layerRef} className="absolute inset-0 pointer-events-none z-20" style={{ opacity: 0 }} aria-hidden>
         <Canvas
           dpr={[1, 1.75]}
+          resize={{ offsetSize: true }} // see Overlay3D
           gl={{ alpha: true, preserveDrawingBuffer: true, antialias: true }}
           camera={{ fov: 60, near: 0.05, far: 60, position: [0, CAM_H, 0] }}
           // R3F turns pointer events back ON for its own wrapper, which put

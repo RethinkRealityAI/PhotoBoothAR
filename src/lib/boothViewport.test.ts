@@ -3,6 +3,8 @@ import {
   DOUBLE_TAP_MS,
   LOCK_ATTR,
   _lockDepth,
+  dragBelongsToPage,
+  fitToVisible,
   isDoubleTapZoom,
   isPlatformBooth,
   lockViewport,
@@ -284,5 +286,102 @@ describe('zoom-only lock on every guest page (Dec 5 2026)', () => {
     guest();
     expect(d.html.props.has('touch-action')).toBe(false);
     expect(d.content()).toBe(SITE);
+  });
+});
+
+describe('phones that override the zoom lock (Dec 24 2026)', () => {
+  const vvFake = (scale: number, offsetLeft = 0, offsetTop = 0) => {
+    const fns = new Set<() => void>();
+    return {
+      scale, offsetLeft, offsetTop,
+      addEventListener: (_: string, fn: () => void) => { fns.add(fn); },
+      removeEventListener: (_: string, fn: () => void) => { fns.delete(fn); },
+      fire: () => { for (const fn of fns) fn(); },
+      count: () => fns.size,
+    };
+  };
+
+  it('fits the booth over the visible part of a zoomed page, and leaves a normal one alone', () => {
+    expect(fitToVisible({ scale: 1, offsetLeft: 0, offsetTop: 0 })).toBeNull();
+    expect(fitToVisible({ scale: 1.004, offsetLeft: 0, offsetTop: 0 })).toBeNull();
+    expect(fitToVisible({ scale: 2, offsetLeft: 100, offsetTop: 50 })).toBe('translate(100px, 50px) scale(0.5)');
+  });
+
+  it('undoes a zoom, follows it, lets go at 1x and reports it once', () => {
+    const { doc, body } = fakeDoc();
+    const vv = vvFake(2, 10, 20);
+    const zooms: number[] = [];
+    const release = lockViewport(doc, { ...fakeWin().win, visualViewport: vv }, { zoom: true, onZoomed: (z) => zooms.push(z) });
+    expect(body.props.get('transform')).toBe('translate(10px, 20px) scale(0.5)');
+    vv.scale = 4; vv.fire();
+    expect(body.props.get('transform')).toBe('translate(10px, 20px) scale(0.25)');
+    vv.scale = 1; vv.fire();
+    expect(body.props.has('transform')).toBe(false);
+    vv.scale = 3; vv.fire();
+    release();
+    expect(body.props.has('transform')).toBe(false);
+    expect(vv.count()).toBe(0);
+    expect(zooms).toEqual([2]);
+  });
+
+  it('a scroll-only lock (welcome page) never moves the body', () => {
+    const { doc, body } = fakeDoc();
+    const release = lockViewport(doc, { ...fakeWin().win, visualViewport: vvFake(2) }, { zoom: false });
+    expect(body.props.has('transform')).toBe(false);
+    release();
+  });
+
+  it('refuses a second finger as it lands, in the booth only', () => {
+    const d = fakeDoc();
+    const guest = lockZoom(d.doc);
+    expect(d.count('touchstart')).toBe(0);
+    const booth = lockViewport(d.doc, fakeWin().win, { zoom: true });
+    const second = touchEvent({ touches: 2 });
+    d.fire('touchstart', second);
+    expect(second.prevented).toBe(true);
+    booth();
+    expect(d.count('touchstart')).toBe(0);
+    guest();
+  });
+
+  it('refuses a one-finger drag that scrolls nothing, but not the wobble of a tap', () => {
+    const d = fakeDoc();
+    const release = lockViewport(d.doc, fakeWin().win, { zoom: true });
+    const target = { parentElement: null, scrollWidth: 1, clientWidth: 1, scrollHeight: 1, clientHeight: 1, closest: () => null };
+    const at = (y: number) => {
+      const e = touchEvent({ target });
+      e.touches = { length: 1, 0: { clientX: 100, clientY: y } } as typeof e.touches;
+      return e;
+    };
+    d.fire('touchstart', at(100));
+    const wobble = at(104);
+    d.fire('touchmove', wobble);
+    expect(wobble.prevented).toBe(false);
+    const drag = at(130);
+    d.fire('touchmove', drag);
+    expect(drag.prevented).toBe(true);
+    release();
+  });
+
+  it('lets a guest pinch back out on a page that nothing corrects', () => {
+    const d = fakeDoc();
+    const doc: LockDocument = { ...d.doc, defaultView: { visualViewport: vvFake(2) } };
+    const release = lockZoom(doc);
+    const pinch = touchEvent({ touches: 2 });
+    d.fire('touchmove', pinch);
+    expect(pinch.prevented).toBe(false);
+    release();
+  });
+
+  it('a drag belongs to the page only where something scrolls or a field is under it', () => {
+    const node = (over: string, room: boolean, parentElement: unknown = null, field = false) => ({
+      over, parentElement, scrollWidth: room ? 200 : 100, clientWidth: 100, scrollHeight: 100, clientHeight: 100,
+      closest: () => (field ? {} : null),
+    });
+    const overflowOf = (el: unknown) => ({ x: (el as { over: string }).over, y: 'visible' });
+    expect(dragBelongsToPage(node('visible', false), overflowOf)).toBe(false);
+    expect(dragBelongsToPage(node('hidden', true), overflowOf)).toBe(false);
+    expect(dragBelongsToPage(node('visible', false, node('auto', true)), overflowOf)).toBe(true);
+    expect(dragBelongsToPage(node('visible', false, null, true), overflowOf)).toBe(true);
   });
 });
