@@ -167,6 +167,13 @@ describe('booth entered this visit (skip the splash on the way back)', () => {
 });
 
 describe('sentMessage', () => {
+  it('says where the shot really is while Photo AI looks at it', () => {
+    expect(sentMessage('Thanks for coming.', false, false, 'Your photo lands on the live wall in a moment.'))
+      .toBe('Thanks for coming! Your photo lands on the live wall in a moment.');
+    // the host approving every photo keeps its own words
+    expect(sentMessage('', false, true, 'x')).toBe('Thanks for celebrating! Your photo joins the live wall once the hosts approve it.');
+  });
+
   it('thanks once and mentions the wall once, with the right noun', () => {
     expect(sentMessage('Thank you for celebrating Mariba & Philip. Your photo just landed on the wall!', true, false))
       .toBe('Thank you for celebrating Mariba & Philip! Your video is on the live wall.');

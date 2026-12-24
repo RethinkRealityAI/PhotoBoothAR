@@ -170,7 +170,13 @@ export function sendOffFooterLines(eyebrow: string, eventName: string): string[]
  * not talk about the wall, end it with "!", and add the one wall sentence with
  * the right noun. No usable thank-you = "Thanks for celebrating!".
  */
-export function sentMessage(thankYou: string | null | undefined, isVideo: boolean, pendingApproval: boolean): string {
+export function sentMessage(
+  thankYou: string | null | undefined,
+  isVideo: boolean,
+  pendingApproval: boolean,
+  /** Photo AI: where the shot really is, when it is not up yet (photoAi/landing.sentLandingLine). */
+  landingLine: string | null = null,
+): string {
   const noun = isVideo ? 'video' : 'photo';
   const sentences = (thankYou ?? '')
     .split(/(?<=[.!?])\s+/)
@@ -179,6 +185,7 @@ export function sentMessage(thankYou: string | null | undefined, isVideo: boolea
   const thanks = sentences.length > 0 ? sentences[0].replace(/[.!?\s]+$/, '') + '!' : 'Thanks for celebrating!';
   return pendingApproval
     ? `${thanks} Your ${noun} joins the live wall once the hosts approve it.`
+    : landingLine !== null ? `${thanks} ${landingLine}`
     : `${thanks} Your ${noun} is on the live wall.`;
 }
 

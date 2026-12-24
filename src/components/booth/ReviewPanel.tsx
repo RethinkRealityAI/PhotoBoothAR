@@ -19,10 +19,10 @@
  *     ceremony, it is the only thing standing between a guest and losing the
  *     shot.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Download, MapPin, Share2, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Aperture, X } from 'lucide-react';
+import { Download, MapPin, Share2, PenLine, RefreshCw, Send, Upload, ChevronDown, Volume2, VolumeX, Aperture, X } from 'lucide-react';
 import { GalleryIcon, MediaStackIcon } from '../ui/MediaIcons';
 import { getGuestName } from '../../lib/session';
 import { haptic } from '../../lib/haptics';
@@ -38,6 +38,14 @@ import { EMPTY_TAGGING, isEmptyTagging, type PostTagging } from '../../lib/postT
 import { RETOUCH_LOOKS, retouchLook } from '../../lib/retouch';
 import type { TouchUpChoice, TouchUpUi } from './useTouchUp';
 import type { PickedPlace } from '../../wanderwall/geo';
+import { dataUrlToBlob } from './capture';
+import { useCaptionIdeas } from './useCaptionIdeas';
+import PhotoCheckNotice from './PhotoCheckNotice';
+import { CaptionIdeas, IdeasButton } from '../magic/moments/guestPhotoAi';
+import { themeMagic } from '../magic/Magic';
+import { anyPhotoAi, NO_PHOTO_AI, type PhotoAiFeatures } from '../../lib/photoAi/spec';
+import { checkNotice } from '../../lib/photoAi/checkNotice';
+import { MESSAGE_MAX } from '../../lib/photoAi/captionIdeas';
 
 interface Props {
   dataUrl: string;             // JPEG data-url for image; object URL for video
@@ -60,6 +68,10 @@ interface Props {
     /** No place known: ask, then run the send. */
     onAskThen: (send: () => void) => void;
   };
+  /** What Photo AI does at this event (absent = nothing: the screen is as it always was). */
+  photoAi?: PhotoAiFeatures;
+  /** Where it was taken, when the booth knows: helps the caption ideas. */
+  takenAt?: string;
 }
 
 const TOUCH_UP_CHOICES: { id: TouchUpChoice; label: string }[] = [
@@ -69,7 +81,7 @@ const TOUCH_UP_CHOICES: { id: TouchUpChoice; label: string }[] = [
 
 export default function ReviewPanel({
   dataUrl, mediaType = 'image', durationMs,
-  onRetake, onSend, selectedChallenge, blob, touchUp, mapPlace,
+  onRetake, onSend, selectedChallenge, blob, touchUp, mapPlace, photoAi = NO_PHOTO_AI, takenAt = '',
 }: Props) {
   const { eventId, config, basePath, source } = useEvent();
   /** Platform booths get separate labelled Download and Share buttons (real
@@ -107,6 +119,21 @@ export default function ReviewPanel({
   const tagSuggestions = useTagSuggestions(taggingOn && extrasOpen);
   const tagged = !isEmptyTagging(tagging);
 
+  // ── Photo AI: caption ideas and the honest line (lib/photoAi) ──────────
+  const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  /** The message and its ideas alone, opened by "Suggest a caption". */
+  const [captionOpen, setCaptionOpen] = useState(false);
+  const captions = useCaptionIdeas(eventId, () => (mediaType === 'video' ? stillOf(videoRef.current) : Promise.resolve(dataUrlToBlob(dataUrl))), takenAt);
+  const notice = checkNotice(photoAi, mediaType === 'video' ? 'video' : 'photo');
+  const openCaption = () => {
+    haptic('tap');
+    setExtrasOpen(false);
+    setCaptionOpen(true);
+    if (message.trim() === '' && captions.state.phase === 'idle') captions.ask();
+  };
+  const newIdeas = () => { haptic('tap'); captions.ask(); };
+
   // Challenge photos must carry a name so the leaderboard can crown winners.
   const nameRequired = !!selectedChallenge;
   const nameMissing = nameRequired && guestName.trim().length < 2;
@@ -115,6 +142,7 @@ export default function ReviewPanel({
   // cursor in it, so the one blocking field is never hidden behind a chevron.
   useEffect(() => {
     if (!nameMissing) return;
+    setCaptionOpen(false);
     setExtrasOpen(true);
   }, [nameMissing]);
 
@@ -160,6 +188,7 @@ export default function ReviewPanel({
     if (nameMissing) {
       // Don't just refuse — take them to the thing that is blocking them.
       haptic('error');
+      setCaptionOpen(false);
       setExtrasOpen(true);
       nameInputRef.current?.focus();
       return;
@@ -176,6 +205,50 @@ export default function ReviewPanel({
   const durationSec = durationMs ? Math.round(durationMs / 1000) : 0;
   const noun = mediaType === 'video' ? 'video' : 'photo';
 
+  /** Says what the tap DOES, before the tap. */
+  const helper = nameMissing
+    ? 'Add your name below to send your challenge entry'
+    : isPrivateTry(eventId)
+      ? 'It lands on your own private wall. Only you can see it.'
+      : config.mapOnly
+        ? (mapPlace?.place ? 'Everyone sees it on the map. Your camera stays open.' : 'Pick the place once, and it lands on the map for everyone.')
+        : `Everyone at ${copy.eventName} will see it on the live wall.`;
+
+  const extrasLabel = captionOpen
+    ? 'Done'
+    : extrasOpen
+      ? 'Hide extras'
+      : tagged && taggingOn
+        ? `Tagged · ${[...tagging.people, ...tagging.tags.map((t) => `#${t}`)].slice(0, 3).join(' ')}`
+        : photoAi.captions
+          ? 'Names and tags'
+          : taggingOn ? 'Tag friends, add a name or note' : 'Add a name or note';
+
+  const messageField = (
+    <div className="relative">
+      <textarea
+        placeholder="Leave a message for the wall… (optional)"
+        value={message}
+        onChange={(e) => setMessage(e.target.value.slice(0, MESSAGE_MAX))}
+        maxLength={MESSAGE_MAX}
+        rows={2}
+        className="w-full bg-noir-800/60 border border-gold-400/20 rounded-xl px-4 py-3 font-sans text-sm text-ivory placeholder-champagne/30 outline-none focus:border-gold-400/50 transition-colors resize-none"
+      />
+      <span className={`absolute bottom-2 right-3 font-label ${micro('text-[8px]')} uppercase tracking-wide ${platform ? 'text-champagne/45' : 'text-champagne/25'}`}>
+        {message.length}/{MESSAGE_MAX}
+      </span>
+    </div>
+  );
+  const ideas = photoAi.captions && (
+    <CaptionIdeas
+      state={captions.state}
+      message={message}
+      onPick={(c) => { haptic('select'); setMessage(c); }}
+      magic={magic}
+      disabled={submitted}
+    />
+  );
+
   return (
     <div className="absolute inset-0 z-40 flex flex-col items-center justify-end bg-noir-900/90 backdrop-blur-sm">
       {/* Preview — min-h-0 lets the tall 9:16 capture shrink to fit the space
@@ -191,6 +264,7 @@ export default function ReviewPanel({
         >
           {mediaType === 'video' ? (
             <video
+              ref={videoRef}
               src={dataUrl}
               autoPlay
               loop
@@ -256,7 +330,7 @@ export default function ReviewPanel({
           --safe-bottom (src/index.css) — a bare env() would win the cascade and
           zero the padding on every non-notch device. Without it the Send button
           sat under the iPhone home indicator. */}
-      <div className={`w-full${config.mapOnly ? ' max-w-[520px]' : ''} glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3`}>
+      <div className={`w-full${config.mapOnly || anyPhotoAi(photoAi) ? ' max-w-[520px]' : ''} glass-strong rounded-t-3xl px-5 pt-5 pb-safe-bottom [--safe-bottom:1.25rem] space-y-3`}>
         {/* Challenge chip (legacy only: platform keeps this screen to the
             photo and its few actions). */}
         {selectedChallenge && !platform && (
@@ -311,35 +385,46 @@ export default function ReviewPanel({
 
         {/* Says what the tap DOES, before the tap — which is the job the
             full-screen confirmation modal used to do afterwards. */}
-        <p className="text-center font-sans text-[11px] leading-snug text-champagne/45">
-          {nameMissing
-            ? 'Add your name below to send your challenge entry'
-            : isPrivateTry(eventId)
-              ? 'It lands on your own private wall. Only you can see it.'
-              : config.mapOnly
-                ? (mapPlace?.place ? 'Everyone sees it on the map. Your camera stays open.' : 'Pick the place once, and it lands on the map for everyone.')
-                : `Everyone at ${copy.eventName} will see it on the live wall.`}
-        </p>
+        {notice
+          ? !captionOpen && <PhotoCheckNotice notice={notice} magic={magic}>{helper}</PhotoCheckNotice>
+          : <p className="text-center font-sans text-[11px] leading-snug text-champagne/45">{helper}</p>}
 
         {/* Keep it: Download and Share, side by side, never one forced into
             the other. Its own row so both labels fit on a 390px phone. */}
-        {platform && (
+        {platform && !captionOpen && (
           <KeepShotActions dataUrl={dataUrl} blob={blob} mediaType={mediaType} tone="glass" />
         )}
 
         {/* Everything optional, behind one control. */}
         <div className="flex items-center gap-2">
+          {/* The caption has its own door: one tap and three ideas are on
+              their way, without the rest of the extras. */}
+          {photoAi.captions && !extrasOpen && (captionOpen
+            ? <IdeasButton state={captions.state} onAsk={newIdeas} disabled={submitted} className="flex-1" />
+            : message.trim() !== '' || captions.state.phase !== 'idle'
+              ? (
+                <button
+                  type="button"
+                  onClick={openCaption}
+                  className="pressable glass flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 font-sans text-[13px] font-semibold text-ivory"
+                >
+                  <PenLine className="h-4 w-4 shrink-0" style={{ color: 'var(--color-accent)' }} aria-hidden />
+                  <span className="truncate">{message.trim() || 'Caption'}</span>
+                </button>
+              )
+              : <IdeasButton state={captions.state} onAsk={openCaption} disabled={submitted} className="flex-1" />
+          )}
           <button
-            onClick={() => { haptic('tap'); setExtrasOpen((o) => !o); }}
-            aria-expanded={extrasOpen}
-            className="pressable glass flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 font-label text-[10px] uppercase tracking-wide text-champagne/60 hover:text-ivory transition-colors"
+            onClick={() => {
+              haptic('tap');
+              if (captionOpen) setCaptionOpen(false);
+              else setExtrasOpen((o) => !o);
+            }}
+            aria-expanded={extrasOpen || captionOpen}
+            className={`pressable glass flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 ${photoAi.captions ? 'min-w-0 font-sans text-[13px] font-semibold text-champagne/80' : 'font-label text-[10px] uppercase tracking-wide text-champagne/60'} hover:text-ivory transition-colors`}
           >
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${extrasOpen ? 'rotate-180' : ''}`} />
-            {extrasOpen
-              ? 'Hide extras'
-              : taggingOn
-                ? (tagged ? `Tagged · ${[...tagging.people, ...tagging.tags.map((t) => `#${t}`)].slice(0, 3).join(' ')}` : 'Tag friends, add a name or note')
-                : 'Add a name or note'}
+            <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${extrasOpen || captionOpen ? 'rotate-180' : ''}`} />
+            <span className="truncate">{extrasLabel}</span>
           </button>
           {!platform && (
           <button
@@ -364,6 +449,21 @@ export default function ReviewPanel({
         </div>
 
         <AnimatePresence initial={false}>
+          {captionOpen && (
+            <motion.div
+              key="caption"
+              initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              animate={reduced ? { opacity: 1 } : { height: 'auto', opacity: 1 }}
+              exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="max-h-[42dvh] space-y-3 overflow-y-auto overscroll-contain pt-1 hide-scrollbar">
+                {messageField}
+                {ideas}
+              </div>
+            </motion.div>
+          )}
           {extrasOpen && (
             <motion.div
               key="extras"
@@ -399,19 +499,9 @@ export default function ReviewPanel({
                     />
                   </div>
                 )}
-                <div className="relative">
-                  <textarea
-                    placeholder="Leave a message for the wall… (optional)"
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value.slice(0, 100))}
-                    maxLength={100}
-                    rows={2}
-                    className="w-full bg-noir-800/60 border border-gold-400/20 rounded-xl px-4 py-3 font-sans text-sm text-ivory placeholder-champagne/30 outline-none focus:border-gold-400/50 transition-colors resize-none"
-                  />
-                  <span className={`absolute bottom-2 right-3 font-label ${micro('text-[8px]')} uppercase tracking-wide ${platform ? 'text-champagne/45' : 'text-champagne/25'}`}>
-                    {message.length}/100
-                  </span>
-                </div>
+                {messageField}
+                {photoAi.captions && <IdeasButton state={captions.state} onAsk={newIdeas} disabled={submitted} className="w-full" />}
+                {ideas}
 
                 {/* Explore — reachable whether or not you send to the wall.
                     Legacy only: platform guests get the live wall's menu bar
@@ -485,6 +575,17 @@ export default function ReviewPanel({
       </AnimatePresence>
     </div>
   );
+}
+
+/** The picture the clip shows right now, small, for the caption ideas. */
+async function stillOf(video: HTMLVideoElement | null): Promise<Blob | null> {
+  if (!video || video.videoWidth === 0) return null;
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.8); });
 }
 
 /**

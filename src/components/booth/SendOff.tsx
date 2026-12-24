@@ -37,6 +37,8 @@ import { SentBackdrop, SentCelebration } from '../magic/moments/guestBooth';
 import { HandoffQrCard } from '../magic/moments/guestKeep';
 import AlbumOptIn from './AlbumOptIn';
 import GuestNav from '../ui/GuestNav';
+import { useLandings, type SentPhoto } from './useLandings';
+import { sentLandingLine, type Landing } from '../../lib/photoAi/landing';
 
 interface Props {
   dataUrl: string;
@@ -56,6 +58,9 @@ interface Props {
   /** Name of the Frame the guest shot with: a map event's place picker offers
    *  the places it names first (guestFlow.pinHref). */
   placeHint?: string | null;
+  /** Photo AI looks at the post before it shows (submit answer `checking`):
+   *  the screen follows it and never claims the wall early. */
+  checking?: SentPhoto | null;
 }
 
 // Celebration colors come from the active event (canvas-confetti needs hex);
@@ -152,14 +157,17 @@ function GoldBeam({ play }: { play: boolean }) {
  * wall". Pure client-side: the photo is the data URL already in memory, the
  * wall is illustration, and nothing here touches the network. Under reduced
  * motion the shot simply fades in, already in place.
+ *
+ * `coming` = Photo AI is still looking at it: the shot hovers over its slot
+ * with a soft light passing over it, and settles with its glow once it is up.
  */
-function WallLanding({ dataUrl, isVideo, reduced }: { dataUrl: string; isVideo: boolean; reduced: boolean }) {
+function WallLanding({ dataUrl, isVideo, reduced, coming = false }: { dataUrl: string; isVideo: boolean; reduced: boolean; coming?: boolean }) {
   const SLOT = 1; // centre of the top row
   return (
     <div className="relative flex flex-col items-center">
       <div
         role="img"
-        aria-label={`Your ${isVideo ? 'video' : 'photo'} on the live wall`}
+        aria-label={`Your ${isVideo ? 'video' : 'photo'} ${coming ? 'on its way to' : 'on'} the live wall`}
         className="relative grid w-[168px] grid-cols-3 gap-1.5 rounded-2xl p-2"
         style={{
           background: 'rgba(9,11,20,0.6)',
@@ -175,7 +183,7 @@ function WallLanding({ dataUrl, isVideo, reduced }: { dataUrl: string; isVideo: 
             >
               <motion.div
                 initial={reduced ? { opacity: 0 } : { opacity: 0, y: 150, scale: 2.4, rotate: -6 }}
-                animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+                animate={coming && !reduced ? { opacity: 1, y: -7, scale: 1.16, rotate: -2 } : { opacity: 1, y: 0, scale: 1, rotate: 0 }}
                 transition={{ delay: 0.12, duration: reduced ? 0.3 : 0.95, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 overflow-hidden rounded-md"
                 style={{ boxShadow: '0 6px 18px -6px rgba(0,0,0,0.8)' }}
@@ -186,8 +194,9 @@ function WallLanding({ dataUrl, isVideo, reduced }: { dataUrl: string; isVideo: 
                 ) : (
                   <img src={dataUrl} alt="" className="h-full w-full object-cover" />
                 )}
+                {coming && <span aria-hidden className="qc-shimmer" />}
               </motion.div>
-              {!reduced && (
+              {!reduced && !coming && (
                 <motion.span
                   aria-hidden
                   initial={{ opacity: 0, scale: 1 }}
@@ -255,7 +264,7 @@ function GoldMotes({ play }: { play: boolean }) {
 
 export default function SendOff({
   dataUrl, mediaType = 'image', uploading, success, pendingApproval = false, onTakeAnother,
-  blob = null, postId = null, placeHint = null,
+  blob = null, postId = null, placeHint = null, checking = null,
 }: Props) {
   const { config, basePath, eventId, source } = useEvent();
   const reduced = useReducedMotion() ?? false;
@@ -310,6 +319,15 @@ export default function SendOff({
   const blocks = sentScreenBlocks({ shared: sharedDevice, canOptIn, hasPost: handoffTo !== null });
 
   const isVideo = mediaType === 'video';
+
+  // ── Is it really up yet? (Photo AI; an event without it is always 'up') ──
+  const follow = checking !== null && !pendingApproval ? checking : null;
+  const followed = useMemo(() => (follow ? [follow] : []), [follow]);
+  const landed = useLandings(followed);
+  const landing: Landing = follow ? landed.get(follow.id) ?? 'checking' : 'up';
+  /** Waiting for the host, whoever asked for that: nothing here may show it on a wall. */
+  const waiting = pendingApproval || landing === 'held';
+  const landingLine = sentLandingLine(landing, isVideo, config.mapOnly ? 'map' : 'wall');
 
   // Load source image for the photo dissolve.
   useEffect(() => {
@@ -545,8 +563,8 @@ export default function SendOff({
             {/* Platform events: the photo they just sent, small, in place of
                 the emblem (a video gets a neutral film tile). Legacy keeps the
                 emblem below exactly as shipped. */}
-            {platform && !pendingApproval ? (
-              <WallLanding dataUrl={dataUrl} isVideo={isVideo} reduced={reduced} />
+            {platform && !waiting ? (
+              <WallLanding dataUrl={dataUrl} isVideo={isVideo} reduced={reduced} coming={landing !== 'up'} />
             ) : source === 'db' ? (
               <motion.div
                 initial={reduced ? { opacity: 0 } : { scale: 0.8, opacity: 0 }}
@@ -592,6 +610,7 @@ export default function SendOff({
                 /* One short line on a soft scrim: it sits over busy theme art
                    (a sunset, a village), where plain 70% text went unread. */
                 <motion.p
+                  aria-live="polite"
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.55, duration: 0.6 }}
@@ -603,7 +622,7 @@ export default function SendOff({
                     textShadow: '0 1px 6px rgba(0,0,0,0.5)',
                   }}
                 >
-                  {config.mapOnly && pendingApproval ? mapPendingMessage(isVideo) : sentMessage(copy.thankYou, isVideo, pendingApproval)}
+                  {config.mapOnly && pendingApproval ? mapPendingMessage(isVideo) : sentMessage(copy.thankYou, isVideo, pendingApproval, landingLine)}
                 </motion.p>
               ) : (
               <motion.p
@@ -643,12 +662,12 @@ export default function SendOff({
                         return <AlbumOptIn key="optin" surface="sent" look="booth" />;
                       case 'handoff':
                         return handoffTo !== null
-                          ? <HandoffQrCard key="handoff" url={handoffTo} prominent={sharedDevice} pending={pendingApproval} />
+                          ? <HandoffQrCard key="handoff" url={handoffTo} prominent={sharedDevice} pending={waiting} />
                           : null;
                       case 'wall':
                         // Wanderwall events: the payoff is the globe. The map
                         // page asks where the shot was taken and beams it down.
-                        if (config.mapEnabled && postId !== null && !pendingApproval) return (
+                        if (config.mapEnabled && postId !== null && !waiting) return (
                   <Link
                     key="wall"
                     to={pinHref(eventId, postId, config.mapWall, placeHint)}
