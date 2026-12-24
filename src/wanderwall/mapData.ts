@@ -3,9 +3,11 @@
  * the one write (pin a post to a place). Pure logic lives in ./geo.
  */
 import { supabase } from '../lib/supabase';
-import { getSavedPhotos } from '../lib/session';
+import { getSavedPhotos, getSessionId } from '../lib/session';
 import { isValidPlace, normalizeRoute, type MapPin, type MapPost, type PickedPlace, type RouteStop } from './geo';
 import { readMapBooth, readMapWall } from '../lib/photoDestination';
+import { LANDMARKS } from './landmarkData';
+import { readFindAnswer, readFound, type FindStatus, type FoundPlace } from './placeFinder';
 
 /** The map opens on this event when the URL names none. */
 export const DEFAULT_MAP_EVENT = 'wanderwall';
@@ -204,7 +206,60 @@ export async function pinPost(shot: Pick<MyShot, 'id' | 'token'>, place: PickedP
     console.error('[wanderwall] pinPost', error);
     return { ok: false, error: msg.includes('not_yours') ? 'not_yours' : msg.includes('map_off') ? 'map_off' : msg.includes('bad_place') ? 'bad_place' : 'network' };
   }
+  if (place.place !== '') void drawAddedPlace(shot, place);
   return { ok: true, pin: data as MapPin };
+}
+
+/* ── Places guests add ("Can't find it? Add it") ─────────────────────── */
+// Column grants: `select *` is refused on this table.
+const ADDED_COLS = 'id, name, city, country, cc, lat, lng, approx, emoji, blurb, picture_url, model_url, model_state';
+
+/** Asks the AI where a place is. `near` = where the guest is by their last pick, never a phone's position. */
+export async function findPlace(eventSlug: string, query: string, near: PickedPlace | null): Promise<{ status: FindStatus; places: FoundPlace[] }> {
+  const { data, error } = await supabase.functions.invoke('find-place', {
+    body: {
+      op: 'find', eventSlug, query, sessionId: getSessionId(eventSlug),
+      near: near ? { city: near.city, country: near.country, cc: near.cc } : undefined,
+    },
+  });
+  if (error) {
+    console.error('[wanderwall] findPlace', error);
+    const status = (error as { context?: { status?: number } }).context?.status;
+    return { status: status === 429 ? 'busy' : 'failed', places: [] };
+  }
+  return readFindAnswer(data);
+}
+
+/** Every place guests have added, newest first. A failed read = none (our own list still works). */
+export async function fetchAddedPlaces(): Promise<(FoundPlace & { building: boolean })[]> {
+  const { data, error } = await supabase.from('map_places').select(ADDED_COLS).order('created_at', { ascending: false }).limit(500);
+  if (error) {
+    console.error('[wanderwall] map_places', error);
+    return [];
+  }
+  return ((data ?? []) as Record<string, unknown>[]).flatMap((row) => {
+    const f = readFound(row);
+    return f ? [{ ...f, building: row.model_state === 'building' }] : [];
+  });
+}
+
+/** Moves a 3D build along (the server collects the finished model). */
+export async function nudgeModel(placeId: string): Promise<void> {
+  await supabase.functions.invoke('find-place', { body: { op: 'art', placeId } });
+}
+
+/** After a pin: has an added place's landmark drawn, once. The pin stands whatever happens here. */
+async function drawAddedPlace(shot: Pick<MyShot, 'id' | 'token'>, place: PickedPlace): Promise<void> {
+  if (LANDMARKS.some((l) => l.name === place.place && l.city === place.city)) return;
+  try {
+    const { data } = await supabase
+      .from('map_places').select('id').eq('name', place.place).eq('city', place.city).eq('cc', place.cc).maybeSingle();
+    if (!data) return;
+    const { error } = await supabase.functions.invoke('find-place', { body: { op: 'art', placeId: data.id, postId: shot.id, token: shot.token } });
+    if (error) console.warn('[wanderwall] landmark drawing', error);
+  } catch (e) {
+    console.warn('[wanderwall] landmark drawing', e);
+  }
 }
 
 /** The GeoNames city list (742 KB, fetched once, only when the picker needs it). */

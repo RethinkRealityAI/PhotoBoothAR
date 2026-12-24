@@ -113,7 +113,8 @@ export function distanceKm(aLat: number, aLng: number, bLat: number, bLng: numbe
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-const fold = (s: string) =>
+/** Lower case, no accents, single spaces: how names are compared. */
+export const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
