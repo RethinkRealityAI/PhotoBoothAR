@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_TURNS, planLookups, readChart, readTurns, readViewChange, TOOLS } from '../../../supabase/functions/admin-analytics/agent.ts';
 import { buildHogQL, readHogQL } from '../../../supabase/functions/admin-analytics/posthog.ts';
 import { DIMS, METRICS, readQuery, readSpec, spanFor, type Dim, type MetricId, type Query, type View } from './catalog';
+import { sampleSource } from './sample';
 import { changeOf, describeChange, funnelSteps, niceTicks, OTHER, pulseSentence, queryFor, readViewParams, timeSeries, totalOf, viewPath, weekGrid } from './model';
 
 const NOW = new Date('2026-12-24T15:00:00Z');
@@ -165,3 +166,19 @@ describe('PostHog', () => {
 });
 
 it('every cut has a name', () => { for (const m of ids) for (const d of METRICS[m].dims) expect(DIMS[d]).toBeTruthy(); });
+
+it('the preview answers the questions it suggests about the thing they ask about', async () => {
+  const view: View = { section: 'pulse', days: 30, event: null, tests: false, metric: 'posts' };
+  const asked = async (text: string) => {
+    const { data } = await sampleSource().ask([{ role: 'user', text }], view, 'UTC', new AbortController().signal);
+    expect(data?.answer).not.toMatch(/undefined|NaN/);
+    return [data?.charts[0]?.spec.metric, data?.charts[0]?.spec.dim];
+  };
+  expect(await Promise.all([
+    'Which event is busiest?', 'When do people post the most?', 'Which Looks get used most?', 'What broke most often?',
+    'Which browser has the most trouble?', 'Is camera trouble getting better?', 'Where are visitors from?', 'How many new hosts this month?', 'What kind of events are made most?',
+  ].map(asked))).toEqual([
+    ['posts', 'event'], ['posts', 'weekhour'], ['posts', 'look'], ['error_sessions', 'code'],
+    ['error_sessions', 'browser'], ['camera_trouble', 'day'], ['visitors', 'country'], ['hosts_joined', 'day'], ['events_created', 'kind'],
+  ]);
+});

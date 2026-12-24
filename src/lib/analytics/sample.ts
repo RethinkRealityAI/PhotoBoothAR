@@ -9,7 +9,7 @@
  */
 import type { UsageReport } from '../capacity';
 import type { AgentAnswer, EventRow, Source, Turn } from './client';
-import { dayKey, dayStart, METRICS, shiftDay, type ChartSpec, type Dim, type MetricId, type Pin, type Query, type QueryResult, type Row, type View } from './catalog';
+import { dayKey, dayStart, DIMS, FAULTS, METRICS, shiftDay, type ChartSpec, type Dim, type MetricId, type Pin, type Query, type QueryResult, type Row, type View } from './catalog';
 
 /** 0..1, the same for the same words. */
 function chance(seed: string): number {
@@ -105,6 +105,17 @@ function answer(q: Query, tz: string): QueryResult {
 
 const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 
+const TOPICS: { ask: RegExp; metric: MetricId; dim: Dim }[] = [
+  { ask: /camera/, metric: 'camera_trouble', dim: 'day' },
+  { ask: /browser/, metric: 'error_sessions', dim: 'browser' },
+  { ask: /broke|error|trouble|wrong/, metric: 'error_sessions', dim: 'code' },
+  { ask: /visitors|country/, metric: 'visitors', dim: 'country' },
+  { ask: /kind of event|type of event/, metric: 'events_created', dim: 'kind' },
+  { ask: /host/, metric: 'hosts_joined', dim: 'day' },
+  { ask: /\blooks?\b/, metric: 'posts', dim: 'look' },
+  { ask: /event/, metric: 'posts', dim: 'event' },
+];
+
 /** A handful of scripted answers: enough to show what the agent does. */
 function reply(turns: Turn[], view: View, tz: string): AgentAnswer {
   const asked = turns[turns.length - 1].text.toLowerCase();
@@ -112,7 +123,7 @@ function reply(turns: Turn[], view: View, tz: string): AgentAnswer {
   const total = (metric: MetricId) => { const r = answer({ id: 'x', metric, dim: 'total', ...span }, tz); return 'rows' in r ? r.rows[0].v ?? 0 : 0; };
   const chart = (title: string, metric: MetricId, dim: Dim, split?: Dim): AgentAnswer['charts'][number] =>
     ({ spec: { title, metric, dim, days: 30, form: dim === 'day' ? 'bars' : dim === 'weekhour' ? 'heatmap' : 'bars', ...(split ? { split } : {}) } satisfies ChartSpec, pin: /pin|keep|save/.test(asked) });
-  if (/cost|spend|expens|ai\b/.test(asked)) {
+  if (/cost|spend|expens|\bai\b/.test(asked)) {
     return {
       answer: `AI cost about **$${total('ai_cost').toFixed(2)}** in the last 7 days.\n- Frame pictures are most of it, at roughly 4¢ each.\n- The photo check runs often but costs almost nothing.`,
       charts: [chart('AI cost by feature', 'ai_cost', 'day', 'feature')], change: { section: 'ai', days: 7 }, lookups: ['AI cost by AI feature · 7 days', 'AI calls by AI feature · 7 days'],
@@ -124,11 +135,20 @@ function reply(turns: Turn[], view: View, tz: string): AgentAnswer {
       charts: [], change: { section: 'posting' }, lookups: ['Guest journey · 30 days', 'Camera trouble by error · 30 days'],
     };
   }
-  if (/when|time|hour|busiest/.test(asked)) {
+  if (/when|\btime|hour/.test(asked)) {
     return { answer: 'Saturday between **7 and 10 pm** is the busiest time by far. Friday evening is second.', charts: [chart('When guests post', 'posts', 'weekhour')], change: {}, lookups: ['Photos and clips posted by weekday and hour · 30 days'] };
   }
-  if (/pin|board|look/.test(asked)) {
-    return { answer: 'Golden Hour Arch is the most used Look, in about **1 in 4** posts.', charts: [chart('Most used Looks', 'posts', 'look')], change: {}, lookups: ['Photos and clips posted by Look · 30 days'] };
+  const topic = TOPICS.find((t) => t.ask.test(asked));
+  if (topic) {
+    const month = { from: dayStart(shiftDay(dayKey(new Date(), tz), -29), tz).toISOString(), to: span.to };
+    const r = answer({ id: 'x', metric: topic.metric, dim: topic.dim === 'day' ? 'total' : topic.dim, ...month }, tz);
+    const [first, second] = 'rows' in r ? r.rows : [];
+    const name = (k: string) => (topic.dim === 'code' ? FAULTS[k] : topic.dim === 'event' ? EVENTS.find((e) => e.slug === k)?.name : undefined) ?? k;
+    return {
+      answer: topic.dim === 'day' ? `${METRICS[topic.metric].label}: **${first.v}** in the last 30 days.` : `**${name(first.k)}** comes first with ${first.v}, then ${name(second.k)} with ${second.v}.`,
+      charts: [chart(`${METRICS[topic.metric].label} ${DIMS[topic.dim]}`, topic.metric, topic.dim)], change: {},
+      lookups: [`${METRICS[topic.metric].label} ${DIMS[topic.dim]} · 30 days`],
+    };
   }
   return {
     answer: `Guests posted **${total('posts')}** photos and clips in the last 7 days, most of them at Harbour Lights Gala.\n- This preview answers a few sample questions. The real page reads your live numbers.`,
