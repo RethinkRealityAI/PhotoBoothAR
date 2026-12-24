@@ -14,7 +14,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import {
   LayoutDashboard, Building2, CalendarRange, Receipt, Coins, Users, ScrollText, ShieldCheck, QrCode,
   LifeBuoy, Tags, ToggleLeft, Megaphone, LogOut, BookImage, House, Sparkles, Menu, X,
-  Plug, Gauge,
+  Plug, ChartColumn,
   type LucideIcon,
 } from 'lucide-react';
 import { useSession, signOut } from '../../lib/auth';
@@ -30,7 +30,7 @@ import { ADMIN_NAV_GROUPS, currentAdminNav, type AdminNavEntry, type AdminNavId 
 
 const ICONS: Record<AdminNavId, LucideIcon> = {
   overview: LayoutDashboard,
-  usage: Gauge,
+  analytics: ChartColumn,
   customers: Building2,
   events: CalendarRange,
   support: LifeBuoy,

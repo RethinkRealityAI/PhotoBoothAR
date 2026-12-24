@@ -92,7 +92,7 @@ const EventRecap = lazyRoute(() => import('./pages/recap/EventRecap'));
 const BeamDemoPhone = lazyRoute(() => import('./pages/BeamDemoPhone'));
 const AdminLayout = lazyRoute(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazyRoute(() => import('./pages/admin/Overview'));
-const AdminUsage = lazyRoute(() => import('./pages/admin/Usage'));
+const AdminAnalytics = lazyRoute(() => import('./pages/admin/Analytics'));
 const AdminCustomers = lazyRoute(() => import('./pages/admin/Customers'));
 const AdminCustomerDetail = lazyRoute(() => import('./pages/admin/CustomerDetail'));
 const AdminEvents = lazyRoute(() => import('./pages/admin/Events'));
@@ -222,6 +222,11 @@ const Wanderwall = import.meta.env.VITE_EVENT
 const CameraLab = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/dev/CameraLab'));
+/** Admin analytics on sample numbers (/analytics-preview), for review without
+ *  signing in, on deploy previews and localhost only. Same fold. */
+const AnalyticsPreview = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/AnalyticsPreview'));
 /** Camera performance test (/camera-perf): resolution / frame-rate / exposure
  *  presets with live fps, frame pacing, stutter, lag and sharpness, for a phone
  *  test on deploy previews and localhost only. Same fold. */
@@ -530,7 +535,8 @@ export default function App() {
               {/* Platform super-admin — session + platform_admins gated, NOT event-scoped */}
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<AdminOverview />} />
-                <Route path="usage" element={<AdminUsage />} />
+                <Route path="analytics/:section?" element={<AdminAnalytics />} />
+                <Route path="usage" element={<Navigate to="/admin/analytics/capacity" replace />} />
                 <Route path="customers" element={<AdminCustomers />} />
                 <Route path="customers/:orgId" element={<AdminCustomerDetail />} />
                 <Route path="events" element={<AdminEvents />} />
@@ -579,6 +585,7 @@ export default function App() {
               <Route path="/magic-preview" element={<MagicGallery />} />
               <Route path="/wanderwall" element={<Wanderwall />} />
               <Route path="/wanderwall/:slug" element={<Wanderwall />} />
+              <Route path="/analytics-preview/:section?" element={<AnalyticsPreview />} />
               <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="/camera-perf" element={<CameraPerf />} />
               <Route path="*" element={<NotFound />} />

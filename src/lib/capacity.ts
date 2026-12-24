@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * The rules behind /admin/usage, kept pure so the warnings can be tested
+ * The rules behind /admin/analytics/capacity, kept pure so the warnings can be tested
  * without rendering: what each plan allows, how close we are, and what to
  * do about it. The numbers come from the admin-usage edge function
  * (supabase/functions/admin-usage), which reads the database snapshot
