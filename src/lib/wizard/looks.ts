@@ -117,6 +117,8 @@ const FRAME_TAGS: Record<string, LookTag[]> = {
 const EFFECT_META: Record<string, { group: string; tags: LookTag[] }> = {
   'champagne-sparkle': { group: 'Sparkle', tags: ['wedding', 'gala', 'birthday'] },
   'laser-sparkle': { group: 'Sparkle', tags: FUN },
+  'disco-ball': { group: 'Glow & light', tags: FUN },
+  'gold-bokeh': { group: 'Glow & light', tags: ELEGANT },
   'pink-noir-glow': { group: 'Glow & light', tags: ['birthday', 'party', 'gala'] },
   'golden-hour-bloom': { group: 'Glow & light', tags: ELEGANT },
   'aureate-god-rays': { group: 'Glow & light', tags: ELEGANT },

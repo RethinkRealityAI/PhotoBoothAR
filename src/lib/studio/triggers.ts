@@ -15,7 +15,7 @@
  * flicker the effect and a held expression fires exactly once.
  */
 
-export type FaceTriggerSource = 'smile' | 'mouthOpen' | 'wink' | 'browRaise';
+export type FaceTriggerSource = 'smile' | 'mouthOpen' | 'wink' | 'browRaise' | 'kiss' | 'headTilt';
 /** Hand-gesture sources, scored by src/lib/handGestures.ts from HandLandmarker
  *  landmarks and fed into the SAME scores map as the face blendshapes (keys are
  *  the source names themselves — ARKit categories are `mouthSmileLeft`-style, so
@@ -27,7 +27,9 @@ export type TriggerSource = FaceTriggerSource | HandTriggerSource;
  *  are the Christmas set (lib/burstFx.ts draws every one). */
 export type BurstStyle =
   | 'confetti' | 'hearts' | 'sparkles' | 'fireworks'
-  | 'snow' | 'gifts' | 'candyCanes' | 'bells' | 'starfall';
+  | 'snow' | 'gifts' | 'candyCanes' | 'bells' | 'starfall'
+  // Dec 2026: things that come from the guest, or from nature.
+  | 'butterflies' | 'petals' | 'bubbles' | 'kisses' | 'goldDust' | 'fire';
 
 /** Energy-beam looks rendered by BeamFX (src/lib/studio/beam.ts owns timing). */
 export type BeamStyle = 'optic' | 'energy' | 'sparkle' | 'lightning';
@@ -46,7 +48,9 @@ export type TriggerAction =
   | { type: 'reveal'; objectId: string }
   | { type: 'filterPulse'; shaderId?: string; durationMs?: number }
   | { type: 'beam'; style: BeamStyle; origin?: BeamOrigin; color?: string; objectId?: string; durationMs?: number }
-  | { type: 'animate'; objectId: string; preset: AnimatePreset };
+  | { type: 'animate'; objectId: string; preset: AnimatePreset }
+  /** The guest's booth moves on to its next Frame (Booth.tsx owns which). */
+  | { type: 'nextFrame' };
 
 export interface TriggerConfig {
   id: string;
@@ -65,7 +69,7 @@ export interface TriggerEvent {
   t: number;
 }
 
-export const FACE_TRIGGER_SOURCES: readonly FaceTriggerSource[] = ['smile', 'mouthOpen', 'wink', 'browRaise'];
+export const FACE_TRIGGER_SOURCES: readonly FaceTriggerSource[] = ['smile', 'mouthOpen', 'wink', 'browRaise', 'kiss', 'headTilt'];
 export const HAND_TRIGGER_SOURCES: readonly HandTriggerSource[] = [
   'fistClench',
   'palmOpen',
@@ -78,6 +82,7 @@ export const TRIGGER_SOURCES: readonly TriggerSource[] = [...FACE_TRIGGER_SOURCE
 export const BURST_STYLES: readonly BurstStyle[] = [
   'confetti', 'hearts', 'sparkles', 'fireworks',
   'snow', 'gifts', 'candyCanes', 'bells', 'starfall',
+  'butterflies', 'petals', 'bubbles', 'kisses', 'goldDust', 'fire',
 ];
 export const BEAM_STYLES: readonly BeamStyle[] = ['optic', 'energy', 'sparkle', 'lightning'];
 export const ANIMATE_PRESETS: readonly AnimatePreset[] = ['shake', 'pulse', 'spin', 'pop'];
@@ -98,6 +103,8 @@ export const TRIGGER_SOURCE_LABELS: Record<TriggerSource, string> = {
   mouthOpen: 'Open mouth',
   wink: 'Wink',
   browRaise: 'Raise brows',
+  kiss: 'Blow a kiss',
+  headTilt: 'Tilt head',
   fistClench: 'Clench fist',
   palmOpen: 'Open palm',
   pinch: 'Pinch',
@@ -105,15 +112,21 @@ export const TRIGGER_SOURCE_LABELS: Record<TriggerSource, string> = {
   handToTemple: 'Hand to temple',
 };
 export const BURST_STYLE_LABELS: Record<BurstStyle, string> = {
-  confetti: 'Confetti',
+  confetti: 'Foil confetti',
   hearts: 'Hearts',
-  sparkles: 'Sparkles',
+  sparkles: 'Gold glitter',
   fireworks: 'Fireworks',
   snow: 'Snow flurry',
   gifts: 'Present drop',
   candyCanes: 'Candy canes',
   bells: 'Jingle bells',
   starfall: 'Shooting stars',
+  butterflies: 'Butterflies',
+  petals: 'Rose petals',
+  bubbles: 'Soap bubbles',
+  kisses: 'Blown kisses',
+  goldDust: 'Gold dust',
+  fire: 'Fire breath',
 };
 export const BEAM_STYLE_LABELS: Record<BeamStyle, string> = {
   optic: 'Optic blast',
@@ -185,12 +198,13 @@ export const REST_DOWN_TAU_MS = 250;
 export const REST_UP_TAU_MS = 6000;
 export const REST_FREE = 0.1;
 export const REST_MAX = 0.7;
-const REST_RELATIVE_SOURCES: ReadonlySet<TriggerSource> = new Set<TriggerSource>(['smile', 'browRaise']);
+const REST_RELATIVE_SOURCES: ReadonlySet<TriggerSource> = new Set<TriggerSource>(['smile', 'browRaise', 'kiss']);
 /** The blendshape keys whose PRESENCE means a face was scored this step — an
  *  absent face must hold the rest level, not drag it to zero. */
 const REST_KEYS: Partial<Record<TriggerSource, readonly string[]>> = {
   smile: ['mouthSmileLeft', 'mouthSmileRight'],
   browRaise: ['browInnerUp'],
+  kiss: ['mouthPucker'],
 };
 
 /** A raw 0..1 signal scored relative to a tracked rest level (pure). */
@@ -208,6 +222,8 @@ export function trackRest(rest: number, raw: number, dtMs: number): number {
 }
 
 const DEFAULT_COOLDOWN_MS = 2500;
+/** An open mouth past this holds the "next Frame" cue back. */
+const NEXT_FRAME_MOUTH_MAX = 0.3;
 /**
  * A wink counts while the OTHER eye stays at/below WINK_OTHER_MAX and the
  * closed eye leads it by at least WINK_MIN_GAP. The old rule (other eye ≤ 0.25)
@@ -225,7 +241,14 @@ const THRESHOLDS: Record<TriggerSource, { enter: number; exit: number }> = {
   smile: { enter: 0.55, exit: 0.35 },
   mouthOpen: { enter: 0.5, exit: 0.3 },
   wink: { enter: 0.55, exit: 0.35 },
-  browRaise: { enter: 0.55, exit: 0.35 },
+  // Lower than the mouth cues. Measured in the running booth (MediaPipe on
+  // video): a clear raise averages only 0.38-0.46 over inner and outer brows, a
+  // resting face 0.05, a smile or an open mouth under 0.22. At the old 0.55 an
+  // eyebrow cue all but never fired.
+  browRaise: { enter: 0.3, exit: 0.17 },
+  // mouthPucker sits near 0 on a resting face and runs past 0.9 on a real pout.
+  kiss: { enter: 0.62, exit: 0.35 },
+  headTilt: { enter: 0.6, exit: 0.3 },
   fistClench: { enter: 0.62, exit: 0.38 },
   palmOpen: { enter: 0.62, exit: 0.38 },
   pinch: { enter: 0.6, exit: 0.35 },
@@ -235,6 +258,16 @@ const THRESHOLDS: Record<TriggerSource, { enter: number; exit: number }> = {
 
 /** Shared empty score map for null/absent frames (drives decay-to-zero). */
 const EMPTY: Record<string, number> = {};
+
+/** Score key faceRig writes beside the blendshapes: how far the head leans. */
+export const HEAD_TILT_KEY = 'headTilt';
+/** A lean this far to either side scores 1 (so 0.6, the enter level, is 24°). */
+export const HEAD_TILT_FULL_DEG = 40;
+
+/** Head roll in degrees → the headTilt signal (either way counts). */
+export function headTiltScore(rollDeg: number): number {
+  return Number.isFinite(rollDeg) ? Math.min(1, Math.abs(rollDeg) / HEAD_TILT_FULL_DEG) : 0;
+}
 
 /** Raw 0..1 signal for a source from a blendshape score map (missing keys = 0). */
 export function sourceSignal(source: TriggerSource, scores: Record<string, number>): number {
@@ -265,6 +298,11 @@ export function sourceSignal(source: TriggerSource, scores: Record<string, numbe
       const outer = (g('browOuterUpLeft') + g('browOuterUpRight')) / 2;
       return (inner + outer) / 2;
     }
+    case 'kiss':
+      // A pout with the jaw dropped is an "ooh", not a kiss.
+      return g('jawOpen') > 0.35 ? 0 : g('mouthPucker');
+    case 'headTilt':
+      return g(HEAD_TILT_KEY);
   }
 }
 
@@ -341,6 +379,9 @@ export function createTriggerEngine(configs: TriggerConfig[]): TriggerEngine {
           }
           target = restRelativeSignal(target, ch.rest);
         }
+        // Eyebrows go up with a wide open mouth: that guest wants the mouth's
+        // effect, not to lose the Frame they are posing in.
+        if (ch.cfg.action.type === 'nextFrame' && sourceSignal('mouthOpen', src) > NEXT_FRAME_MOUTH_MAX) target = 0;
         const th = THRESHOLDS[ch.cfg.source];
         if (!ch.started) {
           // Prime with the first sample WITHOUT firing: if the guest is already
@@ -497,6 +538,8 @@ export const TRIGGER_HINT_LABELS: Record<TriggerSource, string> = {
   mouthOpen: 'Open your mouth for a surprise',
   wink: 'Wink for a surprise',
   browRaise: 'Raise your brows for a surprise',
+  kiss: 'Blow a kiss for a surprise',
+  headTilt: 'Tilt your head for a surprise',
   fistClench: 'Make a fist to fire',
   palmOpen: 'Open your palm to blast',
   pinch: 'Pinch your fingers for magic',
@@ -578,6 +621,16 @@ export function collectTriggers(
   return merged;
 }
 
+/**
+ * Event-wide triggers step aside for the Look: when the Look (or the paint)
+ * already answers a gesture, the event's own answer to it is dropped, so one
+ * smile never sets off two effects at once.
+ */
+export function withEventTriggers(look: readonly TriggerConfig[], event: readonly TriggerConfig[], taken: readonly TriggerSource[] = []): TriggerConfig[] {
+  const used = new Set<TriggerSource>([...look.map((t) => t.source), ...taken]);
+  return [...look, ...event.filter((t) => !used.has(t.source))];
+}
+
 /* — (de)serialization guards ---------------------------------------------- */
 
 function parseAction(a: unknown): TriggerAction | null {
@@ -616,6 +669,7 @@ function parseAction(a: unknown): TriggerAction | null {
       ? { type: 'animate', objectId: o.objectId, preset: o.preset as AnimatePreset }
       : null;
   }
+  if (o.type === 'nextFrame') return { type: 'nextFrame' };
   return null;
 }
 
@@ -657,6 +711,7 @@ export function sameTriggerAction(a: TriggerAction, b: TriggerAction): boolean {
   if (a.type === 'reveal' && b.type === 'reveal') return a.objectId === b.objectId;
   if (a.type === 'animate' && b.type === 'animate') return a.objectId === b.objectId && a.preset === b.preset;
   if (a.type === 'filterPulse' && b.type === 'filterPulse') return (a.shaderId ?? '') === (b.shaderId ?? '');
+  if (a.type === 'nextFrame' && b.type === 'nextFrame') return true;
   return false;
 }
 

@@ -20,6 +20,12 @@ import { GUEST_HAND_TRACKING } from '../handPose';
 export type PowerUpId =
   | 'smile-sparkles'
   | 'mouth-confetti'
+  | 'brow-next-frame'
+  | 'wink-butterflies'
+  | 'kiss-hearts'
+  | 'tilt-bubbles'
+  | 'mouth-fire'
+  | 'mouth-gold'
   | 'peace-hearts'
   | 'palm-fireworks'
   | 'fist-beam'
@@ -32,16 +38,24 @@ export interface PowerUpPreset {
   /** What happens. */
   effect: string;
   /** Emoji-free glyph key the tile draws (see PowerUpsStep). */
-  glyph: 'smile' | 'mouth' | 'peace' | 'palm' | 'fist' | 'temple';
+  glyph: 'smile' | 'mouth' | 'brow' | 'wink' | 'kiss' | 'tilt' | 'peace' | 'palm' | 'fist' | 'temple';
   /** Hand gestures load the hand tracker — a little heavier on older phones. */
   usesHands: boolean;
   source: TriggerSource;
   action: TriggerConfig['action'];
+  /** Shortest wait between two firings, ms (default 4000). */
+  cooldownMs?: number;
 }
 
 export const POWER_UP_PRESETS: readonly PowerUpPreset[] = [
-  { id: 'smile-sparkles', gesture: 'Smile', effect: 'Sparkles shower down', glyph: 'smile', usesHands: false, source: 'smile', action: { type: 'burst', style: 'sparkles' } },
-  { id: 'mouth-confetti', gesture: 'Open your mouth wide', effect: 'Confetti pops', glyph: 'mouth', usesHands: false, source: 'mouthOpen', action: { type: 'burst', style: 'confetti' } },
+  { id: 'smile-sparkles', gesture: 'Smile', effect: 'Gold glitter falls', glyph: 'smile', usesHands: false, source: 'smile', action: { type: 'burst', style: 'sparkles' } },
+  { id: 'mouth-confetti', gesture: 'Open your mouth wide', effect: 'Foil confetti pops', glyph: 'mouth', usesHands: false, source: 'mouthOpen', action: { type: 'burst', style: 'confetti' } },
+  { id: 'brow-next-frame', gesture: 'Raise your eyebrows', effect: 'The next Frame slides in', glyph: 'brow', usesHands: false, source: 'browRaise', action: { type: 'nextFrame' }, cooldownMs: 1200 },
+  { id: 'wink-butterflies', gesture: 'Wink', effect: 'Butterflies take off', glyph: 'wink', usesHands: false, source: 'wink', action: { type: 'burst', style: 'butterflies' } },
+  { id: 'kiss-hearts', gesture: 'Blow a kiss', effect: 'Your kisses fly out', glyph: 'kiss', usesHands: false, source: 'kiss', action: { type: 'burst', style: 'kisses' }, cooldownMs: 2500 },
+  { id: 'tilt-bubbles', gesture: 'Tilt your head', effect: 'Bubbles float up', glyph: 'tilt', usesHands: false, source: 'headTilt', action: { type: 'burst', style: 'bubbles' } },
+  { id: 'mouth-fire', gesture: 'Open your mouth wide', effect: 'You breathe fire', glyph: 'mouth', usesHands: false, source: 'mouthOpen', action: { type: 'burst', style: 'fire' }, cooldownMs: 2500 },
+  { id: 'mouth-gold', gesture: 'Open your mouth wide', effect: 'You blow gold dust', glyph: 'mouth', usesHands: false, source: 'mouthOpen', action: { type: 'burst', style: 'goldDust' }, cooldownMs: 2500 },
   { id: 'peace-hearts', gesture: 'Peace sign', effect: 'Hearts float up', glyph: 'peace', usesHands: true, source: 'peaceSign', action: { type: 'burst', style: 'hearts' } },
   { id: 'palm-fireworks', gesture: 'Show your palm', effect: 'Fireworks go off', glyph: 'palm', usesHands: true, source: 'palmOpen', action: { type: 'burst', style: 'fireworks' } },
   { id: 'fist-beam', gesture: 'Make a fist', effect: 'An energy beam blasts out', glyph: 'fist', usesHands: true, source: 'fistClench', action: { type: 'beam', style: 'energy', origin: 'hand' } },
@@ -82,10 +96,14 @@ export function powerUpsConfig(on: readonly PowerUpId[]): { v: 1; on: PowerUpId[
 export function powerUpTriggers(raw: unknown): TriggerConfig[] {
   return normalizePowerUps(raw).map((id) => {
     const p = PRESET_MAP.get(id)!;
-    return { id: `${POWER_UP_TRIGGER_PREFIX}${id}`, source: p.source, action: p.action, cooldownMs: 4000 };
+    return { id: `${POWER_UP_TRIGGER_PREFIX}${id}`, source: p.source, action: p.action, cooldownMs: p.cooldownMs ?? 4000 };
   });
 }
 
 export function togglePowerUp(on: readonly PowerUpId[], id: PowerUpId): PowerUpId[] {
-  return on.includes(id) ? on.filter((x) => x !== id) : powerUpsConfig([...on, id]).on;
+  if (on.includes(id)) return on.filter((x) => x !== id);
+  // One effect per gesture: turning on fire breath turns confetti off, or an
+  // open mouth would set off both at once.
+  const source = PRESET_MAP.get(id)?.source;
+  return powerUpsConfig([...on.filter((x) => PRESET_MAP.get(x)?.source !== source), id]).on;
 }

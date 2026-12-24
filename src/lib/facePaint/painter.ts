@@ -11,7 +11,8 @@
  * it onto the tracked mesh, so a stroke on the cheek stretches when the cheek
  * does.
  */
-import { FACE_PAINT_DESIGN_MAP } from './designs';
+import { FACE_PAINT_DESIGN_MAP, type PaintMaterial } from './designs';
+import type { PaintCoat } from './livePaints';
 import { lerpPt, type FaceFrame, type Pt } from './features';
 import { hard, rng, type PaintContext } from './shapes';
 import type { FacePaintLogo, FacePaintPlacement, FacePaintSpec } from './spec';
@@ -86,28 +87,55 @@ export function pigmentGrain(ctx: PaintContext, size: number, seed = 0x9a1f): vo
  * design paints nothing (a newer config on an older client), and a logo whose
  * image is not decoded yet is simply skipped — the caller repaints when it is.
  * Returns whether anything was drawn.
+ *
+ * A living paint has two coats. `coat` picks one (the booth keeps them on two
+ * textures and spreads the second); without it both are drawn, so a thumbnail
+ * or a still preview shows the paint at its best.
  */
 export function paintFacePaint(
   ctx: PaintContext,
   frame: FaceFrame,
   spec: FacePaintSpec,
-  opts: { logo?: LogoImage | null; grain?: boolean } = {},
+  opts: { logo?: LogoImage | null; grain?: boolean; coat?: PaintCoat } = {},
 ): boolean {
   ctx.clearRect(0, 0, frame.size, frame.size);
   const design = FACE_PAINT_DESIGN_MAP[spec.design];
   let drew = false;
   if (design) {
     ctx.save();
-    design.draw(ctx, frame, spec.colors);
+    if (design.live && opts.coat !== 'rest' && design.live.coat) {
+      if (opts.coat === undefined) design.draw(ctx, frame, spec.colors);
+      design.live.draw(ctx, frame, spec.colors, 'react', 'colour');
+    } else design.draw(ctx, frame, spec.colors);
     ctx.restore();
     drew = true;
     if (opts.grain !== false) pigmentGrain(ctx, frame.size);
   }
-  if (spec.logo && opts.logo) {
+  if (spec.logo && opts.logo && opts.coat !== 'react') {
     stampLogo(ctx, frame, spec.logo, opts.logo);
     drew = true;
   }
   return drew;
+}
+
+/** One channel per material; the shader in FacePaintLayer reads them back. */
+export const MATERIAL_CHANNEL: Record<PaintMaterial, string> = { foil: '#ff0000', glitter: '#00ff00', glow: '#0000ff', matte: '#000000' };
+
+/**
+ * The same coat again as a map of what it is made of: red where it is foil,
+ * green glitter, blue light, black plain pigment. False = the design has none.
+ */
+export function paintFaceMaterial(ctx: PaintContext, frame: FaceFrame, design: string, coat: PaintCoat): boolean {
+  const live = FACE_PAINT_DESIGN_MAP[design]?.live;
+  ctx.clearRect(0, 0, frame.size, frame.size);
+  if (!live || (coat === 'react' && !live.coat)) return false;
+  hard(ctx);
+  ctx.fillStyle = MATERIAL_CHANNEL.matte;
+  ctx.fillRect(0, 0, frame.size, frame.size);
+  ctx.save();
+  live.draw(ctx, frame, live.slots.map((m) => MATERIAL_CHANNEL[m]), coat, 'material');
+  ctx.restore();
+  return true;
 }
 
 /**

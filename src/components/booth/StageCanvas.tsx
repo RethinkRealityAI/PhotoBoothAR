@@ -19,6 +19,7 @@
 import {
   useRef, useEffect, forwardRef, useImperativeHandle, useCallback,
 } from 'react';
+import { drawGlitterFall, preloadBurstArt } from './burstDraw';
 import {
   ShaderRunner, createShadeGate, canReuseShade, markShaded, invalidateShadeGate,
   type ShadeGate,
@@ -89,6 +90,8 @@ interface Props {
   mirror: boolean;             // true for 'user' camera
   /** Independent additive sparkle layer — stacks with any effect + frame */
   sparkles?: boolean;
+  /** Platform booths: falling glitter and soft lights. Off = the original twinkling dots (legacy sites). */
+  realSparkles?: boolean;
   /** Optional 2D overlay */
   overlayUrl?: string | null;
   overlayTransform?: Transform2D;
@@ -384,7 +387,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   {
-    videoRef, effectId, mirror, sparkles = false,
+    videoRef, effectId, mirror, sparkles = false, realSparkles = false,
     overlayUrl, overlayTransform, overlayOpacity, overlays,
     threeCanvasId, active = true, watermark = true, effectsCanvas, lettering,
     burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null, backdrop = null,
@@ -434,7 +437,10 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
 
   useEffect(() => { effectIdRef.current = effectId; }, [effectId]);
   useEffect(() => { mirrorRef.current = mirror; }, [mirror]);
+  const realSparklesRef = useRef(realSparkles);
   useEffect(() => { sparklesRef.current = sparkles; }, [sparkles]);
+  useEffect(() => { realSparklesRef.current = realSparkles; }, [realSparkles]);
+  useEffect(() => { if (sparkles && realSparkles) void preloadBurstArt(false); }, [sparkles, realSparkles]);
   useEffect(() => {
     overlayUrlRef.current = overlayUrl ?? null;
     // Preload overlay image when URL changes
@@ -774,7 +780,8 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
 
     // Step 5: Sparkles (independent additive layer — stacks with everything)
     if (sparklesRef.current) {
-      drawSparkles(ctx, w, h, performance.now() / 1000);
+      if (realSparklesRef.current) drawGlitterFall(ctx, w, h, performance.now() / 1000);
+      else drawSparkles(ctx, w, h, performance.now() / 1000);
     }
 
     // Step 5b: Face-trigger particles (TriggerEffects). Additive optional layer,

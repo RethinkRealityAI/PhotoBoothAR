@@ -4,7 +4,7 @@
  * need — lib/boothIntro + intro/BoothIntroPanel). Legacy coded events: the
  * original five-step gala sheet with its gold line art, exactly as shipped.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ChevronRight } from 'lucide-react';
 import { Art } from './OnboardingArt';
@@ -31,7 +31,8 @@ export function useOnboarding(): { showOnboarding: boolean; dismiss: () => void 
 }
 
 interface Props {
-  onDismiss: () => void;
+  /** `sawGestures`: the guest got as far as Beamy's gesture step (platform intro). */
+  onDismiss: (sawGestures?: boolean) => void;
   /** True when this event has active challenges (Booth checks at mount) —
    *  appends one teaching step. Default false = today's steps, unchanged. */
   withChallengesStep?: boolean;
@@ -69,14 +70,20 @@ function SceneOnboarding({ onDismiss, intro }: Props) {
     () => (intro ? buildIntroSteps(intro.ctx, intro.cfg) : []),
     [intro],
   );
+  const [index, setIndex] = useState(0);
+  const furthest = useRef(0);
+  furthest.current = Math.max(furthest.current, index);
+  const done = () => onDismiss(steps.slice(0, furthest.current + 1).some((s) => s.id === 'gestures'));
   return (
-    <ResponsiveSheet onClose={onDismiss} label={`How the ${copy.eventName} booth works`} tone={tone}>
+    <ResponsiveSheet onClose={done} label={`How the ${copy.eventName} booth works`} tone={tone}>
       <BoothIntroPanel
         steps={steps}
         eventName={copy.eventName}
         emblem={<Emblem size={30} />}
         accent={accent}
-        onDone={onDismiss}
+        index={index}
+        onIndex={setIndex}
+        onDone={done}
       />
     </ResponsiveSheet>
   );
@@ -135,7 +142,7 @@ function LegacyOnboarding({ onDismiss, withChallengesStep = false }: Props) {
 
         {/* Skip */}
         <button
-          onClick={onDismiss}
+          onClick={() => onDismiss()}
           className="absolute top-5 right-5 w-8 h-8 rounded-full glass flex items-center justify-center text-champagne/40 hover:text-ivory transition-colors"
           aria-label="Skip onboarding"
         >
@@ -203,7 +210,7 @@ function LegacyOnboarding({ onDismiss, withChallengesStep = false }: Props) {
 
           {!isLast && (
             <button
-              onClick={onDismiss}
+              onClick={() => onDismiss()}
               className="font-label text-[9px] uppercase tracking-luxe text-champagne/30 hover:text-champagne/60 transition-colors"
             >
               Skip intro

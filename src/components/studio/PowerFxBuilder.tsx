@@ -489,7 +489,7 @@ export default function PowerFxBuilder({ dispatch, draft, onClose, lighting = DE
                 ))}
               </div>
               <p className="text-[8px] pointer-coarse:text-[10px] font-label uppercase tracking-widest text-brand-muted/35 mb-1">Face</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {FACE_TRIGGER_SOURCES.map((s) => (
                   <Chip key={s} active={s === spec.source} onClick={() => setSpec((prev) => ({ ...prev, source: s }))}>
                     {TRIGGER_SOURCE_LABELS[s]}
