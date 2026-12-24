@@ -3,8 +3,8 @@
  * map (Wanderwall.tsx) and, without leaving the camera, by the booth of an
  * event whose photos go only to the map (components/booth/BoothPlacePicker).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LocateFixed, MapPin, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LocateFixed, MapPin, Search, Sparkles, X } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { readLastPlace, rememberPlace, suggestPlace } from '../lib/placeMemory';
 import { LANDMARKS, type Landmark } from './landmarkData';
@@ -12,7 +12,8 @@ import {
   flagEmoji, landmarkPlace, nearbyFirst, nearestCity, nearestLandmarks, placeHintLandmarks, searchCities, searchLandmarks,
   type CityRow, type PickedPlace,
 } from './geo';
-import { loadCities } from './mapData';
+import { fetchAddedPlaces, findPlace, loadCities } from './mapData';
+import { FIND_LINE, sameLandmark, searchFound, type FindStatus, type FoundPlace } from './placeFinder';
 import { sfx } from './globe/sfx';
 import countriesJson from './countries.json';
 import './wanderwall.css';
@@ -31,11 +32,19 @@ function cityPlace(c: CityRow): PickedPlace {
   return { lat: c[3], lng: c[4], place: '', city: c[0], country: COUNTRIES[c[2]]?.[0] ?? c[2], cc: c[2] };
 }
 
+/** Our own landmark when the answer names one (surveyed position, 3D model), else the place as found. */
+function pickOf(f: FoundPlace): PickedPlace {
+  const ours = sameLandmark(f.place.place, f.place.cc);
+  return ours ? landmarkPlace(ours) : f.place;
+}
+
 const samePlace = (a: PickedPlace | null, b: PickedPlace) => !!a && a.place === b.place && a.city === b.city && a.cc === b.cc;
 
 export default function PlacePicker({
-  shots, initialShotId, hint, initialPlace, confirmLabel, busyLabel, onClose, onConfirm,
+  eventSlug, shots, initialShotId, hint, initialPlace, confirmLabel, busyLabel, onClose, onConfirm,
 }: {
+  /** The event whose map this is for: adding a place is metered per event. */
+  eventSlug: string;
   shots: PickerShot[];
   initialShotId: string | null;
   /** Name of the Frame the photo was shot with; places it names lead the list. */
@@ -65,6 +74,30 @@ export default function PlacePicker({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const last = useMemo(() => readLastPlace()?.place ?? null, []);
+
+  /* a place nobody listed: the AI finds it */
+  const [added, setAdded] = useState<FoundPlace[]>([]);
+  const [finding, setFinding] = useState(false);
+  const [found, setFound] = useState<{ query: string; status: FindStatus; places: FoundPlace[] } | null>(null);
+  useEffect(() => {
+    let off = false;
+    void fetchAddedPlaces().then((list) => { if (!off) setAdded(list); });
+    return () => { off = true; };
+  }, []);
+  const queryRef = useRef('');
+  const askForPlace = async (words: string) => {
+    if (finding) return;
+    sfx.tap();
+    setFinding(true);
+    setFound(null);
+    const answer = await findPlace(eventSlug, words, picked ?? last);
+    setFinding(false);
+    track('wanderwall_place_added', { status: answer.status, found: answer.places.length });
+    // The guest typed on while it looked: that answer is for other words.
+    if (queryRef.current !== words) return;
+    setFound({ query: words, ...answer });
+    if (answer.places.length === 1) setPicked(pickOf(answer.places[0]));
+  };
 
   // the city list is only needed for typed searches and "my city"
   useEffect(() => {
@@ -118,8 +151,11 @@ export default function PlacePicker({
   }, [ordered]);
 
   const q = query.trim();
+  queryRef.current = q;
+  const asked = found !== null && found.query === q ? found : null;
   const landmarkHits = q ? searchLandmarks(q, 10) : [];
   const cityHits = q && cities ? searchCities(q, cities, 6) : [];
+  const addedHits = q ? searchFound(q, added).filter((f) => !(asked?.places ?? []).some((a) => samePlace(f.place, a.place)) && !sameLandmark(f.place.place, f.place.cc)) : [];
   const browse = !q ? ordered.filter((l) => (country ? l.cc === country : true)).slice(0, country ? 40 : 12) : [];
 
   const LandmarkRow = ({ l, km }: { l: Landmark; km?: number }) => {
@@ -132,6 +168,19 @@ export default function PlacePicker({
           <small>{l.city}, {l.country}</small>
         </span>
         {km !== undefined && <span className="ww-km">{km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`}</span>}
+      </button>
+    );
+  };
+  const FoundRow = ({ f }: { f: FoundPlace }) => {
+    const p = pickOf(f);
+    return (
+      <button type="button" className={`ww-place${samePlace(picked, p) ? ' is-on' : ''}`} onClick={() => { sfx.tap(); setPicked(p); }}>
+        {f.pictureUrl ? <img className="ww-emoji is-pic" src={f.pictureUrl} alt="" loading="lazy" /> : <span className="ww-emoji" aria-hidden>{f.emoji}</span>}
+        <span style={{ minWidth: 0 }}>
+          <b>{p.place}</b>
+          <small>{[p.city, p.country].filter(Boolean).join(', ')}{f.approx ? ' · pinned on the town' : ''}</small>
+          {f.blurb && <small className="ww-place-blurb">{f.blurb}</small>}
+        </span>
       </button>
     );
   };
@@ -227,19 +276,34 @@ export default function PlacePicker({
               <div className="ww-search">
                 <Search size={18} aria-hidden />
                 <input
-                  type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Landmark or city" aria-label="Search for a landmark or city" autoComplete="off" enterKeyHint="search"
+                  type="search" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={120}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && q.length >= 2 && landmarkHits.length + addedHits.length + cityHits.length === 0 && asked === null) void askForPlace(q); }}
+                  placeholder="Any place: a beach, cafe, city" aria-label="Search for a place" autoComplete="off" enterKeyHint="search"
                 />
               </div>
 
               {q ? (
-                <div className="ww-places" style={{ marginTop: 10 }}>
-                  {landmarkHits.map((l) => <LandmarkRow key={l.id} l={l} />)}
-                  {cityHits.map((c) => <CityRowBtn key={`${c[0]}|${c[2]}|${c[3]}`} c={c} />)}
-                  {landmarkHits.length === 0 && cityHits.length === 0 && (
-                    <p className="ww-note">{q.length < 2 || cities ? 'Nothing by that name yet. Try the city.' : 'Searching…'}</p>
+                <>
+                  <div className="ww-places" style={{ marginTop: 10 }}>
+                    {(asked?.places ?? []).map((f) => <FoundRow key={f.id} f={f} />)}
+                    {landmarkHits.map((l) => <LandmarkRow key={l.id} l={l} />)}
+                    {addedHits.map((f) => <FoundRow key={f.id} f={f} />)}
+                    {cityHits.map((c) => <CityRowBtn key={`${c[0]}|${c[2]}|${c[3]}`} c={c} />)}
+                  </div>
+                  {q.length >= 2 && (finding ? (
+                    <p className="ww-finding" role="status"><img src="/mascot/beamy-greet.webp" alt="" />Beamy is looking for “{q}”…</p>
+                  ) : asked && asked.status !== 'ok' ? (
+                    <p className="ww-note ww-add-line" role="status">{FIND_LINE[asked.status]}</p>
+                  ) : asked ? null : (
+                    <button type="button" className="ww-add" onClick={() => void askForPlace(q)}>
+                      <Sparkles size={20} aria-hidden />
+                      <span style={{ minWidth: 0 }}><b>{landmarkHits.length + addedHits.length > 0 ? 'Not the one? Add it' : 'Can\'t find it? Add it'}</b><small>Beamy finds “{q}” and puts it on the map</small></span>
+                    </button>
+                  ))}
+                  {asked && (asked.status === 'busy' || asked.status === 'failed') && !finding && (
+                    <button type="button" className="ww-btn ww-btn-sm" style={{ marginTop: 8 }} onClick={() => void askForPlace(q)}>Try again</button>
                   )}
-                </div>
+                </>
               ) : (
                 <>
                   <div className="ww-chips" style={{ marginTop: 10 }}>

@@ -11,6 +11,8 @@ export interface GlobeOptions {
   home?: { lat: number; lng: number } | null;
   /** The planned stops, in order: drawn as a dashed thread of light. */
   route?: readonly { lat: number; lng: number }[];
+  /** A small version of a photo for its pin, or null to use the photo itself. */
+  thumb?: (url: string) => string | null;
   onSelect: (key: string) => void;
   onHover?: (key: string | null) => void;
   onUserMove?: () => void;
@@ -44,6 +46,8 @@ export interface Globe {
   setShift(shift: { x?: number; y?: number }): void;
   resize(): void;
   boboScreen(): { x: number; y: number };
+  /** Places guests added that have a drawing or a 3D model of their own. */
+  setAdded(list: readonly { place: string; city: string; picture: string | null; model: string | null }[]): void;
   destroy(): void;
 }
 

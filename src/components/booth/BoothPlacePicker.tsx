@@ -9,6 +9,7 @@ import PlacePicker from '../../wanderwall/PlacePicker';
 import type { PickedPlace } from '../../wanderwall/geo';
 
 interface Props {
+  eventSlug: string;
   photoUrl: string;
   isVideo: boolean;
   hint: string | null;
@@ -18,7 +19,7 @@ interface Props {
   onPick: (place: PickedPlace) => void;
 }
 
-export default function BoothPlacePicker({ photoUrl, isVideo, hint, place, confirmLabel, onClose, onPick }: Props) {
+export default function BoothPlacePicker({ eventSlug, photoUrl, isVideo, hint, place, confirmLabel, onClose, onPick }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -28,6 +29,7 @@ export default function BoothPlacePicker({ photoUrl, isVideo, hint, place, confi
   return createPortal(
     <div className="ww is-over" data-brand="2">
       <PlacePicker
+        eventSlug={eventSlug}
         shots={[{ id: 'now', imageUrl: photoUrl, isVideo }]}
         initialShotId="now"
         hint={hint}

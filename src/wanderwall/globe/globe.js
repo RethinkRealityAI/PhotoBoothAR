@@ -59,15 +59,16 @@ const LANDMARK = new THREE.Vector3();
 let landmarkSize = 0.42;
 /** Where Bobo stands when a place is open: just short of the beam, on his side of it. */
 function besideBeam() {
-  // just left of the pin, a touch up the slope, so he never stands in the beam
-  return new THREE.Vector3().copy(FOCUS).add(new THREE.Vector3(-0.17, 0.05, -0.02)).normalize();
+  // left of the pin and well up the slope: never in the beam, and on a phone
+  // still standing above the place card
+  return new THREE.Vector3().copy(FOCUS).add(new THREE.Vector3(-0.24, 0.08, -0.4)).normalize();
 }
 function setFocusDir(portrait) {
   landmarkSize = portrait ? 0.32 : 0.42;
   FOCUS.copy(portrait ? FOCUS_TALL : FOCUS_WIDE);
   FOCUS_LAND.copy(FOCUS).multiplyScalar(R_LAND);
   // the landmark rises just behind the pin, up the slope, like a skyline
-  LANDMARK.copy(FOCUS).add(new THREE.Vector3(0.14, 0.22, -0.34)).normalize();
+  LANDMARK.copy(FOCUS).add(portrait ? new THREE.Vector3(0.2, 0.22, -0.34) : new THREE.Vector3(0.08, 0.22, -0.34)).normalize();
 }
 setFocusDir(false);
 /** Resting tilt: north pole towards the viewer, so the ground moves under Bobo as it spins. */
@@ -215,7 +216,7 @@ const dotsMat = () =>
         float d = acos(clamp(dot(normalize(position), vec3(0.0, 0.5, 0.86)), -1.0, 1.0));
         float on = smoothstep(d - 0.3, d, uIntro * 3.6);
         vF = uFocusOn * smoothstep(0.12, 0.0, acos(clamp(dot(normalize(position), uFocus), -1.0, 1.0)));
-        float s = uSize * (1.0 + aVisited * 0.35 + aHeat * 0.9 + vF * 0.8) * on;
+        float s = uSize * (1.0 + aVisited * 0.1 + aHeat * 0.35 + vF * 0.4) * on;
         gl_PointSize = s * uPr / -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
@@ -228,8 +229,8 @@ const dotsMat = () =>
         vec3 col = mix(uBase, uVisited * vTw, vV);
         col = mix(col, uHot, clamp(vHeat + vF, 0.0, 1.0) * 0.85);
         float edge = smoothstep(-0.05, 0.35, vFace);
-        float a = smoothstep(0.5, 0.32, d) * (0.45 + 0.55 * edge) * clamp(vV * 0.35 + vHeat + vF, 0.0, 1.0);
-        gl_FragColor = vec4(col * (1.0 + vHeat * 0.6), a);
+        float a = smoothstep(0.5, 0.32, d) * (0.45 + 0.55 * edge) * clamp(vV * 0.3 + vHeat * 0.6 + vF * 0.8, 0.0, 1.0);
+        gl_FragColor = vec4(col * (1.0 + vHeat * 0.25), a);
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -661,7 +662,7 @@ export async function createGlobe(canvas, opts) {
 
   /* hologram */
   const holo = createHologram(scene, { reduced, maxTex: mobile ? 1024 : 2048 });
-  const landmarks = createLandmarks(globe, { reduced });
+  const landmarks = createLandmarks(globe, { reduced, loader });
   function showItem(item) {
     holo.show(item);
     const city = (st.focus && hotspots.get(st.focus)?.place.city) || "";
@@ -701,7 +702,8 @@ export async function createGlobe(canvas, opts) {
     const portrait = st.h > st.w * 1.1;
     // The hero shot: Bobo big on the top of the planet with the newest pin beside
     // him. Wide screens crop the bottom of the globe; scroll / pinch to zoom out.
-    if (portrait) return { tx: 0.12, ty: 0.86, tz: 0.18, dist: 3.9 * st.zoom, elev: 0.12, azim: 0.04 };
+    // a squarish screen (an open foldable) has its headline reaching further down
+    if (portrait) return { tx: 0.12, ty: st.h > st.w * 1.5 ? 0.92 : 1.06, tz: 0.18, dist: 3.9 * st.zoom, elev: 0.12, azim: 0.04 };
     const narrow = st.w < 900;
     return { tx: 0.06, ty: narrow ? 0.9 : 0.84, tz: 0.18, dist: (narrow ? 2.9 : 2.45) * st.zoom, elev: 0.13, azim: 0.05 };
   }
@@ -758,8 +760,8 @@ export async function createGlobe(canvas, opts) {
     setFocusDir(st.h > st.w * 1.1);
     // big screens: a big screen (video about half the window's height)
     const sideLayout = st.w >= 720 && st.w > st.h * 1.1;
-    holo.setScale(sideLayout ? 1.7 : st.h > st.w * 1.1 ? 1.5 : 1.15);
-    holo.setSide(sideLayout ? 0.12 : 0);
+    holo.setScale(sideLayout ? 1.7 : 1.15);
+    holo.setSide(sideLayout ? 0.2 : 0);
     st.sideLayout = sideLayout;
     const hero = opts.hero ?? null;
     st.headRect = hero ? hero.getBoundingClientRect() : null;
@@ -839,7 +841,7 @@ export async function createGlobe(canvas, opts) {
         toneMapped: false,
       }),
     );
-    head.scale.setScalar(isLatest ? 0.075 : 0.055);
+    head.scale.setScalar(isLatest ? 0.05 : 0.036);
     head.position.y = h;
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(isLatest ? 0.0085 : 0.0065, 12, 8),
@@ -890,12 +892,30 @@ export async function createGlobe(canvas, opts) {
           : review
             ? '<span class="pin-now pin-review">In review</span>'
             : "";
-      label.innerHTML = `${chip}<span class="pin-city"></span>`;
+      label.innerHTML = `<i class="pin-thread"></i><span class="pin-photo"><span class="pin-pic"></span>${chip}</span><span class="pin-city"></span>`;
       label.querySelector(".pin-city").textContent = p.city || p.country;
+      const pic = label.querySelector(".pin-pic");
+      // the newest picture stands for the place; a place with only clips shows a play mark
+      const shot = p.media.find((m) => m.kind === "image");
+      if (shot) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.decoding = "async";
+        const small = opts.thumb?.(shot.url) ?? null;
+        img.src = small ?? shot.url;
+        if (small) img.addEventListener("error", () => (img.src = shot.url), { once: true });
+        pic.appendChild(img);
+      } else pic.classList.add("is-clip");
+      if (n > 1) {
+        const count = document.createElement("span");
+        count.className = "pin-count";
+        count.textContent = n > 99 ? "99+" : String(n);
+        label.querySelector(".pin-photo").appendChild(count);
+      }
       label.addEventListener("click", () => opts.onSelect(p.key));
       opts.labels.appendChild(label);
     }
-    hotspots.set(p.key, { place: p, local, group, hit, label, ripple, head, isLatest, top: h });
+    hotspots.set(p.key, { place: p, local, group, hit, label, thread: label?.querySelector(".pin-thread"), ripple, head, isLatest, top: h, nameW: label?.querySelector(".pin-city").offsetWidth || 60 });
   }
 
   function buildArcs(journey) {
@@ -1007,6 +1027,7 @@ export async function createGlobe(canvas, opts) {
   }
 
   function setFeed(f) {
+    if (opts.hero) st.headRect = opts.hero.getBoundingClientRect(); // its buttons come and go with the feed
     const firstTime = !feed;
     feed = f;
     const focusKey = st.focus;
@@ -1090,6 +1111,7 @@ export async function createGlobe(canvas, opts) {
     st.vYaw = st.vPitch = 0;
     holo.hide();
     landmarks.hide();
+    landmarks.preload(h.place.media[0]?.place ?? "", h.place.city);
     bobo?.setMode("travel");
     Object.assign(st.goal, focusGoal());
     for (const [k, x] of hotspots) x.label?.classList.toggle("is-focus", k === key);
@@ -1328,6 +1350,7 @@ export async function createGlobe(canvas, opts) {
   /* ── loop ───────────────────────────────────────────────────────────────── */
   const clock = new THREE.Clock();
   const tmpV = new THREE.Vector3();
+  const tmpW = new THREE.Vector3();
   const tmpQ = new THREE.Quaternion();
   const omega = new THREE.Vector3();
   const standInv = new THREE.Quaternion()
@@ -1454,7 +1477,7 @@ export async function createGlobe(canvas, opts) {
     }
     for (const h of hotspots.values()) {
       h.ripple.material.uniforms.uTime.value += dt;
-      const s = (h.isLatest ? 0.075 : 0.055) * (1 + 0.12 * Math.sin(t * 3 + h.top * 50));
+      const s = (h.isLatest ? 0.05 : 0.036) * (1 + 0.12 * Math.sin(t * 3 + h.top * 50));
       h.head.scale.setScalar(st.focus === h.place.key ? s * 1.5 : s);
       // a pin that just beamed in waits underground, then springs up (easeOutBack)
       if (h.grow !== undefined && h.grow < 1) {
@@ -1502,7 +1525,7 @@ export async function createGlobe(canvas, opts) {
       } else if (facing > 0.3 && !st.tween && st.time > st.previewAfter && previewFits()) holo.show(st.preview.item);
       holo.update(dt, t, previewAt, camera);
     } else {
-      holo.setSide(st.sideLayout ? 0.12 : 0);
+      holo.setSide(st.sideLayout ? 0.2 : 0);
       holo.setComp(st.sideLayout ? clamp(st.cam.dist / 2.45, 0.45, 1.4) : 1);
       holo.update(dt, t, FOCUS_LAND, camera);
     }
@@ -1515,8 +1538,8 @@ export async function createGlobe(canvas, opts) {
 
     // labels (HTML), ~30 fps is plenty
     if (opts.labels && t - lastLabel > 1 / 30) {
+      placeLabels(Math.min(0.25, Math.max(0, t - lastLabel)));
       lastLabel = t;
-      placeLabels();
     }
 
     // adaptive resolution
@@ -1540,19 +1563,45 @@ export async function createGlobe(canvas, opts) {
   }
 
   const camDir = new THREE.Vector3();
-  function placeLabels() {
+  /** A photo pin on screen (photo, name, gap), in CSS pixels. */
+  const PIN_W = 60;
+  const PIN_H = 82;
+  // Where a photo may stand when its spot is taken: beside, above, further out.
+  // A thread of light ties it to its dot, so a cluster of cities fans open.
+  const SLOTS = [
+    [0, 0], [66, -14], [-66, -14], [0, -88], [64, -84], [-64, -84], [54, 74], [-54, 74],
+    [124, -22], [-124, -22], [120, -92], [-120, -92],
+  ];
+  function placeLabels(step) {
     camDir.copy(camera.position).normalize();
-    const showAll = !mobile || st.w > 700;
-    // while the hologram stands on a pin, keep neighbours' labels off its beam
-    let fx = null;
-    let fy = 0;
-    const fh = st.focus && holo.active && st.arrived ? hotspots.get(st.focus) : null;
-    if (fh) {
-      tmpV.copy(fh.local).multiplyScalar(R_LAND + fh.top).applyQuaternion(globe.quaternion).project(camera);
-      fx = (tmpV.x * 0.5 + 0.5) * st.w;
-      fy = (-tmpV.y * 0.5 + 0.5) * st.h;
+    // while the hologram stands on a pin, keep the photos off it
+    const screen = holo.active ? holo.screenRect(camera, st.w, st.h) : null;
+    const head = st.focus ? null : st.headRect;
+    // nor on Beamy, nor on the landmark standing beside an open place
+    const keep = [];
+    // Beamy walks about, so ask where he stands now (he leaps too, hence the headroom)
+    const feet = bobo ? bobo.root.position : tmpW.copy(ANCHOR).multiplyScalar(R_LAND);
+    const rise = 1 + BOBO_H / feet.length();
+    tmpV.copy(feet).project(camera);
+    const by = (-tmpV.y * 0.5 + 0.5) * st.h;
+    const bx = (tmpV.x * 0.5 + 0.5) * st.w;
+    tmpV.copy(feet).multiplyScalar(rise).project(camera);
+    const bh = by - (-tmpV.y * 0.5 + 0.5) * st.h;
+    keep.push([bx - bh * 0.5, by - bh * 1.5, bx + bh * 0.5, by]);
+    if (st.focus && landmarks.active) {
+      tmpV.copy(LANDMARK).multiplyScalar(R_LAND).project(camera);
+      const lx = (tmpV.x * 0.5 + 0.5) * st.w;
+      const ly = (-tmpV.y * 0.5 + 0.5) * st.h;
+      keep.push([lx - bh, ly - bh * 1.5, lx + bh, ly + bh * 0.25]);
     }
-    const placed = []; // labels already shown this pass (newest sightings first)
+    const narrow = !st.sideLayout; // the card sits below the place, so there is no room for other photos
+    const placed = []; // photos already standing this pass (newest first)
+    const free = (x, y, half) =>
+      x > half + 6 && x < st.w - half - 6 && y - PIN_H > 60 && y < st.h - 8 &&
+      !(head && x + PIN_W / 2 > head.left && x - PIN_W / 2 < head.right && y - PIN_H < head.bottom) &&
+      !(screen && x + PIN_W / 2 > screen.left && x - PIN_W / 2 < screen.right && y > screen.top && y - PIN_H < screen.bottom) &&
+      !keep.some((k) => x + PIN_W / 2 > k[0] && x - PIN_W / 2 < k[2] && y > k[1] && y - PIN_H < k[3]) &&
+      !placed.some((q) => Math.abs(q[0] - x) < PIN_W && Math.abs(q[1] - y) < PIN_H);
     for (const h of hotspots.values()) {
       if (!h.label) continue;
       tmpV.copy(h.local).multiplyScalar(R_LAND + h.top + 0.012).applyQuaternion(globe.quaternion);
@@ -1560,28 +1609,48 @@ export async function createGlobe(canvas, opts) {
       const isFocus = st.focus === h.place.key;
       // labels right where Bobo was summoned would sit on top of him
       const underBobo = st.summon && h.local.angleTo(st.summon.local) < 0.12;
-      const visible =
-        facing > 0.25 &&
-        !underBobo &&
-        (showAll || h.isLatest || isFocus) &&
-        !(isFocus && holo.active && st.arrived);
-      h.label.classList.toggle("is-hidden", !visible);
-      if (!visible) continue;
-      tmpV.project(camera);
-      const x = (tmpV.x * 0.5 + 0.5) * st.w;
-      const y = (-tmpV.y * 0.5 + 0.5) * st.h;
-      if (fx !== null && Math.abs(x - fx) < 90 && y < fy + 40) {
-        h.label.classList.add("is-hidden");
-        continue;
+      const shownBig = holo.active && (isFocus ? st.arrived : st.preview?.key === h.place.key && !st.focus);
+      let slot = -1;
+      let x = 0;
+      let y = 0;
+      if (facing > 0.25 && !underBobo && !shownBig && !(narrow && st.focus)) {
+        tmpV.project(camera);
+        x = (tmpV.x * 0.5 + 0.5) * st.w;
+        y = (-tmpV.y * 0.5 + 0.5) * st.h;
+        const fits = (i) => free(x + SLOTS[i][0], y + SLOTS[i][1], Math.max(PIN_W / 2, h.nameW / 2));
+        // it keeps the spot it has for as long as that spot is free, so nothing hops about
+        slot = h.slot !== undefined && h.slot >= 0 && fits(h.slot) ? h.slot : SLOTS.findIndex((_, i) => fits(i));
       }
-      // neighbours (San Francisco and San Jose) would overlap: the newer one wins
-      if (placed.some((q) => Math.abs(q[0] - x) < 95 && Math.abs(q[1] - y) < (h.isLatest ? 0 : 30))) {
-        h.label.classList.add("is-hidden");
-        continue;
-      }
-      placed.push([x, y]);
-      h.label.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      const wasHidden = h.slot === undefined || h.slot < 0;
+      h.slot = slot;
+      h.label.classList.toggle("is-hidden", slot < 0);
+      if (slot < 0) continue;
+      const [gx, gy] = SLOTS[slot];
+      const k = wasHidden ? 1 : 1 - Math.exp(-step * 9);
+      h.ox = (wasHidden ? gx : h.ox) + (gx - (wasHidden ? gx : h.ox)) * k;
+      h.oy = (wasHidden ? gy : h.oy) + (gy - (wasHidden ? gy : h.oy)) * k;
+      const px = x + gx;
+      const py = y + gy;
+      placed.push([px, py, h]);
+      h.label.style.transform = `translate3d(${(x + h.ox).toFixed(1)}px, ${(y + h.oy).toFixed(1)}px, 0)`;
       h.label.style.opacity = String(clamp((facing - 0.25) * 4, 0, 1));
+      const len = Math.hypot(h.ox, h.oy);
+      h.thread.style.width = `${len.toFixed(1)}px`;
+      h.thread.style.transform = `rotate(${Math.atan2(-h.oy, -h.ox).toFixed(3)}rad)`;
+    }
+    // room for a photo but not always for its name: it goes when it would touch
+    // a neighbour's photo or a name that is already showing
+    for (const [i, p] of placed.entries()) {
+      const half = p[2].nameW / 2;
+      const tight = placed.some((q, j) => {
+        if (i === j) return false;
+        const dx = Math.abs(q[0] - p[0]);
+        const dy = p[1] - q[1];
+        if (dx < half + 30 && dy > -58 && dy < 26) return true;
+        return j < i && !q[3] && dx < half + q[2].nameW / 2 + 4 && Math.abs(dy) < 26;
+      });
+      p[3] = tight;
+      p[2].label.classList.toggle("is-tight", tight);
     }
   }
 
@@ -1998,8 +2067,11 @@ export async function createGlobe(canvas, opts) {
       const v = ANCHOR.clone().multiplyScalar(R_LAND + BOBO_H * 1.15).project(camera);
       return { x: (v.x * 0.5 + 0.5) * st.w, y: (-v.y * 0.5 + 0.5) * st.h };
     },
+    /** Drawings and models of places guests added. */
+    setAdded: (list) => landmarks.setAdded(list),
     destroy() {
       destroyed = true;
+      landmarks.destroy();
       cancelAnimationFrame(raf);
       life.abort();
       holo.hide();
