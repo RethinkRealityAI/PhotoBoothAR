@@ -5,7 +5,7 @@
  * /host/billing — org billing: credit balance + ledger, the Pro subscription
  * card (subscribe / manage via Stripe), and credit packs. While Stripe keys
  * are pending, checkout calls return 503 billing_not_configured and a
- * dismissable "Billing setup pending" notice is shown instead.
+ * dismissable "Upgrades open very soon" notice is shown instead.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';

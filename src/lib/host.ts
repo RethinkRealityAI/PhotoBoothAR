@@ -8,7 +8,7 @@
  */
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { setWallSettings, type ListResult } from './db';
+import { saveUploadSettings, setWallSettings, type ListResult } from './db';
 import { sha256Hex } from './hash';
 import { openingLookStores, type OpeningLookResult, type OpeningLookTarget } from './openingLook';
 import { mapBytesToChars, TOKEN_ALPHABET, TOKEN_LENGTH } from './token';
@@ -458,6 +458,21 @@ export interface CreateEventResult {
 }
 
 /**
+ * New events take camera-roll photos from day one (owner rule, 2026-12-16).
+ * With no `upload` setting /e/<slug>/upload says "Uploads are closed", while
+ * the welcome page already invites guests there. Hosts add a passcode or close
+ * uploads in Settings. Never throws: the event exists by now, so a failure
+ * here must not be reported as a failed creation.
+ */
+async function openUploadsForNewEvent(slug: string): Promise<void> {
+  try {
+    await saveUploadSettings(slug, { passcodeHash: null, open: true });
+  } catch (e) {
+    console.error('[host] openUploadsForNewEvent', e);
+  }
+}
+
+/**
  * Create an event via the create-event edge function.
  * `functions.invoke` attaches the user JWT automatically; on a non-2xx the
  * function's `{ error }` body is surfaced via err.context.
@@ -479,6 +494,7 @@ export async function createEvent(input: CreateEventInput): Promise<CreateEventR
     const res = (data ?? {}) as { event?: HostEventRow; orgId?: string };
     if (!res.event) return { event: null, orgId: null, error: 'internal' };
     track(...eventCreated(input.eventType));
+    await openUploadsForNewEvent(res.event.slug);
     return { event: res.event, orgId: res.orgId ?? null, error: null };
   } catch (e) {
     console.error('[host] createEvent', e);
