@@ -9,7 +9,7 @@
  *
  * Checkout redirects to Stripe and returns to the current page
  * (?checkout=success|cancelled). While Stripe keys are pending the edge
- * function answers 503 billing_not_configured → a "Billing setup pending"
+ * function answers 503 billing_not_configured → a "Upgrades open very soon"
  * notice is shown instead.
  */
 import { useEffect, useState } from 'react';
@@ -106,8 +106,8 @@ export function BillingPendingNotice({ onDismiss }: { onDismiss?: () => void }) 
   return (
     <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-left">
       <p className="flex-1 font-sans text-xs text-amber-200/90 leading-relaxed">
-        <span className="font-semibold">Billing setup pending.</span> Payments aren't switched on for
-        this platform yet — check back soon.
+        <span className="font-semibold">Upgrades open very soon.</span> You have not been charged, and
+        your event keeps working on its current plan.
       </p>
       {onDismiss && (
         <button onClick={onDismiss} className="text-amber-200/60 hover:text-amber-200 transition-colors" aria-label="Dismiss">
