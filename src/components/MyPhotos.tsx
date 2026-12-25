@@ -27,6 +27,11 @@
  *     captions on the tiles, and an empty state that tells a guest with nothing
  *     yet what to do next.
  *
+ *  4. IT IS NEVER A DEAD END. Hosts share this link after the party, and the
+ *     wall's "Scan to get your photos" code reaches people photographed on
+ *     someone else's phone. A platform event with photos shows those here
+ *     (EventPhotosNote) when this phone has none of its own.
+ *
  * Sources: `getSavedPhotos()` (this device, instant) merged over
  * `fetchMyPostsResult()` (server posts tagged with this device's session id),
  * deduped by id, newest first. Refreshes on the `gallery:changed` event.
@@ -38,7 +43,9 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { getSavedPhotos, setSavedPhotoMessage } from '../lib/session';
-import { fetchMyPostsResult } from '../lib/db';
+import { fetchMyPostsResult, fetchPostsResult } from '../lib/db';
+import { mapHref } from '../lib/guestFlow';
+import { track } from '../lib/telemetry';
 import { isDeleteToken, removeKindFor } from '../lib/postDelete';
 import ConfirmModal from './ui/ConfirmModal';
 import RemovalUndoBar from './ui/RemovalUndoBar';
@@ -76,6 +83,8 @@ import {
   formatBytes,
   progressLabel,
   archiveName,
+  pickEventPhotos,
+  EVENT_PHOTOS_SHOWN,
 } from '../lib/keepsake';
 import {
   collectFiles,
@@ -102,8 +111,8 @@ import {
 } from './ui/MediaIcons';
 import { Check, Film, PenLine, Trash2 } from 'lucide-react';
 import { MagicCelebration, themeMagic, type KitMagic } from './magic/Magic';
-import { KeepsakesEmptyNote } from './magic/moments/guestBooth';
-import { readPostParam } from '../lib/wallFindYours';
+import { EventPhotosNote, KeepsakesEmptyNote } from './magic/moments/guestBooth';
+import { POST_PARAM, readPostParam } from '../lib/wallFindYours';
 import PostHandoff from './booth/PostHandoff';
 import AlbumOptIn from './booth/AlbumOptIn';
 import CaptionEditor from './booth/CaptionEditor';
@@ -1556,6 +1565,29 @@ export default function MyPhotos() {
     if (selecting && !loading && removable.length === 0) setSelecting(false);
   }, [selecting, loading, removable.length]);
 
+  /* ── No photos from this phone: show the event's ───────────────────
+     Asked for only once this phone's own list is known to be empty, so a
+     guest with photos never pays for it. null = still asking. A failed read
+     falls back to the plain "Nothing here yet" note. */
+  const wantsEventPhotos = source === 'db' && !loading && !serverFailed && shown.length === 0;
+  const [eventPosts, setEventPosts] = useState<Post[] | null>(null);
+  useEffect(() => {
+    if (!wantsEventPhotos) return;
+    let live = true;
+    // One more than shown: the photo from the QR code may be among them.
+    void fetchPostsResult(eventId, { limit: EVENT_PHOTOS_SHOWN + 1 }).then((res) => {
+      if (!live) return;
+      const picked = pickEventPhotos(res.rows, handoffId);
+      setEventPosts(picked);
+      if (picked.length > 0) track('me_event_photos_shown', { count: picked.length });
+    });
+    return () => { live = false; };
+  }, [wantsEventPhotos, eventId, handoffId]);
+  const showingEvent = wantsEventPhotos && eventPosts !== null && eventPosts.length > 0;
+  const allHref = config.mapOnly ? mapHref(eventId, config.mapWall) : `${basePath}/wall`;
+  const eventPhotoHref = (id: string) =>
+    `${allHref}${allHref.includes('?') ? '&' : '?'}${config.mapOnly ? 'photo' : POST_PARAM}=${encodeURIComponent(id)}`;
+
   /**
    * Take moments down. The tiles leave at once and an Undo bar gives the guest
    * a few seconds; the server deletes (off the wall, out of storage) go out
@@ -1684,10 +1716,10 @@ export default function MyPhotos() {
         </div>
 
         <p className="mt-3 sm:mt-4 font-label uppercase tracking-luxe text-[10px] text-[color:var(--color-accent)]/75">
-          Your keepsakes
+          {showingEvent ? 'The album' : 'Your keepsakes'}
         </p>
         <p className="mt-1.5 font-serif italic text-[26px] sm:text-3xl text-foil-static leading-tight">
-          Your moments
+          {showingEvent ? 'Everyone’s moments' : 'Your moments'}
         </p>
         <span
           className="mt-3 h-px w-16 block"
@@ -1758,7 +1790,7 @@ export default function MyPhotos() {
           </div>
         )}
 
-        {loading ? (
+        {loading || (wantsEventPhotos && eventPosts === null) ? (
           /* A skeleton in the real grid shape, so the page does not jump when
              the photos land. */
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -1774,6 +1806,15 @@ export default function MyPhotos() {
           /* The server read failed and nothing was saved locally — say so
              rather than claiming the guest has never taken a photo. */
           <FetchFailed what="your moments" onRetry={fetchAndMerge} />
+        ) : showingEvent ? (
+          <EventPhotosNote
+            magic={magic}
+            photos={eventPosts.map((p) => ({ id: p.id, url: p.image_url, isVideo: p.media_type === 'video', href: eventPhotoHref(p.id) }))}
+            wallHref={allHref}
+            boothHref={`${basePath}/booth`}
+            onMap={config.mapOnly}
+            onOpen={(to) => track('me_event_photos_opened', { to })}
+          />
         ) : shown.length === 0 ? (
           <EmptyKeepsakes
             basePath={basePath}

@@ -16,6 +16,8 @@ import {
   pickBulkSaveMode,
   formatBytes,
   progressLabel,
+  pickEventPhotos,
+  EVENT_PHOTOS_SHOWN,
   KeepsakeItem,
 } from './keepsake';
 
@@ -250,5 +252,32 @@ describe('progressLabel', () => {
   it('never claims more than the total', () => {
     expect(progressLabel(9, 8)).toBe('Collecting 8 of 8');
     expect(progressLabel(-2, 8)).toBe('Collecting 0 of 8');
+  });
+});
+
+describe('pickEventPhotos', () => {
+  const post = (id: string, minute: number, image_url = `https://x/${id}.jpg`) => ({
+    id, image_url, created_at: new Date(Date.UTC(2026, 11, 20, 20, minute)).toISOString(),
+  });
+
+  it('puts the newest first and never changes the list it was given', () => {
+    const posts = [post('a', 1), post('c', 3), post('b', 2)];
+    expect(pickEventPhotos(posts).map((p) => p.id)).toEqual(['c', 'b', 'a']);
+    expect(posts.map((p) => p.id)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('drops rows without a file, repeats, and the photo already on the page', () => {
+    const posts = [post('a', 1), post('b', 2, ''), post('c', 3), post('c', 3), post('d', 4)];
+    expect(pickEventPhotos(posts, 'd').map((p) => p.id)).toEqual(['c', 'a']);
+  });
+
+  it('stops at a number that fills whole rows at 2, 3 and 4 columns', () => {
+    const many = Array.from({ length: 40 }, (_, i) => post(`p${i}`, i));
+    expect(pickEventPhotos(many)).toHaveLength(EVENT_PHOTOS_SHOWN);
+    for (const cols of [2, 3, 4]) expect(EVENT_PHOTOS_SHOWN % cols).toBe(0);
+  });
+
+  it('has nothing to show for an event with no photos', () => {
+    expect(pickEventPhotos([])).toEqual([]);
   });
 });
