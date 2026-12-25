@@ -626,6 +626,8 @@ export default function Booth() {
   // and a device in client_errors. Platform only: legacy sites log nothing new.
   const onCameraIncident = useCallback((i: CameraIncident) => {
     if (source !== 'db') return;
+    // Undone within a few frames: worth counting, not an error.
+    if (i.kind === 'resume') { track('camera_resumed', { attempt: i.attempt, ...(i.detail ?? {}) }); return; }
     reportError(new Error(`camera_${i.kind}_${i.reason}`), {
       attempt: i.attempt,
       eventSlug: eventId,
@@ -670,6 +672,7 @@ export default function Booth() {
       // Platform: an iPhone's refused re-open is asked again once, then the
       // guest is offered one tap instead of the permission steps (issue #151).
       retryDeniedReopen: source === 'db',
+      resumePaused: source === 'db',
       wideLens: source === 'db' && arFrameId === null && worldSession === null,
     },
   );
@@ -899,7 +902,7 @@ export default function Booth() {
   // Observe-only telemetry (camera lost/regained/flapping/stuck, tracker,
   // look switches): never touches the camera. Platform booths only.
   useBoothTelemetry({
-    enabled: source === 'db', videoRef, stream, ready, errorKind: error, facingMode,
+    enabled: source === 'db', videoRef, stream, ready, errorKind: error, facingMode, wideOn: wideCamera.on,
     live: phase === 'camera' && cameraWanted, mediaMode,
     looks: {
       frame: frameExp?.id ?? null, prop: attachExp?.id ?? null,

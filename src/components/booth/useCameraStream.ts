@@ -21,7 +21,7 @@ import {
 } from '../../lib/camera';
 import type { CameraTuning } from '../../lib/cameraTuning';
 import {
-  cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
+  cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, shouldResumePaused, RESUMED_AFTER_FRAMES, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
 import { createMicKeeper, type MicKeeper } from '../../lib/micKeeper';
 
@@ -43,10 +43,11 @@ const FRESH_WATCH_PERIOD_MS = 400;
 export interface CameraIncident {
   /**
    * 'reattach' = a frozen picture came back after its stream was put on the <video> again.
+   * 'resume' = the browser paused the camera's <video> by itself and its stream was put on it again at once.
    * 'switch' = the other camera would not open at once ('recovered') or at all ('failed').
    */
-  kind: 'reacquire' | 'reattach' | 'give-up' | 'switch';
-  reason: CameraReacquireReason | 'recovered' | 'failed';
+  kind: 'reacquire' | 'reattach' | 'resume' | 'give-up' | 'switch';
+  reason: CameraReacquireReason | 'paused' | 'recovered' | 'failed';
   /** Re-opens since the picture was last healthy, including this one. */
   attempt: number;
   /** What a stalled camera looked like when the hook acted (telemetry only). */
@@ -148,6 +149,8 @@ export function useCameraStream(
      * deniedReopenDelayMs, reopenNeedsTap). Platform booths only; off = shown at once, as shipped.
      */
     retryDeniedReopen?: boolean;
+    /** Put the stream back on at once when the browser pauses the camera's <video> by itself (lib/cameraHealth.ts). Platform booths only. */
+    resumePaused?: boolean;
     /** Look for a separate ultra-wide back lens and allow switching to it. Platform booths only. */
     wideLens?: boolean;
   } = {},
@@ -188,6 +191,8 @@ export function useCameraStream(
   const sourceKey = opts.source?.key ?? '';
   /** One combined prompt per page: a camera flip or re-acquire asks for the picture only. */
   const micPrimedRef = useRef(false);
+  const resumePausedRef = useRef(opts.resumePaused === true);
+  resumePausedRef.current = opts.resumePaused === true;
   const onIncidentRef = useRef(opts.onIncident);
   onIncidentRef.current = opts.onIncident;
   /** The facing of the camera last opened (null = none yet): a change is a flip. */
@@ -543,6 +548,23 @@ export function useCameraStream(
     let reattachDetail: CameraIncidentDetail | null = null;
     /** The element's clock at the last tick: does it still run while the picture is frozen? */
     let timeAtTick = video?.currentTime ?? 0;
+    /** Pauses the browser made on its own, undone at once (Samsung Internet, a second after a switch). */
+    let resumes = 0;
+    let pausedAt = 0;
+    let framesSincePause = 0;
+    const onPause = () => {
+      if (!video || !resumePausedRef.current) return;
+      if (!shouldResumePaused({
+        visible: nowVisible(), trackLive: track.readyState === 'live',
+        sameStream: streamRef.current === stream && video.srcObject === stream, resumesSoFar: resumes,
+      })) return;
+      resumes += 1;
+      pausedAt = performance.now();
+      framesSincePause = 0;
+      video.srcObject = stream; // play() alone leaves Samsung's picture still (lib/cameraHealth.ts)
+      playVideo();
+    };
+    video?.addEventListener('pause', onPause);
     const stallDetail = (stalledMs: number, now: number): CameraIncidentDetail => {
       let width: number | null = null; let height: number | null = null; let fps: number | null = null;
       try {
@@ -552,7 +574,7 @@ export function useCameraStream(
       return {
         stalled_ms: Math.round(stalledMs), stream_age_ms: Math.round(now - openedAt),
         track_state: track.readyState, track_muted: track.muted, track_enabled: track.enabled,
-        video_paused: video ? video.paused : null, video_ready_state: video ? video.readyState : null,
+        video_paused: video ? video.paused : null, resumes, video_ready_state: video ? video.readyState : null,
         video_time_moved: video ? video.currentTime !== timeAtTick : null,
         width, height, fps,
       };
@@ -560,6 +582,16 @@ export function useCameraStream(
     const onFrame = () => {
       lastFrameAt = performance.now();
       sawFrame = true;
+      if (pausedAt !== 0 && streamRef.current === stream && ++framesSincePause >= RESUMED_AFTER_FRAMES) {
+        // The watchdog's re-attach in between is what brought it back, and says so itself.
+        if (reattachAt < pausedAt) {
+          onIncidentRef.current?.({
+            kind: 'resume', reason: 'paused', attempt: resumes,
+            detail: { stream_age_ms: Math.round(pausedAt - openedAt), back_after_ms: Math.round(lastFrameAt - pausedAt) },
+          });
+        }
+        pausedAt = 0;
+      }
       if (reattachDetail !== null && streamRef.current === stream) {
         // The picture is back without a re-open: the camera itself was fine.
         onIncidentRef.current?.({
@@ -647,6 +679,7 @@ export function useCameraStream(
       window.clearInterval(id);
       track.removeEventListener('mute', onMute);
       track.removeEventListener('unmute', onUnmute);
+      video?.removeEventListener('pause', onPause);
       if (hasRvfc && rvfc) video!.cancelVideoFrameCallback(rvfc);
     };
   }, [enabled, stream, sourceKey, reacquire, playVideo]);
