@@ -14,7 +14,7 @@
  * through the API and the presets can be retuned later without a migration.
  * Untrusted on read: unknown ids are dropped.
  */
-import type { TriggerConfig, TriggerSource } from '../studio/triggers';
+import { NEXT_FRAME_GESTURE, type TriggerConfig, type TriggerSource } from '../studio/triggers';
 import { GUEST_HAND_TRACKING } from '../handPose';
 
 export type PowerUpId =
@@ -62,10 +62,15 @@ export const POWER_UP_PRESETS: readonly PowerUpPreset[] = [
   { id: 'temple-optic', gesture: 'Fingers to your temple', effect: 'Laser eyes', glyph: 'temple', usesHands: true, source: 'handToTemple', action: { type: 'beam', style: 'optic', origin: 'head' } },
 ] as const;
 
+/** Presets that can fire at all (raised eyebrows are off with NEXT_FRAME_GESTURE). */
+function livePresets(nextFrameOn: boolean): readonly PowerUpPreset[] {
+  return nextFrameOn ? POWER_UP_PRESETS : POWER_UP_PRESETS.filter((p) => p.action.type !== 'nextFrame');
+}
+
 /** The gestures the host wizard offers: hand signs only while guest booths
  *  track hands (handPose.GUEST_HAND_TRACKING), since they could never fire. */
-export function offeredPowerUpPresets(handTracking: boolean = GUEST_HAND_TRACKING): readonly PowerUpPreset[] {
-  return handTracking ? POWER_UP_PRESETS : POWER_UP_PRESETS.filter((p) => !p.usesHands);
+export function offeredPowerUpPresets(handTracking: boolean = GUEST_HAND_TRACKING, nextFrameOn: boolean = NEXT_FRAME_GESTURE): readonly PowerUpPreset[] {
+  return livePresets(nextFrameOn).filter((p) => handTracking || !p.usesHands);
 }
 
 const PRESET_MAP: ReadonlyMap<string, PowerUpPreset> = new Map(POWER_UP_PRESETS.map((p) => [p.id, p]));
@@ -77,13 +82,14 @@ export function isPowerUpId(v: unknown): v is PowerUpId {
   return typeof v === 'string' && PRESET_MAP.has(v);
 }
 
-/** Total coercion of `events.config.powerUps` → the ids that are on, in preset order. */
-export function normalizePowerUps(raw: unknown): PowerUpId[] {
+/** Total coercion of `events.config.powerUps` → the ids that are on, in preset order.
+ *  An id whose gesture is switched off everywhere reads as off. */
+export function normalizePowerUps(raw: unknown, nextFrameOn: boolean = NEXT_FRAME_GESTURE): PowerUpId[] {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return [];
   const r = raw as Record<string, unknown>;
   if (r.v !== 1 || !Array.isArray(r.on)) return [];
   const on = new Set(r.on.filter(isPowerUpId));
-  return POWER_UP_PRESETS.filter((p) => on.has(p.id)).map((p) => p.id);
+  return livePresets(nextFrameOn).filter((p) => on.has(p.id)).map((p) => p.id);
 }
 
 /** The config value to store. */
@@ -93,8 +99,8 @@ export function powerUpsConfig(on: readonly PowerUpId[]): { v: 1; on: PowerUpId[
 }
 
 /** The booth triggers for the stored value. Absent / empty → []. */
-export function powerUpTriggers(raw: unknown): TriggerConfig[] {
-  return normalizePowerUps(raw).map((id) => {
+export function powerUpTriggers(raw: unknown, nextFrameOn: boolean = NEXT_FRAME_GESTURE): TriggerConfig[] {
+  return normalizePowerUps(raw, nextFrameOn).map((id) => {
     const p = PRESET_MAP.get(id)!;
     return { id: `${POWER_UP_TRIGGER_PREFIX}${id}`, source: p.source, action: p.action, cooldownMs: p.cooldownMs ?? 4000 };
   });

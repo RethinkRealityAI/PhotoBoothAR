@@ -153,7 +153,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'gesture-looks',
         title: 'Looks that react',
-        line: 'Raise your eyebrows to change Frame, breathe fire, blow a kiss, wink for butterflies: the booth answers your face.',
+        line: 'Breathe fire, blow a kiss, wink for butterflies, smile for gold glitter: the booth answers your face.',
         detail: 'The hand button glows when a Look reacts, and a small line hints at the move. Tap it to see every move, or to turn gestures off for a calm photo.',
         icon: 'sparkles',
         added: '2026-11-26',

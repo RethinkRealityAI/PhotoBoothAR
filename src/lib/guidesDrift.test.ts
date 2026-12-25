@@ -38,7 +38,7 @@ import { ENTITLEMENTS } from './plans';
 import { ADD_ONS } from './studio/addOns';
 import { CONTACT_STYLES } from './contacts/lens';
 import { SCENE_MOODS, SCENE_WORLDS } from './scenes/sceneSpec';
-import { TRIGGER_SOURCES, type TriggerAction } from './studio/triggers';
+import { NEXT_FRAME_GESTURE, TRIGGER_SOURCES, type TriggerAction } from './studio/triggers';
 import { MAX_OBJECTS, MAX_TRIGGERS } from './studio/state';
 import { FRAME_LAYOUT_SPEC } from './assetPrompt';
 import { MAX_ACTIONS } from './copilot';
@@ -74,14 +74,17 @@ const HELP_TOPICS: Record<FeatureHelpTopic, true> = {
  * record stands in for one. Keyed on the union: add a sixth action and this
  * file stops compiling until the guides admit it exists.
  */
-const TRIGGER_ACTION_TYPES: Record<TriggerAction['type'], true> = {
+const TRIGGER_ACTION_TYPES: Record<TriggerAction['type'], boolean> = {
   burst: true,
   reveal: true,
   filterPulse: true,
   beam: true,
   animate: true,
-  nextFrame: true,
+  // Not offered to anyone while the switch is off, so the guides must not count it.
+  nextFrame: NEXT_FRAME_GESTURE,
 };
+
+const OFFERED_ACTIONS = Object.values(TRIGGER_ACTION_TYPES).filter(Boolean).length;
 
 /** Highest tier PLUS the Studio add-on (granted per org, on no plan), so every
  *  conditionally-visible tab (`cards`, `studio`, `assets`) appears — i.e.
@@ -183,8 +186,8 @@ describe('guides counts — the numbers the copy says out loud', () => {
     ).toBe(TRIGGER_SOURCES.length);
     expect(
       GUIDE_COUNTS.triggerActions,
-      `The guides claim ${GUIDE_COUNTS.triggerActions} trigger actions but the TriggerAction union has ${Object.keys(TRIGGER_ACTION_TYPES).length}. ${FIX}.`,
-    ).toBe(Object.keys(TRIGGER_ACTION_TYPES).length);
+      `The guides claim ${GUIDE_COUNTS.triggerActions} trigger actions but the Studio offers ${OFFERED_ACTIONS}. ${FIX}.`,
+    ).toBe(OFFERED_ACTIONS);
   });
 
   it('matches the scene caps', () => {

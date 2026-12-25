@@ -104,7 +104,7 @@ export default function PowerUpsStep() {
   const controls = (
             <div {...sub.panelProps} className="outline-none">
             {tab === 'gestures' && (<>
-            <p className="text-[13px] text-white/65">A smile, a wink or raised eyebrows sets off an effect, whatever Look a guest has on. Turn on as many as you like. Each gesture does one thing at a time.</p>
+            <p className="text-[13px] text-white/65">A smile, a wink or a blown kiss sets off an effect, whatever Look a guest has on. Turn on as many as you like. Each gesture does one thing at a time.</p>
             <ul className="mt-4 grid sm:grid-cols-2 gap-2.5">
               {offeredPowerUpPresets().map((p) => {
                 const active = on.includes(p.id);

@@ -52,6 +52,15 @@ export type TriggerAction =
   /** The guest's booth moves on to its next Frame (Booth.tsx owns which). */
   | { type: 'nextFrame' };
 
+/**
+ * OFF since Dec 25 2026 (owner: "remove the frame switching with eyebrows
+ * gesture for now"). While false, no guest booth acts on a `nextFrame` trigger,
+ * the booth's gesture hints never mention it, and neither the host wizard nor
+ * the Studio offers it. A saved trigger is kept, only ignored. Flip to true to
+ * bring it back; an event also needs 'brow-next-frame' in its power-ups.
+ */
+export const NEXT_FRAME_GESTURE: boolean = false;
+
 export interface TriggerConfig {
   id: string;
   source: TriggerSource;
@@ -596,10 +605,12 @@ export function shouldRunTriggers(
  * one at the event.
  *
  * Takes `unknown` config blobs so it can sit in front of parseTriggers without
- * the caller pre-validating anything.
+ * the caller pre-validating anything. Drops `nextFrame` while
+ * NEXT_FRAME_GESTURE is off.
  */
 export function collectTriggers(
   sources: readonly ({ id?: string; config?: { triggers?: unknown } | null } | null | undefined)[],
+  nextFrameOn: boolean = NEXT_FRAME_GESTURE,
 ): TriggerConfig[] {
   const seenExp = new Set<string>();
   const seen = new Set<string>();
@@ -613,7 +624,7 @@ export function collectTriggers(
       seenExp.add(exp.id);
     }
     for (const t of parseTriggers(exp.config.triggers)) {
-      if (seen.has(t.id)) continue;
+      if (seen.has(t.id) || (!nextFrameOn && t.action.type === 'nextFrame')) continue;
       seen.add(t.id);
       merged.push(t);
     }
