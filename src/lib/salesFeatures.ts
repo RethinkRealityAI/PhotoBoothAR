@@ -352,7 +352,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'upload',
         title: 'Upload from the camera roll',
         line: 'Guests post photos they already took, in any of the event’s Frames, magazine covers included, cropped to fit with a pinch.',
-        detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Hosts open uploads to all or set a passcode.',
+        detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Open on every new event; hosts can set a passcode or close it.',
         icon: 'album',
         added: '2026-12-08',
       },

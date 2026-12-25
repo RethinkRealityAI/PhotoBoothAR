@@ -87,27 +87,27 @@ are the rate-limit bump and the live delivery check above.
 ### Branded email templates (paste-in — there is no API/MCP path for these)
 
 The six on-brand HTML templates live in **`supabase/email-templates/`**
-(dark void background, beam-gradient button, serif wordmark — table-layout +
-inline styles, safe in Gmail/Outlook/Apple Mail; Supabase `{{ .X }}` variables
-already in place). The Supabase MCP server exposes no auth-config tool, so
+(the platform's dusk look with Beamy, written by `scripts/build-auth-emails.mjs`:
+change the script, not the files; Supabase `{{ .X }}` variables already in
+place). Merge first: the picture is served from `beamwall.app/email/v1/`. The
+Supabase MCP server exposes no auth-config tool, so
 they must be pasted once by hand:
 
-Supabase Dashboard → **Authentication → Emails** (project
-`zrtftliozslrjomxbfrr`) → for each template below, paste the file's full
+[Authentication → Emails](https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/auth/templates) → for each template below, paste the file's full
 contents into **Message body (HTML)** and set the subject:
 
 | Dashboard template | Repo file | Subject line |
 |---|---|---|
-| Confirm signup | `confirm-signup.html` | Confirm your email — Beamwall |
+| Confirm signup | `confirm-signup.html` | Confirm your email for Beamwall |
 | Invite user | `invite.html` | You're invited to Beamwall |
 | Magic link | `magic-link.html` | Your Beamwall sign-in link |
-| Change email address | `change-email.html` | Confirm your new email — Beamwall |
+| Change email address | `change-email.html` | Confirm your new Beamwall email |
 | Reset password | `reset-password.html` | Reset your Beamwall password |
 | Reauthentication | `reauthentication.html` | Your Beamwall verification code |
 
 - [ ] All six pasted + subjects set
 - [ ] Send yourself one of each (signup + forgot-password at minimum) and
-      confirm they render with the dark card + gradient button intact.
+      confirm they render with Beamy, the card and the white button.
 
 Until the remaining boxes are checked, treat beta invites as **blocked**.
 
