@@ -363,6 +363,16 @@ describe('collectTriggers', () => {
     expect(collectTriggers([composite, composite, null]).map((x) => x.id)).toEqual(['a', 'b']);
   });
 
+  it('ignores "next Frame" while the gesture is switched off, and keeps the rest of the Look', () => {
+    const look = { id: 'l', config: { triggers: [
+      { id: 'n', source: 'browRaise', action: { type: 'nextFrame' } },
+      { id: 'b', source: 'smile', action: { type: 'burst', style: 'hearts' } },
+    ] } };
+    expect(collectTriggers([look], false).map((x) => x.id)).toEqual(['b']);
+    expect(collectTriggers([look], true).map((x) => x.id)).toEqual(['n', 'b']);
+    expect(collectTriggers([look]).map((x) => x.id)).toEqual(['b']);
+  });
+
   it('dedupes by trigger id across different experiences', () => {
     const out = collectTriggers([
       { id: 'e1', config: { triggers: [t('dup')] } },

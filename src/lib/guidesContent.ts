@@ -660,8 +660,9 @@ export const TOOL_CARD_BY_NAME: Record<string, ToolCard> = Object.fromEntries(
 export const GUIDE_COUNTS = {
   /** TRIGGER_SOURCES — 6 face + 5 hand. */
   triggerSources: 11,
-  /** The TriggerAction union: burst · reveal · filterPulse · beam · animate · nextFrame. */
-  triggerActions: 6,
+  /** The TriggerAction union: burst · reveal · filterPulse · beam · animate
+   *  (nextFrame is off for now: NEXT_FRAME_GESTURE in studio/triggers.ts). */
+  triggerActions: 5,
   /** FRAME_LAYOUT_SPEC: Border · Full scene · Two faces · Corners · Banner. */
   frameArchetypes: 5,
   maxObjects: 20,
@@ -964,7 +965,7 @@ const MAKE_3D_PROPS: GuideDoc = {
       title: 'Make it react',
       screen: 'setup-powerups',
       body: [
-        `Props get much better when they do something. Magic Triggers watch your guest and fire an effect when they make a gesture: there are ${GUIDE_COUNTS.triggerSources} cues in the Studio — smile, open mouth, wink, brow raise, blown kiss and head tilt from the face, and closed fist, open palm, pinch, peace sign and hand-to-temple from the hands — and ${GUIDE_COUNTS.triggerActions} things they can set off: a Burst (foil confetti, hearts, gold glitter, fireworks, rose petals, butterflies, bubbles, flying kisses, gold dust or fire breath, and for Christmas a snow flurry, a present drop, candy canes, jingle bells or shooting stars), an energy Blast, a Reveal that makes a hidden object appear, an Animate that shakes or spins a piece, an Effect pulse that flashes the whole look, and Next Frame, which swaps the guest’s Frame without touching the screen.`,
+        `Props get much better when they do something. Magic Triggers watch your guest and fire an effect when they make a gesture: there are ${GUIDE_COUNTS.triggerSources} cues in the Studio — smile, open mouth, wink, brow raise, blown kiss and head tilt from the face, and closed fist, open palm, pinch, peace sign and hand-to-temple from the hands — and ${GUIDE_COUNTS.triggerActions} things they can set off: a Burst (foil confetti, hearts, gold glitter, fireworks, rose petals, butterflies, bubbles, flying kisses, gold dust or fire breath, and for Christmas a snow flurry, a present drop, candy canes, jingle bells or shooting stars), an energy Blast, a Reveal that makes a hidden object appear, an Animate that shakes or spins a piece, and an Effect pulse that flashes the whole look.`,
         'For now, guest booths track faces only, which keeps the camera as smooth and sharp as the phone allows. The hand cues and hand-held gear like the gauntlet stay in the Studio, but guests will not see them, so build your reactions on the face cues.',
         `You can have up to ${GUIDE_COUNTS.maxTriggers} of these in one scene, and each one waits about 2.5 seconds before it can fire again, so a guest holding a grin does not machine-gun the effect.`,
         'Guests never have to guess. A short note tells them once that some Looks react. After that, the hand button on the side of the screen glows when they pick one, and a small line such as Smile big for a surprise fades in and out. Nothing covers the camera. Tapping the hand button opens the "Try this" card with every move and what it does. Guests who want a calm photo can switch Gesture effects off on that card, and switch them back on the same way.',
@@ -1097,7 +1098,7 @@ const USE_THE_STUDIO: GuideDoc = {
         {
           label: 'What a trigger can do',
           value: `${GUIDE_COUNTS.triggerActions} actions`,
-          why: 'Burst, Blast, Reveal, Animate, Effect pulse and Next Frame — each with its own styles.',
+          why: 'Burst, Blast, Reveal, Animate and Effect pulse — each with its own styles.',
         },
         ...(AI_IN_PLANS ? [{
           label: 'Frame layouts in AI Frame Studio',
@@ -1168,7 +1169,7 @@ const FIRST_EVENT: GuideDoc = {
         },
         {
           title: 'Add a power-up or two',
-          body: 'Power-ups adds gestures that work with every look: a smile brings down gold glitter, raised eyebrows change the Frame, a wink sends up butterflies, a blown kiss flies out, a tilted head blows bubbles, and an open mouth pops foil confetti, breathes fire or blows gold dust. One effect per gesture, so nothing goes off twice. Each has a Preview button so you can see it first. They are optional, so Skip for now is always there.',
+          body: 'Power-ups adds gestures that work with every look: a smile brings down gold glitter, a wink sends up butterflies, a blown kiss flies out, a tilted head blows bubbles, and an open mouth pops foil confetti, breathes fire or blows gold dust. One effect per gesture, so nothing goes off twice. Each has a Preview button so you can see it first. They are optional, so Skip for now is always there.',
           screen: 'setup-powerups',
         },
         {

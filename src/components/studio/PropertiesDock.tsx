@@ -114,6 +114,7 @@ import {
   type TriggerAction,
   type TriggerConfig,
   type TriggerSource,
+  NEXT_FRAME_GESTURE,
 } from '../../lib/studio/triggers';
 import { hasTriggerTestSubscriber, requestTriggerTest, subscribeTriggerTestAvailability } from '../../lib/studio/fxBus';
 import { draftToPayload, existingUrlResolver, STUDIO_SAMPLE_GUEST_NAME } from '../../lib/studio/draftMapping';
@@ -1264,7 +1265,7 @@ const ACTION_CHOICES: { id: NewActionType; label: string; icon: LucideIcon }[] =
   { id: 'reveal', label: 'Reveal', icon: Wand2 },
   { id: 'animate', label: 'Animate', icon: Clapperboard },
   { id: 'filterPulse', label: 'Effect', icon: Palette },
-  { id: 'nextFrame', label: 'Next Frame', icon: GalleryHorizontalEnd },
+  ...(NEXT_FRAME_GESTURE ? [{ id: 'nextFrame' as const, label: 'Next Frame', icon: GalleryHorizontalEnd }] : []),
 ];
 
 function newTriggerId(): string {
