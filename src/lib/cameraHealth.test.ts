@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, DENIED_REOPEN_DELAYS_MS, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
   MUTE_REPEAT_GRACE_MS, MUTE_REPEAT_WINDOW_MS,
+  MAX_RESUMES_PER_STREAM, shouldResumePaused,
   REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STALL_REATTACH_MS, FRESH_STREAM_MS,
   type CameraHealthSample,
 } from './cameraHealth';
@@ -191,5 +192,24 @@ describe('reopenNeedsTap', () => {
     for (const f of ['NotReadableError', 'NotFoundError', 'OverconstrainedError', 'webview', 'unknown']) {
       expect(reopenNeedsTap(f, { grantedThisPage: true, tapRefused: false })).toBe(false);
     }
+  });
+});
+
+describe('shouldResumePaused', () => {
+  const paused = { visible: true, trackLive: true, sameStream: true, resumesSoFar: 0 };
+
+  it('plays again when the browser pauses a live camera in front of the guest', () => {
+    expect(shouldResumePaused(paused)).toBe(true);
+  });
+
+  it('leaves a hidden page, an ended camera and a released stream alone', () => {
+    expect(shouldResumePaused({ ...paused, visible: false })).toBe(false);
+    expect(shouldResumePaused({ ...paused, trackLive: false })).toBe(false);
+    expect(shouldResumePaused({ ...paused, sameStream: false })).toBe(false);
+  });
+
+  it('never wrestles with a browser that keeps pausing it', () => {
+    expect(shouldResumePaused({ ...paused, resumesSoFar: MAX_RESUMES_PER_STREAM - 1 })).toBe(true);
+    expect(shouldResumePaused({ ...paused, resumesSoFar: MAX_RESUMES_PER_STREAM })).toBe(false);
   });
 });

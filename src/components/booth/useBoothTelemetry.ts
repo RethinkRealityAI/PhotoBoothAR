@@ -32,6 +32,8 @@ export interface BoothTelemetryInput {
   /** CameraError kind from useCameraStream, or null. */
   errorKind: string | null;
   facingMode: string;
+  /** The separate ultra-wide back lens (.5×) is the one open or opening. */
+  wideOn: boolean;
   /** The booth is showing the live camera (not review/sending). */
   live: boolean;
   mediaMode: string;
@@ -39,9 +41,9 @@ export interface BoothTelemetryInput {
 }
 
 export function useBoothTelemetry(input: BoothTelemetryInput): void {
-  const { enabled, videoRef, stream, ready, errorKind, facingMode, live, mediaMode, looks } = input;
+  const { enabled, videoRef, stream, ready, errorKind, facingMode, wideOn, live, mediaMode, looks } = input;
   const watch = useRef(initialCameraWatch());
-  const lastFacing = useRef<string | null>(null);
+  const lastLens = useRef<string | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
   const readyRef = useRef(ready);
@@ -81,9 +83,11 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
         lens: facingOf(tr), // what really opened; `facing` is what was asked for
       };
     } catch { /* settings are best-effort */ }
-    // Expected = the first stream, or a camera flip the guest asked for.
-    const expected = lastFacing.current === null || lastFacing.current !== facingMode;
-    lastFacing.current = facingMode;
+    // Expected = the first stream, or a camera the guest asked for: a flip, or
+    // the .5× lens (its own camera on some phones, so the facing stays the same).
+    const lens = `${facingMode}${wideOn ? ':wide' : ''}`;
+    const expected = lastLens.current !== lens;
+    lastLens.current = lens;
     feedRef.current({ type: 'stream_start', expected, info });
 
     const onEnded = () => feedRef.current({ type: 'track_ended' });
@@ -98,7 +102,7 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
       tr?.removeEventListener('unmute', onUnmute);
       feedRef.current({ type: 'stream_stop' });
     };
-    // facingMode is read, not a trigger: a flip already produces a new stream.
+    // facingMode and wideOn are read, not triggers: a switch already produces a new stream.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, stream]);
 
