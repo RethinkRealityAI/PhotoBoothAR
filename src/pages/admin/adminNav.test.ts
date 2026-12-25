@@ -6,11 +6,11 @@ describe('admin rail', () => {
     const paths = ADMIN_NAV.map((n) => n.to);
     expect(new Set(paths).size).toBe(paths.length);
     expect(paths).toEqual(expect.arrayContaining([
-      '/admin', '/admin/analytics', '/admin/customers', '/admin/events', '/admin/photo-ai', '/admin/support', '/admin/payments',
+      '/admin', '/admin/analytics', '/admin/customers', '/admin/events', '/admin/photo-ai', '/admin/support', '/admin/host-emails', '/admin/payments',
       '/admin/catalog', '/admin/credits', '/admin/library', '/admin/home-assets', '/admin/landing',
       '/admin/reveals', '/admin/qr-cards', '/admin/features', '/admin/users', '/admin/audit', '/admin/admins', '/admin/connector',
     ]));
-    expect(paths).toHaveLength(19);
+    expect(paths).toHaveLength(20);
   });
 
   it('keeps every group non-empty', () => {

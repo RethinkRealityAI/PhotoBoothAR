@@ -435,6 +435,26 @@ How it works: docs/PHOTO-AI.md. Uses the existing `GEMINI_API_KEY`; optional `GE
       photos may be used by Google), and decide on the age clause in the Gemini API terms.
 - [ ] Turn it on: https://beamwall.app/admin/photo-ai (Selected events, or All events). The same page is the off switch.
 
+## 4i. Host emails and replies into support (added 2026-12-25, migration 070)
+
+Everything ships OFF. In this order:
+
+- [ ] Merge first: the emails' pictures (`public/email/journey/v1`) and the stop page are served by the site.
+- [ ] Run `supabase/migrations/070_host_journey.sql` in the SQL editor
+      (https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/sql/new). It holds REVOKEs, so paste the whole file.
+- [ ] Deploy `host-journey` (`index.ts`, `journey.ts`, `deno.json`) and `support-inbound` (`index.ts`, `inbound.ts`,
+      `deno.json`), both verify_jwt **OFF**. Probe: host-journey `{"op":"run"}` without a token answers its own 401.
+- [ ] Resend webhook for `email.received` to `https://zrtftliozslrjomxbfrr.supabase.co/functions/v1/support-inbound`;
+      its signing secret becomes `RESEND_WEBHOOK_SECRET`
+      (https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/functions/secrets). The webhook covers the whole
+      Resend account; the function ignores mail that is not for our four addresses. `RESEND_API_KEY` must be a
+      full-access key: a sending-only one cannot read the message (the function answers 502 and Resend retries).
+- [ ] Email support@beamwall.app from an outside address: a ticket appears in /admin/support. Do this BEFORE the
+      next step, because every host email says "just reply".
+- [ ] https://beamwall.app/admin/host-emails: "Send me this one", then the switch (asks for a mailing address).
+- [ ] Resend's free plan sends 100 emails a day in total, sign-up confirmations and other businesses' mail included.
+      Host emails stop at 40 a day by themselves (`dailyMax` in `platform_settings.host_journey`).
+
 ## 5. Keepsake MP4 film — HeyGen HyperFrames (Deluxe add-on)
 
 Ships **disabled** by default (`card-render` returns `render_not_configured`,

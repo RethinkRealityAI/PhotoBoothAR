@@ -98,6 +98,7 @@ const AdminCustomerDetail = lazyRoute(() => import('./pages/admin/CustomerDetail
 const AdminEvents = lazyRoute(() => import('./pages/admin/Events'));
 const AdminPhotoAi = lazyRoute(() => import('./pages/admin/PhotoAi'));
 const AdminSupport = lazyRoute(() => import('./pages/admin/Support'));
+const AdminHostEmails = lazyRoute(() => import('./pages/admin/HostEmails'));
 const AdminFeatures = lazyRoute(() => import('./pages/admin/Features'));
 const AdminLanding = lazyRoute(() => import('./pages/admin/Landing'));
 const AdminHomeAssets = lazyRoute(() => import('./pages/admin/HomeAssets'));
@@ -228,6 +229,15 @@ const CameraLab = import.meta.env.VITE_EVENT
 const AnalyticsPreview = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/dev/AnalyticsPreview'));
+/** The host emails page on sample data (/host-emails-preview), for review
+ *  without signing in, on deploy previews and localhost only. Same fold. */
+const HostEmailsPreview = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/HostEmailsPreview'));
+/** "Stop these tips" from a host email (/email-preferences?t=). Same fold. */
+const EmailPreferences = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/EmailPreferences'));
 /** Camera performance test (/camera-perf): resolution / frame-rate / exposure
  *  presets with live fps, frame pacing, stutter, lag and sharpness, for a phone
  *  test on deploy previews and localhost only. Same fold. */
@@ -543,6 +553,7 @@ export default function App() {
                 <Route path="events" element={<AdminEvents />} />
                 <Route path="photo-ai" element={<AdminPhotoAi />} />
                 <Route path="support" element={<AdminSupport />} />
+                <Route path="host-emails" element={<AdminHostEmails />} />
                 <Route path="features" element={<AdminFeatures />} />
                 <Route path="landing" element={<AdminLanding />} />
                 <Route path="home-assets" element={<AdminHomeAssets />} />
@@ -588,6 +599,8 @@ export default function App() {
               <Route path="/wanderwall" element={<Wanderwall />} />
               <Route path="/wanderwall/:slug" element={<Wanderwall />} />
               <Route path="/analytics-preview/:section?" element={<AnalyticsPreview />} />
+              <Route path="/host-emails-preview" element={<HostEmailsPreview />} />
+              <Route path="/email-preferences" element={<EmailPreferences />} />
               <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="/camera-perf" element={<CameraPerf />} />
               <Route path="*" element={<NotFound />} />

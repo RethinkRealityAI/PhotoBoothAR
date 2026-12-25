@@ -42,7 +42,7 @@ const PRIVACY: Section[] = [
   {
     heading: 'What we collect',
     body: [
-      'Host accounts: your name, email address, and the password or Google sign-in you use to log in, plus the events, settings and designs you create.',
+      'Host accounts: your name, email address, and the password or Google sign-in you use to log in, plus the events, settings and designs you create. We may email hosts tips about setting up and running their events; every one has a link that stops them.',
       'Event content: when a guest captures a photo or video, records a guestbook message, or signs a card, that content — and any caption or name they add — is stored so it can appear on the event wall and in the host’s gallery.',
       'Guest keepsake email: a guest can choose to leave an email address at a booth so the host can send them their photos afterwards. It is always optional — booths work exactly the same without it — and it is used for one email per event, linking that event’s photos. Every one of those emails carries an unsubscribe link, and we don’t use the address for marketing.',
       'Payments: if you purchase a plan or credits, payment is handled by Stripe. We receive confirmation and billing metadata (amount, plan, status) but never your full card number.',
