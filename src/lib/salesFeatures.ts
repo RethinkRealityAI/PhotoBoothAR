@@ -403,6 +403,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-11-27',
       },
       {
+        id: 'me-event-photos',
+        title: 'One link, everyone’s photos',
+        line: 'Send friends the My photos link after the party and they see the night’s photos, even if they never used the booth.',
+        detail: 'Guests who took photos on their own phone still see theirs first. Everyone else gets the newest ones and a button to the full wall.',
+        icon: 'smartphone',
+        added: '2026-12-25',
+      },
+      {
         id: 'tags-search',
         title: 'Tag friends, search the wall',
         line: 'Guests tag who is in a photo and add hashtags like #afterparty, then search the wall to find every photo of a friend.',
