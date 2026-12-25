@@ -944,7 +944,7 @@ export default function Settings() {
             </h2>
             <p className="font-sans text-[11px] text-champagne/40 mb-4">
               Controls the public <span className="font-mono text-gold-300/80 text-[11px]">{basePath}/upload</span> page.
-              Set a passcode to open uploads to guests with the code; close them to keep the doors shut.
+              New events start open to everyone with the link. Set a passcode to limit it, or close uploads.
             </p>
             {!uploadCfgLoaded ? (
               <div className="h-14 glass rounded-xl animate-pulse" />

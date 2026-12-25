@@ -352,7 +352,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'upload',
         title: 'Upload from the camera roll',
         line: 'Guests post photos they already took, in any of the event’s Frames, magazine covers included, cropped to fit with a pinch.',
-        detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Hosts open uploads to all or set a passcode.',
+        detail: 'Photos keep their natural shape, never stretched: drag, pinch, or show the whole photo. Open on every new event; hosts can set a passcode or close it.',
         icon: 'album',
         added: '2026-12-08',
       },
@@ -670,7 +670,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-24';
+export const HUB_UPDATED = '2026-12-25';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

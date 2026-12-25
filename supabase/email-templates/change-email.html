@@ -1,56 +1,33 @@
-<!-- Beamwall auth email — generated, keep in sync across the six templates.
-     Paste into Supabase Dashboard -> Authentication -> Emails (see docs/DEPLOYMENT-CHECKLIST.md §1b). -->
+<!-- Beamwall sign-in email. Written by scripts/build-auth-emails.mjs: change it there, not here. -->
 <html>
-<body style="margin:0;padding:0;background-color:#05060B;">
-  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Confirm your new Beamwall email address.&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#05060B" style="background-color:#05060B;">
+<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"></head>
+<body style="margin:0;padding:0;background-color:#262566;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Confirm your new Beamwall email address.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#262566" style="background-color:#262566;">
     <tr>
-      <td align="center" style="padding:40px 16px 48px;">
-        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:560px;max-width:100%;">
-
-          <!-- Wordmark -->
+      <td align="center" style="padding:36px 16px 44px;">
+        <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;">
           <tr>
-            <td align="center" style="padding:0 0 24px;">
-              <span style="font-family:'Cormorant Garamond', Georgia, 'Times New Roman', serif;font-size:30px;font-weight:600;letter-spacing:1px;color:#A9C4FF;">Beam<span style="color:#EEF3FF;">wall</span></span>
+            <td align="center" style="padding:0 0 22px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:22px;font-weight:700;color:#FFFFFF;">Beamwall</td>
+          </tr>
+          <tr>
+            <td bgcolor="#312F7E" style="background-color:#312F7E;border:1px solid #4E4CA0;border-radius:28px;padding:32px 28px 34px;">
+              <p style="margin:0;text-align:center;"><img src="https://beamwall.app/email/v1/beamy-hello.png" width="112" height="100" alt="" style="display:inline-block;border:0;width:112px;height:100px;"></p>
+              <h1 style="margin:16px 0 0;text-align:center;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:26px;line-height:1.25;font-weight:700;color:#FFFFFF;">Confirm your new email</h1>
+              <p style="margin:14px 0 0;text-align:center;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:16px;line-height:1.6;color:#D4D6FF;">You asked to change your Beamwall sign-in email from <strong style="color:#FFFFFF;font-weight:600;">{{ .Email }}</strong> to <strong style="color:#FFFFFF;font-weight:600;">{{ .NewEmail }}</strong>. Confirm to make the switch.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto 0;">
+                <tr>
+                  <td align="center" bgcolor="#FFFFFF" style="background-color:#FFFFFF;border-radius:999px;">
+                    <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:16px 34px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:16px;font-weight:600;line-height:20px;color:#262566;text-decoration:none;border-radius:999px;">Confirm new email</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:28px 0 0;text-align:center;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13px;line-height:1.6;color:#D4D6FF;">Button not working? Copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#FFFFFF;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
             </td>
           </tr>
-
-          <!-- Card -->
           <tr>
-            <td bgcolor="#0A0C15" style="background-color:#0A0C15;border:1px solid #1B2030;border-radius:24px;padding:40px 36px 36px;">
-              <!-- beam accent line -->
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 26px;"><tr>
-                <td width="56" height="3" bgcolor="#5B8CFF" style="background:#5B8CFF;background-image:linear-gradient(90deg,#7C6CF7,#A9C4FF);border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
-              </tr></table>
-              <p style="margin:0;text-align:center;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#5B8CFF;">Account update</p>
-              <h1 style="margin:14px 0 0;text-align:center;font-family:'Cormorant Garamond', Georgia, 'Times New Roman', serif;font-size:30px;line-height:1.25;font-weight:600;color:#EEF3FF;">Confirm your new email</h1>
-              
-<p style="margin:18px 0 0;text-align:center;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:14px;line-height:1.75;color:#A9B4CC;">You asked to change your Beamwall sign-in email from
-         <span style="color:#EEF3FF;">{{ .Email }}</span> to
-         <span style="color:#EEF3FF;">{{ .NewEmail }}</span>. Confirm to make the switch.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto 0;">
-  <tr>
-    <td align="center" bgcolor="#5B8CFF" style="border-radius:999px;background:#5B8CFF;background-image:linear-gradient(120deg,#7C6CF7,#5B8CFF 45%,#A9C4FF 60%,#5B8CFF 75%,#7C6CF7);box-shadow:0 0 32px rgba(91,140,255,0.35);">
-      <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 36px;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#ffffff;text-decoration:none;border-radius:999px;">Confirm new email</a>
-    </td>
-  </tr>
-</table>
-<p style="margin:26px 0 0;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:11px;line-height:1.7;color:#7C87A3;">
-  If the button doesn&rsquo;t work, copy and paste this link into your browser:<br>
-  <a href="{{ .ConfirmationURL }}" style="color:#5B8CFF;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a>
-</p>
-            </td>
+            <td align="center" style="padding:22px 20px 0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13px;line-height:1.6;color:#D4D6FF;">Did not ask for this? Do not confirm. Your current email stays in place, and it is worth changing your password.<br><br><a href="https://beamwall.app" style="color:#D4D6FF;text-decoration:none;">beamwall.app</a></td>
           </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td align="center" style="padding:26px 24px 0;">
-              <p style="margin:0;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:11px;line-height:1.8;color:#7C87A3;">Didn&rsquo;t request this change? Don&rsquo;t confirm &mdash; your current email stays active.
-               Consider resetting your password if this wasn&rsquo;t you.</p>
-              <p style="margin:10px 0 0;font-family:'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#525C74;">Beamwall &middot; The immersive virtual photobooth</p>
-            </td>
-          </tr>
-
         </table>
       </td>
     </tr>

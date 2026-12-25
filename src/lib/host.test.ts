@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  createEvent,
   eventDetailsPatches,
   fetchMyOrg,
   fetchMyOrgResult,
@@ -16,7 +17,9 @@ import {
 // as eventDesigner.test.ts). Only the org_members select→eq→order chain used
 // by fetchMyOrgResult, the events update→eq→select chain used by the lifecycle
 // writers, plus the auth.getSession the org query is scoped with, are stubbed.
-const { order, maybeSingle, getSession, update, updateSelect, generateEventCopy } = vi.hoisted(() => ({
+const { order, maybeSingle, getSession, update, updateSelect, generateEventCopy, upsert, invoke } = vi.hoisted(() => ({
+  upsert: vi.fn(),
+  invoke: vi.fn(),
   order: vi.fn(),
   maybeSingle: vi.fn(),
   getSession: vi.fn(),
@@ -32,9 +35,10 @@ vi.mock('./supabase', () => ({
         update(patch);
         return { eq: () => ({ select: updateSelect }) };
       },
+      upsert,
     }),
     auth: { getSession },
-    functions: { invoke: vi.fn() },
+    functions: { invoke },
   },
 }));
 
@@ -342,5 +346,36 @@ describe('eventDetailsPatches — one name, every store', () => {
     expect(eventDetailsPatches({ copy: { venue: 'X' } }, null, { name: 'N', venue: '  ' }).configPatch.copy).toEqual({ eventName: 'N', fullName: 'N' });
     expect(eventDetailsPatches({ copy: { venue: 'X' } }, null, { name: 'N' }).configPatch.copy).toEqual({ eventName: 'N', fullName: 'N', venue: 'X' });
     expect((eventDetailsPatches(null, null, { name: 'N', venue: 'v'.repeat(200) }).configPatch.copy as { venue: string }).venue).toHaveLength(120);
+  });
+});
+
+describe('createEvent', () => {
+  const EVENT = { id: 'ev-1', slug: 'ada-30', name: 'Ada 30', status: 'draft', event_type: 'party' };
+  beforeEach(() => {
+    invoke.mockReset();
+    upsert.mockReset();
+    invoke.mockResolvedValue({ data: { event: EVENT, orgId: 'org-1' }, error: null });
+    upsert.mockResolvedValue({ error: null });
+  });
+
+  it('opens uploads on the new event, so its Upload button is never a dead end', async () => {
+    expect((await createEvent({ eventName: 'Ada 30', slug: 'ada-30' })).event).toEqual(EVENT);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(upsert.mock.calls[0][0]).toMatchObject({ event_id: 'ada-30', key: 'upload', value: { passcodeHash: null, open: true } });
+  });
+
+  it('still reports the event as created when the upload setting cannot be saved', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    upsert.mockResolvedValueOnce({ error: { message: 'refused' } });
+    expect((await createEvent({ eventName: 'Ada 30', slug: 'ada-30' })).error).toBeNull();
+    upsert.mockRejectedValueOnce(new Error('offline'));
+    expect((await createEvent({ eventName: 'Ada 30', slug: 'ada-30' })).error).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it('writes no setting when creation was refused', async () => {
+    invoke.mockResolvedValue({ data: null, error: new Error('down') });
+    expect((await createEvent({ eventName: 'Ada 30', slug: 'ada-30' })).event).toBeNull();
+    expect(upsert).not.toHaveBeenCalled();
   });
 });
