@@ -867,3 +867,62 @@ describe('#176: 8th Wall files are judged by progress, not by a clock', () => {
     expect(m.getActiveFaceEngineInfo().reason).toContain('timed out after 12s');
   });
 });
+
+describe('hybrid on a first visit: 8th Wall downloads first, MediaPipe after it', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  async function slowHybrid(ua: string) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    stubPhone(ua);
+    h.state.dl = { calls: 0, pct: () => {}, resolve: () => {}, reject: () => {} };
+    m.setFaceTrackingMode('hybrid');
+    void m.initFaceEngine().catch(() => {});
+    await until(() => h.state.dl!.calls === 1);
+    await flush();
+    return h.state.dl;
+  }
+
+  it('a 34 s download: MediaPipe waits, nothing is reported as timed out, then both engines run', async () => {
+    const dl = await slowHybrid(UA_IOS_SAFARI);
+    await vi.advanceTimersByTimeAsync(34_000);
+    expect(h.state.mpInits).toBe(0);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ ready: false, failed: false, error: null });
+    dl.resolve();
+    await until(() => m.getActiveFaceEngineInfo().active === 'hybrid' && h.state.mpReady);
+    expect(h.state.mpInits).toBe(1);
+    expect(m.getActiveFaceEngineInfo()).toMatchObject({ fellBack: false, error: null });
+    expect(h.state.reports).toEqual([]);
+  });
+
+  it('MediaPipe gets its full 15 s once the files are here', async () => {
+    h.state.mpInit = 'manual';
+    const dl = await slowHybrid(UA_IOS_SAFARI);
+    await vi.advanceTimersByTimeAsync(34_000);
+    dl.resolve();
+    await until(() => h.state.mpInits === 1);
+    await vi.advanceTimersByTimeAsync(m.MP_INIT_TIMEOUT_MS - 100);
+    expect(m.getActiveFaceEngineInfo().error).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    await until(() => m.getActiveFaceEngineInfo().error !== null);
+    expect(m.getActiveFaceEngineInfo().error).toContain('timed out after 15s');
+  });
+
+  it('a download that dies hands over to MediaPipe', async () => {
+    const dl = await slowHybrid(UA_IOS_SAFARI);
+    dl.reject(new Error('8th Wall download stalled at 20% (nothing for 10s)'));
+    await until(() => m.getActiveFaceEngineInfo().active === 'mediapipe' && m.getActiveFaceEngineInfo().fellBack);
+    expect(h.state.mpInits).toBe(1);
+  });
+
+  it('a switch to a MediaPipe Look mid-download does not wait', async () => {
+    await slowHybrid(UA_IOS_SAFARI);
+    m.setFaceTrackingMode('mediapipe');
+    await until(() => m.getActiveFaceEngineInfo().active === 'mediapipe');
+    expect(h.state.mpInits).toBe(1);
+  });
+
+  it('Chrome Android, where 8th Wall usually fails, still starts MediaPipe at once', async () => {
+    await slowHybrid(UA_CHROME_ANDROID);
+    await until(() => h.state.mpInits === 1);
+  });
+});

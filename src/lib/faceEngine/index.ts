@@ -45,7 +45,7 @@ import { readMaxFacesOverride, resolveMaxFaces } from './multiFace';
 import { createFrameLockGuard, frameLockShouldUseLive, resetFrameLockGuard } from './frameLockGuard';
 import { HeadMotion } from './headMotion';
 import {
-  backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
+  BACKUP_START_BY_UA, backupPlanFor, browserBackupDeps, mpInitBudgetMs, runBackupPrefetch, uaClassOf, type BackupStart, type UaClass,
 } from './backupPrefetch';
 import { browserGlEnv, decideXr8Gl, decideXr8Page, probeXr8Gl, readXr8Page, type Xr8Verdict } from './xr8Preflight';
 import { browserDownloadDeps, downloadXr8 } from './xr8Download';
@@ -492,6 +492,7 @@ function downloadXr8Files(): Promise<unknown> | null {
       downloading = false;
       if (!info.ready && !deadlineHit) armDeadline(TRACKER_INIT_DEADLINE_MS); // what follows gets its own full time
       emit();
+      if (wanted) scheduleEnsure(); // hybrid's MediaPipe waited for the link (mediapipeWaitsForXr8Files)
     });
 }
 
@@ -581,6 +582,18 @@ function safeDispose(e: FaceEngine | null): void {
   try { e.dispose(); } catch { /* dispose must not break a mode switch */ }
 }
 
+/**
+ * Hybrid needs both engines. On a first visit their downloads (~6.5 MB and
+ * ~6.7 MB) used to share the link, which held back the tracker the guest is
+ * waiting for and ran MediaPipe's 15 s out while its bytes were still coming.
+ * So 8th Wall's files go first and MediaPipe's own clock starts after them;
+ * with files already on the device the wait is nothing. Not where 8th Wall
+ * usually fails (the 'standby' browsers): there MediaPipe is the likely engine.
+ */
+function mediapipeWaitsForXr8Files(eff: FaceTrackingMode): boolean {
+  return eff === 'hybrid' && downloading && BACKUP_START_BY_UA[uaClass()].kind !== 'standby';
+}
+
 /** Start what the effective mode needs; stop 8th Wall when it no longer does. */
 function ensureEngines(): void {
   const eff = effectiveMode();
@@ -591,7 +604,8 @@ function ensureEngines(): void {
   }
   if (modeNeedsXr8(eff)) startXr8();
   // Recomputed: a preflight refusal inside startXr8 has just made it MediaPipe.
-  if (modeNeedsMediapipe(effectiveMode())) startMp();
+  const running = effectiveMode();
+  if (modeNeedsMediapipe(running) && !mediapipeWaitsForXr8Files(running)) startMp();
 }
 
 /**
