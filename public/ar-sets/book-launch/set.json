@@ -1,0 +1,31 @@
+{
+  "width": 2.1,
+  "text": {
+    "name": "OLLACHI",
+    "edition": "THE *40TH BIRTHDAY* EDITION",
+    "bookTitle": "i just / think / it’s / funny / how…",
+    "bookHot": "funny",
+    "bookBlurb": "Observations on / *People, culture,* / *power*, and the / things we pretend / not to see",
+    "author": "Ollachi Ikenze Holman",
+    "floor1": "Go Home &",
+    "floor2": "Eat Your Beans",
+    "quote1": "You Know / What / You Did",
+    "quote2": "Mind Your / Own / Business",
+    "ring": "The Book Launch"
+  },
+  "pieces": [
+    {"type": "bookStage", "at": [0, 0, 0], "in": "rise", "delay": 0, "dur": 0.8, "front": false, "params": {"r": 0.88, "h": 0.07, "ring": "{ring}"}},
+    {"type": "bookStage", "at": [-0.6, 0, -0.66], "in": "rise", "delay": 0.2, "dur": 0.8, "front": false, "params": {"r": 0.5, "h": 0.17}},
+    {"type": "bookStage", "at": [0.7, 0, -0.6], "in": "rise", "delay": 0.35, "dur": 0.8, "front": false, "params": {"r": 0.36, "h": 0.26}},
+    {"type": "spots", "at": [0, 0, -0.95], "in": "none", "delay": 0.7, "dur": 0.6, "front": false, "params": {"count": 2, "spread": 0.8, "length": 4, "color": "#FF2E9A", "color2": "#F2C46D", "lean": 17, "power": 0.75}},
+    {"type": "book", "at": [-0.58, 0.172, -0.62], "turn": 26, "in": "rise", "delay": 0.5, "dur": 1.1, "front": false, "params": {"height": 1.36, "first": 1.0, "every": 16, "yaw": 32, "quotes": ["Mind Your Own Business", "You Know What You Did", "Go Home & Eat Your Beans"]}},
+    {"type": "bookSparks", "at": [-0.6, 0.16, -0.5], "in": "none", "delay": 1.8, "dur": 1.5, "front": false, "params": {"count": 130, "height": 1.35}},
+    {"type": "bookQuote", "at": [0.6, 1.62, -0.45], "turn": -8, "in": "none", "delay": 2.3, "dur": 1.6, "idle": "float", "front": false, "params": {"lines": ["{quote1}"], "width": 0.6, "roll": 4, "from": [-1.2, -0.8, 0]}},
+    {"type": "bookQuote", "at": [0.68, 1.0, -0.42], "turn": -10, "in": "none", "delay": 2.8, "dur": 1.6, "idle": "float", "front": false, "params": {"lines": ["{quote2}"], "width": 0.58, "roll": -3, "from": [-1.25, -0.2, 0]}},
+    {"type": "bookPile", "at": [0.7, 0.262, -0.6], "turn": -6, "in": "rise", "delay": 0.8, "dur": 0.9, "front": false, "params": {"count": 4, "length": 0.5}},
+    {"type": "masthead", "at": [0, 2.26, -0.5], "in": "none", "delay": 1.4, "dur": 2.4, "front": false, "params": {"height": 0.36, "maxWidth": 1.78}},
+    {"type": "floorLine", "at": [0, 0.073, 0.36], "in": "none", "delay": 3.0, "dur": 1.4, "front": false, "params": {"lines": ["{floor1}", "{floor2}"], "width": 1.06, "color": "#FF1493", "plate": 0, "stretch": 1.7}},
+    {"type": "foilBurst", "at": [-0.55, 1.1, -0.45], "in": "none", "delay": 3.9, "dur": 0.9, "front": false, "params": {"power": 1.1, "colors": ["#F2C46D", "#FF2E9A", "#ffe2a6"]}},
+    {"type": "foilBurst", "at": [0.5, 0.9, -0.45], "in": "none", "delay": 4.15, "dur": 0.85, "front": false, "params": {"power": 1.2, "colors": ["#FF2E9A", "#F2C46D", "#FF1493", "#ffe2a6"]}}
+  ]
+}
