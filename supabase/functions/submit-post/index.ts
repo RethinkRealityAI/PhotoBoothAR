@@ -87,7 +87,7 @@ const EVENT_DAILY_MAX = 2000;
 /** Events with NO upload rate limits at all (the three backstops above are
  *  skipped). Owner-approved, one slug at a time. It lives here and not in
  *  events.config because a host can write their own config. */
-const UNMETERED_EVENTS = new Set(['solstice-voyage']); // Dapo, 2026-12-24
+const UNMETERED_EVENTS = new Set(['solstice-voyage', 'brendan-39']); // Dapo, 2026-12-24 and 2026-12-27
 /** Self-deletes per (event, session) per hour. A guest clearing out a night's
  *  worth of shots stays well inside it; a loop does not. */
 const DELETE_QUOTA_MAX = 30;

@@ -437,6 +437,15 @@ describe('normalizeFacePaint (untrusted jsonb)', () => {
     expect(n.logo).toEqual({ url: 'https://cdn/x.png', placement: 'leftCheek', size: 1.6 });
   });
 
+  it('keeps the tattoo flag only when it is exactly true, and repaints on it', () => {
+    const logo = { url: 'https://cdn/x.png', placement: 'leftCheek', size: 1.6 };
+    const plain = normalizeFacePaint({ design: 'none', colors: [], logo: { ...logo, tattoo: 'yes' } })!;
+    const ink = normalizeFacePaint({ design: 'none', colors: [], logo: { ...logo, tattoo: true } })!;
+    expect(plain.logo).toEqual(logo);
+    expect(ink.logo).toEqual({ ...logo, tattoo: true });
+    expect(facePaintKey(ink)).not.toBe(facePaintKey(plain));
+  });
+
   it('refuses unsafe logo urls and empty looks', () => {
     for (const url of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'blob:https://x/1', 'http://x/a.png', '/rel.png', 42]) {
       expect(isSafeLogoUrl(url)).toBe(false);

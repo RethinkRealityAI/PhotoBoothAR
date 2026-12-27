@@ -463,6 +463,48 @@ export const THEME_PACKS: readonly ThemePack[] = [
     swatches: ['#15102A', '#433870', '#9C84E6', '#B9A6F0', '#F1CF77'],
     textFields: ['#493D76', '#5D4A85', '#6E5794'],
   },
+  /* The Southern Cross over a calm sea, seen from a captain's bridge (first
+     worn by Captain Brendan's 39th): a lit cruise ship, a brass wheel, gold
+     stars. textFields are sampled from the painting's upper sky. */
+  {
+    id: 'southern-cross',
+    name: 'Southern Cross',
+    blurb: 'A clear night at sea under the Southern Cross: a lit cruise ship, a brass captain’s wheel and gold stars on deep navy.',
+    tone: 'dark',
+    colors: {
+      accent: '#E9C77B', // gold foil
+      accent2: '#F7E3AE', // champagne
+      accent3: '#4FD1C5', // tropical turquoise
+      brandBg: '#071429', // night sea
+      brandSurface: '#10284A', // deep navy
+      brandFg: '#FBF3E0', // sailcloth cream
+      brandMuted: '#D9D2C0', // sea mist
+    },
+    chrome: {
+      glass: 'rgba(11, 23, 48, 0.55)',
+      glassStrong: 'rgba(8, 17, 38, 0.82)',
+      hair: 'rgba(233, 199, 123, 0.28)',
+      rim: 'rgba(255, 243, 214, 0.45)',
+      shadow: 'rgba(3, 8, 20, 0.55)',
+      scrim: 'rgba(7, 14, 32, 0.6)',
+      ctaBg: 'linear-gradient(135deg, #FFF3C9 0%, #F1D389 36%, #D3A552 68%, #F6E2A8 100%)',
+      ctaSolid: '#D3A552',
+      ctaInk: '#1B1405',
+      ctaGlow: 'rgba(233, 199, 123, 0.55)',
+      shutterCore: 'radial-gradient(circle at 34% 28%, #FFF6DC 0%, #E9C77B 40%, #B5843A 72%, #4E3610 100%)',
+      screen: 'radial-gradient(circle at 50% 34%, rgba(79, 209, 197, 0.24), transparent 62%), linear-gradient(180deg, #1A2F57 0%, #070F22 100%)',
+    },
+    fonts: {
+      display: '"Bodoni Moda", "Cormorant Garamond", Georgia, serif',
+      displayWeight: 500,
+      displayTracking: '0.03em',
+      accent: '"Cormorant Garamond", "Instrument Serif", Georgia, serif',
+      href: '/fonts/theme-packs.css',
+    },
+    backdrop: 'southern-cross',
+    swatches: ['#071429', '#1B4B6B', '#4FD1C5', '#E9C77B', '#FBF3E0'],
+    textFields: ['#202736', '#454D64', '#555F71'],
+  },
 ];
 
 export function themePackById(id: unknown): ThemePack | undefined {
