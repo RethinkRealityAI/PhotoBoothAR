@@ -130,6 +130,11 @@ describe('buildFeed', () => {
     expect(stops[0].events).toBe(1);
     expect(f.stats.places).toBe(2);
   });
+  it('counts a port as visited by its city name, however far out the ship docks', () => {
+    const route = normalizeRoute([{ name: 'Bangkok', country: 'Thailand', cc: 'TH', lat: 13.08, lng: 100.91 }]);
+    const f = buildFeed([pin('z', 13.75, 100.5, '', 'Bangkok', 'TH')], [post('z', '2026-12-25T12:00:00Z')], { route });
+    expect(f.places).toHaveLength(1);
+  });
   it('is empty, not broken, with no pins', () => {
     expect(buildFeed([], [])).toEqual({ places: [], journey: [], countries: [], stats: { places: 0, countries: 0, media: 0, km: 0 } });
   });

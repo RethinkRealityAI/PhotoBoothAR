@@ -8,12 +8,6 @@
   .ww .ww-brand { gap: 7px; font-size: 15px; }
   .ww .ww-brand small { letter-spacing: 0.03em; }
 }
-/* with a story, a phone's two spare buttons are the story and the photos: the
-   replay moves into Places (the postcard already lives there) */
-@media (max-width: 559px) { .ww .ww-actions.has-story .ww-replay { display: none; } }
-@media (max-width: 899px) { .ww .ww-actions.has-story .ww-hero-extra { display: none; } }
-.ww .ww-replay-row { width: 100%; margin-top: 10px; }
-
 /* ── search ── */
 .ww .ww-sheet.is-search { height: 88dvh; }
 .ww .ww-sheet-head h2:focus-visible { outline: 0; }
@@ -172,22 +166,6 @@
 .ww-writing-pic.is-2 { left: 4px; bottom: 112px; rotate: 8deg; animation-delay: 1.5s; }
 @keyframes ww-writing-in { from { opacity: 0; transform: translateY(-40px) scale(1.15); } }
 .ww .ww-writing-line { min-height: 1.4em; font-family: 'Caveat', cursive; font-weight: 600; font-size: 27px; line-height: 1.2; text-align: center; animation: ww-story-up 0.5s var(--ww-ease) both; }
-
-/* the way in from the Places sheet */
-.ww-story-entry { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 84px; margin-bottom: 18px; padding: 10px 16px 10px 14px; border: 0; border-radius: 22px; text-align: left; background-color: rgba(255, 255, 255, 0.16); box-shadow: var(--ww-edge-hi), 0 18px 34px -24px var(--ww-shadow); transition: background-color 0.2s, transform 0.18s var(--ww-ease); }
-.ww-story-entry:hover { background-color: rgba(255, 255, 255, 0.22); }
-.ww-story-entry:active { transform: scale(0.98); }
-.ww-story-entry > span:nth-child(2) { flex: 1; min-width: 0; }
-.ww-story-entry b { display: block; font-size: 19px; font-weight: 750; letter-spacing: -0.02em; }
-.ww-story-entry small { display: block; font-size: 13px; line-height: 1.35; color: var(--ww-fg2); }
-.ww-story-entry > svg { flex: none; color: var(--ww-muted); }
-.ww-story-fan { position: relative; flex: none; width: 74px; height: 64px; }
-.ww-story-fan > span { position: absolute; left: 14px; top: 2px; width: 45px; height: 60px; border-radius: 9px; overflow: hidden; background: rgba(26, 23, 64, 0.5); box-shadow: 0 0 0 2px #fff, 0 8px 16px -8px rgba(8, 6, 40, 0.9); }
-.ww-story-fan > span:nth-child(1) { rotate: -13deg; left: 2px; }
-.ww-story-fan > span:nth-child(2) { rotate: 11deg; left: 27px; }
-.ww-story-fan > span:nth-child(3) { rotate: -1deg; }
-.ww-story-fan :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.ww-story-fan .ww-play { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   /* the words and photos still arrive, without travelling */

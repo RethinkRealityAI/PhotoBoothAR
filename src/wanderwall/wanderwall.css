@@ -232,19 +232,8 @@
 /* the second half of the name glows like frosted lavender (no gradient text) */
 .ww-title .ww-grad { color: var(--ww-peri); text-shadow: 0 0 34px rgba(212, 214, 255, 0.55), 0 6px 40px rgba(34, 30, 120, 0.55); }
 .ww-sub { margin-top: 8px; font-size: clamp(14px, 1.6vw, 17px); color: var(--ww-fg2); text-shadow: 0 2px 14px rgba(34, 30, 120, 0.7); }
-.ww-stats { display: inline-flex; gap: 6px; margin-top: 12px; }
-.ww-stats > div {
-  min-width: 68px; padding: 7px 10px 6px; border-radius: 16px; text-align: center;
-  background-color: var(--ww-veil);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--ww-edge), inset 0 0 0 100vmax rgba(255, 255, 255, 0.07), 0 18px 36px -22px var(--ww-shadow);
-}
-.ww-stats dt { font-size: 10px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ww-muted); }
-.ww-stats dd { font-size: 19px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .ww-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
 
-/* a phone keeps two buttons here; the postcard is in the Places list too */
-@media (max-width: 559px) { .ww-hero-extra { display: none; } }
 @media (min-width: 900px) and (min-aspect-ratio: 11/10) {
   .ww-hero { right: auto; max-width: 520px; text-align: left; top: calc(var(--ww-top) + 28px); }
   .ww-actions { justify-content: flex-start; }
@@ -254,11 +243,9 @@
 @media (min-width: 600px) and (max-width: 899px) and (min-aspect-ratio: 11/10), (max-height: 520px) and (min-aspect-ratio: 11/10) {
   .ww-hero { right: auto; max-width: 340px; text-align: left; top: var(--ww-top); }
   .ww-hero .ww-actions { justify-content: flex-start; }
-  .ww-hero-extra { display: none; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 11/10) {
   .ww-title { font-size: 40px; margin-top: 6px; }
-  .ww-stats { display: none; }
 }
 
 /* ── bottom dock (phones): the main action, thumb height ── */
@@ -271,29 +258,6 @@
 .ww.has-card .ww-dock, .ww.has-sheet .ww-dock { opacity: 0; transform: translateY(20px); pointer-events: none; }
 .ww.has-card .ww-dock > *, .ww.has-sheet .ww-dock > * { pointer-events: none; }
 .ww-snap { min-height: 56px; padding: 0 28px; font-size: 16px; }
-
-/* route strip: the trip's stops, in order */
-.ww-route {
-  display: flex; gap: 6px; max-width: min(100vw, 1180px); padding: 4px var(--ww-gutter);
-  overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
-}
-.ww-route::-webkit-scrollbar { display: none; }
-.ww-route { list-style: none; margin: 0; }
-.ww-route > li { flex: none; }
-.ww-stop {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 999px; border: 0;
-  font-size: 13px; font-weight: 600; color: var(--ww-fg2); scroll-snap-align: center; white-space: nowrap;
-  background-color: rgba(34, 31, 110, 0.34);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 1px 1px 0 rgba(255, 255, 255, 0.28);
-  transition: background-color 0.2s, box-shadow 0.2s, transform 0.18s var(--ww-ease);
-}
-.ww-stop:hover { background-color: rgba(34, 31, 110, 0.48); }
-.ww-stop:active { transform: scale(0.96); }
-.ww-stop i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 10px; font-weight: 700; background: rgba(255, 255, 255, 0.16); color: #fff; }
-/* a stop with photos: clear glass and a glimmering rim */
-.ww-stop.is-lit { color: #fff; background-color: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.9), 0 0 20px -6px rgba(255, 255, 255, 0.65); }
-.ww-stop.is-lit i { background: var(--ww-gold); color: #2a1c00; }
 
 /* ── place card ── */
 .ww-card {
@@ -315,11 +279,10 @@
 .ww-card-where h2 { font-size: 22px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ww-card-where p { font-size: 13px; color: var(--ww-muted); }
 .ww-card-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 18px 12px; overscroll-behavior: contain; }
-.ww-tag { display: inline-flex; padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 650; color: #fff; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
 .ww-landmark { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
 .ww-meta { margin-top: 2px; font-size: 13px; color: var(--ww-muted); }
 .ww-caption { margin-top: 8px; font-size: 15px; color: var(--ww-fg2); }
-.ww-blurb { margin-top: 8px; padding-left: 10px; font-size: 13px; line-height: 1.45; color: var(--ww-fg2); border-left: 2px solid rgba(255, 255, 255, 0.45); }
+.ww-blurb { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 8px; padding-left: 10px; font-size: 13px; line-height: 1.45; color: var(--ww-fg2); border-left: 2px solid rgba(255, 255, 255, 0.45); }
 .ww-strip { display: flex; gap: 8px; margin: 12px -18px 0; padding: 4px 18px 6px; overflow-x: auto; scrollbar-width: none; }
 .ww-strip::-webkit-scrollbar { display: none; }
 .ww-thumb {
@@ -329,9 +292,9 @@
 .ww-thumb img, .ww-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ww-thumb.is-on { opacity: 1; transform: translateY(-2px); box-shadow: 0 0 0 2px #fff, 0 0 18px -2px rgba(255, 255, 255, 0.6); }
 .ww-thumb .ww-play { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(26, 23, 64, 0.7); }
-.ww-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ww-card-actions { display: flex; gap: 8px; padding: 4px 18px 14px; }
 .ww-card-actions .ww-btn { flex: 1; }
-.ww-card-snap { width: 100%; margin-top: 8px; min-height: 46px; font-size: 14px; }
+.ww:not(.has-card) .ww-icon-snap { display: none; }
 .ww-icon-snap, .ww-icon-snap:hover { color: var(--ww-ink); background-color: rgba(255, 255, 255, 0.86); }
 .ww-card-nav { display: flex; border-top: 1px solid var(--ww-line); }
 .ww-card-nav button { flex: 1; min-width: 0; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 0; background: none; font-size: 13px; color: var(--ww-fg2); }
@@ -450,9 +413,6 @@
 .ww-note { font-size: 13px; color: var(--ww-muted); }
 .ww-err { margin-top: 10px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: #fff; background: rgba(190, 40, 80, 0.42); box-shadow: inset 0 0 0 1px rgba(255, 190, 205, 0.5); }
 
-.ww-list li + li { margin-top: 8px; }
-.ww-list .ww-place img { flex: none; width: 44px; height: 58px; border-radius: 11px; object-fit: cover; background: rgba(26, 23, 64, 0.35); }
-
 /* ── passport: one stamp per country ── */
 .ww-passport { display: flex; gap: 10px; margin: 0 -20px 6px; padding: 6px 20px 10px; overflow-x: auto; scrollbar-width: none; }
 .ww-passport::-webkit-scrollbar { display: none; }
@@ -570,7 +530,6 @@
 .ww-gal-tile img, .ww-gal-tile video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .ww-gal-tile .ww-play { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(26, 23, 64, 0.72); }
 .ww-gal-mine { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--ww-ink); background: #fff; }
-.ww-sights { margin-top: 12px; }
 .ww-chip small { opacity: 0.7; font-weight: 600; }
 
 .ww-credits { position: absolute; z-index: 5; right: var(--ww-gutter); bottom: calc(6px + var(--ww-safe-b)); font-size: 10px; color: rgba(255, 255, 255, 0.6); pointer-events: auto; }
