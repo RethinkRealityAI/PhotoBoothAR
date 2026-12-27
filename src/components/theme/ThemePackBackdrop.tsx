@@ -18,6 +18,7 @@ export const PAINTED_SCENES: Record<string, PaintedScene> = {
   'christmas-village': { dir: 'christmas-village', particles: 'snow', colors: ['#FFFFFF', '#F4F1E6', '#E3EEF0'] },
   'riviera-christmas': { dir: 'riviera-christmas', particles: 'petals', colors: ['#F6A889', '#F4B8C4', '#FFF1DC', '#F6D98B'] },
   'voyage-horizon': { dir: 'voyage-horizon', particles: 'sparkle', colors: ['#F6B45C', '#F08A5D', '#FFF3C9', '#E9C77B'] },
+  'southern-cross': { dir: 'southern-cross', particles: 'sparkle', colors: ['#FFF3C9', '#E9C77B', '#FFFFFF', '#9FE8DF'] },
   'garden-romance': { dir: 'garden-romance', particles: 'petals', colors: ['#FBEFE8', '#F2C9C4', '#FFFFFF', '#E9D7A6'] },
   'balloon-party': { dir: 'balloon-party', particles: 'confetti', colors: ['#FFD166', '#FF6FAE', '#FF8F6B', '#C9A8FF', '#FFFFFF'] },
   'midnight-sparkle': { dir: 'midnight-sparkle', particles: 'sparkle', colors: ['#F6DC9A', '#FFFFFF', '#E2C27A', '#DCE3F2'] },
