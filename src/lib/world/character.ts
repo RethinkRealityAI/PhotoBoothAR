@@ -10,6 +10,7 @@
  *   hello   plays when it has just landed on its spot
  *   pose    held through the booth's countdown; the LAST frame is the pose
  *   any other clip is a move: each tap plays the next one
+ * A node named "stand" is a plinth: it stays on the floor while the character leaps.
  *
  * Pure (no three, no DOM), so it is unit-tested in node.
  */
@@ -17,8 +18,10 @@ import { resolveSceneImageUrl } from '../sceneThemes';
 
 export interface CharacterSpec {
   model: string;
-  /** Head to toe with whatever it wears on its head, in metres, at normal size. */
+  /** Head to toe with whatever it wears on its head (and its plinth), in metres, at normal size. */
   height: number;
+  /** Mirror-like metal: it reflects a bright room, where the booth's own lights would leave it black. */
+  polished?: true;
 }
 
 export const CHARACTER_HEIGHT_M = 1.5;
@@ -30,7 +33,7 @@ export function normalizeCharacter(raw: unknown): CharacterSpec | null {
   const model = resolveSceneImageUrl(r.model); // our own files or public storage only
   if (!model || !/\.glb$/i.test(model)) return null;
   const h = typeof r.height === 'number' && Number.isFinite(r.height) ? r.height : CHARACTER_HEIGHT_M;
-  return { model, height: Math.min(3, Math.max(0.2, h)) };
+  return { model, height: Math.min(3, Math.max(0.2, h)), ...(r.polished === true ? { polished: true as const } : {}) };
 }
 
 export interface CharacterClips {

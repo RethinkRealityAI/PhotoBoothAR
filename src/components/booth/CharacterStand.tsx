@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SkeletonUtils } from 'three-stdlib';
 import { loadModel } from '../../lib/glbCache';
 import { haptic } from '../../lib/haptics';
@@ -29,6 +30,8 @@ import type { Rgb } from '../../lib/world/lightEstimate';
 
 export interface CharacterObject {
   group: THREE.Group;
+  /** What it stands on (the GLB's "stand" node): stays on the floor while it leaps. */
+  stand: THREE.Group | null;
   /** Footprint width, for the reticle and the shadow. */
   w: number;
   mixer: THREE.AnimationMixer;
@@ -42,8 +45,23 @@ const FACE_GLOW = 0.3;
 /** Left alone this long, it does its next move by itself. */
 const BORED_S = 13;
 
+/** One bright room per renderer, for polished characters to mirror. */
+const rooms = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
+function brightRoom(gl: THREE.WebGLRenderer): THREE.Texture {
+  let room = rooms.get(gl);
+  if (room === undefined) {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const scene = new RoomEnvironment();
+    room = pmrem.fromScene(scene, 0.04).texture;
+    scene.dispose();
+    pmrem.dispose();
+    rooms.set(gl, room);
+  }
+  return room;
+}
+
 /** Load the model, scale it to its height and stand it on the floor. */
-export async function buildCharacter(spec: CharacterSpec): Promise<CharacterObject> {
+export async function buildCharacter(spec: CharacterSpec, gl: THREE.WebGLRenderer): Promise<CharacterObject> {
   const master = await loadModel(spec.model);
   const scene = SkeletonUtils.clone(master) as THREE.Group;
   const mixer = new THREE.AnimationMixer(scene);
@@ -73,15 +91,30 @@ export async function buildCharacter(spec: CharacterSpec): Promise<CharacterObje
       mat.emissiveIntensity = FACE_GLOW;
       mat.needsUpdate = true;
     }
+    if (spec.polished) { mat.envMap = brightRoom(gl); mat.needsUpdate = true; }
     if (m.isSkinnedMesh) { m.computeBoundingBox(); box.union(m.boundingBox!.clone().applyMatrix4(m.matrixWorld)); } else box.expandByObject(m);
   });
   const size = box.getSize(new THREE.Vector3());
   const k = size.y > 0 ? spec.height / size.y : 1;
   const group = new THREE.Group();
-  scene.scale.multiplyScalar(k);
-  scene.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k);
+  // With a plinth, the plinth is the middle: a raised hand must not shift the pair.
+  const plinth = scene.getObjectByName('stand') ?? null;
+  if (plinth) box.setFromObject(plinth);
+  const place = (o: THREE.Object3D) => {
+    o.scale.multiplyScalar(k);
+    o.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k);
+  };
+  place(scene);
   group.add(scene);
-  return { group, w: size.x * k, mixer, clips, actions, head };
+  let stand: THREE.Group | null = null;
+  if (plinth) {
+    const holder = new THREE.Group();
+    holder.add(plinth);
+    place(holder);
+    stand = new THREE.Group();
+    stand.add(holder);
+  }
+  return { group, stand, w: size.x * k, mixer, clips, actions, head };
 }
 
 /** A five-pointed star, one unit across. */
@@ -115,7 +148,7 @@ export default function CharacterStand({ character, shadowTex, placed, standing,
   colors: readonly Rgb[];
   onLand: () => void;
 }) {
-  const { group, w, mixer, clips, actions, head } = character;
+  const { group, stand, w, mixer, clips, actions, head } = character;
   const camera = useThree((s) => s.camera);
   const jumper = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Group>(null);
@@ -296,6 +329,7 @@ export default function CharacterStand({ character, shadowTex, placed, standing,
           </mesh>
         ))}
       </group>
+      {stand && <primitive object={stand} />}
       <group ref={jumper}><primitive object={group} /></group>
       <instancedMesh ref={starsRef} args={[starGeo, undefined, BURST_PIECES]} frustumCulled={false} visible={false}>
         <meshStandardMaterial roughness={0.3} metalness={0.35} emissive="#8a5a00" emissiveIntensity={0.55} />
