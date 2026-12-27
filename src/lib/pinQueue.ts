@@ -2,8 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Sends photos to the map in the background (map-only events), so the camera
- * is live again the moment a guest taps "Pin it".
+ * Sends photos in the background, so the camera is live again the moment a
+ * guest taps send: to the map (map-only events), or to the live wall (events
+ * with `config.quickSend`, whose jobs have no place and nothing to pin).
  *
  * One job = one photo: send the post, then pin it to its place. The store lives
  * at module level, so jobs keep going when the guest opens the map and comes
@@ -32,8 +33,9 @@ export type SendOutcome =
 export type PinOutcome = { ok: true } | { ok: false; error: string };
 
 export interface PinJobInput {
-  place: PickedPlace;
-  /** `geo.placeKey` of the place, for the link to it. */
+  /** Where to pin it. Null = it goes to the live wall and is done once sent. */
+  place: PickedPlace | null;
+  /** `geo.placeKey` of the place, for the link to it ('' without a place). */
   placeKey: string;
   thumbUrl: string;
   isVideo: boolean;
@@ -62,7 +64,7 @@ export interface PinJob extends PinJobInput {
   attempt: number;
 }
 
-/** Nothing left to wait for: pinned, and we know whether it shows. */
+/** Nothing left to wait for: pinned (or on the wall), and we know whether it shows. */
 export const settled = (job: Pick<PinJob, 'status' | 'landing'>): boolean => job.status === 'done' && job.landing !== 'checking';
 
 /** Trying again gives the same answer: only saving the photo helps. */
@@ -140,12 +142,14 @@ export function createPinQueue(): PinQueue {
         (landing) => { if (find(id)) patch(id, { landing }); },
       );
     }
-    await pin(id);
+    // A wall photo has arrived; only the map asks for a second step.
+    if (find(id)?.place === null) patch(id, { status: 'done', error: null });
+    else await pin(id);
   }
 
   async function pin(id: number): Promise<void> {
     const job = find(id);
-    if (!job || job.postId === null || job.token === null) return;
+    if (!job || job.place === null || job.postId === null || job.token === null) return;
     patch(id, { status: 'pinning', error: null });
     const res = await job.pin({ id: job.postId, token: job.token }, job.place).catch((): PinOutcome => ({ ok: false, error: 'network' }));
     if (!find(id)) return;
@@ -191,6 +195,8 @@ export const unsafeToLeave = (jobs: readonly PinJob[]): boolean =>
   jobs.some((j) => j.postId === null && j.status !== 'done' && j.error !== 'not_yours');
 
 const nameOf = (p: PickedPlace) => p.place || p.city;
+/** What the photo was sent to, in the guest's words. */
+const screenOf = (job: Pick<PinJob, 'place'>) => (job.place === null ? 'live wall' : 'map');
 const plural = (n: number, video: boolean) => (n === 1 ? (video ? 'video' : 'photo') : `${n} shots`);
 
 export interface TrayView {
@@ -201,6 +207,8 @@ export interface TrayView {
   job: PinJob;
   /** True when a tap can show the photo on the map. */
   onMap: boolean;
+  /** True when a tap can show the photo on the live wall. */
+  onWall: boolean;
   /** Every failed photo when `tone` is 'failed'. */
   failed: number;
 }
@@ -221,27 +229,38 @@ function failLine(job: PinJob): string {
 /** What the booth's little note says about everything in the queue. Null = nothing to say. */
 export function trayView(jobs: readonly PinJob[]): TrayView | null {
   if (jobs.length === 0) return null;
+  const { arrived, ...view } = describe(jobs);
+  return { ...view, onMap: arrived && view.job.place !== null, onWall: arrived && view.job.place === null };
+}
+
+/** `arrived` = everyone can see it now, so the note may link to it. */
+function describe(jobs: readonly PinJob[]): Omit<TrayView, 'onMap' | 'onWall'> & { arrived: boolean } {
   const failed = jobs.filter((j) => j.status === 'failed');
   if (failed.length > 0) {
     const job = failed[0];
-    return { tone: 'failed', job, onMap: false, failed: failed.length, title: failed.length === 1 ? `Your ${plural(1, job.isVideo)} is not on the map` : `${failed.length} shots are not on the map`, line: failLine(job) };
+    return { tone: 'failed', job, arrived: false, failed: failed.length, title: failed.length === 1 ? `Your ${plural(1, job.isVideo)} is not on the ${screenOf(job)}` : `${failed.length} shots are not on the ${screenOf(job)}`, line: failLine(job) };
   }
   const newest = jobs[jobs.length - 1];
   const busy = jobs.filter((j) => !settled(j));
   if (busy.length > 0) {
     const job = busy[busy.length - 1];
-    return { tone: 'busy', job, onMap: false, failed: 0, title: busy.length === 1 ? `Pinning to ${nameOf(job.place)}` : `Pinning ${busy.length} shots`, line: 'Keep shooting' };
+    const one = busy.length === 1;
+    const title = job.place === null
+      ? (one ? `Sending your ${plural(1, job.isVideo)}` : `Sending ${busy.length} shots`)
+      : (one ? `Pinning to ${nameOf(job.place)}` : `Pinning ${busy.length} shots`);
+    return { tone: 'busy', job, arrived: false, failed: 0, title, line: 'Keep shooting' };
   }
   const done = jobs.length;
   const sentTitle = done === 1 ? 'Sent' : `${done} shots sent`;
-  if (newest.pendingApproval) return { tone: 'done', job: newest, onMap: false, failed: 0, title: sentTitle, line: 'On the map once the hosts approve' };
+  if (newest.pendingApproval) return { tone: 'done', job: newest, arrived: false, failed: 0, title: sentTitle, line: `On the ${screenOf(newest)} once the hosts approve` };
   const held = jobs.filter((j) => j.landing === 'held');
   if (held.length > 0) {
     return {
-      tone: 'done', job: held[held.length - 1], onMap: false, failed: 0, title: sentTitle,
+      tone: 'done', job: held[held.length - 1], arrived: false, failed: 0, title: sentTitle,
       line: done === 1 ? HELD_LINE : `The host will take a look at ${held.length === 1 ? 'one of them' : `${held.length} of them`} first.`,
     };
   }
-  if (newest.landing === 'late') return { tone: 'done', job: newest, onMap: false, failed: 0, title: sentTitle, line: 'On the map as soon as it has been checked' };
-  return { tone: 'done', job: newest, onMap: true, failed: 0, title: done === 1 ? `Pinned to ${nameOf(newest.place)}` : `${done} shots pinned`, line: 'See it on the map' };
+  if (newest.landing === 'late') return { tone: 'done', job: newest, arrived: false, failed: 0, title: sentTitle, line: `On the ${screenOf(newest)} as soon as it has been checked` };
+  if (newest.place === null) return { tone: 'done', job: newest, arrived: true, failed: 0, title: done === 1 ? 'On the live wall' : `${done} shots on the live wall`, line: 'Tap to see it' };
+  return { tone: 'done', job: newest, arrived: true, failed: 0, title: done === 1 ? `Pinned to ${nameOf(newest.place)}` : `${done} shots pinned`, line: 'See it on the map' };
 }

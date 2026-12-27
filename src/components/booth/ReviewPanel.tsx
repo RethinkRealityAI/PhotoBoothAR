@@ -212,7 +212,9 @@ export default function ReviewPanel({
       ? 'It lands on your own private wall. Only you can see it.'
       : config.mapOnly
         ? (mapPlace?.place ? 'Everyone sees it on the map. Your camera stays open.' : 'Pick the place once, and it lands on the map for everyone.')
-        : `Everyone at ${copy.eventName} will see it on the live wall.`;
+        : config.quickSend
+          ? 'Everyone sees it on the live wall. Your camera stays open.'
+          : `Everyone at ${copy.eventName} will see it on the live wall.`;
 
   const extrasLabel = captionOpen
     ? 'Done'

@@ -225,6 +225,8 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(scenes ? { scenes } : {}),
     ...(destination !== 'wall' ? { mapEnabled: true } : {}),
     ...(destination === 'map' ? { mapOnly: true } : {}),
+    // A 'both' event needs the Sent screen: that is where the pin is offered.
+    ...(destination === 'wall' && cfg.quickSend === true ? { quickSend: true } : {}),
     ...(destination !== 'wall' && mapWall !== null ? { mapWall } : {}),
   };
 }
