@@ -62,7 +62,7 @@ import {
   isSkyShaderId, skyEffect, skyExperiences, skyIdFrom, skyIdOfShader, skyPalette, skyQuery, skyWords,
   stageShaderId, SKY_ONLY_AR_ID, SKY_PARAM, SKY_SHADER_PREFIX,
 } from '../lib/world/skyFx';
-import { characterLookOf, isWorldLook, withWorldLooks, worldLookCharacter, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
+import { isWorldLook, standingLookOf, withWorldLooks, worldLookArSet, worldLookCharacter, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
 import {
   arFrameIdFrom, enterArUrl, leaveArUrl, worldTrackerFrom, CAMERA_ON_PARAM,
   AR_SWITCH_KEY, arSwitchDirFor, arSwitchNote, readArSwitchNote, type ArSwitchDir,
@@ -1158,8 +1158,8 @@ export default function Booth() {
       } else if (isPortalLook(exp)) {
         // A link to the doorway opens the AR page it lives on.
         goTo(enterArUrl(basePath, location.search, `${PORTAL_PREFIX}${exp.config.backdrop!.sceneId}`));
-      } else if (characterLookOf(exp) !== null) {
-        // So does a character.
+      } else if (standingLookOf(exp) !== null) {
+        // So does a character or an AR set.
         goTo(enterArUrl(basePath, location.search, exp.id));
       } else if (isSceneLook(exp)) {
         setSceneExp(exp);
@@ -1193,8 +1193,8 @@ export default function Booth() {
     if (!exp) return;
     // A sky effect cannot be the opening look: it would send every guest to the back camera.
     if (exp.kind === 'shader' && isSkyShaderId(exp.config?.shader?.shaderId)) { appliedDefaultRef.current = true; return; }
-    // Nor can the doorway or a character; a scene can.
-    if (isPortalLook(exp) || characterLookOf(exp) !== null) { appliedDefaultRef.current = true; return; }
+    // Nor can the doorway, a character or an AR set; a scene can.
+    if (isPortalLook(exp) || standingLookOf(exp) !== null) { appliedDefaultRef.current = true; return; }
     if (isSceneLook(exp)) { setSceneExp(exp); appliedDefaultRef.current = true; return; }
     if (exp.kind === 'shader') {
       setEffectId(exp.config?.shader?.shaderId ?? 'none');
@@ -1875,6 +1875,8 @@ export default function Booth() {
   const worldMode = worldFrameUrl !== null || doorway !== null;
   /** The tile stands up an animated character (lib/world/character.ts), not a Frame. */
   const worldCharacter = worldSelected ? worldLookCharacter(attachExp) : null;
+  /** The tile builds an AR set around the guest (lib/world/arSet.ts). */
+  const worldSet = worldSelected ? worldLookArSet(attachExp) : null;
   /** Where it stands, kept while the review screen is up. */
   const worldSpotRef = useRef<WorldSpot | null>(null);
   /** Placement mode is on: the booth's own controls step aside (see worldPlacing). */
@@ -1898,7 +1900,7 @@ export default function Booth() {
     if (worldFrameUrl === null || recording || phase !== 'camera') return;
     const queue = withWorldLooks(catalog)
       .map((e) => worldLookFrameUrl(e))
-      .filter((u): u is string => !!u && u !== worldFrameUrl); // a character has no board
+      .filter((u): u is string => !!u && u !== worldFrameUrl); // a character or a set has no board
     if (queue.length === 0) return;
     let alive = true;
     let timer = 0;
@@ -3388,8 +3390,8 @@ export default function Booth() {
   // One line, then gone: "Smile big for a surprise". Once per gesture per visit,
   // and only for a Look the guest has stayed on.
   const [nudge, setNudge] = useState<GestureNudge | null>(null);
-  // A character makes its own entrance and its own hints coach it.
-  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null;
+  // A character or an AR set makes its own entrance and its own hints coach it.
+  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null && worldSet === null;
   useEffect(() => {
     setNudge(null);
     const next = nudgeFree ? gestureNudge(coach, knownGesturesRef.current) : null;
@@ -3745,6 +3747,8 @@ export default function Booth() {
                   portal={doorway}
                   cover={worldCover}
                   character={worldCharacter}
+                  arSet={worldSet}
+                  guestName={guestName}
                   thumb={attachExp?.thumbnail_url}
                   posing={phase !== 'camera'}
                   spotRef={worldSpotRef}

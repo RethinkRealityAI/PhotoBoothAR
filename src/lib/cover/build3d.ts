@@ -44,7 +44,7 @@ export interface CoverObject {
 
 const typefaces = new Map<string, Promise<Font>>();
 
-function loadTypeface(id: CoverFontId): Promise<Font> {
+export function loadTypeface(id: CoverFontId): Promise<Font> {
   const name = COVER_TYPEFACE[id];
   let p = typefaces.get(name);
   if (!p) {

@@ -1,0 +1,15 @@
+/**
+ * Every kind of piece an AR set can hold, by the name its file uses (`type`).
+ * A new kind = a builder beside this file and a row here (docs/AR-SETS.md).
+ */
+import type { PieceBuilder } from '../build';
+import { bookPieces } from './book';
+import { cutout, floorText, letters, model, platform } from './basics';
+import { burst, spots } from './light';
+import { marqueePieces } from './marquee';
+import { voyagePieces } from './voyage';
+
+export const PIECES: Record<string, PieceBuilder | undefined> = {
+  letters, platform, floorText, model, cutout, spots, burst,
+  ...bookPieces, ...marqueePieces, ...voyagePieces,
+};
