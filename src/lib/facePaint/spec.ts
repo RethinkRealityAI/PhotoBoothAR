@@ -26,6 +26,8 @@ export interface FacePaintLogo {
   url: string;
   placement: FacePaintPlacement;
   size: number;
+  /** A tattoo, not a sponsor logo: stamped larger, growing down the cheek. Absent = a logo. */
+  tattoo?: true;
 }
 
 export interface FacePaintSpec {
@@ -98,7 +100,7 @@ function normalizeLogo(raw: unknown): FacePaintLogo | undefined {
   const size = typeof r.size === 'number' && Number.isFinite(r.size)
     ? clamp(r.size, FACE_PAINT_LOGO_SIZE.min, FACE_PAINT_LOGO_SIZE.max)
     : FACE_PAINT_LOGO_SIZE.default;
-  return { url: r.url, placement, size };
+  return { url: r.url, placement, size, ...(r.tattoo === true ? { tattoo: true as const } : {}) };
 }
 
 /**
@@ -133,5 +135,5 @@ export function hasFacePaintPigment(spec: FacePaintSpec): boolean {
 export function facePaintKey(spec: FacePaintSpec | null | undefined): string {
   if (!spec) return '';
   const l = spec.logo;
-  return `${spec.design}|${spec.colors.join(',')}|${spec.opacity}|${l ? `${l.url}|${l.placement}|${l.size}` : ''}`;
+  return `${spec.design}|${spec.colors.join(',')}|${spec.opacity}|${l ? `${l.url}|${l.placement}|${l.size}${l.tattoo ? '|tattoo' : ''}` : ''}`;
 }

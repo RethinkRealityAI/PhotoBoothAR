@@ -44,20 +44,25 @@ export function logoSlots(f: FaceFrame, placement: FacePaintPlacement): { at: Pt
  * FacePaintLayer renders small u on the screen's left in both the mirrored
  * preview and an unmirrored camera, so the image reads exactly as uploaded —
  * on screen and in the saved photo. Aspect is preserved; a tall logo is held to
- * 0.9× its slot width in height so it cannot climb into the eye.
+ * 0.9× its slot width in height so it cannot climb into the eye. A tattoo is
+ * TATTOO_SCALE larger with its top edge where the logo's would be, so the extra
+ * size runs down the cheek and the eye stays clear.
  */
+const TATTOO_SCALE = 1.45;
+
 export function stampLogo(ctx: PaintContext, f: FaceFrame, logo: FacePaintLogo, img: LogoImage): void {
   if (!(img.width > 0) || !(img.height > 0)) return;
   const aspect = img.width / img.height;
   hard(ctx);
+  const grow = logo.tattoo ? TATTOO_SCALE : 1;
   for (const slot of logoSlots(f, logo.placement)) {
-    let w = slot.width * logo.size;
+    let w = slot.width * logo.size * grow;
     let h = w / aspect;
-    const maxH = slot.width * logo.size * 0.9;
+    const maxH = slot.width * logo.size * grow * 0.9;
     if (h > maxH) { h = maxH; w = h * aspect; }
     ctx.save();
     ctx.globalAlpha = 0.96;
-    ctx.drawImage(img.image, slot.at.x - w / 2, slot.at.y - h / 2, w, h);
+    ctx.drawImage(img.image, slot.at.x - w / 2, slot.at.y - h / 2 / grow, w, h);
     ctx.restore();
   }
 }

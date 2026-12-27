@@ -61,7 +61,7 @@ export const SKY_EFFECTS: readonly SkyEffect[] = [
   { id: 'dragon', name: 'Dragon Lights', blurb: 'A golden dragon of lights weaving across the night sky, trailing embers.', swatch: ['#0a1030', '#f2b23a'], mark: '§', packs: ['voyage-horizon'] },
   { id: 'harbourshow', name: 'Harbour Lights', blurb: 'Coloured beams sweeping up from the skyline, with fireworks bursting between them.', swatch: ['#0b1238', '#e03fa8'], mark: '⟋', packs: ['voyage-horizon'] },
   { id: 'newyear', name: 'Hello 2027', blurb: 'Gold and champagne fireworks, with HELLO 2027 written in sparkling light.', swatch: ['#0a0d26', '#f0cf7a'], mark: '27', text: 'words', words: 'HELLO 2027', packs: ['voyage-horizon'] },
-  { id: 'starwhale', name: 'Star Whale', blurb: 'A whale made of stars swimming slowly across the night sky.', swatch: ['#071236', '#5b7cf0'], mark: '〰', image: '/events/voyage/sky/whale.webp', packs: ['voyage-horizon'] },
+  { id: 'starwhale', name: 'Star Whale', blurb: 'A whale made of stars swimming slowly across the night sky.', swatch: ['#071236', '#5b7cf0'], mark: '〰', image: '/events/voyage/sky/whale.webp', packs: ['voyage-horizon', 'southern-cross'] },
   { id: 'sleigh', name: 'Santa’s Sleigh', blurb: 'Santa and his reindeer flying past a full moon, trailing gold dust and snow.', swatch: ['#0c1434', '#f4e3b4'], mark: '☾', image: '/events/voyage/sky/sleigh.webp', packs: ['voyage-horizon'] },
 ];
 
