@@ -1,0 +1,571 @@
+{
+ "width": 2.4,
+ "text": {
+  "sign1": "BON",
+  "sign2": "VOYAGE"
+ },
+ "pieces": [
+  {
+   "type": "sea",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "in": "none",
+   "delay": 0,
+   "dur": 1.8,
+   "front": false,
+   "params": {
+    "r": 1.24,
+    "back": 0.15,
+    "flood": 1.9,
+    "horn": 4.5,
+    "shipAt": 1.6,
+    "ports": [
+     [
+      -0.76,
+      -0.16,
+      0.24,
+      0.7,
+      3108767
+     ],
+     [
+      -0.62,
+      -0.98,
+      0.44,
+      1.0,
+      13350026
+     ],
+     [
+      0,
+      -1.36,
+      0.58,
+      1.5,
+      5007952
+     ],
+     [
+      0.62,
+      -0.92,
+      0.36,
+      1.8,
+      11556922
+     ],
+     [
+      0.8,
+      -0.14,
+      0.25,
+      2.2,
+      5267818
+     ],
+     [
+      -0.62,
+      0.56,
+      0.1,
+      2.5,
+      6961696
+     ],
+     [
+      0.66,
+      0.46,
+      0.12,
+      2.6,
+      8006176
+     ]
+    ],
+    "courseX": 0,
+    "courseZ": 0.14,
+    "courseR": 0.42,
+    "lap": 24,
+    "from": 225,
+    "length": 0.5
+   }
+  },
+  {
+   "type": "route",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "in": "none",
+   "delay": 0.7,
+   "dur": 3,
+   "front": false,
+   "params": {
+    "draw": 3,
+    "width": 0.075,
+    "dash": 0.09,
+    "points": [
+     [
+      -0.418,
+      0.177
+     ],
+     [
+      -0.406,
+      0.031
+     ],
+     [
+      -0.344,
+      -0.101
+     ],
+     [
+      -0.241,
+      -0.204
+     ],
+     [
+      -0.109,
+      -0.266
+     ],
+     [
+      0.037,
+      -0.278
+     ],
+     [
+      0.177,
+      -0.241
+     ],
+     [
+      0.297,
+      -0.157
+     ],
+     [
+      0.381,
+      -0.037
+     ],
+     [
+      0.418,
+      0.103
+     ],
+     [
+      0.406,
+      0.249
+     ],
+     [
+      0.344,
+      0.381
+     ],
+     [
+      0.241,
+      0.484
+     ],
+     [
+      0.109,
+      0.546
+     ],
+     [
+      -0.037,
+      0.558
+     ],
+     [
+      -0.177,
+      0.521
+     ],
+     [
+      -0.297,
+      0.437
+     ],
+     [
+      -0.381,
+      0.317
+     ]
+    ]
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    -0.76,
+    0,
+    -0.16
+   ],
+   "turn": 36,
+   "in": "none",
+   "delay": 0.7,
+   "dur": 1.4,
+   "front": false,
+   "params": {
+    "rise": 1.4,
+    "horn": 4.5,
+    "src": "/wanderwall/landmarks/marina-bay-sands.glb",
+    "height": 0.46,
+    "rx": 0.33,
+    "rz": 0.15,
+    "glass": 0.8,
+    "up": 0.4,
+    "fill": 0.12
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    -0.62,
+    0,
+    -0.98
+   ],
+   "turn": 12,
+   "in": "none",
+   "delay": 1.0,
+   "dur": 1.6,
+   "front": false,
+   "params": {
+    "rise": 1.6,
+    "horn": 4.5,
+    "src": "/wanderwall/landmarks/wat-arun.glb",
+    "height": 1.0,
+    "rx": 0.58,
+    "rz": 0.54,
+    "windows": 0.8,
+    "up": 0.35,
+    "fill": 0.0,
+    "top": "#cdbb94"
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    0,
+    0,
+    -1.36
+   ],
+   "turn": 0,
+   "in": "none",
+   "delay": 1.5,
+   "dur": 1.7,
+   "front": false,
+   "params": {
+    "rise": 1.7,
+    "horn": 4.5,
+    "src": "/ar-sets/bon-voyage/karst.glb",
+    "height": 0.98,
+    "lift": -0.06,
+    "wide": 1.7,
+    "up": 0.4,
+    "fill": 0.1
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    0,
+    0,
+    -1.36
+   ],
+   "turn": 0,
+   "in": "none",
+   "delay": 1.5,
+   "dur": 1.7,
+   "front": false,
+   "params": {
+    "rise": 1.7,
+    "horn": 4.5,
+    "src": "/ar-sets/bon-voyage/golden-bridge.glb",
+    "height": 0.8,
+    "lift": 0.74,
+    "taper": 0.13,
+    "treesFrom": "/ar-sets/bon-voyage/karst.glb",
+    "treeLine": 0.125,
+    "treeCut": 0.8,
+    "trees": [
+     [
+      0.515,
+      0.061,
+      0.63
+     ],
+     [
+      0.41,
+      0.271,
+      0.75
+     ],
+     [
+      0.212,
+      0.402,
+      0.6000000000000001
+     ],
+     [
+      -0.018,
+      0.44,
+      0.6900000000000001
+     ],
+     [
+      -0.244,
+      0.388,
+      0.63
+     ],
+     [
+      -0.431,
+      0.246,
+      0.78
+     ],
+     [
+      -0.519,
+      0.031,
+      0.66
+     ],
+     [
+      -0.426,
+      -0.252,
+      0.6000000000000001
+     ],
+     [
+      0.426,
+      -0.252,
+      0.6000000000000001
+     ]
+    ],
+    "up": 0.4,
+    "fill": 0.1,
+    "splash": false
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    0.62,
+    0,
+    -0.92
+   ],
+   "turn": -16,
+   "in": "none",
+   "delay": 1.8,
+   "dur": 1.6,
+   "front": false,
+   "params": {
+    "rise": 1.6,
+    "horn": 4.5,
+    "src": "/wanderwall/landmarks/notre-dame.glb",
+    "height": 1.05,
+    "rx": 0.42,
+    "rz": 0.6,
+    "windows": 1.2,
+    "up": 0.4,
+    "fill": 0.05,
+    "top": "#b9a37f"
+   }
+  },
+  {
+   "type": "port",
+   "at": [
+    0.8,
+    0,
+    -0.14
+   ],
+   "turn": -30,
+   "in": "none",
+   "delay": 2.2,
+   "dur": 1.4,
+   "front": false,
+   "params": {
+    "rise": 1.4,
+    "horn": 4.5,
+    "src": "/ar-sets/bon-voyage/karst.glb",
+    "height": 0.53,
+    "lift": -0.03,
+    "up": 0.4,
+    "fill": 0.1
+   }
+  },
+  {
+   "type": "boat",
+   "at": [
+    -0.62,
+    0,
+    0.56
+   ],
+   "turn": 20,
+   "in": "none",
+   "delay": 2.5,
+   "dur": 1,
+   "params": {
+    "src": "/wanderwall/landmarks/longtail.glb",
+    "height": 0.11,
+    "horn": 4.5
+   }
+  },
+  {
+   "type": "boat",
+   "at": [
+    0.66,
+    0,
+    0.46
+   ],
+   "turn": 155,
+   "in": "none",
+   "delay": 2.6,
+   "dur": 1,
+   "params": {
+    "src": "/wanderwall/landmarks/junk.glb",
+    "height": 0.225,
+    "horn": 4.5,
+    "lamp": 0.1,
+    "lampX": -0.03
+   }
+  },
+  {
+   "type": "ship",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "in": "none",
+   "delay": 1.6,
+   "dur": 1.6,
+   "front": false,
+   "params": {
+    "src": "/wanderwall/landmarks/cruise-ship.glb",
+    "horn": 4.5,
+    "fill": 0.05,
+    "courseX": 0,
+    "courseZ": 0.14,
+    "courseR": 0.42,
+    "lap": 24,
+    "from": 225,
+    "length": 0.5
+   }
+  },
+  {
+   "type": "bulbSign",
+   "at": [
+    0,
+    0,
+    -0.36
+   ],
+   "in": "rise",
+   "delay": 1.9,
+   "dur": 1.6,
+   "front": false,
+   "params": {
+    "lines": [
+     "{sign1}",
+     "{sign2}"
+    ],
+    "height": 0.36,
+    "maxWidth": 1.62,
+    "half": 0.87,
+    "halo": 0.13,
+    "power": 0.62,
+    "panel": "#9c1a1a",
+    "spring": 1.5,
+    "crown": 2.0,
+    "light": 3.25,
+    "horn": 4.5
+   }
+  },
+  {
+   "type": "skyLanterns",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "in": "none",
+   "delay": 1.8,
+   "dur": 1.2,
+   "front": false,
+   "params": {
+    "horn": 4.5,
+    "at": [
+     [
+      -0.8,
+      -0.45,
+      0.17,
+      0.05
+     ],
+     [
+      0.86,
+      -0.5,
+      0.19,
+      0.4
+     ],
+     [
+      -0.62,
+      -1.1,
+      0.2,
+      0.62
+     ],
+     [
+      0.55,
+      -1.2,
+      0.2,
+      0.18
+     ],
+     [
+      -0.98,
+      -0.8,
+      0.17,
+      0.82
+     ],
+     [
+      0.95,
+      -0.95,
+      0.18,
+      0.72
+     ]
+    ]
+   }
+  },
+  {
+   "type": "floorText",
+   "at": [
+    0,
+    0.024,
+    0.8
+   ],
+   "in": "none",
+   "delay": 3.0,
+   "dur": 1.4,
+   "front": false,
+   "params": {
+    "lines": [
+     "{event}"
+    ],
+    "font": "playfair",
+    "width": 1.28,
+    "color": "#fff0c8",
+    "plate": 0.3
+   }
+  },
+  {
+   "type": "goldFoil",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "in": "none",
+   "delay": 4.5,
+   "dur": 0.7,
+   "front": true,
+   "params": {
+    "count": 300,
+    "from": [
+     [
+      -0.72,
+      0.05,
+      0.1,
+      4.7
+     ],
+     [
+      0.72,
+      0.05,
+      0.1,
+      4.7
+     ],
+     [
+      -0.3,
+      2.45,
+      -0.3,
+      1.3
+     ],
+     [
+      0.3,
+      2.45,
+      -0.3,
+      1.3
+     ]
+    ]
+   }
+  }
+ ]
+}
