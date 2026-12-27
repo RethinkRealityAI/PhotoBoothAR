@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { easeInOut, easeOut, flag, hex, num, oneOf, overshoot, ramp, str, strs } from '../../arSet';
+import { coverFontCss } from '../../../cover/templates';
 import { resolveSceneImageUrl } from '../../../sceneThemes';
 import { buildStandeeWalls, gridFromImageData } from '../../standeeMesh';
 import type { BuiltPiece, PieceBuilder } from '../build';
@@ -109,18 +110,16 @@ export const platform: PieceBuilder = (kit, { params: p }) => {
   };
 };
 
-const FLOOR_FACES = { playfair: "italic 700 100px 'Playfair Display'", abril: "400 100px 'Abril Fatface'", anton: "400 100px 'Anton'", cinzel: "700 100px 'Cinzel'", limelight: "400 100px 'Limelight'", fredoka: "700 100px 'Fredoka'" } as const;
-
 /**
  * Words of light on the floor, written on from left to right.
  * params: lines[], font, width (m), color, plate (a dark mat under them, 0-1), underline.
  */
 export const floorText: PieceBuilder = async (kit, { params: p }) => {
   const lines = strs(p, 'lines', [str(p, 'text')], 4).map((s) => kit.say(s)).filter((s) => s !== '');
-  const font = oneOf(p, 'font', TYPE_FONTS, 'playfair') as keyof typeof FLOOR_FACES;
+  const font = oneOf(p, 'font', TYPE_FONTS, 'playfair');
   await kit.fonts([font]);
   const W = 1024, pad = 60, width = num(p, 'width', 1.4, 0.2, 5);
-  const css = (px: number) => FLOOR_FACES[font].replace('100px', `${px}px`);
+  const css = (px: number) => coverFontCss(font, px); // upright: an italic lying on the floor leans one way on the left and stands up on the right
   const probe = document.createElement('canvas').getContext('2d')!;
   probe.font = css(100);
   const px = Math.min(230, ...lines.map((l) => 100 * (W - pad * 2) / Math.max(1, probe.measureText(l).width)));

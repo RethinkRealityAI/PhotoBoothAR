@@ -90,70 +90,6 @@ function island(kit: SetKit, rx: number, rz: number, h: number, top: string, see
   return new THREE.Mesh(geo, kit.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, bumpMap: grain, bumpScale: 1.4, side: THREE.DoubleSide })));
 }
 
-/**
- * Turns the round plate a model stands on into the top of a rock: everything in
- * its lowest `part` (of its height) narrows and runs down, uneven and grey.
- */
-function crag(kit: SetKit, group: THREE.Group, part: number): void {
-  group.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(group), H = box.max.y - box.min.y, v = new THREE.Vector3();
-  group.traverse((x) => {
-    const m = x as THREE.Mesh;
-    if (!m.isMesh) return;
-    const geo = kit.own(m.geometry.clone()), at = geo.getAttribute('position'), back = m.matrixWorld.clone().invert();
-    const pos = new Float32Array(at.count * 3), col = new Float32Array(at.count * 3).fill(1);
-    for (let i = 0; i < at.count; i++) {
-      v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld);
-      const k = 1 - (v.y - box.min.y) / (H * part);
-      if (k > 0) {
-        const a = Math.atan2(v.z, v.x), n = Math.sin(a * 5 + 1) * 0.5 + Math.sin(a * 11) * 0.3 + Math.sin(a * 23 + 2) * 0.2;
-        const s = 1 - k * (0.42 + 0.1 * n);
-        v.set(v.x * s, v.y - k * H * (0.26 + 0.07 * n), v.z * s);
-        const g = Math.min(1, k * 2.2) * (0.8 + 0.2 * n);
-        col.set([1 - 0.5 * g, 1 - 0.74 * g, 1 - 0.1 * g], i * 3);
-      }
-      v.applyMatrix4(back).toArray(pos, i * 3);
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    m.geometry = geo;
-    (m.material as THREE.MeshStandardMaterial).vertexColors = true;
-  });
-}
-
-/** The trees on top of another model of ours (everything above `cut` of its height), planted in a ragged ring. */
-async function grove(kit: SetKit, src: unknown, spots: readonly number[][], y: number, cut: number): Promise<THREE.InstancedMesh | null> {
-  const { group } = await readModel(kit, src, 1);
-  group.updateMatrixWorld(true);
-  const pos: number[] = [], uv: number[] = [], nor: number[] = [];
-  let mat: THREE.Material | null = null;
-  const v = new THREE.Vector3(), q = new THREE.Vector3();
-  group.traverse((x) => {
-    const m = x as THREE.Mesh; if (!m.isMesh || Array.isArray(m.material)) return;
-    mat = m.material;
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
-    const at = g.getAttribute('position'), t = g.getAttribute('uv'), n = g.getAttribute('normal');
-    for (let i = 0; i < at.count; i += 3) {
-      if (![0, 1, 2].every((k) => v.fromBufferAttribute(at, i + k).applyMatrix4(m.matrixWorld).y > cut)) continue;
-      for (let k = 0; k < 3; k++) {
-        v.fromBufferAttribute(at, i + k).applyMatrix4(m.matrixWorld); q.fromBufferAttribute(n, i + k).transformDirection(m.matrixWorld);
-        pos.push(v.x, v.y - cut, v.z); nor.push(q.x, q.y, q.z); uv.push(t.getX(i + k), t.getY(i + k));
-      }
-    }
-    g.dispose();
-  });
-  if (mat === null || pos.length === 0) return null;
-  const geo = kit.own(new THREE.BufferGeometry());
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const mesh = kit.own(new THREE.InstancedMesh(geo, mat, spots.length)), o = new THREE.Object3D();
-  spots.forEach(([x, z, s], i) => { o.position.set(x, y - 0.03 * s, z); o.rotation.y = i * 2.4; o.scale.set(s, s * 0.8, s); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); });
-  return mesh;
-}
-
 /** Drops thrown up round something that breaks the surface. Moves in the shader, so it costs one draw and nothing per picture. */
 function splash(kit: SetKit, rx: number, rz: number, dur: number, seed: number): { mesh: THREE.Mesh; at: (t: number) => void } {
   const n = 110, rand = seeded(seed), a = new Float32Array(n * 4), b = new Float32Array(n * 2);
@@ -191,10 +127,8 @@ function splash(kit: SetKit, rx: number, rz: number, dur: number, seed: number):
 /**
  * A landmark that comes up out of the water. It does its own rising (`in` stays
  * "none"), so its splash can stay on the surface. params: src, height, lift (m
- * above its island), wide (stretch sideways),
- * taper (0-0.5: turn its round plate into rock),
- * trees[] ([x, z, size]) with treesFrom (the .glb they grow on), treeLine, treeCut (parts of a height), rx/rz (island, 0 = none), land (m, island height), top
- * (island colour), up/fill/windows/glass (its lights), rise (s), horn (s).
+ * above its island), wide (stretch sideways), rx/rz (island, 0 = none), land
+ * (m, island height), top (island colour), up/fill/windows/glass (its lights), rise (s), horn (s).
  */
 export const port: PieceBuilder = async (kit, { params: p, delay }) => {
   const h = num(p, 'height', 0.8, 0.05, 3), lift = num(p, 'lift', 0, -0.5, 3), rx = num(p, 'rx', 0, 0, 2), rz = num(p, 'rz', rx, 0, 2);
@@ -204,15 +138,11 @@ export const port: PieceBuilder = async (kit, { params: p, delay }) => {
     up: num(p, 'up', 0.9, 0, 6), fill: num(p, 'fill', 0.25, 0, 3), windows: num(p, 'windows', 0, 0, 6), glass: num(p, 'glass', 0, 0, 6),
     reach: num(p, 'reach', h * 0.35 + lift, 0.02, 4), color: str(p, 'light', '#ffb45e'),
   });
-  const taper = num(p, 'taper', 0, 0, 0.5);
-  if (taper > 0) crag(kit, group, taper);
   const wide = num(p, 'wide', 1, 0.3, 3);
   group.scale.set(wide, 1, wide);
   const body = new THREE.Group(); // what rises
   group.position.y = lift + (rx > 0 ? land : 0);
   body.add(group);
-  const trees = rows(p, 'trees', 3, 16);
-  if (trees.length > 0) { const g = await grove(kit, p.treesFrom, trees, lift + h * num(p, 'treeLine', 0.1, 0, 1), num(p, 'treeCut', 0.8, 0, 1)); if (g) body.add(g); }
   if (rx > 0) body.add(island(kit, rx, rz, land, str(p, 'top', '#6f8f43'), Math.round(h * 1e4) + 3));
   const object = new THREE.Group(); object.add(body);
   const drops = flag(p, 'splash', true) ? splash(kit, (rx || w / 2) * 0.9, (rz || d / 2) * 0.9, rise, Math.round(h * 977)) : null;

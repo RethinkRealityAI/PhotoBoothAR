@@ -762,6 +762,15 @@ const MAKE_A_FRAME: GuideDoc = {
     },
     {
       kind: 'prose',
+      title: 'AR sets: a little world that builds itself around your guest',
+      body: [
+        'Some events have one more kind of tile in Props, marked AR: a whole scene instead of a single prop. The guest picks it, points the back camera at the floor, taps Build it here, and the scene puts itself together in the room. A stage rises from the ground, signs light up bulb by bulb, a giant book lands and opens. A friend steps into the middle and is really inside it, with some pieces behind them and some in front.',
+        'It plays again whenever someone taps it or presses Replay, even in the middle of a video, so a clip can catch the moment it all comes to life. Afterwards it stays standing for photos, with small parts still moving. Move puts it somewhere else.',
+        'We design each one for the event: a book launch for a birthday with its own book, a cinema front with the guest of honour’s name on the sign, a bon voyage scene with the ports of a cruise. Tell us the story of your event and we will build its set. It works best with a few steps of clear floor and some light.',
+      ],
+    },
+    {
+      kind: 'prose',
       title: 'Sky effects: paint the sky behind your guests',
       body: [
         'Outdoor event? The Effects tab has seven sky effects, each marked AR: Sunset Sky, Starry Night, Northern Lights, Firework Sky, Sky Lanterns, Floating Hearts and Names in Stars. A guest picks one, the booth switches to the back camera, and wherever the sky shows in the picture it is repainted, while buildings, trees and people stay in front and are tinted to match (a night sky dims the scene a little, a sunset warms it).',
