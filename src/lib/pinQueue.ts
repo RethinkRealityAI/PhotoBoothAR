@@ -62,6 +62,10 @@ export interface PinJob extends PinJobInput {
   landing: Landing;
   /** Goes up with every upload attempt, so a late answer to an old one is told apart. */
   attempt: number;
+  /** The page was in the background during this attempt: phones cut uploads off there. */
+  interrupted: boolean;
+  /** How often this photo was sent again without a tap. */
+  autoRetries: number;
 }
 
 /** Nothing left to wait for: pinned (or on the wall), and we know whether it shows. */
@@ -83,10 +87,24 @@ export interface PinQueue {
   jobs: () => readonly PinJob[];
 }
 
+/** Whether the page is in front, so a photo the phone cut off can go again. */
+export interface PageWatch {
+  hidden: () => boolean;
+  onChange: (fn: () => void) => void;
+}
+
+const browserPage = (): PageWatch | null =>
+  typeof document === 'undefined' || typeof document.addEventListener !== 'function'
+    ? null
+    : { hidden: () => document.hidden, onChange: (fn) => document.addEventListener('visibilitychange', fn) };
+
+/** Sends again by itself this often, then it is the guest's call. */
+const MAX_AUTO_RETRIES = 2;
+
 /** Uploads at once. Two keeps a clip from holding up the photos behind it. */
 const PARALLEL = 2;
 
-export function createPinQueue(): PinQueue {
+export function createPinQueue(page: PageWatch | null = null): PinQueue {
   let list: readonly PinJob[] = [];
   let nextId = 1;
   const listeners = new Set<() => void>();
@@ -103,10 +121,31 @@ export function createPinQueue(): PinQueue {
     }
   };
 
+  /**
+   * Locking the phone or switching apps mid-upload kills the request (#282),
+   * and the guest, thinking it went, never sees the failure. Such a photo goes
+   * again as soon as the page is in front. Only once its request has really
+   * ended: one that is merely slow may still land, and would post twice.
+   */
+  const resume = (id: number) => {
+    const job = find(id);
+    if (!job || job.status !== 'failed' || job.error !== 'network' || job.postId !== null) return;
+    if (!job.interrupted || !ended.has(id) || job.autoRetries >= MAX_AUTO_RETRIES || page === null || page.hidden()) return;
+    patch(id, { status: 'waiting', error: null, autoRetries: job.autoRetries + 1 });
+    pump();
+  };
+  /** Jobs whose latest request has answered (or died), so nothing of it can still land. */
+  const ended = new Set<number>();
+  page?.onChange(() => {
+    if (page.hidden()) list.filter((j) => j.status === 'sending' || (j.status === 'failed' && !ended.has(j.id))).forEach((j) => patch(j.id, { interrupted: true }));
+    else list.forEach((j) => resume(j.id));
+  });
+
   async function upload(id: number): Promise<void> {
     const job = find(id)!;
     const attempt = job.attempt + 1;
-    patch(id, { status: 'sending', error: null, attempt });
+    ended.delete(id);
+    patch(id, { status: 'sending', error: null, attempt, interrupted: page?.hidden() ?? false });
     const sending = job.send().catch((): SendOutcome => ({ ok: false, error: 'network' }));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<'late'>((r) => { timer = setTimeout(() => r('late'), job.timeoutMs); });
@@ -119,12 +158,19 @@ export function createPinQueue(): PinQueue {
       // started a new attempt (then this one's answer belongs to nobody).
       const out = await sending;
       const now = find(id);
-      if (out.ok && now && now.status === 'failed' && now.attempt === attempt) await sent(id, out);
+      if (!now || now.status !== 'failed' || now.attempt !== attempt) return;
+      ended.add(id);
+      if (out.ok) await sent(id, out);
+      else resume(id);
       return;
     }
     if (find(id)) {
       if (first.ok === true) void sent(id, first); // pins on its own; the slot is free
-      else patch(id, { status: 'failed', error: first.error });
+      else {
+        ended.add(id);
+        patch(id, { status: 'failed', error: first.error });
+        resume(id);
+      }
     }
     pump();
   }
@@ -168,13 +214,13 @@ export function createPinQueue(): PinQueue {
     const out = list.filter(gone);
     if (out.length === 0) return;
     set(list.filter((j) => !gone(j)));
-    out.forEach((j) => j.release());
+    out.forEach((j) => { ended.delete(j.id); j.release(); });
   };
 
   return {
     add: (input) => {
       const id = nextId++;
-      set([...list, { ...input, id, status: 'waiting', error: null, postId: null, token: null, pendingApproval: false, landing: 'up', attempt: 0 }]);
+      set([...list, { ...input, id, status: 'waiting', error: null, postId: null, token: null, pendingApproval: false, landing: 'up', attempt: 0, interrupted: false, autoRetries: 0 }]);
       pump();
       return id;
     },
@@ -188,7 +234,7 @@ export function createPinQueue(): PinQueue {
 }
 
 /** The app's one queue. */
-export const pinQueue = createPinQueue();
+export const pinQueue = createPinQueue(browserPage());
 
 /** Photos that would be lost if the page closed now. */
 export const unsafeToLeave = (jobs: readonly PinJob[]): boolean =>

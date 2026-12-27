@@ -907,6 +907,39 @@ describe('hybrid on a first visit: 8th Wall downloads first, MediaPipe after it'
     expect(m.getActiveFaceEngineInfo().error).toContain('timed out after 15s');
   });
 
+  it('MediaPipe a few seconds late while 8th Wall tracks is adopted and never reported', async () => {
+    h.state.mpInit = 'manual';
+    const dl = await slowHybrid(UA_IOS_SAFARI);
+    dl.resolve();
+    await until(() => h.state.mpInits === 1 && m.getActiveFaceEngineInfo().active === 'hybrid');
+    await vi.advanceTimersByTimeAsync(m.MP_INIT_TIMEOUT_MS + 100);
+    await until(() => m.getActiveFaceEngineInfo().error !== null);
+    await vi.advanceTimersByTimeAsync(3_000);
+    h.state.mpCtl[0].resolve();
+    await until(() => m.getActiveFaceEngineInfo().error === null);
+    await vi.advanceTimersByTimeAsync(m.MP_LATE_GRACE_MS + 100);
+    await flush();
+    expect(h.state.reports).toEqual([]);
+  });
+
+  it.each(['never arrives', 'dies'])('MediaPipe that %s while 8th Wall tracks is still reported, once', async (how) => {
+    h.state.mpInit = 'manual';
+    const dl = await slowHybrid(UA_IOS_SAFARI);
+    dl.resolve();
+    await until(() => h.state.mpInits === 1 && m.getActiveFaceEngineInfo().active === 'hybrid');
+    await vi.advanceTimersByTimeAsync(m.MP_INIT_TIMEOUT_MS + 100);
+    await until(() => m.getActiveFaceEngineInfo().error !== null);
+    await flush();
+    expect(h.state.reports).toEqual([]);
+    if (how === 'dies') h.state.mpCtl[0].reject(new Error('wasm fetch failed'));
+    await flush();
+    await vi.advanceTimersByTimeAsync(m.MP_LATE_GRACE_MS + 100);
+    await until(() => h.state.reports.length > 0);
+    await flush();
+    expect(h.state.reports).toHaveLength(1);
+    expect(h.state.reports[0]).toContain(how === 'dies' ? 'wasm fetch failed' : 'timed out after 15s');
+  });
+
   it('a download that dies hands over to MediaPipe', async () => {
     const dl = await slowHybrid(UA_IOS_SAFARI);
     dl.reject(new Error('8th Wall download stalled at 20% (nothing for 10s)'));
