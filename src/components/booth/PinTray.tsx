@@ -1,6 +1,6 @@
 /**
  * The little note over the live camera that says where the guest's photos got
- * to on the map (lib/pinQueue): pinning, pinned, or not sent. Beamed away on
+ * to (lib/pinQueue), on the map or the live wall: on its way, there, or not sent. Beamed away on
  * its own once everything landed; a photo that did NOT land stays until the
  * guest tries again, saves it or lets it go.
  *
@@ -10,7 +10,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Download, MapPin, RefreshCw, X } from 'lucide-react';
+import { ChevronRight, Download, MapPin, RefreshCw, Send, X } from 'lucide-react';
 import { haptic } from '../../lib/haptics';
 import { canRetry, pinQueue, settled, trayView, unsafeToLeave } from '../../lib/pinQueue';
 import { mapPhotoHref } from '../../lib/guestFlow';
@@ -18,7 +18,7 @@ import { mapPhotoHref } from '../../lib/guestFlow';
 /** Long enough to read the place and tap it, short enough to clear the next pose. */
 const DONE_MS = 5200;
 
-export default function PinTray({ eventId, mapWall, visible }: { eventId: string; mapWall: string | null; visible: boolean }) {
+export default function PinTray({ eventId, mapWall, wallHref, visible }: { eventId: string; mapWall: string | null; wallHref: string; visible: boolean }) {
   const jobs = useSyncExternalStore(pinQueue.subscribe, pinQueue.jobs, pinQueue.jobs);
   const reduce = useReducedMotion() ?? false;
   const view = trayView(jobs);
@@ -79,12 +79,12 @@ export default function PinTray({ eventId, mapWall, visible }: { eventId: string
                 className={`absolute -bottom-1 -right-1.5 grid h-5 w-5 place-items-center rounded-full ${view.tone === 'busy' && !reduce ? 'animate-bounce' : ''}`}
                 style={{ background: view.tone === 'failed' ? '#ffb4b4' : 'var(--color-accent)', color: view.tone === 'failed' ? '#4a0d0d' : 'var(--on-accent)' }}
               >
-                <MapPin className="h-3 w-3" />
+                {view.job.place === null ? <Send className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
               </span>
             </span>
-            {view.onMap ? (
+            {view.onMap || view.onWall ? (
               <Link
-                to={mapPhotoHref(eventId, mapWall, view.job.placeKey, view.job.postId)}
+                to={view.onWall ? wallHref : mapPhotoHref(eventId, mapWall, view.job.placeKey, view.job.postId)}
                 onClick={() => haptic('tap')}
                 className="flex min-h-12 min-w-0 items-center gap-2"
               >
