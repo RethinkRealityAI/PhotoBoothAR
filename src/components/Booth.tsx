@@ -947,6 +947,8 @@ export default function Booth() {
   // The photo is sent and pinned in the background (lib/pinQueue) while the
   // camera is already live again; nothing here leaves the booth.
   const toMap = source === 'db' && eventConfig.mapOnly === true;
+  /** The same one-tap send for a live-wall event that asked for it. */
+  const quickWall = source === 'db' && eventConfig.quickSend === true;
   // Photo AI (lib/photoAi): caption ideas, and the look before a photo shows.
   // Never on a coded event or in the private demo, whose photos stay on the phone.
   const photoAi = usePhotoAi(source === 'db' && !isPrivateTry(eventId) ? eventId : '');
@@ -2795,7 +2797,8 @@ export default function Booth() {
       if (!capturedDataUrl) return;
       lastSubmitRef.current = { guestName, message, withChallenge, tagging };
       const pinTo = toMap ? placeForSendRef.current.place : null;
-      if (pinTo === null) setPhase('sending');
+      const inBackground = pinTo !== null || quickWall;
+      if (!inBackground) setPhase('sending');
       const funnelMedia = capturedFunnelMediaRef.current;
       const sendStartedAt = performance.now();
       if (source === 'db') track(...postSendStarted(funnelMedia));
@@ -2842,13 +2845,13 @@ export default function Booth() {
         });
       };
 
-      if (pinTo !== null) {
-        // Map-only: hand the photo to the queue and give the camera back NOW.
+      if (inBackground) {
+        // Hand the photo to the queue and give the camera back NOW.
         const thumbUrl = URL.createObjectURL(blob);
         const filename = `${eventConfig.copy.filePrefix}-${Date.now()}.${isVideo ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg'}`;
         pinQueue.add({
           place: pinTo,
-          placeKey: placeForSendRef.current.keyOf(pinTo),
+          placeKey: pinTo !== null ? placeForSendRef.current.keyOf(pinTo) : '',
           thumbUrl,
           isVideo,
           timeoutMs: sendTimeoutFor(blob),
@@ -2861,9 +2864,10 @@ export default function Booth() {
             track(...postSent(funnelMedia, performance.now() - sendStartedAt, post.approved === false));
             keep(post, deleteToken);
             if (taggedChallenge) addCompletedChallenge(eventId, taggedChallenge.id);
-            // No token = this phone cannot prove the photo is its own.
-            return deleteToken
-              ? { ok: true, postId: post.id, token: deleteToken, pendingApproval: post.approved === false, checking: waitsForCheck(checking, photoAi) }
+            // No token = this phone cannot prove the photo is its own, which
+            // only pinning asks for: on the wall the photo is simply there.
+            return deleteToken || pinTo === null
+              ? { ok: true, postId: post.id, token: deleteToken ?? '', pendingApproval: post.approved === false, checking: waitsForCheck(checking, photoAi) }
               : { ok: false, error: 'not_yours' };
           },
           look: (sentPost) => lookAtPhoto(sentPost.id, sentPost.token),
@@ -2882,7 +2886,7 @@ export default function Booth() {
           },
           release: () => URL.revokeObjectURL(thumbUrl),
         });
-        placeForSendRef.current.choose(pinTo);
+        if (pinTo !== null) placeForSendRef.current.choose(pinTo);
         if (guestName) setGuestName(eventId, guestName);
         if (tagging) rememberTaggedNames(eventId, tagging.people);
         if (taggedChallenge) setSelectedChallenge(null);
@@ -2926,7 +2930,7 @@ export default function Booth() {
 
       setPhase('success');
     },
-    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId, source, toMap, eventConfig.copy.filePrefix, photoAi, photoAiOn],
+    [capturedDataUrl, capturedBlobRef, capturedDurationMs, attachExp, frameExp, effectId, selectedChallenge, eventId, source, toMap, quickWall, eventConfig.copy.filePrefix, photoAi, photoAiOn],
   );
 
   const handleSend = useCallback(
@@ -3833,8 +3837,8 @@ export default function Booth() {
                   right: 'var(--stage-bleed-x, 0px)',
                 } : undefined}
               >
-                {/* Map-only events: where the last photos got to. */}
-                {toMap && <PinTray eventId={eventId} mapWall={eventConfig.mapWall ?? null} visible={phase === 'camera' && ready && !recording} />}
+                {/* One-tap sends: where the last photos got to. */}
+                {(toMap || quickWall) && <PinTray eventId={eventId} mapWall={eventConfig.mapWall ?? null} wallHref={`${basePath}/wall`} visible={phase === 'camera' && ready && !recording} />}
                 {/* A name-wearing prop is on: say whose name it shows, and let
                     the guest set or change it at any time (the one-time prompt
                     is easy to miss, and skipping it used to be final). */}

@@ -195,3 +195,38 @@ describe('trayView', () => {
     expect(trayView(q.jobs())).toMatchObject({ tone: 'failed', failed: 1 });
   });
 });
+
+describe('a photo for the live wall (no place)', () => {
+  const wall = (over: Partial<PinJobInput> = {}) => input({ place: null, placeKey: '', ...over });
+
+  it('is done once it is sent, and never pinned', async () => {
+    const q = createPinQueue();
+    const pin = vi.fn(async (): Promise<PinOutcome> => ({ ok: true }));
+    const g = gate<SendOutcome>();
+    q.add(wall({ pin, send: () => g.p }));
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'busy', title: 'Sending your photo' });
+    // No token: a wall photo has nothing to prove.
+    g.open({ ok: true, postId: 'p1', token: '', pendingApproval: false });
+    await flush();
+    expect(pin).not.toHaveBeenCalled();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', title: 'On the live wall', onWall: true, onMap: false });
+  });
+
+  it('is not called on the wall while a host still has to approve it', async () => {
+    const q = createPinQueue();
+    q.add(wall({ send: async () => ({ ok: true, postId: 'p1', token: 't', pendingApproval: true }) }));
+    await flush();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', title: 'Sent', line: 'On the live wall once the hosts approve', onWall: false });
+  });
+
+  it('stays, names the wall and can be sent again when it did not go', async () => {
+    const q = createPinQueue();
+    const send = vi.fn<() => Promise<SendOutcome>>().mockResolvedValueOnce({ ok: false, error: 'network' }).mockResolvedValueOnce(okSend());
+    q.add(wall({ send }));
+    await flush();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'failed', title: 'Your photo is not on the live wall' });
+    q.retryAll();
+    await flush();
+    expect(trayView(q.jobs())).toMatchObject({ tone: 'done', onWall: true });
+  });
+});

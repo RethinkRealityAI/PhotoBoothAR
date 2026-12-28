@@ -109,6 +109,9 @@ export interface EventConfig {
    *  lib/photoDestination): a send goes straight to the place picker, and
    *  the live wall is not offered anywhere. */
   mapOnly?: boolean;
+  /** Live-wall events that send in the background (config.quickSend): one
+   *  tap and the camera is back, as map-only events always do. */
+  quickSend?: boolean;
   /** Slug of the map this event posts to when it is another event's map
    *  (config.map.wall; migration 065 checks the link). Absent = its own. */
   mapWall?: string;

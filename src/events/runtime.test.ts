@@ -96,3 +96,14 @@ describe('buildRuntimeConfig — theme packs', () => {
     expect(cfg.fontHref).toBe('/fonts/theme-packs.css');
   });
 });
+
+describe('buildRuntimeConfig — one-tap send to the live wall', () => {
+  it('is on only when asked for, and never where photos also go to a map', () => {
+    expect(buildRuntimeConfig(row({ quickSend: true })).quickSend).toBe(true);
+    expect('quickSend' in buildRuntimeConfig(row({}))).toBe(false);
+    expect('quickSend' in buildRuntimeConfig(row({ quickSend: 'yes' }))).toBe(false);
+    // 'both' offers the pin on the Sent screen; 'map' is one tap already.
+    expect('quickSend' in buildRuntimeConfig(row({ quickSend: true, map: { enabled: true } }))).toBe(false);
+    expect('quickSend' in buildRuntimeConfig(row({ quickSend: true, map: { enabled: true, mode: 'map' } }))).toBe(false);
+  });
+});
