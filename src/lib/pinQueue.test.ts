@@ -95,6 +95,88 @@ describe('pinQueue', () => {
     expect(q.jobs()[0]).toMatchObject({ status: 'done', postId: 'new' });
   });
 
+  describe('the phone is locked or the app switched mid-upload', () => {
+    function fakePage() {
+      let hidden = false;
+      let fn = () => {};
+      return { hidden: () => hidden, onChange: (f: () => void) => { fn = f; }, set: (h: boolean) => { hidden = h; fn(); } };
+    }
+    const dead: SendOutcome = { ok: false, error: 'network' };
+
+    it('sends again by itself when the guest is back', async () => {
+      const page = fakePage();
+      const q = createPinQueue(page);
+      const a = gate<SendOutcome>();
+      const send = vi.fn<() => Promise<SendOutcome>>().mockReturnValueOnce(a.p).mockResolvedValueOnce(okSend());
+      q.add(input({ send }));
+      page.set(true);
+      a.open(dead);
+      await flush();
+      expect(q.jobs()[0].status).toBe('failed');
+      expect(send).toHaveBeenCalledTimes(1); // not while the phone is locked
+      page.set(false);
+      await flush();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(q.jobs()[0].status).toBe('done');
+    });
+
+    it('also when the failure is only delivered after the return', async () => {
+      const page = fakePage();
+      const q = createPinQueue(page);
+      const a = gate<SendOutcome>();
+      const send = vi.fn<() => Promise<SendOutcome>>().mockReturnValueOnce(a.p).mockResolvedValueOnce(okSend());
+      q.add(input({ send }));
+      page.set(true);
+      page.set(false);
+      a.open(dead);
+      await flush();
+      expect(q.jobs()[0].status).toBe('done');
+    });
+
+    it('never while the old upload may still land: that would post twice', async () => {
+      const page = fakePage();
+      const q = createPinQueue(page);
+      const a = gate<SendOutcome>();
+      const send = vi.fn<() => Promise<SendOutcome>>().mockReturnValueOnce(a.p).mockResolvedValue(okSend('twice'));
+      q.add(input({ send }));
+      page.set(true);
+      await vi.advanceTimersByTimeAsync(1000); // told it is late, request still open
+      page.set(false);
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      a.open(okSend('first'));
+      await flush();
+      expect(q.jobs()[0]).toMatchObject({ status: 'done', postId: 'first' });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops after two tries, and leaves a plain failure or a full event to the guest', async () => {
+      const page = fakePage();
+      const q = createPinQueue(page);
+      const gates = [gate<SendOutcome>(), gate<SendOutcome>(), gate<SendOutcome>()];
+      let n = 0;
+      const send = vi.fn(() => gates[n++].p);
+      q.add(input({ send }));
+      for (const g of gates) { page.set(true); g.open(dead); await flush(); page.set(false); await flush(); }
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(q.jobs()[0].status).toBe('failed');
+
+      const plain = vi.fn(async () => dead);
+      q.add(input({ send: plain }));
+      await flush();
+      const full = gate<SendOutcome>();
+      const fullSend = vi.fn(() => full.p);
+      q.add(input({ send: fullSend }));
+      page.set(true);
+      full.open({ ok: false, error: 'post_limit_reached' });
+      await flush();
+      page.set(false);
+      await flush();
+      expect(plain).toHaveBeenCalledTimes(1);
+      expect(fullSend).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('does not retry what can only fail again', async () => {
     const q = createPinQueue();
     const send = vi.fn(async (): Promise<SendOutcome> => ({ ok: false, error: 'post_limit_reached' }));

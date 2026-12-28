@@ -63,6 +63,8 @@ export const XR8_INIT_TIMEOUT_MS = 12_000;
  * initFaceEngine() could retry it.
  */
 export const MP_INIT_TIMEOUT_MS = 15_000;
+/** A MediaPipe boot that is only late (8th Wall already tracks the guest) gets this much longer before it is reported. */
+export const MP_LATE_GRACE_MS = 30_000;
 /** The least a MediaPipe boot gets when its loading began earlier (a backup download): it reads cached bytes. */
 export const MP_MIN_INIT_BUDGET_MS = 3_000;
 /**
@@ -363,7 +365,18 @@ function startMp(): void {
       mpError = describe(e);
       // Still the standby (8th Wall has not failed): its own kind, so a later real failure is reported too.
       if (standby && !modeNeedsMediapipe(effectiveMode())) reportOnce('mp-standby', `face tracker standby init failed: ${mpError}`);
-      else reportOnce('mp-init', `face tracker init failed: ${mpError}`);
+      else if (timedOut && activeMode() !== null) {
+        // Hybrid with 8th Wall already tracking: MediaPipe only adds wink and kiss, and on a
+        // first visit its files usually land seconds later (adopted above). Not an error yet,
+        // and reporting it would use up the one 'mp-init' report a real failure needs.
+        const late = mpError;
+        const report = (why: string) => {
+          cancelLate();
+          if (mpStatus === 'failed') reportOnce('mp-init', `face tracker init failed: ${why}`);
+        };
+        const cancelLate = visibleTimeout(() => report(late), MP_LATE_GRACE_MS);
+        boot.then(cancelLate, (err) => report(describe(err)));
+      } else reportOnce('mp-init', `face tracker init failed: ${mpError}`);
     })
     .finally(() => {
       cancelTimeout();
