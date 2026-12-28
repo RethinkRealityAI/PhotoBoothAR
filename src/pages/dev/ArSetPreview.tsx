@@ -42,11 +42,11 @@ function Backdrop({ id }: { id: string }) {
 }
 
 /** Somebody 1.72 m tall, to judge sizes by: drawn where a real guest would show through. */
-function StandIn() {
+function StandIn({ x: at = 0 }: { x?: number }) {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#7d8597', roughness: 0.8, transparent: true }), []);
   useEffect(() => () => mat.dispose(), [mat]);
   return (
-    <group>
+    <group position-x={at}>
       <mesh material={mat} position={[0, 1.58, 0]} renderOrder={51}><sphereGeometry args={[0.125, 24, 18]} /></mesh>
       <mesh material={mat} position={[0, 1.12, 0]} scale={[1, 1, 0.62]} renderOrder={51}><capsuleGeometry args={[0.2, 0.36, 8, 24]} /></mesh>
       {[-0.1, 0.1].map((x) => <mesh key={x} material={mat} position={[x, 0.45, 0]} renderOrder={51}><capsuleGeometry args={[0.085, 0.72, 6, 18]} /></mesh>)}
@@ -89,7 +89,7 @@ export default function ArSetPreview() {
         <SceneLighting preset="studio" />
         {bg !== 'none' && <Backdrop id={bg} />}
         {set && <SetStand set={set} placed standing={false} plays={plays} engine={null} onBuilt={() => { /* nothing to say here */ }} at={q.has('t') ? n('t', 0) : null} />}
-        {q.get('guest') !== '0' && <StandIn />}
+        {(q.get('guest') === '2' ? [-0.3, 0.3] : q.get('guest') === '0' ? [] : [0]).map((x) => <StandIn key={x} x={x} />)}
         <OrbitControls target={[0, look, 0]} enablePan={false} minDistance={1} maxDistance={7} maxPolarAngle={Math.PI / 2} />
       </Canvas>
       {failed && <p className="absolute inset-x-0 top-1/2 text-center font-sans text-sm text-white">No AR set called “{id}”.</p>}

@@ -190,6 +190,7 @@ GATE METHOD (still binding): gate the COMMIT in a detached worktree (symlink nod
 - CARD DESIGNS FOLLOW-UPS (2026-11-21): wire `hyperframes/card-scene-intro` into the keepsake film (prepend it when `presentation.design` is set) once the open keepsake-film PR lands; the HeyGen asset needs a re-upload either way. Teach the copilot `design` (copilot.ts union + ai-event-designer prompt — needs a deploy). No migration was needed: `design` rides `cards.presentation` jsonb, which card-view returns verbatim.
 
 ## Constraints
+- AR SETS (Dapo, 2026-12-28): "the main thing is just making sure there's clear space in the middle where people can stand, whether it's one person or two people" / "not everything needs to have a platform. Like, we can remove that for like the book one" / "you can still keep the 3 ones that you created in this way" / "let's definitely redo them in 3D or create 3D versions"
 - AR SETS / Brendan (Dapo, 2026-12-27): "Keep Brendan's and Todd's faces as the real photos; no generated versions. The photos are for this event only, not the shared library or showcase."
 - Dapo 2026-12-24 (tracking lag): "make sure we don't introduce any new errors or nothing's conflicting or infecting it"
 - GESTURE HINTS (2026-12-24, branch `claude/project-thread-wphpnq`, Dapo verbatim): "just a small hint, or just either way, subtle ways to showcase that there's just gesture enabled without it taking over the full screen and every single time you switch to a frame"
