@@ -17,7 +17,7 @@ import { bearing, course, hornLight, rows, seeded } from './voyageShared';
  * whatever its picture paints as a dark opening, and (glass towers) rooms lit
  * here and there. `level` is turned by the scene.
  */
-function floodlight(group: THREE.Group, o: { up: number; fill: number; windows: number; dark?: number; glass: number; reach: number; color: string }): { value: number } {
+export function floodlight(group: THREE.Group, o: { up: number; fill: number; windows: number; dark?: number; glass: number; reach: number; color: string }): { value: number } {
   const level = { value: 1 };
   group.traverse((x) => {
     const m = x as THREE.Mesh;

@@ -5,6 +5,7 @@
  * What the pieces of "Bon Voyage" must agree on: where the ship is, and when
  * the horn sounds.
  */
+import type * as THREE from 'three';
 import { num, type PieceParams } from '../../arSet';
 
 /** The ship's circle. Sea (wake, foam) and ship read the same numbers from their own params. */
@@ -43,4 +44,21 @@ export function rows(p: PieceParams, key: string, width: number, max: number): n
   const v = p[key];
   if (!Array.isArray(v)) return [];
   return v.filter((r): r is number[] => Array.isArray(r) && r.length >= width && r.every((n) => typeof n === 'number' && Number.isFinite(n))).slice(0, max);
+}
+
+/**
+ * Letters joined into one mesh that still pop up one by one. Every vertex
+ * carries `aPop` = the foot of its letter (x, y) and the letter's number;
+ * `uPop` is the time since the first one, `uStep` the wait between two.
+ */
+export interface Pop { uPop: { value: number }; uStep: { value: number } }
+export function popLetters<M extends THREE.Material>(mat: M, pop: Pop): M {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, pop);
+    s.vertexShader = `attribute vec3 aPop; uniform float uPop, uStep;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float popK = clamp((uPop - aPop.z * uStep) / .46, 0., 1.), popV = popK - 1.;
+      transformed = vec3(aPop.xy, 0.) + (transformed - vec3(aPop.xy, 0.)) * (popK <= 0. ? 0. : 1. + 3.1 * popV * popV * popV + 2.1 * popV * popV);`);
+  };
+  mat.customProgramCacheKey = () => 'pop-letters';
+  return mat;
 }

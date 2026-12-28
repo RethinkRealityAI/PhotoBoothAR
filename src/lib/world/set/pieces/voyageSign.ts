@@ -8,11 +8,11 @@
  */
 import * as THREE from 'three';
 import { mergeBufferGeometries } from 'three-stdlib';
-import { easeInOut, num, oneOf, ramp, str, strs } from '../../arSet';
+import { easeInOut, num, oneOf, overshoot, ramp, str, strs } from '../../arSet';
 import { loadTypeface } from '../../../cover/build3d';
 import type { PieceBuilder } from '../build';
 import { Bulbs, FINISHES, TYPE_FONTS } from '../kit';
-import { hornLight } from './voyageShared';
+import { hornLight, popLetters, type Pop } from './voyageShared';
 
 /** Triangles gathered from many letters into one mesh. */
 class Soup {
@@ -118,14 +118,17 @@ function strokeMiddle(inside: (x: number, y: number) => boolean, w: number, h: n
  * (capital, m), maxWidth, half (m from the middle to a leg), spring (m up where
  * the curve starts), crown (m up, underside at the middle), gap (m between
  * lines), panel (colour inside the letters), metal, bulb (colour), light (s the
- * lights start), horn (s).
+ * lights start), horn (s). `build` (s, default 0 = it stands there whole): the
+ * two legs grow up from the floor for that long and meet, then the letters pop
+ * up one by one; `in` must then be "none".
  */
 export const bulbSign: PieceBuilder = async (kit, { params: p, delay }) => {
   const lines = strs(p, 'lines', [str(p, 'text')], 3).map((s) => kit.say(s)).filter((s) => s !== '');
   const cap = num(p, 'height', 0.33, 0.05, 1), maxW = num(p, 'maxWidth', 1.6, 0.3, 4), half = num(p, 'half', 0.93, 0.3, 3);
   const spring = num(p, 'spring', 1.5, 0.2, 4), crown = num(p, 'crown', 2.02, 0.5, 5), between = num(p, 'gap', 0.05, 0, 1), track = num(p, 'tracking', 0.05, -0.1, 1);
   const depth = num(p, 'depth', 0.06, 0.01, 0.4), lightAt = num(p, 'light', 3, 0, 30) - delay, horn = num(p, 'horn', 4.4, 0, 30) - delay;
-  const tint = str(p, 'bulb', '#ffecc4');
+  const tint = str(p, 'bulb', '#ffecc4'), build = num(p, 'build', 0, 0, 10), step = num(p, 'step', 0.1, 0, 1);
+  const metalPop: number[] = [], panelPop: number[] = []; // which letter each vertex belongs to
   const f = await loadTypeface(oneOf(p, 'font', TYPE_FONTS, 'anton'));
   const box = new THREE.Box2(); f.generateShapes('H', 1).forEach((s) => s.getPoints(1).forEach((q) => box.expandByPoint(q)));
   const unit = cap / (box.max.y - box.min.y);
@@ -165,6 +168,8 @@ export const bulbSign: PieceBuilder = async (kit, { params: p, delay }) => {
         return odd;
       };
       const spots = strokeMiddle(inside, wide * 1.05, cap * 1.04, num(p, 'every', 0.056, 0.02, 0.3));
+      const foot = new THREE.Vector3(wide / 2, 0, 0).applyMatrix4(m);
+      for (const [soup, pops] of [[metal, metalPop], [panel, panelPop]] as const) while (pops.length < soup.pos.length) pops.push(foot.x, foot.y, first + ci);
       for (const q of spots) { lamps.push(new THREE.Vector3(q.x, q.y, depth * 0.62).applyMatrix4(m)); order.push(first + ci); }
     });
     up += Math.min(cap, size / unit * cap) + between; first += chars.length;
@@ -205,15 +210,46 @@ export const bulbSign: PieceBuilder = async (kit, { params: p, delay }) => {
   inner.emissive = new THREE.Color(kit.color(str(p, 'panel', '#a8231d')));
   const bulbs = new Bulbs(kit, lamps, { r: num(p, 'bulbSize', 0.0125, 0.003, 0.05), halo: num(p, 'halo', 0.13, 0.02, 1), tint, power: num(p, 'power', 0.62, 0, 1) });
   const object = new THREE.Group();
-  const faces = new THREE.Mesh(kit.own(panel.geometry()), inner);
-  object.add(new THREE.Mesh(kit.own(metal.geometry()), brass), new THREE.Mesh(truss, brass), faces, bulbs.group);
+  const metalGeo = kit.own(metal.geometry()), panelGeo = kit.own(panel.geometry());
+  // How far along its leg something is: 0 at the foot, 1 where the two meet.
+  const bend = ((half + crown - spring) / 2) * (Math.PI / 2), along = (x: number, y: number) => (y <= spring ? y : spring + (Math.atan2((y - spring) / (crown - spring + T / 2), Math.abs(x) / (half + T / 2)) / (Math.PI / 2)) * bend) / (spring + bend);
+  const grown = { value: 9 }, pop: Pop = { uPop: { value: 99 }, uStep: { value: step } };
+  const letterBrass = build > 0 ? kit.own(brass.clone()) : brass;
+  if (build > 0) {
+    metalGeo.setAttribute('aPop', new THREE.Float32BufferAttribute(metalPop, 3)); panelGeo.setAttribute('aPop', new THREE.Float32BufferAttribute(panelPop, 3));
+    popLetters(letterBrass, pop); popLetters(inner, pop);
+    const P = truss.getAttribute('position'), far = new Float32Array(P.count);
+    for (let i = 0; i < P.count; i++) far[i] = along(P.getX(i), P.getY(i));
+    truss.setAttribute('aFar', new THREE.BufferAttribute(far, 1));
+    brass.onBeforeCompile = (sh) => {
+      sh.uniforms.uGrown = grown;
+      sh.vertexShader = `attribute float aFar; varying float vFar;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFar = aFar;');
+      sh.fragmentShader = `uniform float uGrown; varying float vFar;\n${sh.fragmentShader}`.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vFar > uGrown) discard;');
+    };
+    brass.customProgramCacheKey = () => 'arch-grows';
+  }
+  // A light on each tip while they grow.
+  const tips = build > 0 ? [-1, 1].map(() => { const g = kit.glow(tint, 0.42, 0.42, 0); g.renderOrder = 9; object.add(g); return g; }) : [];
+  const feet = build > 0 ? lo.getSpacedPoints(120) : [];
+  const faces = new THREE.Mesh(panelGeo, inner);
+  object.add(new THREE.Mesh(metalGeo, letterBrass), new THREE.Mesh(truss, brass), faces, bulbs.group);
   const wash = kit.glow(tint, num(p, 'washW', 2.6, 0, 6), num(p, 'washH', 1.5, 0, 5), 0.3);
   wash.position.set(0, crown + 0.34, -0.06); wash.renderOrder = 1;
   object.add(wash);
   const letters = Math.max(1, first), last = lamps.length - letterLamps;
+  let whole = false;
   return {
     object, height: crown + up,
     tick(t, clock) {
+      if (build > 0) {
+        const g = easeInOut(ramp(t, build)), up2 = t - build * 0.92;
+        grown.value = g >= 1 ? 9 : g; pop.uPop.value = up2;
+        if (t < build + letters * step + 1.5 || !whole) {
+          bulbs.grow((i) => (i >= letterLamps ? (along(lamps[i].x, lamps[i].y) <= g ? 1 : 0) : overshoot(ramp(up2 - order[i] * step - 0.16, 0.3), 1.5)));
+          whole = t >= build + letters * step + 1.5;
+        } else whole = true;
+        tips.forEach((m, i) => { const q = feet[i === 0 ? Math.round(g * 60) : 120 - Math.round(g * 60)]; m.position.set(q.x, q.y, 0.06); m.material.uniforms.uPower.value = Math.sin(Math.min(1, ramp(t, build * 1.25)) * Math.PI) ** 0.5 * 0.95; m.visible = t < build * 1.25; });
+      }
       const own = t - lightAt, flare = hornLight(t, horn), settled = easeInOut(ramp(own - letters * 0.11 - 0.35, 0.9));
       bulbs.set((i) => {
         if (i >= letterLamps) { // toward the crown from both feet, for ever, but softly once the letters are on
@@ -229,6 +265,7 @@ export const bulbSign: PieceBuilder = async (kit, { params: p, delay }) => {
       const lit = easeInOut(ramp(own, letters * 0.11 + 0.3));
       brass.emissiveIntensity = 0.12 + 0.38 * lit;
       inner.emissiveIntensity = (0.08 + 0.5 * lit) * flare;
+      if (letterBrass !== brass) letterBrass.emissiveIntensity = brass.emissiveIntensity;
       wash.material.uniforms.uPower.value = 0.26 * lit * flare;
     },
   };

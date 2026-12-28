@@ -66,7 +66,7 @@ export class Bulbs {
   private readonly level: THREE.InstancedBufferAttribute;
   private readonly tints: THREE.Color[];
   private readonly c = new THREE.Color();
-  constructor(kit: SetKit, at: readonly THREE.Vector3[], o: { r?: number; tint?: string | readonly string[]; halo?: number; power?: number } = {}) {
+  constructor(kit: SetKit, private readonly at: readonly THREE.Vector3[], o: { r?: number; tint?: string | readonly string[]; halo?: number; power?: number } = {}) {
     const r = o.r ?? 0.02, n = at.length;
     this.count = n;
     const tint = o.tint ?? '#ffd9a0';
@@ -97,6 +97,12 @@ export class Bulbs {
     halo.renderOrder = 8;
     this.group.add(this.glass, halo);
     this.set(() => 1);
+  }
+  /** `f(i)` = size of bulb i, 0 = not there yet. Only for signs that build themselves; its light is `set`. */
+  grow(f: (i: number) => number): void {
+    const m = new THREE.Matrix4();
+    this.at.forEach((p, i) => { const k = Math.max(1e-4, f(i)); this.glass.setMatrixAt(i, m.makeScale(k, k, k).setPosition(p)); });
+    this.glass.instanceMatrix.needsUpdate = true;
   }
   /** `f(i)` = how bright bulb i is, 0 to 1. */
   set(f: (i: number) => number): void {

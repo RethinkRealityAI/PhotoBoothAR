@@ -10,8 +10,9 @@ import { burst, spots } from './light';
 import { marqueePieces } from './marquee';
 import { marquee3dPieces } from './marquee3d';
 import { voyagePieces } from './voyage';
+import { voyage3dPieces } from './voyage3d';
 
 export const PIECES: Record<string, PieceBuilder | undefined> = {
   letters, platform, floorText, model, cutout, spots, burst,
-  ...bookPieces, ...book3dPieces, ...marqueePieces, ...marquee3dPieces, ...voyagePieces,
+  ...bookPieces, ...book3dPieces, ...marqueePieces, ...marquee3dPieces, ...voyagePieces, ...voyage3dPieces,
 };
