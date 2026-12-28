@@ -4,6 +4,7 @@
  */
 import type { PieceBuilder } from '../build';
 import { bookPieces } from './book';
+import { book3dPieces } from './book3d';
 import { cutout, floorText, letters, model, platform } from './basics';
 import { burst, spots } from './light';
 import { marqueePieces } from './marquee';
@@ -11,5 +12,5 @@ import { voyagePieces } from './voyage';
 
 export const PIECES: Record<string, PieceBuilder | undefined> = {
   letters, platform, floorText, model, cutout, spots, burst,
-  ...bookPieces, ...marqueePieces, ...voyagePieces,
+  ...bookPieces, ...book3dPieces, ...marqueePieces, ...voyagePieces,
 };

@@ -7,7 +7,7 @@
  * The book's shapes and print are in bookArt.ts.
  */
 import * as THREE from 'three';
-import { easeInOut, easeOut, num, overshoot, ramp, str, strs } from '../../arSet';
+import { easeInOut, easeOut, flag, num, overshoot, ramp, str, strs } from '../../arSet';
 import type { PieceBuilder } from '../build';
 import { CLIP_VERT, CLIP_VERT_PARS, GLOW_BLEND, type SetKit } from '../kit';
 import { floorText, shadow } from './basics';
@@ -17,7 +17,7 @@ import { blockGeometry, boardGeometry, BOOK, bookArt, pageAtlas, stageTop, PINK,
 type Params = Record<string, unknown>;
 
 /** Gold that stays gold where the room gives it nothing to mirror. */
-function gilt(kit: SetKit): THREE.MeshPhysicalMaterial {
+export function gilt(kit: SetKit): THREE.MeshPhysicalMaterial {
   const m = kit.mat('gold');
   m.emissive.set('#b8741a'); m.emissiveIntensity = 0.5; m.roughness = 0.28;
   return m;
@@ -37,7 +37,7 @@ const GLYPHS = 40;
  * Lettering joined by material, each letter still posed on its own in the
  * vertex shader: two quotes and a masthead cost 9 draws this way, not 90.
  */
-class GlyphRun {
+export class GlyphRun {
   readonly group = new THREE.Group();
   /** Per letter: lift (y), forward (z), scale, turn about its own upright. */
   readonly pose = Array.from({ length: GLYPHS }, () => new THREE.Vector4(0, 0, 1, 0));
@@ -105,10 +105,12 @@ const FAN_FRAG = `#include <clipping_planes_pars_fragment>
 /**
  * A hardback standing upright. params: height (m), title ("line / line"), hot
  * (the pink line), blurb, author, quotes[] (on the turning pages), every
- * (s between openings), first (s until it opens the first time), swing (deg).
+ * (s between openings), first (s until it opens the first time), swing (deg),
+ * build (s: its parts fly in and lock together; 0 = it arrives whole).
  */
 const book: PieceBuilder = async (kit, { params: p }) => {
   const H = num(p, 'height', 1.4, 0.2, 2.5), every = num(p, 'every', 15, OPEN_FOR + 1, 120), first = num(p, 'first', 1, 0, 10);
+  const build = num(p, 'build', 0, 0, 5);
   const swing = THREE.MathUtils.degToRad(num(p, 'swing', 66, 10, 120)), yaw = THREE.MathUtils.degToRad(num(p, 'yaw', 24, 0, 60));
   const art = await bookArt(kit, bookWords(kit, p));
   await kit.fonts(['playfair']);
@@ -195,17 +197,51 @@ const book: PieceBuilder = async (kit, { params: p }) => {
   const tail = new THREE.Mesh(kit.own(ribbon), kit.own(new THREE.MeshPhysicalMaterial({ color: PINK, roughness: 0.35, sheen: 1, sheenColor: '#ffc2e0', side: THREE.DoubleSide, emissive: PINK, emissiveIntensity: 0.18, forceSinglePass: true })));
   tail.position.set(BOOK.w / 2 - BOOK.over - 0.014, 0.3, 0.012);
   one.add(tail);
-  object.add(shadow(kit, H * 1.05, H * 0.5, 0.65));
+  const dark = shadow(kit, H * 1.05, H * 0.5, 0.65);
+  object.add(dark);
+
+  // On their way in, the back board and the pages show their own endpapers.
+  const papers = build > 0 ? [new THREE.Mesh(sheet, art.endpaper), new THREE.Mesh(sheet, art.endpaper)] : [];
+  if (papers.length > 0) {
+    papers[0].position.z = BOOK.board + 0.001; back.add(papers[0]);
+    papers[1].position.set(BOOK.hingeX, 0, pageZ + 0.0006); block.add(papers[1]);
+  }
+  // Its parts, each with where it comes from (book heights), its turn on the way, and when it locks (0-1 of `build`).
+  const parts = [
+    { o: back, from: [0, 1.5, -0.25], turn: [0.5, 0, 0.12], a: 0, b: 0.4 },
+    { o: block, from: [0.95, 0.3, 0.1], turn: [0, 0.9, -0.25], a: 0.2, b: 0.62 },
+    { o: spine, from: [-0.95, 0.15, 0.1], turn: [0, -1.6, 0.2], a: 0.4, b: 0.78 },
+    { o: lid, from: [0.25, 0.55, 1.1], turn: [-0.5, -1.7, 0.2], a: 0.55, b: 1 },
+  ].map((x) => ({ ...x, home: x.o.position.clone() }));
+  /** Nothing is left of this once it stands: every part ends exactly where it was built. */
+  const assemble = (t: number) => {
+    const u = t / build, done = u >= 1;
+    for (const x of parts) {
+      const v = done ? 1 : ramp(u - x.a, x.b - x.a), far = 1 - v * v * (2 - v), k = (i: number) => (done ? 0 : far * x.from[i]);
+      x.o.visible = done || u >= x.a;
+      x.o.position.set(x.home.x + k(0), x.home.y + k(1), x.home.z + k(2));
+      x.o.rotation.set(far * x.turn[0], far * x.turn[1], far * x.turn[2]);
+    }
+    tail.visible = done;
+    for (const m of papers) m.visible = !done;
+    dark.scale.setScalar(Math.max(0.001, ramp(u, 0.4)));
+    // Each lock knocks the book a little; the cover shutting knocks it most.
+    let knock = 0;
+    for (const x of parts) { const s = t - x.b * build; if (s > 0 && s < 1.2) knock += Math.sin(s * 24) * Math.exp(-s * 7) * (x.o === lid ? 0.03 : 0.012); }
+    one.rotation.z = knock;
+    one.position.y = Math.abs(knock) * 0.25 * H;
+  };
 
   return {
     object, height: H,
     tick(t, clock) {
       // Standing there (t huge) it goes by the clock, a few seconds into a rest.
+      if (build > 0) assemble(t);
       const life = (t < 1000 ? t : clock + first + OPEN_FOR + 1) - first;
       const w0 = life < 0 ? OPEN_FOR : life % every;
       const open = openAt(w0), a = open * swing;
       const moving = open > 0.001;
-      lid.rotation.y = -a;
+      if (build === 0 || t >= build) lid.rotation.y = -a;
       turn.rotation.y = -yaw * open + Math.sin(clock * 0.5) * 0.035 * (1 - open);
       leaves.visible = moving;
       lining.visible = moving;
@@ -215,6 +251,7 @@ const book: PieceBuilder = async (kit, { params: p }) => {
       // Every few seconds light runs over the lacquer.
       art.sweep.value = ((clock * 0.42) % 3.4) - 0.6;
       halo.material.uniforms.uPower.value = 0.42 + 0.06 * Math.sin(clock * 1.7) + 0.4 * open;
+      if (build > 0) halo.material.uniforms.uPower.value *= easeInOut(ramp(t - build * 0.8, 0.5));
       if (moving) {
         for (let i = 0; i < LEAVES; i++) {
           const u = ramp(w0 - 1 - i * 0.5, 1.15), e = i === LEAVES - 1 ? 0 : easeInOut(u); // the last leaf stays, so there is always print to look at
@@ -342,7 +379,8 @@ const bookQuote: PieceBuilder = async (kit, { params: p }) => {
 
 /**
  * A lit magazine title. Each letter comes in dark, then its lamp strikes.
- * params: text, sub (words between * are pink), height, maxWidth, step.
+ * params: text, sub (words between * are pink), height, maxWidth, step,
+ * bar (false = without the printed strip under it).
  */
 const masthead: PieceBuilder = async (kit, { params: p }) => {
   const text = kit.say(str(p, 'text', '{name}')).toUpperCase(), sub = kit.say(str(p, 'sub', '{edition}'));
@@ -384,7 +422,7 @@ const masthead: PieceBuilder = async (kit, { params: p }) => {
   const print = new THREE.Mesh(kit.own(new THREE.PlaneGeometry(bw, bh)), kit.lamp('#ffffff', { map: strip }));
   print.position.z = 0.0165;
   bar.add(body, print); bar.position.set(0, bh / 2 + 0.01, 0.02);
-  object.add(bar);
+  if (flag(p, 'bar', true)) object.add(bar);
   return {
     object, height: y + l.height,
     tick(t, clock) {
