@@ -58,11 +58,41 @@ A `PieceBuilder` (`src/lib/world/set/build.ts`): `(kit, piece) => { object, heig
 - Tone mapping greys pure white: give white faces some `emissive` (the `shine` of
   `letters`).
 
+## Two kinds: 3D (the default) and big space
+
+Dapo, 2026-12-28: a "scene" here means 3D objects that BUILD INTO something, not a
+place you stand in (that is the Scenes tab), and the main thing is clear space in
+the middle for one or two people.
+
+- **3D, the default for new sets** (`book-launch-3d`, `now-showing-3d`,
+  `bon-voyage-3d`): solid objects standing straight on the real floor. No stage, no
+  painted floor, no backdrop, unless the story needs one. Works in a normal room.
+- **Big space** (`book-launch`, `now-showing`, `bon-voyage`): a floor or stage under
+  everything. Kept for filming where there is a lot of room. Do not change them.
+
+The layout that works: one tall hero on the left, one or two pieces on the right
+(centres 0.7 to 0.85 m out, 0.45 to 0.8 m back), a title overhead at 2 m and up, and
+low standing words in front (letters 0.12 to 0.16 m). Nothing between 0.15 and 1.95 m
+high where |x| < 0.55 and z > -0.35: that is where two people stand. Check with
+`guest=2` on the preview page, at `dist=2.6` and `3.2`.
+
+Build, do not just appear. Things that landed well: parts that fly in and lock (book),
+columns that shoot up and catch a roof (cinema), an arch that grows from both feet
+(voyage), a tower of words that drops word by word, a pen that writes standing
+letters, a trunk that opens and lets a skyline out, a strip of film or a ribbon that
+sweeps behind the guests. Then keep one or two small things alive for ever.
+
+Also good for: product launches (the product assembles itself), brand activations,
+wedding arches and monograms, milestone numbers, sports wins, graduations, trade show
+stands, film and series promos, promo footage.
+
 ## What makes a good one
 
 - A portrait phone about 3.2 m away sees roughly 1.9 m across and 3.5 m up where the
   guest stands (a little more behind them). Build tall and narrow, nothing important
   past 0.95 m either side; keep the middle 0.8 m clear for people up to about 1.9 m.
+- Set `renderOrder` on meshes, never on a group: three.js sorts groups first and the
+  piece would be drawn over the people (`layer()` resets it, `tick` must not undo it).
 - Floor words must lie above the stage they are on (`at` y = the stage's height).
 - One hero, two or three supporting pieces, one line on the floor. Not a pile.
 - Real materials (metal, lacquer, velvet, paper, glass) and real art. No balloons,

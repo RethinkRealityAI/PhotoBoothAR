@@ -203,8 +203,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'ar-sets',
         title: 'AR sets: a scene that builds itself around the guest',
-        line: 'Tap the floor and a whole little world rises out of it: a stage, a lit-up sign, a giant book that opens. Guests step inside and pose.',
-        detail: 'Made for the event, with its own words and story. It plays again with a tap, even while filming. Uses the back camera.',
+        line: 'Tap the floor and solid 3D pieces fly in and build a scene: a giant book, a cinema front, a skyline. Guests stand in the middle.',
+        detail: 'Made for the event, in its own words. Fits an ordinary room and replays with a tap, even on video. Also for launches and brand stands. Back camera.',
         icon: 'sparkles',
         tag: 'Done for you',
         added: '2026-12-27',
@@ -679,7 +679,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-27';
+export const HUB_UPDATED = '2026-12-28';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

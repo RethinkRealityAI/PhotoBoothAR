@@ -1,15 +1,29 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Experience } from '../../types';
 import { withDecorFrames } from '../decor/library';
 import { ENTRANCES, entrancePose, fillText, normalizeArSet, normalizeArSetRef, setDuration, setWords } from './arSet';
+import { layer } from './set/build';
 import { PIECES } from './set/pieces';
 import { arSetLookOf, isWorldLook, standingLookOf, withWorldLooks, worldLookArSet, worldLookCharacter } from './worldLooks';
 
 const row = (config: Experience['config'], kind: Experience['kind'] = '3d_attachment'): Experience => ({
   id: 'r1', name: 'Now Showing', kind, asset_url: null, thumbnail_url: '/t.webp', config,
 } as Experience);
+
+describe('what is behind the guest', () => {
+  it('stays under the people cut-out (order 50), whatever order a builder left on a group', () => {
+    const root = new THREE.Group(), model = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    root.add(model); model.add(mesh);
+    model.renderOrder = 4; mesh.renderOrder = 4;
+    layer(root, false);
+    expect([root.renderOrder, model.renderOrder, mesh.renderOrder]).toEqual([0, 0, 4]);
+    layer(root, true);
+    expect([model.renderOrder, mesh.renderOrder]).toEqual([0, 64]);
+  });
+});
 
 describe('the row (config.arSet)', () => {
   it('takes an id, or an id with words', () => {

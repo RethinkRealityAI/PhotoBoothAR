@@ -66,10 +66,11 @@ function makeEraser(kit: SetKit): BuiltSet['eraser'] {
 }
 
 /** Put a piece in its layer (see the header). A material shared between a front and a back piece still works: only flags change. */
-function layer(root: THREE.Object3D, front: boolean): void {
+export function layer(root: THREE.Object3D, front: boolean): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    // three.js sorts by a GROUP's own renderOrder before any mesh's: one left on a group draws its piece over the people.
+    if (!m.isMesh) { o.renderOrder = 0; return; }
     m.renderOrder = Math.min(40, Math.max(0, m.renderOrder)) + (front ? FRONT_ORDER : 0);
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
       if (!mat.transparent) { mat.transparent = true; mat.depthWrite = true; }

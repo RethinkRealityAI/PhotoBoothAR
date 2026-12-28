@@ -18,6 +18,13 @@ import type { WorldFrame } from '../world/xr8World';
 const PEOPLE_MIN_MS = 45;
 const strip = (s: string) => s.replace('#version 300 es\n', '');
 
+/**
+ * The finder the last cut-out left behind. The AR page's stage goes away while
+ * a photo is reviewed; without this, everything stood in FRONT of the guest
+ * after Retake until the model had loaded again.
+ */
+let spare: PersonMask | null = null;
+
 export class PeopleCut {
   /** What a shader reads: the cut-out, and whether anybody is in the picture (0 or 1). */
   readonly texture: THREE.Texture;
@@ -53,6 +60,7 @@ export class PeopleCut {
 
   /** Fetch the segmenter. Until it is there (or if it fails) nobody is cut out. */
   load(): void {
+    if (spare) { this.finder = spare; spare = null; this.finder.reset(); return; }
     PersonMask.create()
       .then((f) => { if (this.closed) f.close(); else this.finder = f; })
       .catch((e) => console.warn(`[${this.label}] nobody will be cut out`, e));
@@ -94,7 +102,8 @@ export class PeopleCut {
 
   dispose(): void {
     this.closed = true;
-    this.finder?.close();
+    if (this.finder && !spare && this.errors <= 3) spare = this.finder;
+    else this.finder?.close();
     this.finder = null;
     this.mask.dispose(); this.target.dispose(); this.quad.dispose(); this.mat.dispose(); this.picture?.dispose();
   }

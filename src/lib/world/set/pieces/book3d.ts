@@ -85,7 +85,8 @@ const wordTower: PieceBuilder = async (kit, { params: p }) => {
 
 /**
  * Letters that stand on the floor, written by a fountain pen: it runs along the
- * line, each letter comes up behind the nib, and it ends upright on the full stop.
+ * line, each letter comes up behind the nib, sets the full stop, and lies down under the
+ * last line like an underline (standing up it hid the words behind it).
  * params: lines[] (back to front), height (of a capital, m), maxWidth, row (m
  * between the lines), lean (deg back), hot (index of the pink line), font,
  * pen (.glb: nib at 0, barrel up, 1 m), penSize (m), speed (s a line).
@@ -124,8 +125,9 @@ const penLine: PieceBuilder = async (kit, { params: p }) => {
   pen.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.map) { m.color.set('#ffe6c4'); m.emissiveMap = m.map; m.emissive = new THREE.Color('#ffdfc0'); m.emissiveIntensity = 0.45; } });
   const HOP = 0.32, turn = speed + HOP, all = turn * rows.length, front = cap * 0.3;
   const last = rows[rows.length - 1], rest = new THREE.Vector3(last.half + cap * 0.42, 0, last.z + 0.02);
-  const dot = new THREE.Mesh(kit.own(new THREE.SphereGeometry(cap * 0.16, 24, 16)), pink); // the full stop it stands on
+  const dot = new THREE.Mesh(kit.own(new THREE.SphereGeometry(cap * 0.16, 24, 16)), pink); // the full stop
   dot.position.copy(rest).setY(cap * 0.15); object.add(dot);
+  const lie = new THREE.Vector3(last.half - size * 1.15, size * 0.045, last.z + cap * 1.25);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   return {
     object, height: cap,
@@ -138,9 +140,9 @@ const penLine: PieceBuilder = async (kit, { params: p }) => {
         });
         r.sh.visible = own > 0; r.sh.scale.x = Math.max(0.001, ramp(own, speed)); r.sh.position.x = -r.half * (1 - ramp(own, speed));
       });
-      // The pen: down from above, along each line, over to the next, then onto the full stop.
+      // The pen: down from above, along each line, over to the next, onto the full stop, then down on the floor.
       const w = t - 0.35, i = Math.min(rows.length - 1, Math.max(0, Math.floor(w / turn))), r = rows[i], own = w - i * turn;
-      const end = easeInOut(ramp(w - all + HOP, 0.7));
+      const end = easeInOut(ramp(w - all + HOP, 0.55)), down = easeInOut(ramp(w - all + HOP - 0.65, 0.8));
       if (w < 0) { const e = easeOut(ramp(t, 0.35)); pen.position.set(-rows[0].half + (1 - e) * 0.5, (1 - e) * 1.6, rows[0].z + front); }
       else if (own <= speed) {
         const u = own / speed;
@@ -152,10 +154,11 @@ const penLine: PieceBuilder = async (kit, { params: p }) => {
       } else {
         a.set(r.half, cap * 0.35, r.z + front); b.copy(rest).setY(cap * 0.3);
         pen.position.lerpVectors(a, b, end); pen.position.y += Math.sin(end * Math.PI) * 0.35;
+        pen.position.lerp(lie, down); pen.position.y += Math.sin(down * Math.PI) * 0.12;
       }
       pen.visible = t >= 0;
       const writing = 1 - end;
-      pen.rotation.set(0.28 * writing + 0.05, 0, -0.62 * writing - 0.12 * end + Math.sin(clock * 1.1) * 0.012 * end + (own < speed && w > 0 ? Math.sin(own * 38 + 1) * 0.05 : 0));
+      pen.rotation.set((0.28 * writing + 0.05) * (1 - down), 0.05 * down, (-0.62 * writing - 0.12 * end) * (1 - down) - (Math.PI / 2 - 0.02) * down + (own < speed && w > 0 ? Math.sin(own * 38 + 1) * 0.05 : 0));
       hold.rotation.y = THREE.MathUtils.degToRad(num(p, 'penSpin', 0, -360, 360)) + (end > 0 && end < 1 ? end * Math.PI * 2 : 0);
       dot.scale.setScalar(Math.max(0.001, overshoot(ramp(w - all + HOP - 0.45, 0.35), 2)));
     },
