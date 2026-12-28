@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildFeed, type MapPin, type MapPost, type RouteStop } from './geo';
 import {
-  legDots, legPoint, openSide, overviewCam, project, readLand, seam, spreadStops, stayLabel, stickerFor, thin, tripStops, unwrap,
+  legDots, legPoint, openSide, overviewCam, project, readLand, readSticker, seam, spreadStops, stayLabel, stickerFor, thin, tripStops, unwrap,
 } from './tripMap';
 
 const ROUTE: RouteStop[] = [
@@ -50,6 +50,23 @@ describe('stickers', () => {
     expect(stickerFor(ROUTE[0])).toContain('johor-bahru');
     expect(stickerFor(ROUTE[1])).toContain('singapore');
     expect(stickerFor({ lat: 48.85, lng: 2.35 })).toBeNull();
+  });
+  const paris = { key: 'FR:paris', lat: 48.86, lng: 2.35, km: 35, url: 'https://x.test/paris.webp' };
+  const versailles = { key: 'FR:versailles', lat: 48.8, lng: 2.13, km: 35, url: 'https://x.test/versailles.webp' };
+  it('shows a painted sticker for its own town, and for its suburbs', () => {
+    expect(stickerFor({ lat: 48.82, lng: 2.2, city: 'Paris', countryCode: 'FR' }, [versailles, paris])).toBe(paris.url);
+    expect(stickerFor({ lat: 48.89, lng: 2.24, city: 'Puteaux', countryCode: 'FR' }, [versailles, paris])).toBe(paris.url);
+    expect(stickerFor({ lat: 43.3, lng: 5.37, city: 'Marseille', countryCode: 'FR' }, [versailles, paris])).toBeNull();
+  });
+  it('does not give a town the sticker of a far one with the same name', () => {
+    const springfield = { key: 'US:springfield', lat: 39.8, lng: -89.65, km: 35, url: 'https://x.test/s.webp' };
+    expect(stickerFor({ lat: 42.1, lng: -72.59, city: 'Springfield', countryCode: 'US' }, [springfield])).toBeNull();
+  });
+  it('reads a row, and refuses a picture from somewhere odd', () => {
+    const row = { key: 'FR:paris', lat: 48.86, lng: 2.35, km: 35, picture_url: 'https://x.test/paris.webp' };
+    expect(readSticker(row)).toEqual(paris);
+    expect(readSticker({ ...row, picture_url: null })).toBeNull();
+    expect(readSticker({ ...row, picture_url: 'javascript:alert(1)' })).toBeNull();
   });
 });
 

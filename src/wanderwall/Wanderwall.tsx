@@ -33,7 +33,7 @@ import {
   type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchAddedPlaces, fetchMapEvent, fetchMapRows, myShots, nudgeModel, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
+  DEFAULT_MAP_EVENT, fetchAddedPlaces, fetchMapEvent, fetchMapRows, fetchStickers, myShots, nudgeModel, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
 import type { FoundPlace } from './placeFinder';
@@ -48,7 +48,7 @@ import { postcardPlan, renderPostcard } from './postcard';
 import PlacesView from './PlacesView';
 import PlaceWall from './PlaceWall';
 import TripMap from './TripMap';
-import { tripStops, type TripStop } from './tripMap';
+import { stickerFor, tripStops, type PaintedSticker, type TripStop } from './tripMap';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
 import './wanderwall.css';
@@ -57,6 +57,9 @@ import './views.css';
 
 const BEAMY = '/mascot/beamy-greet.webp';
 const POLL_MS = 45_000;
+/** A city without a sticker gets one painted in about a minute: how often, and how many times, to look again. */
+const STICKER_POLL_MS = 40_000;
+const STICKER_LOOKS = 6;
 
 const BEAMY_LINES = [
   'Tap a glowing pin to fly there!',
@@ -122,6 +125,7 @@ export default function Wanderwall() {
   /** The day the trip story is open on. */
   const [story, setStory] = useState<string | null>(null);
   const [added, setAdded] = useState<FoundPlace[]>([]);
+  const [painted, setPainted] = useState<PaintedSticker[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
   const [muted, setMuted] = useState(sfx.muted);
@@ -159,7 +163,13 @@ export default function Wanderwall() {
     () => new Map(added.flatMap((a) => (a.pictureUrl ? [[placeKey(a.place.cc, a.place.city, a.place.place), a.pictureUrl] as const] : []))),
     [added],
   );
-  const drawn = useCallback((key: string) => drawings.get(key.replace(/^stop:/, '')) ?? null, [drawings]);
+  /** The picture a stop wears: its city's sticker, else what was drawn for a place a guest added there. */
+  const arts = useMemo(
+    () => new Map(stops.map((s) => [s.key, stickerFor(s.place, painted) ?? drawings.get(s.key.replace(/^stop:/, '')) ?? null])),
+    [stops, painted, drawings],
+  );
+  const drawn = useCallback((key: string) => arts.get(key) ?? null, [arts]);
+  const unpainted = useMemo(() => stops.filter((s) => stickerFor(s.place, painted) === null).map((s) => s.key).join('|'), [stops, painted]);
   const ready = loaded && (view !== 'globe' || globeReady);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
   const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
@@ -337,6 +347,27 @@ export default function Wanderwall() {
     if (!globeReady) return;
     globeRef.current?.setAdded(added.map((a) => ({ place: a.place.place, city: a.place.city, picture: a.pictureUrl, model: a.modelUrl })));
   }, [added, globeReady]);
+
+  /* painted city stickers: read once, then again while a city is waiting for its own */
+  const hasEvent = event !== null;
+  useEffect(() => {
+    if (!hasEvent) return;
+    let off = false;
+    void fetchStickers().then((list) => { if (!off) setPainted(list); });
+    return () => { off = true; };
+  }, [hasEvent]);
+  useEffect(() => {
+    if (!hasEvent || unpainted === '') return;
+    let looks = 0;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      looks += 1;
+      if (looks >= STICKER_LOOKS) window.clearInterval(timer);
+      // a failed read must not take away what is already on the map
+      void fetchStickers().then((list) => { if (list.length > 0) setPainted(list); });
+    }, STICKER_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [hasEvent, unpainted]);
 
   /* open / close a place */
   const select = useCallback((key: string | null, idx = 0) => {

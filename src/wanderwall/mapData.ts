@@ -7,6 +7,7 @@ import { getSavedPhotos, getSessionId } from '../lib/session';
 import { isValidPlace, normalizeRoute, type MapPin, type MapPost, type PickedPlace, type RouteStop } from './geo';
 import { readMapBooth, readMapWall } from '../lib/photoDestination';
 import { LANDMARKS } from './landmarkData';
+import { readSticker, stickerFor, type PaintedSticker } from './tripMap';
 import { readFindAnswer, readFound, type FindStatus, type FoundPlace } from './placeFinder';
 
 /** The map opens on this event when the URL names none. */
@@ -207,6 +208,7 @@ export async function pinPost(shot: Pick<MyShot, 'id' | 'token'>, place: PickedP
     return { ok: false, error: msg.includes('not_yours') ? 'not_yours' : msg.includes('map_off') ? 'map_off' : msg.includes('bad_place') ? 'bad_place' : 'network' };
   }
   if (place.place !== '') void drawAddedPlace(shot, place);
+  void wantSticker(place);
   return { ok: true, pin: data as MapPin };
 }
 
@@ -260,6 +262,29 @@ async function drawAddedPlace(shot: Pick<MyShot, 'id' | 'token'>, place: PickedP
   } catch (e) {
     console.warn('[wanderwall] landmark drawing', e);
   }
+}
+
+/* ── Painted city stickers (table map_stickers, painted by find-place) ─── */
+/** Every sticker that is ready. A failed read = none (the eight in the site still show). */
+export async function fetchStickers(): Promise<PaintedSticker[]> {
+  // column grants: `select *` is refused on this table
+  const { data, error } = await supabase.from('map_stickers').select('key, lat, lng, km, picture_url').eq('art_state', 'ready').limit(1000);
+  if (error) {
+    console.error('[wanderwall] map_stickers', error);
+    return [];
+  }
+  return ((data ?? []) as Record<string, unknown>[]).flatMap((row) => readSticker(row) ?? []);
+}
+
+/** After a pin in a city with no sticker in the site: the server checks its own
+ *  list and paints what is missing. Once a city a visit; a cron job is the net. */
+const asked = new Set<string>();
+async function wantSticker(place: PickedPlace): Promise<void> {
+  const city = `${place.cc}:${place.city}`;
+  if (place.city === '' || stickerFor(place) !== null || asked.has(city)) return;
+  asked.add(city);
+  const { error } = await supabase.functions.invoke('find-place', { body: { op: 'stickers' } });
+  if (error) console.warn('[wanderwall] sticker', error);
 }
 
 /** The GeoNames city list (742 KB, fetched once, only when the picker needs it). */
