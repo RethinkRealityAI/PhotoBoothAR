@@ -270,7 +270,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'powerups',
         title: 'Power-Ups',
-        line: 'Eight face gestures a host switches on for every Look, from gold glitter to fire breath, plus coloured contacts that follow every glance.',
+        line: 'Seven face gestures a host switches on for every Look, from gold glitter to fire breath, plus coloured contacts that follow every glance.',
         icon: 'zap',
         image: 'setup-powerups',
       },
@@ -347,6 +347,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         line: 'Guests add a name or note and send in one tap; they keep a copy on their phone too.',
         icon: 'users',
         image: 'guest-send',
+      },
+      {
+        id: 'quick-send',
+        title: 'Snap, send, keep shooting',
+        line: 'One tap sends the photo to the live wall in the background, and the camera is ready again for the next shot.',
+        detail: 'We switch it on per event. A small tray shows each photo going up, and one the phone cuts off mid-send tries again by itself.',
+        icon: 'zap',
+        tag: 'Done for you',
+        added: '2026-12-27',
       },
       {
         id: 'upload',
@@ -447,9 +456,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'wanderwall',
         title: 'Wanderwall: a live photo map',
         line: 'Every photo pinned on a live 3D globe, an illustrated trip map you can play, and a photo wall for every destination.',
-        detail: 'Free on every plan. Pin in one tap and keep shooting. Place not listed? AI finds it and adds it. Photos go to the wall, the map or both. beamwall.app/wanderwall',
+        detail: 'Free on every plan. In Settings, hosts send photos to the wall, the map or both. Place not listed? AI finds and adds it. beamwall.app/wanderwall',
         icon: 'sparkles',
-        tag: 'Done for you',
         added: '2026-12-17',
       },
     ],
@@ -477,7 +485,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'film',
         title: 'Keepsake film',
-        line: 'A highlight film of the night, cut from the guests’ own photos and videos.',
+        line: 'A short highlight film of the night, made from the guests’ own photos and sent with the next-morning album email.',
+        detail: 'About 40 seconds, set to music. Included with the Event Pass and Beamwall Plus.',
         icon: 'film',
         image: 'keepsake-film',
         tag: 'Paid plans',
@@ -625,7 +634,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'guest-of-honour',
         title: 'Starring the guest of honour',
         line: 'We build the booth around the person being celebrated: their own photos on the welcome page, their words as 3D Props.',
-        detail: 'Examples: a 35th with her photos in her own Frames on the welcome page, a 40th with her book quotes in 3D, “Be the Bride” face cut-outs at a wedding.',
+        detail: 'Examples: photo masks so every guest can wear the birthday face, a 40th with her book quotes in 3D, “Be the Bride” face cut-outs at a wedding.',
         icon: 'crown',
         tag: 'Done for you',
         added: '2026-12-16',
@@ -670,7 +679,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-27';
+export const HUB_UPDATED = '2026-12-28';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;
