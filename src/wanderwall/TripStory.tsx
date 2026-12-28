@@ -14,57 +14,14 @@ import { dayLabel, type TripDay } from '../lib/photoAi/tripDays';
 import { track } from '../lib/telemetry';
 import { useDialog } from '../lib/useDialog';
 import type { GalleryItem } from './gallery';
-import { DEFAULT_RATIO, dayParts, photoRows, placeList, storyProblem, storyStops } from './storyView';
+import { dayParts, placeList, storyProblem, storyStops } from './storyView';
 import MapPhoto from './MapPhoto';
+import PhotoRows from './PhotoRows';
 import { sfx } from './globe/sfx';
 
 const BEAMY = '/mascot/beamy-greet.webp';
 /** A saved page answers well inside this: only a page being written shows Beamy at work. */
 const WRITING_AFTER_MS = 450;
-
-/** Photos in rows, each at its own proportions. */
-function StoryPhotos({ photos, onOpen, label }: { photos: readonly GalleryItem[]; onOpen: (id: string) => void; label: string }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [learned, setLearned] = useState<Record<string, number>>({});
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const read = () => setWidth(Math.floor(el.clientWidth));
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const known = (i: GalleryItem) => (i.media.width !== null && i.media.height !== null && i.media.width > 0 && i.media.height > 0 ? i.media.width / i.media.height : null);
-  const ratios = photos.map((p) => known(p) ?? learned[p.media.id] ?? DEFAULT_RATIO);
-  const wide = width >= 520;
-  const rows = photoRows(ratios, width, { gap: 8, target: wide ? 290 : 235, maxHeight: wide ? 440 : 470 });
-  return (
-    <div ref={boxRef} className="ww-story-photos">
-      {rows.map((r) => (
-        <div key={photos[r.at[0]].media.id} className="ww-story-row" style={{ width: r.width }}>
-          {r.at.map((n) => {
-            const p = photos[n];
-            return (
-              <button
-                key={p.media.id} type="button" className="ww-story-photo"
-                style={{ flexGrow: ratios[n], aspectRatio: ratios[n] }}
-                onClick={() => onOpen(p.media.id)}
-                aria-label={`Open photo ${n + 1} of ${photos.length}, ${label}${p.media.credit ? `, by ${p.media.credit}` : ''}`}
-              >
-                <MapPhoto
-                  media={p.media} width={720}
-                  onRatio={known(p) === null ? (ratio) => setLearned((l) => (l[p.media.id] === ratio ? l : { ...l, [p.media.id]: ratio })) : undefined}
-                />
-              </button>
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** Three lines of handwriting, drawn on the paper below. */
 const INK = [
@@ -248,7 +205,7 @@ export default function TripStory({ slug, days, startDay, items, boothHref, cove
                           ) : <h4 className="ww-story-place ww-display">{s.place}</h4>}
                           <p>{s.text}</p>
                         </div>
-                        {s.photos.length > 0 && <StoryPhotos photos={s.photos} label={s.place} onOpen={(id) => { sfx.select(); onOpenPhoto(inStory, id); }} />}
+                        {s.photos.length > 0 && <PhotoRows photos={s.photos} label={s.place} onOpen={(id) => { sfx.select(); onOpenPhoto(inStory, id); }} />}
                       </li>
                     ))}
                   </ol>
@@ -266,7 +223,7 @@ export default function TripStory({ slug, days, startDay, items, boothHref, cove
                       {problem.snap && <Link className="ww-btn ww-btn-primary" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'story' }); }}><Camera size={18} />Snap a photo</Link>}
                     </div>
                   )}
-                  {photosOfDay.length > 0 && <StoryPhotos photos={photosOfDay} label={dayLabel(day)} onOpen={(id) => { sfx.select(); onOpenPhoto(photosOfDay, id); }} />}
+                  {photosOfDay.length > 0 && <PhotoRows photos={photosOfDay} label={dayLabel(day)} onOpen={(id) => { sfx.select(); onOpenPhoto(photosOfDay, id); }} />}
                 </div>
               )}
 

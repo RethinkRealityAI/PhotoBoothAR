@@ -45,6 +45,8 @@ export interface Globe {
   readonly focused: string | null;
   setShift(shift: { x?: number; y?: number }): void;
   resize(): void;
+  /** Stops drawing while another view covers the globe. */
+  setPaused(paused: boolean): void;
   boboScreen(): { x: number; y: number };
   /** Places guests added that have a drawing or a 3D model of their own. */
   setAdded(list: readonly { place: string; city: string; picture: string | null; model: string | null }[]): void;
