@@ -53,24 +53,30 @@ const FOCUS = FOCUS_WIDE.clone();
 const LAND_H = 0.03;
 const R_LAND = 1 + LAND_H;
 const FOCUS_LAND = FOCUS.clone().multiplyScalar(R_LAND);
-// where a landmark pops up: between Bobo and the beam, just behind the
-// horizon, so it rises like a skyline without covering either of them
+// where a landmark pops up: in clear view on the open side of the beam, with the
+// photo floating on the other side. Nothing stands in front of it.
 const LANDMARK = new THREE.Vector3();
 let landmarkSize = 0.42;
-/** Where Bobo stands when a place is open: just short of the beam, on his side of it. */
-function besideBeam() {
+/** Bobo's height beside a landmark, so the sight is the big thing in the scene. */
+const BESIDE_LANDMARK = 0.6;
+/** Where Bobo stands when a place is open: just short of the beam, on his side of
+ *  it, or on the far side of the landmark when there is one. */
+function besideBeam(landmark) {
+  if (landmark) return new THREE.Vector3().copy(FOCUS).add(sightSeat).normalize();
   // left of the pin and well up the slope: never in the beam, and on a phone
   // still standing above the place card
   return new THREE.Vector3().copy(FOCUS).add(new THREE.Vector3(-0.24, 0.08, -0.4)).normalize();
 }
-function setFocusDir(portrait) {
-  landmarkSize = portrait ? 0.32 : 0.42;
+const sightSeat = new THREE.Vector3();
+function setFocusDir(portrait, slim) {
+  landmarkSize = slim ? 0.34 : portrait ? 0.4 : 0.54;
+  // in front of the sight's far corner, the way people stand for a photo
+  sightSeat.set(slim ? -0.29 : portrait ? -0.45 : -0.42, 0.02, slim ? -0.06 : portrait ? -0.1 : -0.02);
   FOCUS.copy(portrait ? FOCUS_TALL : FOCUS_WIDE);
   FOCUS_LAND.copy(FOCUS).multiplyScalar(R_LAND);
-  // the landmark rises just behind the pin, up the slope, like a skyline
-  LANDMARK.copy(FOCUS).add(portrait ? new THREE.Vector3(0.2, 0.22, -0.34) : new THREE.Vector3(0.08, 0.22, -0.34)).normalize();
+  LANDMARK.copy(FOCUS).add(portrait ? new THREE.Vector3(-0.24, 0.12, -0.26) : new THREE.Vector3(-0.34, 0.12, -0.26)).normalize();
 }
-setFocusDir(false);
+setFocusDir(false, false);
 /** Resting tilt: north pole towards the viewer, so the ground moves under Bobo as it spins. */
 const REST_PITCH = 0.62;
 
@@ -666,8 +672,11 @@ export async function createGlobe(canvas, opts) {
   function showItem(item) {
     holo.show(item);
     const city = (st.focus && hotspots.get(st.focus)?.place.city) || "";
+    const had = landmarks.active;
     if (landmarks.show(item.place, city, LANDMARK, R_LAND - 0.004, landmarkSize, camera))
       setTimeout(() => opts.onLandmark?.(), 120);
+    // the next photo has a sight and this one had none (or the other way round)
+    if (landmarks.active !== had && st.settled) bobo?.walkTo(besideBeam(landmarks.active));
   }
 
   /* ── state ──────────────────────────────────────────────────────────────── */
@@ -715,10 +724,10 @@ export async function createGlobe(canvas, opts) {
       // planet high in the frame, everything at Bobo's eye level
       return { tx: st.w < 1100 ? 0.5 : st.w < 1700 ? 0.36 : 0.42, ty: 0.98, tz: 0.22, dist: 2.45 * clamp(st.zoom, 0.8, 1.6), elev: 0.12, azim: 0.06 };
     return {
-      tx: portrait ? 0.2 : st.w < 1700 ? 0.0 : 0.14,
-      ty: portrait ? 1.36 : 1.22,
+      tx: st.slim ? 0.22 : portrait ? 0.2 : st.w < 1700 ? 0.0 : 0.14,
+      ty: st.slim ? 1.27 : portrait ? 1.3 : 1.22,
       tz: 0.22,
-      dist: (portrait ? 4.6 : 2.2) * clamp(st.zoom, 0.8, 1.6),
+      dist: (st.slim ? 4.9 : portrait ? 4.6 : 2.2) * clamp(st.zoom, 0.8, 1.6),
       elev: 0.12,
       azim: 0.06,
     };
@@ -757,11 +766,12 @@ export async function createGlobe(canvas, opts) {
     st.h = Math.max(1, r.height);
     renderer.setSize(st.w, st.h, false);
     camera.aspect = st.w / st.h;
-    setFocusDir(st.h > st.w * 1.1);
+    // a phone held upright: the sight, the photo and Bobo share a narrow screen
+    st.slim = st.h > st.w * 1.5;
+    setFocusDir(st.h > st.w * 1.1, st.slim);
     // big screens: a big screen (video about half the window's height)
     const sideLayout = st.w >= 720 && st.w > st.h * 1.1;
-    holo.setScale(sideLayout ? 1.7 : 1.15);
-    holo.setSide(sideLayout ? 0.2 : 0);
+    holo.setScale(sideLayout ? 1.7 : st.slim ? 1.2 : 1.3);
     st.sideLayout = sideLayout;
     const hero = opts.hero ?? null;
     st.headRect = hero ? hero.getBoundingClientRect() : null;
@@ -1164,6 +1174,7 @@ export async function createGlobe(canvas, opts) {
     st.previewAfter = st.time + 0.8; // let the open clip fade before the preview returns
     st.focus = null;
     st.arrived = false;
+    st.settled = false;
     st.pendingMedia = null;
     st.tween = null;
     holo.hide();
@@ -1389,8 +1400,12 @@ export async function createGlobe(canvas, opts) {
           st.arrived = true;
           // Bobo trots over to the beam, then celebrates the sighting
           const key = tw.key;
-          bobo?.walkTo(besideBeam(), () => {
+          st.settled = false;
+          if (st.pendingMedia) showItem(st.pendingMedia);
+          st.pendingMedia = null;
+          bobo?.walkTo(besideBeam(landmarks.active), () => {
             if (st.focus !== key) return;
+            st.settled = true;
             bobo.react("Excited", st.time);
             setTimeout(() => {
               if (st.focus !== key || bobo.walking) return;
@@ -1400,8 +1415,6 @@ export async function createGlobe(canvas, opts) {
               bobo.faceToward(at.lerp(camera.position, 0.4));
             }, 1600);
           });
-          if (st.pendingMedia) showItem(st.pendingMedia);
-          st.pendingMedia = null;
           opts.onArrive?.(tw.key);
         }
       }
@@ -1525,12 +1538,19 @@ export async function createGlobe(canvas, opts) {
       } else if (facing > 0.3 && !st.tween && st.time > st.previewAfter && previewFits()) holo.show(st.preview.item);
       holo.update(dt, t, previewAt, camera);
     } else {
-      holo.setSide(st.sideLayout ? 0.2 : 0);
+      // on a phone the photo leans to its own side only when a landmark needs the other
+      if (st.sideLayout) holo.setSide(0.2);
+      else holo.setSide(st.focus && landmarks.active ? 0.01 : 0, 0.16);
       holo.setComp(st.sideLayout ? clamp(st.cam.dist / 2.45, 0.45, 1.4) : 1);
       holo.update(dt, t, FOCUS_LAND, camera);
     }
     opts.onHoloRect?.(holo.screenRect(camera, st.w, st.h));
     landmarks.update(dt, t);
+    if (bobo) {
+      const size = st.focus && landmarks.active ? BESIDE_LANDMARK : 1;
+      const was = bobo.root.scale.x;
+      bobo.root.scale.setScalar(was + (size - was) * Math.min(1, dt * 3));
+    }
     updateSummon(dt, t);
     updateBeams(dt, t);
 
@@ -2023,13 +2043,20 @@ export async function createGlobe(canvas, opts) {
   document.addEventListener(
     "visibilitychange",
     () => {
-      running = !document.hidden;
-      if (running) clock.getDelta();
-      const v = holo.video;
-      if (v) running ? v.play().catch(() => {}) : v.pause();
+      rest();
     },
     { signal: life.signal },
   );
+  /** Nothing is drawn while the tab is hidden or another view covers the globe. */
+  let paused = false;
+  function rest() {
+    const was = running;
+    running = !document.hidden && !paused;
+    if (running === was) return;
+    if (running) clock.getDelta();
+    const v = holo.video;
+    if (v) running ? v.play().catch(() => {}) : v.pause();
+  }
   window.addEventListener("resize", resize, { signal: life.signal });
   resize();
   st.cam = { ...overviewGoal(), dist: overviewGoal().dist * (reduced ? 1 : 1.9) };
@@ -2062,6 +2089,13 @@ export async function createGlobe(canvas, opts) {
       setView();
     },
     resize,
+    /** Another view covers the globe: stop drawing until it is back. */
+    setPaused(v) {
+      paused = v;
+      // the window may have changed shape meanwhile
+      if (!v) resize();
+      rest();
+    },
     /** Screen position of Bobo's head, for speech bubbles. */
     boboScreen() {
       const v = ANCHOR.clone().multiplyScalar(R_LAND + BOBO_H * 1.15).project(camera);

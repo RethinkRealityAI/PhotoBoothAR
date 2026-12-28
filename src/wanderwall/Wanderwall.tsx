@@ -6,6 +6,10 @@
  * raises the photo as a hologram (with a toon 3D landmark beside it when the
  * place is a famous one), and a new pin beams down on every open globe.
  *
+ * Three ways to look at the same photos, one tap apart (`?view=`): the globe,
+ * the trip as a flat map of stickers (./TripMap), and the destinations as cards
+ * that each open their own photo wall (./PlacesView, ./PlaceWall, `&place=`).
+ *
  * Photos are taken in the event's ordinary booth (every Look works); its Sent!
  * screen links here with `?pin=<postId>`, and this page asks where the shot
  * was taken. Any event with `events.config.map.enabled` has a map.
@@ -14,18 +18,18 @@
  * Bobo?"); this file is the UI around it. Pure logic: ./geo. Data: ./mapData.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  BookOpen, Camera, ChevronLeft, ChevronRight, Download, Images, List, MapPin, Maximize2, Play, Route, Search, Share2, Sparkles, Square, Volume2, VolumeX, X,
+  ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, Globe2, Images, LayoutGrid, Map as MapIcon, MapPin, Maximize2, Search, Share2, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { linkedMapHref, mapHref } from '../lib/guestFlow';
 import { transformedUrl } from '../lib/mediaUrl';
 import { fetchPhotoAi, usePhotoAi } from '../lib/photoAi/client';
-import { dayLabel, localDay } from '../lib/photoAi/tripDays';
+import { localDay } from '../lib/photoAi/tripDays';
 import { LANDMARKS } from './landmarkData';
 import {
-  agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, placeTag, stampDate,
+  agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, stampDate,
   type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
@@ -39,12 +43,17 @@ import { galleryItems, type GalleryItem } from './gallery';
 import MapPhoto from './MapPhoto';
 import MapSearch from './MapSearch';
 import TripStory from './TripStory';
-import { placeList, storyDay, storyDays, storyPath, storyProblem, storyShots } from './storyView';
+import { storyDay, storyDays, storyPath, storyProblem, storyShots } from './storyView';
 import { postcardPlan, renderPostcard } from './postcard';
+import PlacesView from './PlacesView';
+import PlaceWall from './PlaceWall';
+import TripMap from './TripMap';
+import { tripStops, type TripStop } from './tripMap';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
 import './wanderwall.css';
 import './photoAi.css';
+import './views.css';
 
 const BEAMY = '/mascot/beamy-greet.webp';
 const POLL_MS = 45_000;
@@ -57,6 +66,14 @@ const BEAMY_LINES = [
   'Every pin is a real moment.',
 ];
 
+/** The three ways to look at the map; the globe is the address without `?view=`. */
+type View = 'globe' | 'trip' | 'places';
+const VIEWS: readonly { id: View; label: string; Icon: typeof Globe2 }[] = [
+  { id: 'globe', label: 'Globe', Icon: Globe2 },
+  { id: 'trip', label: 'Trip map', Icon: MapIcon },
+  { id: 'places', label: 'Places', Icon: LayoutGrid },
+];
+
 /* ── the page ──────────────────────────────────────────────────────────────── */
 
 export default function Wanderwall() {
@@ -64,6 +81,17 @@ export default function Wanderwall() {
   const slug = params.slug ?? DEFAULT_MAP_EVENT;
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  /** This step of the history was made on this page, so "back" stays on it. */
+  const stepped = (location.state as { ww?: boolean } | null)?.ww === true;
+  const viewParam = search.get('view');
+  const view: View = viewParam === 'trip' || viewParam === 'places' ? viewParam : 'globe';
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const wallKey = view === 'places' ? search.get('place') : null;
+  /** The 3D scene is only built once somebody looks at it. */
+  const [globeWanted, setGlobeWanted] = useState(view === 'globe');
+  useEffect(() => { if (view === 'globe') setGlobeWanted(true); }, [view]);
   /** The linked event this guest came from (`?from=`, kept for this tab's
    *  visit): its booth is where "Snap a photo" leads back to. */
   const [source, setSource] = useState<string | null>(() => sourceSlug(search.get('from'), slug) ?? visitSource(slug) ?? null);
@@ -83,7 +111,8 @@ export default function Wanderwall() {
   const [shots, setShots] = useState<MyShot[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [mediaIdx, setMediaIdx] = useState(0);
-  const [listOpen, setListOpen] = useState(false);
+  /** Where the globe flies as soon as it is on screen. */
+  const [flight, setFlight] = useState<{ key: string; idx: number } | { lat: number; lng: number; say: string } | null>(null);
   const [picker, setPicker] = useState<{ shotId: string | null; hint?: string | null } | null>(null);
   /** The full-screen gallery: which photo it opens on, whether as a grid, and
    *  the photos to swipe through when they are not all of them (a search, a story). */
@@ -122,18 +151,16 @@ export default function Wanderwall() {
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
       .flatMap((s) => at.get(s.id) ?? []);
   }, [taken, allPhotos]);
-  /** The sights photographed in the open city, each leading to its first photo. */
-  const sights = useMemo(() => {
-    const seen = new Map<string, { name: string; first: number; count: number }>();
-    place?.media.forEach((m, i) => {
-      if (!m.place) return;
-      const s = seen.get(m.place);
-      if (s) s.count += 1;
-      else seen.set(m.place, { name: m.place, first: i, count: 1 });
-    });
-    return [...seen.values()];
-  }, [place]);
   const stamps = useMemo(() => passportStamps(feed), [feed]);
+  const stops = useMemo(() => tripStops(feed, event?.route), [feed, event]);
+  const wallAt = wallKey === null ? -1 : stops.findIndex((s) => s.key === wallKey);
+  const wall: TripStop | null = stops[wallAt] ?? null;
+  const drawings = useMemo(
+    () => new Map(added.flatMap((a) => (a.pictureUrl ? [[placeKey(a.place.cc, a.place.city, a.place.place), a.pictureUrl] as const] : []))),
+    [added],
+  );
+  const drawn = useCallback((key: string) => drawings.get(key.replace(/^stop:/, '')) ?? null, [drawings]);
+  const ready = loaded && (view !== 'globe' || globeReady);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
   const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
 
@@ -141,6 +168,27 @@ export default function Wanderwall() {
     setToast(text);
     window.setTimeout(() => setToast((t) => (t === text ? null : t)), ms);
   }, []);
+
+  /** Switch views, or open a destination's wall. Each step is its own entry in
+   *  the history, so the phone's back button undoes it. */
+  const show = useCallback((v: View, key: string | null = null, opts: { replace?: boolean; state?: unknown } = {}) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const k of ['view', 'place', 'g', 'at', 'photo']) next.delete(k);
+    if (v !== 'globe') next.set('view', v);
+    if (key !== null) next.set('place', key);
+    setSearch(next, { replace: opts.replace ?? false, state: opts.state ?? { ww: true } });
+  }, [setSearch]);
+  const openWall = useCallback((key: string, from: string) => {
+    sfx.select();
+    setTour(null);
+    show('places', key);
+    track('wanderwall_wall_opened', { place: key, from });
+  }, [show]);
+  const back = () => {
+    sfx.tap();
+    if (stepped) navigate(-1);
+    else show('places', null, { replace: true });
+  };
 
   /* document chrome */
   useEffect(() => {
@@ -196,7 +244,7 @@ export default function Wanderwall() {
         // someone, somewhere, just pinned a photo: beam it down
         const key = placeKey(pin.cc, pin.city, pin.place);
         window.setTimeout(() => {
-          if (globeRef.current?.beam(key)) sfx.beam();
+          if (viewRef.current === 'globe' && globeRef.current?.beam(key)) sfx.beam();
         }, 250);
       });
     });
@@ -208,7 +256,7 @@ export default function Wanderwall() {
   /* the globe */
   const selectRef = useRef<(key: string | null, idx?: number) => void>(() => {});
   useEffect(() => {
-    if (!event || !canvasRef.current) return;
+    if (!event || !globeWanted || !canvasRef.current) return;
     let dead = false;
     let globe: Globe | null = null;
     const mobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 720;
@@ -255,7 +303,12 @@ export default function Wanderwall() {
       globe?.destroy();
       setGlobeReady(false);
     };
-  }, [event]);
+  }, [event, globeWanted]);
+  /* it rests while another view is on screen */
+  useEffect(() => {
+    globeRef.current?.setPaused(view !== 'globe');
+    if (view !== 'globe') setTour(null);
+  }, [view, globeReady]);
 
   /* feed → globe, and the newest photo floats over its pin while nothing is open */
   useEffect(() => {
@@ -297,7 +350,6 @@ export default function Wanderwall() {
     }
     sfx.select();
     sfx.whoosh();
-    setListOpen(false);
     setFinding(false);
     setStory(null);
     setSelected(p.key);
@@ -308,6 +360,22 @@ export default function Wanderwall() {
     track('wanderwall_place_opened', { place: p.key, photos: p.media.length });
   }, []);
   selectRef.current = select;
+
+  /** Shows a place on the globe from anywhere: the view changes first, then it flies. */
+  const flyThere = useCallback((key: string, idx = 0) => {
+    setFlight({ key, idx });
+    if (viewRef.current !== 'globe') show('globe');
+  }, [show]);
+  useEffect(() => {
+    if (flight === null || view !== 'globe' || !globeReady) return;
+    setFlight(null);
+    if ('key' in flight) select(flight.key, flight.idx);
+    else {
+      select(null);
+      globeRef.current?.summon(flight);
+      say(flight.say, 4200);
+    }
+  }, [flight, view, globeReady, select, say]);
 
   const showAt = (idx: number) => {
     if (!place) return;
@@ -357,7 +425,7 @@ export default function Wanderwall() {
   const storyParam = search.get('story');
   const storyDone = useRef(false);
   useEffect(() => {
-    if (storyParam === null || storyDone.current || !event || !loaded || !globeReady) return;
+    if (storyParam === null || storyDone.current || !event || !ready) return;
     let off = false;
     void fetchPhotoAi(slug).then((on) => {
       if (off) return;
@@ -368,11 +436,10 @@ export default function Wanderwall() {
       else setStory(day);
     });
     return () => { off = true; };
-  }, [storyParam, event, loaded, globeReady, slug, days, say]);
+  }, [storyParam, event, ready, slug, days, say]);
   const openStory = (from: string) => {
     sfx.tap();
     setTour(null);
-    setListOpen(false);
     setStory(days[0].day);
     track('wanderwall_story', { from, days: days.length });
   };
@@ -420,13 +487,13 @@ export default function Wanderwall() {
 
   /* replay the trip: oldest place first */
   useEffect(() => {
-    if (tour === null) return;
+    if (tour === null || view !== 'globe' || !globeReady) return;
     const keys = feedRef.current.journey;
     if (tour >= keys.length) { setTour(null); select(null); return; }
     select(keys[tour]);
     const t = window.setTimeout(() => setTour((n) => (n === null ? null : n + 1)), 6500);
     return () => window.clearTimeout(t);
-  }, [tour, select]);
+  }, [tour, select, view, globeReady]);
 
   const share = (key: string, city: string, photoId: string | null) => shareLink(
     `/wanderwall/${slug}?at=${encodeURIComponent(key)}${photoId !== null ? `&photo=${encodeURIComponent(photoId)}` : ''}`,
@@ -441,26 +508,41 @@ export default function Wanderwall() {
     } catch { /* the share sheet was closed */ }
   };
 
-  const openGallery = (id: string | null, grid: boolean) => {
+  const openGallery = (next: NonNullable<typeof gallery>) => {
     sfx.tap();
     setTour(null);
-    setListOpen(false);
-    setGallery({ id, grid });
-    track('wanderwall_gallery', { grid, photos: allPhotos.length });
+    setGallery(next);
+    const at = new URLSearchParams(window.location.search);
+    at.set('g', '1');
+    // its own step in the history: the phone's back button closes the photo, not the page
+    setSearch(at, { state: { ww: true } });
+    track('wanderwall_gallery', { grid: next.grid, photos: (next.only ?? allPhotos).length });
   };
+  const galleryStep = search.has('g');
+  useEffect(() => {
+    if (!galleryStep) { setGallery(null); return; }
+    if (gallery !== null) return;
+    // a reload, or forward again: the photo it was open on is not known any more
+    const at = new URLSearchParams(window.location.search);
+    at.delete('g');
+    setSearch(at, { replace: true, state: location.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryStep]);
   /** Closing on a photo leaves the globe on that photo when a place was open;
-   *  a gallery opened from a search or a story goes back to it. */
+   *  a gallery opened from a wall, a search or a story goes back to it. */
   const closeGallery = (at: GalleryItem | null) => {
+    const only = gallery?.only;
     setGallery(null);
-    if (gallery?.only) return;
-    if (at && selected && at.media.id !== media?.id) select(at.placeKey, at.indexInPlace);
+    if (galleryStep) navigate(-1);
+    if (only && view !== 'globe') return;
+    if (at && selected && at.placeKey === selected && at.media.id !== media?.id) select(at.placeKey, at.indexInPlace);
+    else if (at && selected && !only && at.placeKey !== selected) select(at.placeKey, at.indexInPlace);
   };
 
   /* the trip postcard: drawn on this device, shared or saved by the guest */
   const postcardRun = useRef(0);
   const makePostcard = () => {
     sfx.tap();
-    setListOpen(false);
     setPostcard({ status: 'making' });
     const run = ++postcardRun.current;
     const title = slug === DEFAULT_MAP_EVENT ? 'Wanderwall' : event?.name ?? 'Wanderwall';
@@ -496,14 +578,8 @@ export default function Wanderwall() {
   };
 
   const openStamp = (cc: string, openKey: string | null) => {
-    sfx.tap();
-    if (openKey) { select(openKey); return; }
-    const stop = event?.route.find((s) => s.cc === cc);
-    if (!stop) return;
-    setListOpen(false);
-    select(null);
-    globeRef.current?.summon({ lat: stop.lat, lng: stop.lng });
-    say(`${stop.country}: still ahead. Be the first to pin it!`);
+    const key = openKey ?? stops.find((s) => !s.done && s.place.countryCode === cc)?.key ?? null;
+    if (key !== null) openWall(key, 'passport');
   };
 
   const toggleSound = () => { sfx.setMuted(!muted); setMuted(!muted); if (muted) sfx.tap(); };
@@ -514,12 +590,13 @@ export default function Wanderwall() {
       if (e.key !== 'Escape') return;
       if (postcard) closePostcard();
       else if (picker) setPicker(null);
-      else if (listOpen) setListOpen(false);
-      else if (selected) { setTour(null); select(null); }
+      else if (finding || story !== null || gallery) return; // these close themselves
+      else if (wallKey !== null) back();
+      else if (selected && view === 'globe') { setTour(null); select(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [postcard, closePostcard, picker, listOpen, selected, select]);
+  });
 
   // the booth the visitor came from, else the one the map leads with, else its own
   const boothHref = `/e/${source ?? event?.booth ?? slug}/booth`;
@@ -529,7 +606,6 @@ export default function Wanderwall() {
   const ours = media?.place ? LANDMARKS.find((l) => l.name === media.place) ?? null : null;
   const theirs = media?.place && place ? added.find((a) => a.place.place === media.place && a.place.city === place.city) ?? null : null;
   const landmark = ours ?? theirs;
-  const ready = globeReady && loaded;
   const empty = loaded && mediaPlaces.length === 0;
 
   if (eventError) {
@@ -559,23 +635,27 @@ export default function Wanderwall() {
   return (
     <div
       ref={rootRef}
-      className={`ww${ready ? ' is-ready' : ''}${place ? ' has-card' : ''}${picker || listOpen || postcard || finding || story !== null ? ' has-sheet' : ''}`}
+      className={`ww${ready ? ' is-ready' : ''} view-${view}${place && view === 'globe' ? ' has-card' : ''}${picker || postcard || finding || story !== null ? ' has-sheet' : ''}`}
       data-brand="2"
     >
       <div className="ww-sky" aria-hidden />
       <canvas
         ref={canvasRef} className="ww-globe" role="img"
-        aria-label="A 3D globe showing where each photo was taken. The Places list has the same information."
+        aria-label="A 3D globe showing where each photo was taken. The Places view has the same information."
       />
       <div ref={labelsRef} className="ww-labels" aria-hidden />
 
       <header className="ww-top">
-        <Link className="ww-brand ww-display" to="/" aria-label="Beamwall home">
-          <img src="/icon-192.png" alt="" />
-          <span>Wanderwall<br /><small>by Beamwall</small></span>
-        </Link>
+        {wallKey !== null ? (
+          <button type="button" className="ww-btn ww-btn-sm" onClick={back}><ArrowLeft size={17} />Back</button>
+        ) : (
+          <Link className="ww-brand ww-display" to="/" aria-label="Beamwall home">
+            <img src="/icon-192.png" alt="" />
+            <span>Wanderwall<br /><small>by Beamwall</small></span>
+          </Link>
+        )}
         <div className="ww-top-right">
-          {/* Always in reach: the dock's Snap button hides behind cards and sheets. */}
+          {/* Only while a place card covers the dock and its own Snap button. */}
           <Link className="ww-icon ww-icon-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'top' }); }} aria-label="Take a photo" title="Take a photo">
             <Camera size={18} />
           </Link>
@@ -587,9 +667,6 @@ export default function Wanderwall() {
           <button type="button" className="ww-icon" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
-          <button type="button" className="ww-icon" onClick={() => { sfx.tap(); setListOpen(true); }} aria-label="All places">
-            <List size={18} />
-          </button>
         </div>
       </header>
 
@@ -597,69 +674,103 @@ export default function Wanderwall() {
         <p className="ww-eyebrow"><span className="ww-live" aria-hidden />Live{event ? ` · ${event.name}` : ''}</p>
         <h1 id="wwTitle" className="ww-title ww-display">Wander<span className="ww-grad">wall</span></h1>
         <p className="ww-sub">{event?.tagline || 'Every photo, pinned where it happened.'}</p>
-        <dl className="ww-stats" aria-live="polite">
-          <div><dt>Places</dt><dd>{feed.stats.places}</dd></div>
-          <div><dt>Countries</dt><dd>{feed.stats.countries}</dd></div>
-          <div><dt>Photos</dt><dd>{feed.stats.media}</dd></div>
-          <div><dt>km</dt><dd>{feed.stats.km.toLocaleString('en-US')}</dd></div>
-        </dl>
-        <div className={`ww-actions${tellsStories ? ' has-story' : ''}`}>
-          {unpinned.length > 0 && (
+        {feed.stats.media > 0 && (
+          <p className="ww-facts" aria-live="polite">
+            <span><b>{feed.stats.places}</b> {feed.stats.places === 1 ? 'place' : 'places'}</span>
+            <span><b>{feed.stats.media}</b> {feed.stats.media === 1 ? 'photo' : 'photos'}</span>
+            {feed.stats.km > 0 && <span><b>{feed.stats.km.toLocaleString('en-US')}</b> km</span>}
+          </p>
+        )}
+        {unpinned.length > 0 && (
+          <div className="ww-actions">
             <button type="button" className="ww-btn ww-btn-gold" onClick={() => { sfx.tap(); setPicker({ shotId: unpinned[0].id }); }}>
               <MapPin size={17} />Pin {unpinned.length === 1 ? 'your photo' : `${unpinned.length} photos`}
             </button>
-          )}
-          {tellsStories && (
-            <button type="button" className="ww-btn" onClick={() => openStory('hero')}>
-              <BookOpen size={17} />Trip story
-            </button>
-          )}
-          {allPhotos.length > 0 && (
-            <button type="button" className="ww-btn" onClick={() => openGallery(null, true)}>
-              <Images size={17} />All photos
-            </button>
-          )}
-          {feed.journey.length > 1 && (
-            <button type="button" className="ww-btn ww-replay" onClick={() => { sfx.tap(); setTour(0); }}>
-              <Route size={17} />Replay the trip
-            </button>
-          )}
-          {feed.stats.media > 0 && (
-            <button type="button" className="ww-btn ww-hero-extra" onClick={makePostcard}>
-              <Sparkles size={17} />Trip postcard
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       {tour !== null && (
         <div className="ww-toast" style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
           Stop {Math.min(tour + 1, feed.journey.length)} of {feed.journey.length}
-          <button type="button" onClick={() => { setTour(null); select(null); }} aria-label="Stop the replay" style={{ border: 0, background: 'none', display: 'grid', minWidth: 44, minHeight: 28, placeItems: 'center' }}><Square size={14} fill="currentColor" /></button>
+          <button type="button" onClick={() => { setTour(null); select(null); }} aria-label="Stop the replay" style={{ border: 0, background: 'none', display: 'grid', minWidth: 44, minHeight: 44, marginBlock: -8, placeItems: 'center' }}><Square size={14} fill="currentColor" /></button>
         </div>
       )}
 
+      {event && loaded && view === 'trip' && (
+        <TripMap
+          feed={feed} route={event.route} drawn={drawn} covered={gallery !== null || story !== null || finding || postcard !== null}
+          onOpenPlace={(key) => openWall(key, 'trip')}
+          onOpenPhoto={(of, id) => openGallery({ id, grid: false, only: of })}
+          onGlobe={() => { sfx.tap(); show('globe'); if (feed.journey.length > 1) setTour(0); }}
+        />
+      )}
+      {event && loaded && view === 'places' && (wall ? (
+        <PlaceWall
+          stop={wall} before={stops[wallAt - 1] ?? null} after={stops[wallAt + 1] ?? null} drawn={drawn} boothHref={boothHref}
+          onOpen={(of, id) => openGallery({ id, grid: false, only: of })}
+          onGo={(key) => { sfx.tap(); show('places', key, { replace: true, state: location.state }); }}
+          onGlobe={() => {
+            if (wall.done) flyThere(wall.key);
+            else { setFlight({ lat: wall.place.lat, lng: wall.place.lng, say: `${wall.place.city}: still ahead. Be the first to pin it!` }); show('globe'); }
+          }}
+          onShare={() => void shareLink(`/wanderwall/${slug}?view=places&place=${encodeURIComponent(wall.key)}`, `${wall.place.city} on Wanderwall`)}
+          onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'wall' }); }}
+        />
+      ) : (
+        <PlacesView
+          feed={feed} stops={stops} drawn={drawn} still={gallery !== null || story !== null || finding || postcard !== null} boothHref={boothHref}
+          onOpen={(key) => openWall(key, 'places')}
+          onStory={tellsStories ? () => openStory('places') : null}
+          onAllPhotos={() => openGallery({ id: null, grid: true })}
+          onPostcard={makePostcard}
+          onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}
+          passport={stamps.length > 0 && (
+            <section aria-labelledby="wwPassport">
+              <h2 id="wwPassport" className="ww-h">
+                Passport · {stamps.filter((s) => s.stamped).length} of {stamps.length} {stamps.length === 1 ? 'country' : 'countries'}
+              </h2>
+              <ol className="ww-passport" aria-label="Countries on this trip">
+                {stamps.map((s, i) => (
+                  <li key={s.cc}>
+                    <button
+                      type="button" className={`ww-stamp${s.stamped ? '' : ' is-ahead'}`} style={{ animationDelay: `${i * 70}ms` }}
+                      onClick={() => openStamp(s.cc, s.openKey)}
+                      aria-label={s.stamped ? `${s.country}: ${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}` : `${s.country}: still ahead`}
+                    >
+                      <span aria-hidden>{flagEmoji(s.cc) || '📍'}</span>
+                      <b>{s.country}</b>
+                      <small>{s.stamped ? [stampDate(s.firstSeen), `${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ') : 'Still ahead'}</small>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          credits={(
+            <p className="ww-page-credits">
+              Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0), <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.
+            </p>
+          )}
+        />
+      ))}
+
       <div className="ww-dock">
-        {event && event.route.length > 0 && (
-          <ol className="ww-route" aria-label="The route">
-            {event.route.map((s, i) => {
-              const hit = mediaPlaces.find((p) => p.countryCode === s.cc && Math.hypot(p.lat - s.lat, p.lng - s.lng) < 0.6);
-              return (
-                <li key={`${s.name}${i}`}>
-                  <button
-                    type="button" className={`ww-stop${hit ? ' is-lit' : ''}`}
-                    onClick={() => { sfx.tap(); if (hit) select(hit.key); else { select(null); globeRef.current?.summon({ lat: s.lat, lng: s.lng }); say(`${s.name}: no photos yet. Be the first!`); } }}
-                  >
-                    <i>{i + 1}</i>{s.name}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <Link className="ww-btn ww-btn-primary ww-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap'); }}>
-          <Camera size={20} />{empty ? 'Take the first photo' : 'Snap a photo'}
-        </Link>
+        <div className={`ww-bar${empty ? ' is-empty' : ''}`}>
+          <nav className="ww-tabs ww-glass" aria-label="Ways to look at the map">
+            {VIEWS.map(({ id, label, Icon }) => (
+              <button
+                key={id} type="button" className="ww-tab" aria-current={view === id ? 'page' : undefined}
+                onClick={() => { if (view === id && wallKey === null) return; sfx.tap(); show(id); track('wanderwall_view', { view: id }); }}
+              >
+                <Icon size={17} aria-hidden />{label}
+              </button>
+            ))}
+          </nav>
+          <Link className="ww-btn ww-btn-primary ww-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { view }); }}>
+            <Camera size={20} aria-hidden /><span>{empty ? 'Take the first photo' : 'Snap a photo'}</span>
+          </Link>
+        </div>
       </div>
 
       {place && media && (
@@ -668,47 +779,37 @@ export default function Wanderwall() {
             <span className="ww-flag" aria-hidden>{flagEmoji(place.countryCode)}</span>
             <div className="ww-card-where">
               <h2 id="wwCardCity" className="ww-display">{place.city}</h2>
-              <p>{place.country}{place.media.length > 1 ? ` · ${place.media.length} photos` : ''}</p>
+              <p>{[place.country === place.city ? '' : place.country, `${place.media.length} ${place.media.length === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ')}</p>
             </div>
             <button type="button" className="ww-icon" onClick={() => { setTour(null); select(null); }} aria-label="Close"><X size={18} /></button>
           </div>
           <div className="ww-card-body">
-            <span className="ww-tag">{placeTag(place.city)}</span>
             {media.place && <p className="ww-landmark"><span aria-hidden>{landmark?.emoji ?? '📍'}</span>{media.place}</p>}
             <p className="ww-meta">{[media.credit, agoLabel(media.seenAt), media.mine ? 'yours' : ''].filter(Boolean).join(' · ')}</p>
-            {media.description && <p className="ww-caption">“{media.description}”</p>}
-            {landmark && <p className="ww-blurb">{landmark.blurb}</p>}
-            {sights.length > 1 && (
-              <div className="ww-chips ww-sights" role="group" aria-label={`Places in ${place.city}`}>
-                {sights.map((s) => (
-                  <button key={s.name} type="button" className={`ww-chip${media.place === s.name ? ' is-on' : ''}`} aria-pressed={media.place === s.name} onClick={() => showAt(s.first)}>
-                    {s.name}{s.count > 1 && <small> {s.count}</small>}
-                  </button>
-                ))}
-              </div>
-            )}
+            {media.description
+              ? <p className="ww-caption">“{media.description}”</p>
+              : landmark && <p className="ww-blurb">{landmark.blurb}</p>}
             {place.media.length > 1 && (
               <div className="ww-strip" role="list">
                 {place.media.map((m, i) => (
                   <button key={m.id} type="button" role="listitem" className={`ww-thumb${m.id === media.id ? ' is-on' : ''}`} onClick={() => showAt(i)} aria-label={`Photo ${i + 1}${m.place ? `, ${m.place}` : ''}`}>
-                    {m.kind === 'video' ? <video src={m.url} muted playsInline preload="metadata" /> : <img src={m.url} alt="" loading="lazy" />}
-                    {m.kind === 'video' && <span className="ww-play"><Play size={10} fill="currentColor" /></span>}
+                    <MapPhoto media={m} width={160} />
                   </button>
                 ))}
               </div>
             )}
-            <div className="ww-card-actions">
-              <button type="button" className="ww-btn ww-btn-primary ww-btn-sm" onClick={() => openGallery(media.id, false)}>
-                <Maximize2 size={16} />{media.kind === 'video' ? 'Watch' : 'Open'}
-              </button>
-              <button type="button" className="ww-btn ww-btn-sm" onClick={() => void share(place.key, place.city, media.id)}><Share2 size={16} />Share</button>
-              {media.mine && (
-                <button type="button" className="ww-btn ww-btn-sm" onClick={() => { sfx.tap(); setPicker({ shotId: media.id }); }}><MapPin size={16} />Move</button>
-              )}
-            </div>
-            <Link className="ww-btn ww-card-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'card' }); }}>
-              <Camera size={17} />{shots.length > 0 ? 'Take another photo' : 'Add your photo'}
-            </Link>
+          </div>
+          <div className="ww-card-actions">
+            <button type="button" className="ww-btn ww-btn-primary ww-btn-sm" onClick={() => openGallery({ id: media.id, grid: false })}>
+              <Maximize2 size={16} />{media.kind === 'video' ? 'Watch' : 'Open'}
+            </button>
+            {place.media.length > 1 && (
+              <button type="button" className="ww-btn ww-btn-sm" onClick={() => openWall(place.key, 'card')}><Images size={16} />All {place.media.length}</button>
+            )}
+            <button type="button" className="ww-icon" onClick={() => void share(place.key, place.city, media.id)} aria-label="Share this photo" title="Share"><Share2 size={17} /></button>
+            {media.mine && (
+              <button type="button" className="ww-icon" onClick={() => { sfx.tap(); setPicker({ shotId: media.id }); }} aria-label="Move this photo to another place" title="Move"><MapPin size={17} /></button>
+            )}
           </div>
           {prevPlace && nextPlace && tour === null && (
             <div className="ww-card-nav">
@@ -717,92 +818,6 @@ export default function Wanderwall() {
             </div>
           )}
         </aside>
-      )}
-
-      {listOpen && (
-        <>
-          <div className="ww-scrim" onClick={() => setListOpen(false)} />
-          <section className="ww-sheet is-narrow ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwListTitle">
-            <div className="ww-sheet-head">
-              <h2 id="wwListTitle" className="ww-display">Places</h2>
-              <button type="button" className="ww-icon" onClick={() => setListOpen(false)} aria-label="Close"><X size={18} /></button>
-            </div>
-            <div className="ww-sheet-body">
-              {mediaPlaces.length === 0 ? (
-                <div className="ww-empty">
-                  <img src={BEAMY} alt="" />
-                  <b className="ww-display">The world is waiting</b>
-                  <p className="ww-note">Take a photo in the booth and pin it. It lands here for everyone.</p>
-                  <Link className="ww-btn ww-btn-primary" to={boothHref}><Camera size={18} />Open the booth</Link>
-                </div>
-              ) : (
-                <>
-                {tellsStories && (
-                  <button type="button" className="ww-story-entry" onClick={() => openStory('places')}>
-                    <span className="ww-story-fan" aria-hidden>{dayItems(days[0].day).slice(0, 3).map((i) => <span key={i.media.id}><MapPhoto media={i.media} width={160} /></span>)}</span>
-                    <span><b className="ww-display">Trip story</b><small>{dayLabel(days[0].day)}: {placeList(days[0].places, 2)}</small></span>
-                    <ChevronRight size={18} aria-hidden />
-                  </button>
-                )}
-                {stamps.length > 0 && (
-                  <>
-                    <h3 className="ww-h" style={{ marginTop: 0 }}>
-                      Passport · {stamps.filter((s) => s.stamped).length} of {stamps.length} {stamps.length === 1 ? 'country' : 'countries'}
-                    </h3>
-                    <ol className="ww-passport" aria-label="Countries on this trip">
-                      {stamps.map((s, i) => (
-                        <li key={s.cc}>
-                          <button
-                            type="button" className={`ww-stamp${s.stamped ? '' : ' is-ahead'}`} style={{ animationDelay: `${i * 70}ms` }}
-                            onClick={() => openStamp(s.cc, s.openKey)}
-                            aria-label={s.stamped ? `${s.country}: ${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}` : `${s.country}: still ahead`}
-                          >
-                            <span aria-hidden>{flagEmoji(s.cc) || '📍'}</span>
-                            <b>{s.country}</b>
-                            <small>{s.stamped ? [stampDate(s.firstSeen), `${s.photos} ${s.photos === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ') : 'Still ahead'}</small>
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                    <h3 className="ww-h">Places</h3>
-                  </>
-                )}
-                <ol className="ww-list">
-                  {mediaPlaces.map((p) => (
-                    <li key={p.key}>
-                      <button type="button" className="ww-place" onClick={() => select(p.key)}>
-                        {p.media[0].kind === 'video'
-                          ? <span className="ww-emoji" aria-hidden>🎬</span>
-                          : <img src={p.media[0].url} alt="" loading="lazy" />}
-                        <span style={{ minWidth: 0 }}>
-                          <b>{flagEmoji(p.countryCode)} {p.city}</b>
-                          <small>{p.country} · {p.media.length} {p.media.length === 1 ? 'photo' : 'photos'}{p.lastSeen ? ` · ${agoLabel(p.lastSeen)}` : ''}</small>
-                        </span>
-                        <ChevronRight size={16} style={{ marginLeft: 'auto', flex: 'none', color: 'var(--ww-muted)' }} />
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-                <Link className="ww-btn ww-btn-primary" style={{ width: '100%', marginTop: 14 }} to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}>
-                  <Camera size={18} />Snap a photo
-                </Link>
-                {tellsStories && feed.journey.length > 1 && (
-                  <button type="button" className="ww-btn ww-replay-row" onClick={() => { sfx.tap(); setListOpen(false); setTour(0); }}>
-                    <Route size={17} />Replay the trip
-                  </button>
-                )}
-                <button type="button" className="ww-btn" style={{ width: '100%', marginTop: 10 }} onClick={makePostcard}>
-                  <Sparkles size={17} />Make a trip postcard
-                </button>
-                </>
-              )}
-              {noWebgl && <p className="ww-note" style={{ marginTop: 14 }}>This browser cannot draw the 3D globe, but every place is in this list.</p>}
-              <p className="ww-note" style={{ marginTop: 18, fontSize: 11 }}>
-                Map data: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>GeoNames</a> (CC BY 4.0), <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Natural Earth</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>© OpenStreetMap contributors</a>.
-              </p>
-            </div>
-          </section>
-        </>
       )}
 
       {picker && shots.length > 0 && (
@@ -853,8 +868,8 @@ export default function Wanderwall() {
         <MapSearch
           items={allPhotos} things={photoAi.search} startQuery={lastFind.current} covered={gallery !== null}
           onQuery={(q) => { lastFind.current = q; }}
-          onOpen={(found, id) => { setGallery({ id, grid: false, only: found }); track('wanderwall_search_opened', { found: found.length }); }}
-          onFly={(key) => select(key)}
+          onOpen={(found, id) => { openGallery({ id, grid: false, only: found }); track('wanderwall_search_opened', { found: found.length }); }}
+          onFly={(key) => { setFinding(false); flyThere(key); }}
           onClose={() => setFinding(false)}
         />
       )}
@@ -862,8 +877,8 @@ export default function Wanderwall() {
       {story !== null && tellsStories && (
         <TripStory
           slug={slug} days={days} startDay={story} items={allPhotos} dayItems={dayItems} boothHref={boothHref} covered={gallery !== null}
-          onFly={(to) => { closeStory(); select(to.placeKey, to.indexInPlace); }}
-          onOpenPhoto={(list, id) => setGallery({ id, grid: false, only: list })}
+          onFly={(to) => { closeStory(); flyThere(to.placeKey, to.indexInPlace); }}
+          onOpenPhoto={(list, id) => openGallery({ id, grid: false, only: list })}
           onShare={(day, title) => { track('wanderwall_story_shared'); void shareLink(storyPath(slug, DEFAULT_MAP_EVENT, day), title); }}
           onClose={closeStory}
         />
@@ -873,16 +888,17 @@ export default function Wanderwall() {
         <Gallery
           items={gallery.only ?? allPhotos} startId={gallery.id} startGrid={gallery.grid}
           onClose={closeGallery}
-          onShowOnMap={(at) => { setGallery(null); if (story !== null) closeStory(); select(at.placeKey, at.indexInPlace); }}
+          onShowOnMap={(at) => { setGallery(null); setStory(null); setFinding(false); show('globe'); flyThere(at.placeKey, at.indexInPlace); }}
           onShare={(at) => void share(at.placeKey, at.city, at.media.id)}
         />
       )}
 
       {bubble && <div className="ww-bubble" role="status" style={{ transform: `translate(${Math.round(bubble.x)}px, ${Math.round(bubble.y)}px)` }}>{bubble.text}</div>}
       {toast && tour === null && <div className="ww-toast" role="status" aria-live="polite">{toast}</div>}
-      {noWebgl && !listOpen && (
-        <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', zIndex: 8, pointerEvents: 'none' }}>
-          <button type="button" className="ww-btn" style={{ pointerEvents: 'auto' }} onClick={() => setListOpen(true)}><List size={17} />See every place</button>
+      {noWebgl && view === 'globe' && (
+        <div className="ww-no3d">
+          <p className="ww-note">This browser cannot draw the 3D globe. Everything is on the trip map too.</p>
+          <button type="button" className="ww-btn" onClick={() => show('trip')}><MapIcon size={17} />Open the trip map</button>
         </div>
       )}
 

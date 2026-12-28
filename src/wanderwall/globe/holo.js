@@ -386,7 +386,7 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
     const comp = state.comp || 1;
     screen.scale.setScalar(comp);
     const offX = side ? (state.panelW / 2) * comp + side : 0;
-    const offY = side ? -state.panelH * 0.42 * comp : 0;
+    const offY = side ? -state.panelH * state.drop * comp : 0;
     screen.position.set(0, beamH + 0.02, 0).addScaledVector(_r, offX).addScaledVector(_u, offY);
     if (side) {
       const pos = tetherGeo.attributes.position;
@@ -424,8 +424,9 @@ export function createHologram(scene, { reduced, maxTex = 1024 }) {
       return state.on;
     },
     /** 0 = the screen stands on the beam; > 0 = it floats this far to the right of it. */
-    setSide(gap) {
+    setSide(gap, drop = 0.42) {
       state.side = gap;
+      state.drop = drop;
     },
     /** Extra scale for the screen, e.g. to keep its size on screen while zooming. */
     setComp(k) {

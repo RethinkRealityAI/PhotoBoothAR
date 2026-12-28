@@ -364,7 +364,8 @@ export function buildFeed(
   const stops: FeedPlace[] = [];
   for (const s of opts.route ?? []) {
     if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) continue;
-    const near = withMedia.some((p) => distanceKm(p.lat, p.lng, s.lat, s.lng) < 60);
+    // a port can be far from its city (Bangkok's is 100 km away): the name counts too
+    const near = withMedia.some((p) => distanceKm(p.lat, p.lng, s.lat, s.lng) < 60 || (p.countryCode === s.cc && fold(p.city) === fold(s.name)));
     if (near) continue;
     stops.push({
       key: `stop:${placeKey(s.cc, s.name, '')}`,
