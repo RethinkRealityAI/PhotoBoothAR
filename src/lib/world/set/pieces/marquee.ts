@@ -7,7 +7,7 @@
  * The floor of the scene (carpet, ropes, star, flashes) is in marqueeFloor.ts.
  */
 import * as THREE from 'three';
-import { easeInOut, easeOut, num, ramp, str, strs } from '../../arSet';
+import { bounceOut, easeInOut, easeOut, num, overshoot, ramp, str, strs } from '../../arSet';
 import { resolveSceneImageUrl } from '../../../sceneThemes';
 import type { BuiltPiece, PieceBuilder } from '../build';
 import { Bulbs, CLIP_VERT, CLIP_VERT_PARS, GLOW_BLEND, type SetKit } from '../kit';
@@ -113,10 +113,16 @@ function crestPath(inset: number): P2[] {
 /**
  * The marquee on its two columns, y = 0 at their feet.
  * params: sign (neon), lines[3] and lines2[3] (the two boards), side (short, the swept faces),
- * neon, outline (colours), hold (s the first board stays), hold2.
+ * neon, outline (colours), hold (s the first board stays), hold2, haze (light in the air under it, 0-1), build (s, 0 = arrives whole:
+ * the columns shoot up, the box comes down on them, the crest rises out of it).
  */
 const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPiece> => {
+  const build = num(p, 'build', 0, 0, 4);
   const object = new THREE.Group(), bag = new Bag(kit);
+  // Only a marquee that builds itself needs its three parts apart.
+  const box3 = build > 0 ? new THREE.Group() : object, crest = build > 0 ? new THREE.Group() : object, posts = build > 0 ? new THREE.Group() : object;
+  const crestBag = build > 0 ? new Bag(kit) : bag, postBag = build > 0 ? new Bag(kit) : bag;
+  if (build > 0) { object.add(posts, box3); box3.add(crest); }
   const gold = gilt(kit), brass = gold;
   const blue = kit.mat('lacquer', str(p, 'enamel', '#12305f')), deep = kit.mat('lacquer', str(p, 'enamelDark', '#0a1c3a'));
   const night = kit.mat('satin', '#08193a'); night.roughness = 0.62; night.clearcoat = 0.12;
@@ -154,19 +160,19 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
     page(kit, ink, rows(strs(p, 'lines', [], 3))), page(kit, ink, rows(strs(p, 'lines2', [], 3))),
     page(kit, ink, side === '' ? [] : ([-1, 1] as const).map((s) => ({ text: side, h: 0.18, y: Y1 + 0.125, w: sideLen * 0.6, at: sideAt(s, 0.009) }))),
   ]);
-  object.add(one.mesh, two.mesh, ends.mesh);
+  box3.add(one.mesh, two.mesh, ends.mesh);
   const hasTwo = strs(p, 'lines2', [], 3).some((s) => kit.say(s) !== '');
 
   // The crest: organ-pipe ribs behind, an enamel ziggurat, neon on it.
   const crestZ = ZF - 0.035;
   for (let i = -33; i <= 33; i++) {
     const x = i * 0.0252, h = Math.max(crestTop(x) + 0.03, 0.135 - Math.max(0, Math.abs(x) - 0.70) * 0.45);
-    bag.add(gold, new THREE.CylinderGeometry(0.0115, 0.0115, h, 9), place(x, YT + h / 2, crestZ - 0.05));
-    bag.add(gold, new THREE.SphereGeometry(0.0115, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), place(x, YT + h, crestZ - 0.05));
+    crestBag.add(gold, new THREE.CylinderGeometry(0.0115, 0.0115, h, 9), place(x, YT + h / 2, crestZ - 0.05));
+    crestBag.add(gold, new THREE.SphereGeometry(0.0115, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), place(x, YT + h, crestZ - 0.05));
   }
   const zig = (inset: number) => new THREE.Shape(crestPath(inset).map(([x, y]) => new THREE.Vector2(x, y)));
-  bag.add(gold, plate(zig(-0.008), 0, 0.03), place(0, YT, crestZ - 0.012));
-  bag.add(night, plate(zig(0.004), 0, 0.03, 0.006), place(0, YT, crestZ));
+  crestBag.add(gold, plate(zig(-0.008), 0, 0.03), place(0, YT, crestZ - 0.012));
+  crestBag.add(night, plate(zig(0.004), 0, 0.03, 0.006), place(0, YT, crestZ));
 
   const said = kit.say(str(p, 'sign')).toUpperCase(), the = /^THE\s+(?=.{9,})/.test(said);
   const main = neonLine(the ? said.replace(/^THE\s+/, '') : said, 0.108, 1.24), over = neonLine(the ? 'THE' : '', 0.04, 0.3);
@@ -180,19 +186,19 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
   const wire = (list: readonly (readonly P2[])[], z: number, r: number, bend?: number) => list.map((l) => tube(l.map(([x, y]) => new THREE.Vector3(x, y, z)), r, bend));
   const sign = [{ tint: str(p, 'neon', 'accent2'), runs: words, r: 0.0052, z: 0.014 }, { tint: str(p, 'outline', '#ff8f2e'), runs: [{ lines: [outline], k: 0.7 }], r: 0.0042, z: 0.010 }].map((s) => {
     const glass = kit.lamp('#ffffff'), air = neonAir(kit, s.runs, box, s.tint, s.r);
-    for (const run of s.runs) wire(run.lines, crestZ + s.z, run.k < 0.5 ? s.r * 0.62 : s.r, s.r > 0.005 ? 0.006 : 0.016).forEach((g) => bag.add(glass, g, place(0, YT, 0)));
+    for (const run of s.runs) wire(run.lines, crestZ + s.z, run.k < 0.5 ? s.r * 0.62 : s.r, s.r > 0.005 ? 0.006 : 0.016).forEach((g) => crestBag.add(glass, g, place(0, YT, 0)));
     air.position.y += YT; air.position.z = crestZ + s.z - 0.001; // behind the glass, or it tints the white-hot core
-    object.add(air);
+    crest.add(air);
     return { glass, air, tint: new THREE.Color(kit.color(s.tint)) };
   });
   const starGlass = kit.lamp('#fff3d0');
   for (const [x, y, r] of cross) {
-    bag.add(brass, plate(new THREE.Shape(starShape(7, r * 1.35, r * 0.68)), 0, 0.012, 0.002), place(x, YT + y, crestZ + 0.012));
-    bag.add(starGlass, plate(new THREE.Shape(starShape(7, r, r * 0.46)), 0, 0.008, 0.002), place(x, YT + y, crestZ + 0.018));
+    crestBag.add(brass, plate(new THREE.Shape(starShape(7, r * 1.35, r * 0.68)), 0, 0.012, 0.002), place(x, YT + y, crestZ + 0.012));
+    crestBag.add(starGlass, plate(new THREE.Shape(starShape(7, r, r * 0.46)), 0, 0.008, 0.002), place(x, YT + y, crestZ + 0.018));
   }
-  wire(links, crestZ + 0.006, 0.0016).forEach((g) => bag.add(starGlass, g, place(0, YT, 0)));
+  wire(links, crestZ + 0.006, 0.0016).forEach((g) => crestBag.add(starGlass, g, place(0, YT, 0)));
   const starAir = new Bulbs(kit, cross.map(([x, y]) => new THREE.Vector3(x, YT + y, crestZ + 0.014)), { r: 0.004, tint: '#ffe6a8', halo: 0.13, power: 0.6 });
-  object.add(starAir.group);
+  crest.add(starAir.group);
 
   // Bulbs: round the bands, up the corners, across the underside.
   type B = { v: THREE.Vector3; k: number; kind: 0 | 1 };
@@ -200,7 +206,7 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
   for (const y of [Y0 + 0.018 + BAND / 2, YT - 0.018 - BAND / 2]) along(rim, 0.058).forEach((q) => bulbs.push({ v: new THREE.Vector3(q.x, y, q.z), k: q.d / 0.058, kind: 0 }));
   [0.075, 0.165, 0.25].forEach((d, r) => along(offset(PLAN, -d), 0.098, true).forEach((q) => bulbs.push({ v: new THREE.Vector3(q.x, Y0 - 0.004, q.z), k: q.d / 0.098 + r * 1.5, kind: 1 })));
   const lamps = new Bulbs(kit, bulbs.map((b) => b.v), { r: 0.013, tint: BULB, halo: 0.16, power: 0.62 });
-  object.add(lamps.group);
+  box3.add(lamps.group);
   // Each sits in a little brass cup.
   const cups = new THREE.InstancedMesh(kit.own(new THREE.TorusGeometry(0.0142, 0.0034, 5, 14)), brass, bulbs.length);
   bulbs.forEach((b, i) => {
@@ -208,11 +214,11 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
     cups.setMatrixAt(i, b.kind === 1 ? place(b.v.x, Y0 + 0.003, b.v.z, Math.PI / 2) : place(b.v.x, b.v.y, b.v.z, 0, turn));
   });
   cups.frustumCulled = false;
-  object.add(cups);
+  box3.add(cups);
 
   // Two slim columns.
   for (const s of [-1, 1]) {
-    const at = place(s * 0.74, 0, ZB + 0.07), c = (m: THREE.Material, g: THREE.BufferGeometry) => bag.add(m, g, at);
+    const at = place(s * 0.74, 0, ZB + 0.07), c = (m: THREE.Material, g: THREE.BufferGeometry) => postBag.add(m, g, at);
     c(gold, new THREE.CylinderGeometry(0.075, 0.085, 0.03, 32).translate(0, 0.015, 0));
     c(blue, new THREE.CylinderGeometry(0.056, 0.066, 0.06, 32).translate(0, 0.06, 0));
     c(gold, new THREE.TorusGeometry(0.054, 0.008, 8, 32).rotateX(Math.PI / 2).translate(0, 0.094, 0));
@@ -220,10 +226,12 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
     for (const y of [0.62, 1.46, 1.50, Y0 - 0.1]) c(gold, new THREE.TorusGeometry(0.046, 0.007, 8, 32).rotateX(Math.PI / 2).translate(0, y, 0));
     for (let i = 0; i < 3; i++) c(gold, new THREE.CylinderGeometry(0.066 + i * 0.016, 0.056 + i * 0.016, 0.03, 32).translate(0, Y0 - 0.082 + i * 0.03, 0));
   }
-  bag.into(object);
+  bag.into(box3);
+  if (build > 0) { crestBag.into(crest); postBag.into(posts); }
   object.add(shadows(kit, [[-0.74, ZB + 0.07, 0.5, 0.36], [0.74, ZB + 0.07, 0.5, 0.36]]));
 
   // The light it throws down.
+  const air = num(p, 'haze', 0.5, 0, 1);
   const haze = kit.glow('#ffb45e', 2.3, 2.0, 0); haze.position.set(0, Y0 - 0.02, 0); object.add(haze);
   const pool = kit.glow('#ffb45e', 2.3, 2.1, 0); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.03, 0.42); object.add(pool);
   const lamp = new THREE.PointLight('#ffc27a', 0, 4.5, 1.6); lamp.position.set(0, Y0 - 0.22, 0.3); object.add(lamp);
@@ -236,7 +244,15 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
       // Standing already (t starts huge): begin as if the letters had just gone up.
       if (t < last - 0.5 || last === Infinity) base = t > 100 ? t - 5 : 0;
       last = t;
-      const s = t - base;
+      const s = t - base - build * 0.6; // the lights follow the crest
+      if (build > 0) {
+        const own = t - base;
+        posts.position.y = -2.1 * (1 - overshoot(ramp(own, build * 0.55), 0.8));
+        const fall = ramp(own - build * 0.3, build * 0.75);
+        box3.visible = fall > 0; box3.position.y = 1.7 * (1 - bounceOut(fall));
+        const up = ramp(own - build * 1.05, build * 0.5);
+        crest.visible = up > 0; crest.position.y = -0.47 * (1 - overshoot(up, 1.1));
+      }
       sign.forEach((n, i) => {
         const on = stutter(s - 1.15 - i * 0.22, i) * (0.96 + 0.04 * Math.sin(clock * 31 + i));
         n.glass.color.copy(n.tint).lerp(white, (i === 0 ? 0.66 : 0.36) * on).multiplyScalar(0.22 + 0.78 * on);
@@ -254,7 +270,7 @@ const cinemaMarquee: PieceBuilder = async (kit, { params: p }): Promise<BuiltPie
       });
       const down = easeInOut(ramp(s - 2.0, 0.8));
       warm.emissiveIntensity = 0.42 * down;
-      haze.material.uniforms.uPower.value = 0.5 * down; pool.material.uniforms.uPower.value = 0.3 * down; lamp.intensity = 2.4 * down;
+      haze.material.uniforms.uPower.value = air * down; pool.material.uniforms.uPower.value = 0.3 * down; lamp.intensity = 2.4 * down;
       milk.color.copy(off).lerp(white, stutter(s - 1.55, 1));
       // Boards: up letter by letter, then they take turns.
       ends.at(s - first, -1, true);
