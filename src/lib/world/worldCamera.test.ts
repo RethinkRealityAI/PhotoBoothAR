@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  describeVideoAsk, parseWorldCamMemo, tuneWorldConstraints, worldCameraFrom, worldCameraLearn, worldCameraPlan,
-  worldPixelRatio, WORLD_CAM_GAIN, WORLD_CAM_HIGH, WORLD_CAM_LOW, WORLD_CAM_MEMO_DAYS, WORLD_CAM_SLOW_FPS,
+  describeVideoAsk, isCameraBusy, openWorldCamera, parseWorldCamMemo, tuneWorldConstraints, worldCameraFrom, worldCameraLearn, worldCameraPlan,
+  worldPixelRatio, WORLD_CAM_BUSY_WAITS_MS, WORLD_CAM_GAIN, WORLD_CAM_HIGH, WORLD_CAM_LOW, WORLD_CAM_MEMO_DAYS, WORLD_CAM_SLOW_FPS,
   WORLD_DPR_DEFAULT, type WorldCamMemo,
 } from './worldCamera';
 
@@ -216,5 +216,97 @@ describe('describeVideoAsk', () => {
     expect(describeVideoAsk(true)).toBe('any');
     expect(describeVideoAsk({ facingMode: 'environment' })).toBe('any size');
     expect(describeVideoAsk(false)).toBe('no video');
+  });
+});
+
+describe('openWorldCamera', () => {
+  const refusal = (name: string) => Object.assign(new Error(name), { name });
+  /** `answers`: an error name = refused, anything starting with "cam" = a camera. */
+  function rig(answers: string[]) {
+    const state = { over: false, asked: [] as string[], waited: [] as number[], refused: [] as string[], discarded: [] as string[], own: 0 };
+    const waits = [...WORLD_CAM_BUSY_WAITS_MS];
+    const run = (sent = 'ours', own = 'engine') => openWorldCamera<string, string>(sent, own, {
+      open: (request) => {
+        state.asked.push(request);
+        const a = answers.shift() ?? 'NotReadableError';
+        return a.startsWith('cam') ? Promise.resolve(a) : Promise.reject(refusal(a));
+      },
+      waits,
+      wait: (ms) => { state.waited.push(ms); return Promise.resolve(); },
+      isOver: () => state.over,
+      discard: (s) => { state.discarded.push(s); },
+      onRefused: (n) => { state.refused.push(n); },
+      onOwn: () => { state.own++; },
+    });
+    return { state, run };
+  }
+
+  it('asks at once, inside the tap, and hands the camera over', async () => {
+    const { state, run } = rig(['cam']);
+    const p = run();
+    expect(state.asked).toEqual(['ours']); // before any await
+    expect(await p).toBe('cam');
+    expect(state.waited).toEqual([]);
+  });
+
+  it('waits for a busy camera and asks for the same size again', async () => {
+    const { state, run } = rig(['NotReadableError', 'AbortError', 'cam']);
+    expect(await run()).toBe('cam');
+    expect(state.asked).toEqual(['ours', 'ours', 'ours']);
+    expect(state.waited).toEqual(WORLD_CAM_BUSY_WAITS_MS.slice(0, 2));
+    expect(state.refused).toEqual(['NotReadableError', 'AbortError']);
+    expect(state.own).toBe(0);
+  });
+
+  it('waits also when our request is the engine\'s own', async () => {
+    const { state, run } = rig(['NotReadableError', 'cam']);
+    expect(await run('engine', 'engine')).toBe('cam');
+    expect(state.waited).toHaveLength(1);
+  });
+
+  it('sends the engine\'s own request straight away when ours is refused for another reason', async () => {
+    const { state, run } = rig(['OverconstrainedError', 'cam']);
+    expect(await run()).toBe('cam');
+    expect(state.asked).toEqual(['ours', 'engine']);
+    expect(state.waited).toEqual([]);
+    expect(state.own).toBe(1);
+  });
+
+  it('never asks again after the person said no', async () => {
+    for (const name of ['NotAllowedError', 'SecurityError']) {
+      const { state, run } = rig([name]);
+      await expect(run()).rejects.toMatchObject({ name });
+      expect(state.asked).toEqual(['ours']);
+    }
+  });
+
+  it('gives up with the last refusal, and later requests of the same start do not wait again', async () => {
+    const { state, run } = rig([]);
+    await expect(run()).rejects.toMatchObject({ name: 'NotReadableError' });
+    expect(state.waited).toEqual([...WORLD_CAM_BUSY_WAITS_MS]);
+    expect(state.asked).toEqual(['ours', 'ours', 'ours', 'ours', 'engine']);
+    await expect(run()).rejects.toMatchObject({ name: 'NotReadableError' });
+    expect(state.waited).toHaveLength(WORLD_CAM_BUSY_WAITS_MS.length);
+  });
+
+  it('stops asking, and lets go of a late camera, once the start was given up', async () => {
+    const asking = rig(['NotReadableError', 'cam']);
+    const wait = vi.fn(() => { asking.state.over = true; return Promise.resolve(); });
+    await expect(openWorldCamera<string, string>('ours', 'engine', {
+      open: () => { asking.state.asked.push('x'); return Promise.reject(refusal('NotReadableError')); },
+      waits: [1], wait, isOver: () => asking.state.over, discard: () => {},
+    })).rejects.toMatchObject({ name: 'NotReadableError' });
+    expect(asking.state.asked).toHaveLength(1);
+
+    const late = rig(['cam-late']);
+    const p = late.run();
+    late.state.over = true;
+    await expect(p).rejects.toThrow('given up');
+    expect(late.state.discarded).toEqual(['cam-late']);
+  });
+
+  it('knows a busy camera from one that will never open', () => {
+    expect(['NotReadableError', 'TrackStartError', 'AbortError'].every(isCameraBusy)).toBe(true);
+    expect(['NotAllowedError', 'OverconstrainedError', 'NotFoundError', 'unknown'].some(isCameraBusy)).toBe(false);
   });
 });

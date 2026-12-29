@@ -10,6 +10,7 @@ import type { FaceTrackingMode } from './lib/faceEngine/types';
 import type { WallLook } from './lib/sceneThemes';
 import type { WallMusic } from './lib/wallMusic';
 import type { WallShow } from './lib/wallShow';
+import type { ArSetRef } from './lib/world/arSet';
 import type { CharacterSpec } from './lib/world/character';
 
 /** Categories of AR experience that can be authored in the studio. */
@@ -266,11 +267,15 @@ export interface ExperienceConfig {
   procedural?: string;
   /** RUNTIME ONLY, never stored: marks a booth-generated "3D" Props tile that
    *  stands a Frame up in the room (src/lib/world/worldLooks.ts). */
-  world?: { frameUrl: string; frameId: string; /** An animated character stands up instead of a board. */ character?: CharacterSpec };
+  world?: { frameUrl: string; frameId: string; /** An animated character stands up instead of a board. */ character?: CharacterSpec; /** An AR set builds around the guest instead. */ arSet?: ArSetRef };
   /** STORED: this 3D piece is a character that stands in the room on the AR
    *  page, never worn. Untrusted jsonb: read through normalizeCharacter
    *  (src/lib/world/character.ts), which also names the clips it can carry. */
   character?: unknown;
+  /** STORED: this 3D piece is an AR set (several animated pieces around the
+   *  guest on the AR page), never worn: a set's id or `{ set, text }`.
+   *  Untrusted jsonb: read through normalizeArSetRef (src/lib/world/arSet.ts). */
+  arSet?: unknown;
   /** RUNTIME ONLY, never stored: marks a booth-generated Decor tab tile
    *  (src/lib/decor/library.ts) that places a paintable piece in the room. */
   decor?: { pieceId: string; /** A standing AR Frame in Decorate: its art. */ frameUrl?: string };

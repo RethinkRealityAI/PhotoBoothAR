@@ -238,6 +238,77 @@ export function worldCameraLearn(
   return pictureFps < memo.fps * WORLD_CAM_GAIN ? { tier: 'high', fps: memo.fps, at: now } : null;
 }
 
+/* ------------------------------------------------------------------ */
+/* A camera the phone is still holding                                */
+/* ------------------------------------------------------------------ */
+
+/** Waits before asking again for a busy camera, for one AR start (2.5 s in all). */
+export const WORLD_CAM_BUSY_WAITS_MS: readonly number[] = [300, 700, 1500];
+
+function refusalName(e: unknown): string {
+  const name = (e as { name?: unknown } | null | undefined)?.name;
+  return typeof name === 'string' && name !== '' ? name : 'unknown';
+}
+
+/** Another page, tab or app still has the camera: asking again shortly can work. */
+export function isCameraBusy(name: string): boolean {
+  return name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError';
+}
+
+/**
+ * Open the camera for the engine: `sent` (its request with our size written
+ * in) first, then `own` (its request untouched) if ours is refused. A busy
+ * camera is asked again after a short wait first: the booth page or tab that
+ * just had it can take a moment to let go, and one refusal used to cost the
+ * guest floor tracking and every sky effect for the visit. A refusal by the
+ * person is final (asking again could prompt twice). `waits` is used up as it
+ * goes, so several requests of one start share it. The first `open` call is
+ * synchronous, still inside the tap.
+ */
+export async function openWorldCamera<R, S>(
+  sent: R,
+  own: R,
+  opts: {
+    open: (request: R) => Promise<S>;
+    /** What is left of WORLD_CAM_BUSY_WAITS_MS for this start; consumed. */
+    waits: number[];
+    wait: (ms: number) => Promise<void>;
+    /** The start was given up while we waited: nobody wants a camera any more. */
+    isOver: () => boolean;
+    /** Let go of a camera that opened after that. */
+    discard: (stream: S) => void;
+    onRefused?: (name: string) => void;
+    onOwn?: () => void;
+  },
+): Promise<S> {
+  let request = sent;
+  for (;;) {
+    let refused: unknown;
+    try {
+      const stream = await opts.open(request);
+      if (!opts.isOver()) return stream;
+      opts.discard(stream);
+      throw new Error('the AR start was given up');
+    } catch (e) {
+      if (opts.isOver()) throw e;
+      refused = e;
+    }
+    const name = refusalName(refused);
+    opts.onRefused?.(name);
+    if (name === 'NotAllowedError' || name === 'SecurityError') throw refused;
+    const ms = isCameraBusy(name) ? opts.waits.shift() : undefined;
+    if (ms !== undefined) {
+      await opts.wait(ms);
+      if (opts.isOver()) throw refused;
+    } else if (request !== own) {
+      request = own;
+      opts.onOwn?.();
+    } else {
+      throw refused;
+    }
+  }
+}
+
 /** What the AR page asked the camera for, for the tester panel and telemetry (written by xr8World). */
 export const worldCameraInfo: {
   engineAsked: string | null;
@@ -245,11 +316,14 @@ export const worldCameraInfo: {
   tier: WorldCameraPlan['tier'] | null;
   /** Our request was refused and the engine's own went through instead. */
   fellBack: boolean;
+  /** The browser's name for every refusal of this start, in order. */
+  refusals: string[];
 } = {
   engineAsked: null,
   sentAsked: null,
   tier: null,
   fellBack: false,
+  refusals: [],
 };
 
 /** "960x720" / "min 640x480" / "exact 960x720 @60" from a video constraint, for the panel. */

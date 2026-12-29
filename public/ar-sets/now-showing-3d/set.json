@@ -1,0 +1,35 @@
+{
+  "width": 1.9,
+  "text": {
+    "sign": "THE SOUTHERN CROSS",
+    "top": "NOW SHOWING",
+    "star": "CAPTAIN BRENDAN",
+    "tagline": "THIRTY-NINE & SPOTLESS",
+    "top2": "TONIGHT'S STAR",
+    "star2": "{guest}",
+    "tagline2": "CO-STARRING TODD",
+    "side": "39",
+    "slate": "Captain Brendan",
+    "slate1": "SCENE: 39",
+    "slate2": "TAKE: 39",
+    "slate3": "CO-STAR: TODD",
+    "reel": "/ar-sets/now-showing-3d/reel.webp"
+  },
+  "pieces": [
+    { "type": "clapper", "at": [0.76, 0, -0.04], "turn": -18, "in": "grow", "delay": 0, "dur": 0.35, "front": false,
+      "params": { "width": 0.39, "title": "{slate}", "rows": ["{slate1}", "{slate2}", "{slate3}"], "clap": 0.65 } },
+    { "type": "spots", "at": [0, 0, -0.98], "in": "rise", "delay": 2.0, "dur": 0.7, "front": false,
+      "params": { "count": 2, "spread": 1.3, "length": 4.4, "color": "#ffe2a6", "color2": "accent2", "lean": 9, "power": 0.7 } },
+    { "type": "cinemaMarquee", "at": [0, 0, -0.5], "in": "none", "delay": 0.6, "dur": 1, "front": false,
+      "params": { "build": 0.8, "haze": 0.14, "sign": "{sign}", "lines": ["{top}", "{star}", "{tagline}"], "lines2": ["{top2}", "{star2}", "{tagline2}"], "side": "{side}", "neon": "accent2" } },
+    { "type": "filmCamera", "at": [0.77, 0, -0.54], "turn": -22, "in": "none", "delay": 1.1, "dur": 1.4, "front": false,
+      "params": { "src": "/ar-sets/now-showing-3d/camera.glb", "height": 1.45 } },
+    { "type": "popcorn", "at": [-0.73, 0, -0.42], "in": "none", "delay": 1.35, "dur": 1.4, "front": false,
+      "params": { "src": "/ar-sets/now-showing-3d/popcorn.glb", "kernel": "/ar-sets/now-showing-3d/kernel.glb", "height": 0.76 } },
+    { "type": "filmStrip", "at": [0, 0, 0], "in": "none", "delay": 2.5, "dur": 2, "front": false,
+      "params": { "src": "{reel}", "frames": 8, "width": 0.27, "mark": "39", "run": 2.1,
+        "path": [[0.78, 1.45, -0.62, 90], [0.79, 1.62, -0.78, 62], [0.58, 1.77, -0.92, 14], [0.2, 1.75, -0.96, 0], [-0.2, 1.62, -0.96, 0], [-0.55, 1.42, -0.9, 0], [-0.82, 1.32, -0.72, 0], [-0.9, 1.26, -0.48, 0], [-0.76, 1.18, -0.33, 0], [-0.62, 1.15, -0.44, 0], [-0.71, 1.14, -0.53, 0]] } },
+    { "type": "flashes", "at": [0, 0, 0], "in": "none", "delay": 4.1, "dur": 1.5, "front": false, "params": { "count": 16 } },
+    { "type": "foil", "at": [0, 0, 0], "in": "none", "delay": 4.3, "dur": 1.2, "front": true, "params": { "count": 180 } }
+  ]
+}

@@ -62,7 +62,7 @@ import {
   isSkyShaderId, skyEffect, skyExperiences, skyIdFrom, skyIdOfShader, skyPalette, skyQuery, skyWords,
   stageShaderId, SKY_ONLY_AR_ID, SKY_PARAM, SKY_SHADER_PREFIX,
 } from '../lib/world/skyFx';
-import { characterLookOf, isWorldLook, withWorldLooks, worldLookCharacter, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
+import { isWorldLook, standingLookOf, withWorldLooks, worldLookArSet, worldLookCharacter, worldLookFrameUrl, WORLD_LOOK_PREFIX } from '../lib/world/worldLooks';
 import {
   arFrameIdFrom, enterArUrl, leaveArUrl, worldTrackerFrom, CAMERA_ON_PARAM,
   AR_SWITCH_KEY, arSwitchDirFor, arSwitchNote, readArSwitchNote, type ArSwitchDir,
@@ -102,13 +102,14 @@ import SendOff from './booth/SendOff';
 import SendFailed from './booth/SendFailed';
 import PinTray from './booth/PinTray';
 import { useMapPlace } from './booth/useMapPlace';
-import { lookAtPhoto, type SentPhoto } from './booth/useLandings';
+import { type SentPhoto } from './booth/useLandings';
 import { usePhotoAi } from '../lib/photoAi/client';
 import { isPrivateTry } from '../lib/privateTry';
 import { anyPhotoAi } from '../lib/photoAi/spec';
 import { waitsForCheck } from '../lib/photoAi/landing';
 import { placeLine } from '../lib/photoAi/captionIdeas';
-import { pinQueue, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
+import { queueShot, resumeUnsentShots } from './booth/queueShot';
+import { shotKeeper, type UnsentShot } from '../lib/unsentShots';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, CAMERA_HINT_COPY_MAP, cameraHintSeen, mapHref, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
@@ -156,7 +157,7 @@ import {
 } from '../lib/studio/triggers';
 import { makeBeamSpec } from '../lib/studio/beam';
 import { emitFx } from '../lib/studio/fxBus';
-import { submitPostDetailed, getStudioSettings, type SubmitPostResult } from '../lib/db';
+import { submitPostDetailed, getStudioSettings, type SubmitPostInput, type SubmitPostResult } from '../lib/db';
 import { DEFAULT_STUDIO_SETTINGS, HEAD_SCALE_MIN, HEAD_SCALE_MAX, type StudioSettings } from '../lib/studio/occluder';
 import {
   savePhoto, addCompletedChallenge, getCompletedChallenges, setGuestName, getGuestName, hasSkippedGuestName, skipGuestName, rememberTaggedNames,
@@ -954,6 +955,12 @@ export default function Booth() {
   // Never on a coded event or in the private demo, whose photos stay on the phone.
   const photoAi = usePhotoAi(source === 'db' && !isPrivateTry(eventId) ? eventId : '');
   const photoAiOn = anyPhotoAi(photoAi);
+  const photoAiRef = useRef(photoAi);
+  photoAiRef.current = photoAi;
+  // Shots an earlier visit could not send (closed page, no connection) go now.
+  useEffect(() => {
+    if (toMap || quickWall) void resumeUnsentShots(eventId, { timeoutFor: sendTimeoutFor, photoAi: () => photoAiRef.current });
+  }, [toMap, quickWall, eventId]);
   /** The post the Sent screen follows until it is up. */
   const [checkingPost, setCheckingPost] = useState<SentPhoto | null>(null);
   // A map event that also has a wall asks for the place later, but knowing it
@@ -1161,8 +1168,8 @@ export default function Booth() {
       } else if (isPortalLook(exp)) {
         // A link to the doorway opens the AR page it lives on.
         goTo(enterArUrl(basePath, location.search, `${PORTAL_PREFIX}${exp.config.backdrop!.sceneId}`));
-      } else if (characterLookOf(exp) !== null) {
-        // So does a character.
+      } else if (standingLookOf(exp) !== null) {
+        // So does a character or an AR set.
         goTo(enterArUrl(basePath, location.search, exp.id));
       } else if (isSceneLook(exp)) {
         setSceneExp(exp);
@@ -1196,8 +1203,8 @@ export default function Booth() {
     if (!exp) return;
     // A sky effect cannot be the opening look: it would send every guest to the back camera.
     if (exp.kind === 'shader' && isSkyShaderId(exp.config?.shader?.shaderId)) { appliedDefaultRef.current = true; return; }
-    // Nor can the doorway or a character; a scene can.
-    if (isPortalLook(exp) || characterLookOf(exp) !== null) { appliedDefaultRef.current = true; return; }
+    // Nor can the doorway, a character or an AR set; a scene can.
+    if (isPortalLook(exp) || standingLookOf(exp) !== null) { appliedDefaultRef.current = true; return; }
     if (isSceneLook(exp)) { setSceneExp(exp); appliedDefaultRef.current = true; return; }
     if (exp.kind === 'shader') {
       setEffectId(exp.config?.shader?.shaderId ?? 'none');
@@ -1882,6 +1889,8 @@ export default function Booth() {
   const worldMode = worldFrameUrl !== null || doorway !== null;
   /** The tile stands up an animated character (lib/world/character.ts), not a Frame. */
   const worldCharacter = worldSelected ? worldLookCharacter(attachExp) : null;
+  /** The tile builds an AR set around the guest (lib/world/arSet.ts). */
+  const worldSet = worldSelected ? worldLookArSet(attachExp) : null;
   /** Where it stands, kept while the review screen is up. */
   const worldSpotRef = useRef<WorldSpot | null>(null);
   /** Placement mode is on: the booth's own controls step aside (see worldPlacing). */
@@ -1905,7 +1914,7 @@ export default function Booth() {
     if (worldFrameUrl === null || recording || phase !== 'camera') return;
     const queue = withWorldLooks(catalog)
       .map((e) => worldLookFrameUrl(e))
-      .filter((u): u is string => !!u && u !== worldFrameUrl); // a character has no board
+      .filter((u): u is string => !!u && u !== worldFrameUrl); // a character or a set has no board
     if (queue.length === 0) return;
     let alive = true;
     let timer = 0;
@@ -2814,8 +2823,7 @@ export default function Booth() {
       const expId = attachExp?.id ?? paintExp?.id ?? frameExp?.id ?? sceneExp?.id ?? (doorway ? `${SCENE_PREFIX}${doorway.id}` : undefined) ?? (effectId !== 'none' ? `builtin:shader:${effectId}` : undefined);
       const taggedChallenge = withChallenge ? selectedChallenge : null;
 
-      const submit = () => submitPostDetailed(eventId, {
-        blob,
+      const input: Omit<SubmitPostInput, 'blob'> = {
         mediaType: isVideo ? 'video' : 'image',
         durationMs: capturedDurationMs,
         message: message || undefined,
@@ -2830,7 +2838,7 @@ export default function Booth() {
         // Photo tags (platform review panel only; absent = none).
         ...(tagging ? { people: tagging.people, tags: tagging.tags } : {}),
         ...(photoAiOn ? { place: placeLine(placeForSendRef.current.place) } : {}),
-      });
+      };
 
       /** What this device keeps of a post that is in. */
       const keep = (post: Post, deleteToken: string | undefined) => {
@@ -2850,45 +2858,22 @@ export default function Booth() {
 
       if (inBackground) {
         // Hand the photo to the queue and give the camera back NOW.
-        const thumbUrl = URL.createObjectURL(blob);
-        const filename = `${eventConfig.copy.filePrefix}-${Date.now()}.${isVideo ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg'}`;
-        pinQueue.add({
+        const shot: UnsentShot = {
+          key: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          eventId,
+          createdAt: Date.now(),
+          isVideo,
+          filename: `${eventConfig.copy.filePrefix}-${Date.now()}.${isVideo ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg'}`,
+          media: funnelMedia,
+          input,
           place: pinTo,
           placeKey: pinTo !== null ? placeForSendRef.current.keyOf(pinTo) : '',
-          thumbUrl,
-          isVideo,
-          timeoutMs: sendTimeoutFor(blob),
-          send: async (): Promise<SendOutcome> => {
-            const { post, error, deleteToken, checking } = await submit();
-            if (!post) {
-              track(...postSendFailed(error ?? 'unknown', funnelMedia));
-              return { ok: false, error: error ?? 'network' };
-            }
-            track(...postSent(funnelMedia, performance.now() - sendStartedAt, post.approved === false));
-            keep(post, deleteToken);
-            if (taggedChallenge) addCompletedChallenge(eventId, taggedChallenge.id);
-            // No token = this phone cannot prove the photo is its own, which
-            // only pinning asks for: on the wall the photo is simply there.
-            return deleteToken || pinTo === null
-              ? { ok: true, postId: post.id, token: deleteToken ?? '', pendingApproval: post.approved === false, checking: waitsForCheck(checking, photoAi) }
-              : { ok: false, error: 'not_yours' };
-          },
-          look: (sentPost) => lookAtPhoto(sentPost.id, sentPost.token),
-          pin: async (sentPost, where): Promise<PinOutcome> => {
-            const { pinPost } = await import('../wanderwall/mapData');
-            const res = await pinPost(sentPost, where);
-            if (res.ok === false) return { ok: false, error: res.error };
-            track('wanderwall_pinned', { place: placeForSendRef.current.keyOf(where), landmark: where.place !== '', from: 'booth' });
-            return { ok: true };
-          },
-          save: () => {
-            const a = document.createElement('a');
-            a.href = thumbUrl;
-            a.download = filename;
-            a.click();
-          },
-          release: () => URL.revokeObjectURL(thumbUrl),
-        });
+          path: null,
+          post: null,
+        };
+        // Kept on this phone until it has arrived, so a closed page loses nothing.
+        void shotKeeper.keep(shot, blob);
+        queueShot(shot, blob, { timeoutMs: sendTimeoutFor(blob), photoAi: () => photoAiRef.current });
         if (pinTo !== null) placeForSendRef.current.choose(pinTo);
         if (guestName) setGuestName(eventId, guestName);
         if (tagging) rememberTaggedNames(eventId, tagging.people);
@@ -2900,7 +2885,7 @@ export default function Booth() {
       // Bounded wait: a stalled upload resolves as a 'network' failure (the
       // honest SendFailed screen with Retry) instead of "Beaming…" forever.
       const { post, error, deleteToken, checking } = await withTimeout<SubmitPostResult>(
-        submit(),
+        submitPostDetailed(eventId, { ...input, blob }),
         sendTimeoutFor(blob),
         { post: null, error: 'network' },
       );
@@ -3398,8 +3383,8 @@ export default function Booth() {
   // One line, then gone: "Smile big for a surprise". Once per gesture per visit,
   // and only for a Look the guest has stayed on.
   const [nudge, setNudge] = useState<GestureNudge | null>(null);
-  // A character makes its own entrance and its own hints coach it.
-  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null;
+  // A character or an AR set makes its own entrance and its own hints coach it.
+  const nudgeFree = hintsFree && !gestureNote && worldCharacter === null && worldSet === null;
   useEffect(() => {
     setNudge(null);
     const next = nudgeFree ? gestureNudge(coach, knownGesturesRef.current) : null;
@@ -3755,6 +3740,8 @@ export default function Booth() {
                   portal={doorway}
                   cover={worldCover}
                   character={worldCharacter}
+                  arSet={worldSet}
+                  guestName={guestName}
                   thumb={attachExp?.thumbnail_url}
                   posing={phase !== 'camera'}
                   spotRef={worldSpotRef}

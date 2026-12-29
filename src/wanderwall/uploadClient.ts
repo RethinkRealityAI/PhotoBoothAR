@@ -5,9 +5,9 @@
  * the same in both.
  */
 import { supabase } from '../lib/supabase';
-import { getUploadSettings, submitPostDetailed } from '../lib/db';
+import { getUploadSettings, submitPostDetailed, type SubmitPostResult } from '../lib/db';
 import { normalizeResolvedFeatures } from '../lib/features';
-import { pinQueue, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
+import { createOnePost, pinQueue, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
 import { placeLine } from '../lib/photoAi/captionIdeas';
 import { waitsForCheck } from '../lib/photoAi/landing';
 import { anyPhotoAi, type PhotoAiFeatures } from '../lib/photoAi/spec';
@@ -93,17 +93,25 @@ function clipSize(url: string): Promise<{ width?: number; height?: number; durat
 export function queueUpload(pick: Pick, place: PickedPlace, target: string, photoAi: PhotoAiFeatures): void {
   const key = placeKey(place.cc, place.city, place.place);
   const { file, isVideo, thumbUrl } = pick;
+  // Several attempts at one file still make one post, and a file that is up stays up.
+  const one = createOnePost<SubmitPostResult>();
+  let path: string | null = null;
   pinQueue.add({
     place, placeKey: key, thumbUrl, isVideo, timeoutMs: uploadTimeout(file.size),
     send: async (): Promise<SendOutcome> => {
       const ready = isVideo ? { blob: await withoutPlace(file), ...(await clipSize(thumbUrl)) } : await redraw(file);
       const guestName = getGuestName(target);
-      const { post, error, deleteToken, checking } = await submitPostDetailed(target, {
+      const { post, error, deleteToken, checking } = await one.attempt(() => submitPostDetailed(target, {
         ...ready,
         mediaType: isVideo ? 'video' : 'image',
         guestName: guestName || undefined,
         ...(anyPhotoAi(photoAi) ? { place: placeLine(place) } : {}),
-      });
+      }, {
+        createOnce: one.create,
+        uploadedPath: path,
+        needsToken: true,
+        onUploaded: async (at) => { path = at; },
+      }));
       if (!post) return { ok: false, error: error ?? 'network' };
       savePhoto(target, { id: post.id, image_url: post.image_url, media_type: isVideo ? 'video' : 'image', createdAt: Date.now(), deleteToken });
       return deleteToken
