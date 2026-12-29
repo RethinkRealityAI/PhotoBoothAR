@@ -101,7 +101,7 @@ export interface EventScenes {
   custom: readonly SceneWorld[];
 }
 
-export const MAX_CUSTOM_SCENES = 16;
+export const MAX_CUSTOM_SCENES = 24;
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const num = (v: unknown, lo: number, hi: number, fallback: number): number =>

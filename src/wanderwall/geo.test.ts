@@ -195,6 +195,9 @@ describe('passportStamps', () => {
 describe('placeHintLandmarks', () => {
   it('finds the places a Frame is named for', () => {
     expect(placeHintLandmarks('Lad Koh')[0].id).toBe('lad-koh-viewpoint');
+    expect(placeHintLandmarks('Luon Cave')[0].id).toBe('luon-cave');
+    expect(placeHintLandmarks('Sung Sot')[0].id).toBe('sung-sot-cave');
+    expect(placeHintLandmarks('The Climb')[0].id).toBe('ti-top-island');
     expect(placeHintLandmarks('Ha Long Bay')[0].id).toBe('ha-long-bay');
     expect(placeHintLandmarks('Singapore').every((l) => l.city === 'Singapore')).toBe(true);
     expect(placeHintLandmarks('Singapore')).toHaveLength(3);
