@@ -2,14 +2,14 @@
  *  own proportions. A photo opens full screen and swipes to the next. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, ChevronLeft, ChevronRight, Download, Globe2, Share2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Download, Globe2, ImagePlus, Share2 } from 'lucide-react';
 import { flagEmoji } from './geo';
 import { galleryItems, type GalleryItem } from './gallery';
 import PhotoRows from './PhotoRows';
 import StopSticker from './StopSticker';
 import { stayLabel, type TripStop } from './tripMap';
 
-export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpen, onGo, onGlobe, onShare, onSave, onSnap }: {
+export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpen, onGo, onGlobe, onShare, onSave, onSnap, onUpload }: {
   stop: TripStop;
   before: TripStop | null;
   after: TripStop | null;
@@ -22,6 +22,8 @@ export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpe
   /** Save these photos (the sight on show, or the whole place). */
   onSave: (of: GalleryItem[]) => void;
   onSnap: () => void;
+  /** Add photos from the phone, taken here. Null = this event takes none. */
+  onUpload: (() => void) | null;
 }) {
   const { place } = stop;
   const [sight, setSight] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpe
               : 'Still ahead'}</p>
             <div className="ww-page-do">
               <button type="button" className="ww-btn ww-btn-sm" onClick={onGlobe}><Globe2 size={16} />On the globe</button>
+              {stop.done && onUpload && <button type="button" className="ww-btn ww-btn-sm" onClick={onUpload}><ImagePlus size={16} />Add yours</button>}
               {stop.done && <button type="button" className="ww-btn ww-btn-sm" onClick={() => onSave(shown)}><Download size={16} />Save photos</button>}
               {stop.done && <button type="button" className="ww-btn ww-btn-sm" onClick={onShare}><Share2 size={16} />Share</button>}
             </div>
@@ -76,6 +79,7 @@ export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpe
               <b className="ww-display">Nobody has been here yet</b>
               <p className="ww-note">Be the first to pin a photo in {place.city}.</p>
               <Link className="ww-btn ww-btn-primary" to={boothHref} onClick={onSnap}><Camera size={18} />Open the booth</Link>
+              {onUpload && <button type="button" className="ww-btn" onClick={onUpload}><ImagePlus size={18} />Upload a photo</button>}
             </div>
           )}
 

@@ -348,6 +348,9 @@
 .ww-shots { display: flex; gap: 6px; padding: 4px 2px; overflow-x: auto; scrollbar-width: none; }
 .ww-shots::-webkit-scrollbar { display: none; }
 .ww-shots .ww-thumb { width: 44px; height: 58px; border-radius: 11px; }
+.ww-shots .ww-thumb[aria-pressed='false'] { opacity: 0.42; }
+.ww-thumb-on { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--ww-ink); background: #fff; }
+.ww-shots-note { font-size: 12.5px; }
 @media (max-height: 520px) { .ww-pick-shot { height: 92px; } }
 @container (min-width: 680px) {
   @media (min-height: 600px) {
@@ -356,8 +359,10 @@
     .ww-pick-shot { grid-row: 1 / span 2; width: 100%; height: auto; border-radius: 20px; }
     .ww-pick-shot img, .ww-pick-shot video { width: 100%; height: auto; max-width: none; max-height: 420px; }
     .ww-shots { grid-column: 1; grid-row: 3; flex-wrap: wrap; justify-content: center; overflow: visible; }
+    .ww-pick:has(.ww-shots-note) { grid-template-rows: auto auto auto 1fr; }
+    .ww-shots-note { grid-column: 1; grid-row: 4; text-align: center; }
     .ww-pick-locate { grid-column: 2; grid-row: 1; max-width: 360px; }
-    .ww-pick-rest { grid-column: 2; grid-row: 2 / span 2; }
+    .ww-pick-rest { grid-column: 2; grid-row: 2 / span 3; }
   }
 }
 .ww-search { position: relative; }
@@ -411,6 +416,7 @@
 .ww-sheet-foot p { flex: 1; min-width: 0; font-size: 13px; color: var(--ww-fg2); }
 .ww-sheet-foot p b { display: block; font-size: 15px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ww-note { font-size: 13px; color: var(--ww-muted); }
+.ww-pick-rest > .ww-err { margin-bottom: 12px; }
 .ww-err { margin-top: 10px; padding: 10px 12px; border-radius: 14px; font-size: 13px; color: #fff; background: rgba(190, 40, 80, 0.42); box-shadow: inset 0 0 0 1px rgba(255, 190, 205, 0.5); }
 
 /* ── passport: one stamp per country ── */
