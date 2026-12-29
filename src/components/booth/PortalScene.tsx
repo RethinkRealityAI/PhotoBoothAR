@@ -14,7 +14,7 @@
  *   the light it throws on the floor, and the event's name over it
  * The place is a 360 picture laid on a floor and a far dome, so its ground is
  * the real ground and it shifts as the guest walks, not just as they turn.
- * People in the camera picture (PersonMask, a few times a second) are never
+ * People in the camera picture (PeopleCut, a few times a second) are never
  * painted over: a friend walking through the arch is standing in the place.
  */
 import { useEffect, useMemo, useRef } from 'react';
@@ -24,19 +24,14 @@ import type { WorldSession } from '../../lib/world/xr8World';
 import type { SceneWorld } from '../../lib/scenes/sceneSpec';
 import { loadScenePicture } from '../../lib/scenes/sceneStage';
 import { lightOf, type Rgb } from '../../lib/scenes/sceneRenderer';
-import { averageCost, segmentInterval } from '../../lib/scenes/sceneMath';
-import { MASK_SIZE, PersonMask } from '../../lib/scenes/personMask';
-import { REFINE, VERT } from '../../lib/scenes/sceneShaders';
+import { PeopleCut } from '../../lib/scenes/peopleCut';
 import { drawNameInLights, NEON_FACE } from '../../lib/scenes/nameInLights';
-import { coverCropRect } from '../../lib/shaders';
 import { DOOR_H, DOOR_HALF_W, PORTAL_FAR, PORTAL_START, portalStep, wrapSpan, type PortalPass } from '../../lib/scenes/portalMath';
 
 /** The arch's own footprint, for WorldStage's reticle. */
 export const PORTAL_WIDTH = DOOR_HALF_W * 2 + 0.3;
 
 const OPEN_MS = 1300;
-/** Between two looks for people. The place behind them moves every picture. */
-const PEOPLE_MIN_MS = 45;
 /** The name over the arch: drawNameInLights' canvas is twice as wide as tall. */
 const SIGN_W = 1.5;
 const QUAD_W = 2.6, QUAD_H = 3.2;
@@ -153,8 +148,6 @@ const SIGN_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D uSign, uPeople; uniform float uOpen, uPeopleOn; uniform vec2 uRes; varying vec2 vUv;
 void main(){ gl_FragColor = texture2D(uSign, vUv) * smoothstep(.75, 1., uOpen) * (1. - uPeopleOn * texture2D(uPeople, gl_FragCoord.xy / uRes).r); }`;
-
-const strip = (s: string) => s.replace('#version 300 es\n', '');
 
 export interface PortalSceneProps {
   world: SceneWorld;
@@ -275,69 +268,15 @@ export default function PortalScene({ world, colors, name, engine, open, onReady
   }, [world, gl, kit]);
 
   // People are never painted over (8th Wall's picture only: the fallback has none to pair with).
-  const people = useMemo(() => {
-    const mask = new THREE.DataTexture(new Uint8Array(MASK_SIZE * MASK_SIZE), MASK_SIZE, MASK_SIZE, THREE.RedFormat);
-    mask.minFilter = mask.magFilter = THREE.LinearFilter;
-    const target = new THREE.WebGLRenderTarget(432, 768, { depthBuffer: false });
-    const quad = new THREE.BufferGeometry();
-    quad.setAttribute('aPos', new THREE.BufferAttribute(new Float32Array([-1, -1, 3, -1, -1, 3]), 2));
-    quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); // three counts vertices from it
-    const mat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, vertexShader: strip(VERT), fragmentShader: strip(REFINE), depthTest: false, depthWrite: false,
-      uniforms: { uCam: { value: null as THREE.Texture | null }, uMask: { value: mask }, uCrop0: { value: new THREE.Vector2() }, uCrop1: { value: new THREE.Vector2(1, 1) } },
-    });
-    const mesh = new THREE.Mesh(quad, mat);
-    mesh.frustumCulled = false;
-    const scene = new THREE.Scene();
-    scene.add(mesh);
-    return { mask, target, quad, mat, scene, cam: new THREE.Camera(), finder: null as PersonMask | null, picture: null as THREE.CanvasTexture | null, key: -1, at: 0, cost: Number.NaN, errors: 0 };
-  }, []);
+  const people = useRef<PeopleCut | null>(null);
   useEffect(() => {
     if (!engine) return;
-    let alive = true;
-    PersonMask.create().then((f) => {
-      if (alive) people.finder = f; else f.close();
-    }).catch((e) => console.warn('[PortalScene] nobody will be cut out', e));
-    return () => { alive = false; people.finder?.close(); people.finder = null; };
-  }, [engine, people]);
-  useEffect(() => () => {
-    people.mask.dispose(); people.target.dispose(); people.quad.dispose(); people.mat.dispose(); people.picture?.dispose();
-  }, [people]);
-
-  const findPeople = (now: number) => {
-    const f = engine?.frame() ?? null;
-    if (!f || !people.finder || people.errors > 3 || f.key === people.key) return;
-    if (now - people.at < Math.max(PEOPLE_MIN_MS, segmentInterval(people.cost))) return;
-    people.key = f.key;
-    people.at = now;
-    try {
-      const size = gl.getDrawingBufferSize(kit.shared.uRes.value);
-      const c = coverCropRect(f.width, f.height, size.x / size.y);
-      people.cost = averageCost(people.cost, people.finder.update(f.source, c.sx, c.sy, c.sw, c.sh));
-      (people.mask.image.data as Uint8Array).set(people.finder.bytes);
-      people.mask.needsUpdate = true;
-      const u = people.mat.uniforms;
-      if (people.picture === null || people.picture.image !== f.source) {
-        people.picture?.dispose();
-        people.picture = new THREE.CanvasTexture(f.source as HTMLCanvasElement);
-        people.picture.flipY = false;
-        people.picture.generateMipmaps = false;
-        people.picture.minFilter = THREE.LinearFilter;
-      }
-      people.picture.needsUpdate = true;
-      u.uCam.value = people.picture;
-      u.uCrop0.value.set(c.sx / f.width, c.sy / f.height);
-      u.uCrop1.value.set((c.sx + c.sw) / f.width, (c.sy + c.sh) / f.height);
-      const prev = gl.getRenderTarget();
-      gl.setRenderTarget(people.target);
-      gl.render(people.scene, people.cam);
-      gl.setRenderTarget(prev);
-      kit.shared.uPeople.value = people.target.texture;
-      kit.shared.uPeopleOn.value = people.finder.cover > 0.004 ? 1 : 0;
-    } catch (e) {
-      if (++people.errors > 3) { console.warn('[PortalScene] nobody will be cut out', e); kit.shared.uPeopleOn.value = 0; }
-    }
-  };
+    const cut = new PeopleCut('PortalScene');
+    cut.load();
+    people.current = cut;
+    kit.shared.uPeople.value = cut.texture;
+    return () => { people.current = null; kit.shared.uPeopleOn.value = 0; cut.dispose(); };
+  }, [engine, kit]);
 
   const local = useMemo(() => new THREE.Vector3(), []);
   const rot = useMemo(() => new THREE.Matrix3(), []);
@@ -379,8 +318,10 @@ export default function PortalScene({ world, colors, name, engine, open, onReady
     if (hole.current) hole.current.visible = inside && !near;
     if (archMesh.current) archMesh.current.visible = !near;
     // Not while aiming: on a slow phone its pauses would keep the tracker from settling.
-    if (open) findPeople(now);
-    else u.uPeopleOn.value = 0;
+    if (open && engine && people.current) {
+      people.current.update(gl, engine.frame(), now);
+      u.uPeopleOn.value = people.current.on;
+    } else u.uPeopleOn.value = 0;
   });
 
   return (

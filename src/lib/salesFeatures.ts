@@ -201,6 +201,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-12-22',
       },
       {
+        id: 'ar-sets',
+        title: 'AR sets: a scene that builds itself around the guest',
+        line: 'Tap the floor and solid 3D pieces fly in and build a scene: a giant book, a cinema front, a skyline. Guests stand in the middle.',
+        detail: 'Made for the event, in its own words. Fits an ordinary room and replays with a tap, even on video. Also for launches and brand stands. Back camera.',
+        icon: 'sparkles',
+        tag: 'Done for you',
+        added: '2026-12-27',
+      },
+      {
         id: 'character',
         title: 'A 3D character to pose with',
         line: 'A mascot jumps into the room life-size, waves, dances when tapped and strikes a pose when the timer runs.',

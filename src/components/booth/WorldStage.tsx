@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Move, Hand, LocateFixed, X } from 'lucide-react';
+import { Move, Hand, LocateFixed, RotateCcw, X } from 'lucide-react';
 import * as THREE from 'three';
 import SceneLighting from '../ar/SceneLighting';
 import { CompositeDriver } from './Overlay3D';
@@ -40,6 +40,9 @@ import type { ResolvedCover } from '../../lib/cover/spec';
 import type { CoverObject } from '../../lib/cover/build3d';
 import type { CharacterSpec } from '../../lib/world/character';
 import CharacterStand, { buildCharacter, type CharacterObject } from './CharacterStand';
+import type { ArSetRef } from '../../lib/world/arSet';
+import type { BuiltSet } from '../../lib/world/set/build';
+import SetStand from './SetStand';
 
 /* ------------------------------------------------------------------ */
 /* Tunables (URL knobs for phone A/B tests)                            */
@@ -470,9 +473,11 @@ class FloorLock {
 /* ------------------------------------------------------------------ */
 
 function WorldScene({
-  store, frameUrl, cover, character, accent, videoRef, onBoardReady, onBoardError, engine, portal, portalOpen, colors, title, onInside, standing, posing, taps, onLand,
+  store, frameUrl, cover, character, arSet, guestName, accent, videoRef, onBoardReady, onBoardError, engine, portal, portalOpen, colors, title, onInside, standing, posing, taps, onLand,
 }: {
   character: CharacterSpec | null;
+  arSet: ArSetRef | null;
+  guestName: string;
   /** Put back on its spot after the review screen (no second entrance). */
   standing: boolean;
   posing: boolean;
@@ -500,7 +505,8 @@ function WorldScene({
   const [coverObj, setCoverObj] = useState<CoverObject | null>(null);
   /** What stands up: a doorway, the flat board, or a magazine cover. */
   const [charObj, setCharObj] = useState<CharacterObject | null>(null);
-  const stand: { w: number } | null = portal ? DOORWAY : character ? charObj : board ?? coverObj;
+  const [setObj, setSetObj] = useState<BuiltSet | null>(null);
+  const stand: { w: number } | null = portal ? DOORWAY : character ? charObj : arSet ? setObj : board ?? coverObj;
 
   // A character: its model comes through the shared cache, which owns the GPU
   // objects, so there is nothing to dispose here.
@@ -515,6 +521,25 @@ function WorldScene({
       .catch((e) => { console.warn('[WorldStage] character', e); if (alive) onBoardError(); });
     return () => { alive = false; };
   }, [modelUrl, tall, polished, gl, onBoardReady, onBoardError]);
+
+  // An AR set: its builders (and three's text code) load only here.
+  const setKey = arSet ? JSON.stringify(arSet) : null;
+  const [glow0, glow1] = colors.map((c) => `#${new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace).getHexString()}`);
+  useEffect(() => {
+    if (setKey === null) return;
+    let alive = true;
+    let built: BuiltSet | null = null;
+    import('../../lib/world/set/build')
+      .then(({ buildArSet }) => buildArSet(JSON.parse(setKey) as ArSetRef, { event: title, guest: guestName, accents: [glow0, glow1], aniso: gl.capabilities.getMaxAnisotropy() }))
+      .then((s) => {
+        if (!alive) { s.dispose(); return; }
+        built = s;
+        setSetObj(s);
+        onBoardReady();
+      })
+      .catch((e) => { console.warn('[WorldStage] set', e); if (alive) onBoardError(); });
+    return () => { alive = false; setSetObj(null); built?.dispose(); };
+  }, [setKey, title, guestName, glow0, glow1, gl, onBoardReady, onBoardError]);
 
   // A magazine cover Frame stands up as the 3D cover (lib/cover/build3d.ts),
   // built on demand so no other booth downloads it.
@@ -541,7 +566,7 @@ function WorldScene({
   // Build the board for the selected Frame. Switching Frames swaps the board
   // in place: size, turn and placement are kept.
   useEffect(() => {
-    if (cover || portal || modelUrl !== null) { setBoard(null); return; }
+    if (cover || portal || modelUrl !== null || setKey !== null) { setBoard(null); return; }
     let alive = true;
     let built: BoardParts | null = null;
     buildBoard(frameUrl, gl.capabilities.getMaxAnisotropy())
@@ -556,7 +581,7 @@ function WorldScene({
       alive = false;
       if (built) { built.texture.dispose(); built.walls.dispose(); }
     };
-  }, [frameUrl, cover, portal, modelUrl, gl, onBoardReady, onBoardError]);
+  }, [frameUrl, cover, portal, modelUrl, setKey, gl, onBoardReady, onBoardError]);
 
   const shadowTex = useMemo(makeShadowTexture, []);
   const reticleTex = useMemo(() => makeReticleTexture(accent), [accent]);
@@ -627,6 +652,7 @@ function WorldScene({
         const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         if (!mat) return;
         for (const m of Array.isArray(mat) ? mat : [mat]) {
+          if (m.userData.lamp === true) continue; // shines by itself (an AR set's bulbs and neon)
           const c = (m as THREE.Material & { color?: THREE.Color }).color;
           if (!c) continue;
           const base = (m.userData.roomBase ??= c.clone()) as THREE.Color;
@@ -701,7 +727,10 @@ function WorldScene({
           {charObj && (
             <CharacterStand character={charObj} shadowTex={shadowTex} placed={portalOpen} standing={standing} posing={posing} taps={taps} colors={colors} onLand={onLand} />
           )}
-          {!portal && !character && board && <Board board={board} shadowTex={shadowTex} />}
+          {setObj && (
+            <SetStand set={setObj} placed={portalOpen} standing={standing} plays={taps} engine={engine} videoRef={videoRef} onBuilt={onLand} />
+          )}
+          {!portal && !character && !arSet && board && <Board board={board} shadowTex={shadowTex} />}
           {!portal && !character && coverObj && <CoverStand cover={coverObj} shadowTex={shadowTex} />}
         </group>
       </group>
@@ -771,9 +800,12 @@ export interface WorldStageProps {
   frameName: string;
   /** Stand up an animated character instead of the Frame (lib/world/character.ts). */
   character?: CharacterSpec | null;
+  /** Build an AR set around the guest instead of the Frame (lib/world/arSet.ts), with their name in its words. */
+  arSet?: ArSetRef | null;
+  guestName?: string;
   /** The booth is counting down to a shot: a character takes its pose. */
   posing?: boolean;
-  /** A character's picture, on the intro card. */
+  /** A character's or a set's picture, on the intro card. */
   thumb?: string | null;
   /** Remembers the spot while the stage is away (review screen). A doorway does not use it. */
   spotRef?: React.MutableRefObject<WorldSpot | null>;
@@ -839,7 +871,7 @@ export function useEngineState(engine: WorldSession | null) {
 
 export default function WorldStage({
   frameUrl, cover = null, frameName: boardName, portal = null, title = '', accentHexes, accent, videoRef, maxFps, recording, onExit, layerId = 'booth-world-layer',
-  engine = null, onStartTap, resumePlacing = false, onPlacingChange, character = null, thumb = null, posing = false, spotRef,
+  engine = null, onStartTap, resumePlacing = false, onPlacingChange, character = null, arSet = null, guestName = '', thumb = null, posing = false, spotRef,
 }: WorldStageProps) {
   // Back from the review screen: it still stands where the guest put it.
   const [kept] = useState<WorldSpot | null>(() => (portal === null ? spotRef?.current ?? null : null));
@@ -888,13 +920,13 @@ export default function WorldStage({
   /** A character has landed on its spot: say once what a tap does. */
   const [landed, setLanded] = useState(false);
   const onLand = useCallback(() => setLanded(true), []);
-  useEffect(() => { setTaps(0); setLanded(false); }, [character?.model]);
+  useEffect(() => { setTaps(0); setLanded(false); }, [character?.model, arSet?.set]);
 
   useEffect(() => { store.onAimChange = setHasAim; return () => { store.onAimChange = null; }; }, [store]);
   useMotionSensors(store, sensorsOn, setSensorState);
   const onBoardReady = useCallback(() => { setBoardReady(true); setBoardFailed(false); }, []);
   const onBoardError = useCallback(() => setBoardFailed(true), []);
-  useEffect(() => { setBoardReady(false); }, [frameUrl, cover, portal, character?.model]);
+  useEffect(() => { setBoardReady(false); }, [frameUrl, cover, portal, character?.model, arSet?.set]);
 
   const go = (p: Phase) => { store.phase = p; setPhase(p); };
 
@@ -976,24 +1008,27 @@ export default function WorldStage({
   const characterHint = landed && taps < 2 && !posing
     ? (taps === 0 ? `Tap ${frameName} for a move` : `Jump in! With the timer on, ${frameName} poses with you`)
     : null;
+  /** What an AR set says once it stands: where to be, then that it plays again. */
+  const placedHint = character ? characterHint
+    : arSet && landed && taps < 1 && !posing ? 'Step into the middle! Tap to play it again' : null;
   const hint = boardFailed
-    ? (portal ? 'That place couldn’t load. Try another one.' : character ? `${frameName} couldn’t load. Check your connection and try again.` : 'This frame couldn’t load. Try another one.')
+    ? (portal ? 'That place couldn’t load. Try another one.' : character || arSet ? `${frameName} couldn’t load. Check your connection and try again.` : 'This frame couldn’t load. Try another one.')
     : engine
       ? (phase === 'placing'
         ? (!eng.live ? 'Starting the camera…'
           : !eng.settled ? 'Hold still a moment, finding the floor…'
-            : hasAim ? (portal ? 'Tap to open it here' : character ? `Tap to bring ${frameName} here` : 'Tap to place it. Pinch to resize.') : 'Point at the floor and move slowly')
+            : hasAim ? (portal ? 'Tap to open it here' : character ? `Tap to bring ${frameName} here` : arSet ? 'Tap where you’ll stand' : 'Tap to place it. Pinch to resize.') : 'Point at the floor and move slowly')
         : phase === 'placed' && eng.lostTracking ? 'Move your phone slowly so it can see the floor again'
           : phase === 'placed' && portal
             ? (visit === 'never' ? 'Walk through it, or film a friend stepping in'
               : visit === 'in' && !greeted ? `You’re in ${portal.name}. Look all around you!` : null)
-            : phase === 'placed' && character ? characterHint : null)
+            : phase === 'placed' ? placedHint : null)
     : phase === 'placing'
       ? (sensorState === false
         ? 'Motion sensors are off. Tap to place it in front of you.'
         : settling ? 'Hold still a moment…'
-          : hasAim ? (character ? `Tap to bring ${frameName} here` : 'Tap to place it. Pinch to resize.') : 'Aim a little further away')
-      : phase === 'placed' && character ? characterHint : null;
+          : hasAim ? (character ? `Tap to bring ${frameName} here` : arSet ? 'Tap where you’ll stand' : 'Tap to place it. Pinch to resize.') : 'Aim a little further away')
+      : phase === 'placed' ? placedHint : null;
 
   return (
     <>
@@ -1016,6 +1051,8 @@ export default function WorldStage({
             frameUrl={frameUrl}
             cover={cover}
             character={character}
+            arSet={arSet}
+            guestName={guestName}
             standing={kept !== null}
             posing={posing}
             taps={taps}
@@ -1045,7 +1082,7 @@ export default function WorldStage({
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onLostPointerCapture={onUp}
-          aria-label={phase === 'placing' ? `Tap to place ${frameName}` : `${frameName} placed. ${character ? 'Tap for a move, pinch' : 'Pinch'} to resize, drag to turn.`}
+          aria-label={phase === 'placing' ? `Tap to place ${frameName}` : `${frameName} placed. ${character ? 'Tap for a move, pinch' : arSet ? 'Tap to play it again, pinch' : 'Pinch'} to resize, drag to turn.`}
         />
       )}
 
@@ -1107,7 +1144,7 @@ export default function WorldStage({
                 }`}
               >
                 <LocateFixed className="h-5 w-5" aria-hidden />
-                {portal ? 'Open it here' : character ? 'Stand here' : 'Place here'}
+                {portal ? 'Open it here' : character ? 'Stand here' : arSet ? 'Build it here' : 'Place here'}
               </button>
             </div>
           </motion.div>
@@ -1150,6 +1187,28 @@ export default function WorldStage({
         )}
       </AnimatePresence>
 
+      {/* An AR set plays again: the button sits above Move, and stays while
+          filming, because the entrance is the best part of a clip. */}
+      <AnimatePresence initial={false}>
+        {phase === 'placed' && arSet && !posing && (
+          <motion.button
+            key="replay"
+            type="button"
+            onClick={() => setTaps((n) => n + 1)}
+            aria-label={`Play ${frameName} again`}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 8 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="pressable absolute z-30 flex min-h-11 items-center gap-2 rounded-full glass-strong border border-gold-400/35 transition-[bottom] duration-300 ease-out pl-3.5 pr-4 font-sans text-[13px] font-medium text-ivory whitespace-nowrap shadow-[0_6px_24px_rgba(0,0,0,0.35)] active:scale-95"
+            style={{ bottom: `calc(${aboveDeck} + 3.25rem)`, right: 'calc(var(--stage-bleed-x, 0px) + 0.75rem)' }}
+          >
+            <RotateCcw className="h-4 w-4 text-gold-300" aria-hidden />
+            Replay
+          </motion.button>
+        )}
+      </AnimatePresence>
+
       {/* Brief intro: what is about to happen (and the tap iOS needs for motion access). */}
       <AnimatePresence>
         {phase === 'intro' && (
@@ -1174,13 +1233,15 @@ export default function WorldStage({
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               className="relative w-full max-w-sm rounded-3xl glass-strong border border-gold-400/25 p-5 pb-4 text-center mb-[22%] sm:mb-0"
             >
-              {portal ? <DoorwayGlyph src={portal.thumb} /> : character && thumb ? <img src={thumb} alt="" className="mx-auto h-28 w-28 object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" /> : <StandeeGlyph />}
-              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">{portal ? 'Open a doorway' : character ? `Meet ${frameName}` : 'Place it in your space'}</h2>
+              {portal ? <DoorwayGlyph src={portal.thumb} /> : character && thumb ? <img src={thumb} alt="" className="mx-auto h-28 w-28 object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" /> : arSet && thumb ? <img src={thumb} alt="" className="mx-auto h-44 w-32 rounded-2xl object-cover shadow-[0_10px_28px_rgba(0,0,0,0.5)]" /> : <StandeeGlyph />}
+              <h2 id="world-intro-title" className="mt-3 font-display text-xl text-ivory">{portal ? 'Open a doorway' : character ? `Meet ${frameName}` : arSet ? frameName : 'Place it in your space'}</h2>
               <p className="mt-1.5 font-sans text-sm text-ivory/75 leading-snug">
                 {portal
                   ? `${portal.name} is waiting on the other side. Point at the floor, tap to open it, then walk right through.`
                   : character
                     ? `Point at the floor and tap to bring ${frameName} into the room, life-size. Tap again for a move, then jump in for the photo.`
+                  : arSet
+                    ? 'A whole scene builds itself around you. Point at the floor where you’ll stand, tap, then step into the middle. Tap any time to play it again.'
                   : `${frameName} becomes a life-size frame you can step into. Point at the floor, tap to place, then pinch or drag to adjust.`}
               </p>
               <div className="mt-4 flex flex-col gap-2">

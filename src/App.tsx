@@ -238,6 +238,10 @@ const HostEmailsPreview = import.meta.env.VITE_EVENT
 const EmailPreferences = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/EmailPreferences'));
+/** An AR set without a phone (/ar-set-preview?set=), deploy previews and localhost only. Same fold. */
+const ArSetPreview = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/dev/ArSetPreview'));
 /** Camera performance test (/camera-perf): resolution / frame-rate / exposure
  *  presets with live fps, frame pacing, stutter, lag and sharpness, for a phone
  *  test on deploy previews and localhost only. Same fold. */
@@ -603,6 +607,7 @@ export default function App() {
               <Route path="/email-preferences" element={<EmailPreferences />} />
               <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="/camera-perf" element={<CameraPerf />} />
+              <Route path="/ar-set-preview" element={<ArSetPreview />} />
               <Route path="*" element={<NotFound />} />
             </>
           )}

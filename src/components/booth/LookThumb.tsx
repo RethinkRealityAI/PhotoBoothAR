@@ -17,7 +17,7 @@ import { Box, Mountain, Palette, SprayCan, Square, Wand2 } from 'lucide-react';
 import { effectStill, requestEffectStill } from './effectStills';
 import type { LookItem } from '../../lib/lookStrip';
 import type { BoothTab } from '../../lib/lookTerms';
-import { isWorldLook, worldLookCharacter } from '../../lib/world/worldLooks';
+import { isWorldLook, worldLookArSet, worldLookCharacter } from '../../lib/world/worldLooks';
 import { paintThumbUrl } from '../../lib/facePaint/spec';
 import { isPortalLook } from '../../lib/scenes/sceneSpec';
 import { skyEffect, skyIdOfShader, type SkyEffect } from '../../lib/world/skyFx';
@@ -48,6 +48,7 @@ export default function LookThumb({ item }: { item: LookItem }) {
     return <EffectStill shaderId={item.shaderId ?? 'none'} />;
   }
   if (worldLookCharacter(exp) !== null) return <CharacterThumb src={exp.thumbnail_url} />;
+  if (worldLookArSet(exp) !== null) return <CharacterThumb src={exp.thumbnail_url} full />;
   // A standing Frame (Props' 3D tile, or a Frame in Decorate): its art on a floor grid.
   if (isWorldLook(exp) || typeof exp.config?.decor?.frameUrl === 'string') return <WorldThumb exp={item.exp} />;
   if (isPortalLook(exp)) return <DoorwayThumb src={exp.thumbnail_url} />;
@@ -145,11 +146,11 @@ function SkyThumb({ sky }: { sky: SkyEffect }) {
   );
 }
 
-/** A character's tile: it stands in the event's light, with the "AR" badge. */
-function CharacterThumb({ src }: { src: string | null }) {
+/** A character's tile: it stands in the event's light, with the "AR" badge. `full` = an AR set's picture, edge to edge. */
+function CharacterThumb({ src, full = false }: { src: string | null; full?: boolean }) {
   return (
     <span className="relative flex h-full w-full items-end justify-center overflow-hidden" style={{ background: 'radial-gradient(circle at 50% 78%, rgba(var(--accent-rgb),0.6), rgba(9,11,20,0.92) 72%)' }}>
-      {src && <img src={src} alt="" draggable={false} className="mb-[4%] h-[74%] w-full object-contain" style={{ filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.5))' }} />}
+      {src && <img src={src} alt="" draggable={false} className={full ? 'h-full w-full object-cover' : 'mb-[4%] h-[74%] w-full object-contain'} style={full ? undefined : { filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.5))' }} />}
       <span
         className="absolute left-1/2 top-[6%] -translate-x-1/2 rounded-full px-1.5 py-[1px] font-sans text-[10px] font-bold leading-[1.3] tracking-wide"
         style={{ background: 'var(--color-accent)', color: 'var(--on-accent)' }}
