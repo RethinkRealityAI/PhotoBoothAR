@@ -44,8 +44,8 @@ import {
 } from './skyFx';
 import { SkyPass, skyTextCanvas } from './skyShader';
 import {
-  describeVideoAsk, parseWorldCamMemo, tuneWorldConstraints, worldCameraInfo, worldCameraLearn, worldCameraPlan,
-  worldPixelRatio, WORLD_CAM_MEMO_KEY, type WorldCamMemo, type WorldCameraPlan,
+  describeVideoAsk, openWorldCamera, parseWorldCamMemo, tuneWorldConstraints, worldCameraInfo, worldCameraLearn, worldCameraPlan,
+  worldPixelRatio, WORLD_CAM_BUSY_WAITS_MS, WORLD_CAM_MEMO_KEY, type WorldCamMemo, type WorldCameraPlan,
 } from './worldCamera';
 import { boothFrameCounters } from '../frameBudget';
 
@@ -223,7 +223,7 @@ export class WorldSession {
     memoryGb: typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined,
     memo: readCamMemo(),
   });
-  private untuneCamera: (() => void) | null = null;
+  private untuneCamera: ((gaveUp: boolean) => void) | null = null;
   private stopCamLearning: (() => void) | null = null;
   tracking: WorldTracking = 'UNKNOWN';
   /** Bumped on any change the DOM shows (status, settled). */
@@ -285,6 +285,7 @@ export class WorldSession {
 
     this.streamPromise = new Promise<MediaStream>((resolve, reject) => {
       let settled = false;
+      const askedAt = performance.now();
       const ok = (s: MediaStream) => {
         if (settled) return;
         settled = true;
@@ -297,8 +298,10 @@ export class WorldSession {
         if (settled) return;
         settled = true;
         window.clearTimeout(t);
-        this.releaseCameraRequests();
+        this.releaseCameraRequests(true);
         this.error = e.message;
+        // stop() takes the canvas out: a start the booth itself ended is not a failure.
+        if (this.canvas.parentNode) this.noteFailedStart(e.message, performance.now() - askedAt);
         this.stop();
         reject(e);
       };
@@ -433,7 +436,8 @@ export class WorldSession {
    * (worldCameraPlan: 1280x960 unless the phone is weak or a tester chose) is
    * written in as `ideal`. The engine file itself is untouched. If the camera
    * refuses our request for any reason but permission, the engine's own request
-   * goes through instead. Undone as soon as the camera stream is in (or the
+   * goes through instead; a camera that is only busy is asked again first
+   * (openWorldCamera). Undone as soon as the camera stream is in (or the
    * start fails).
    */
   private watchCameraRequests(): void {
@@ -443,6 +447,9 @@ export class WorldSession {
     const plan = this.camPlan;
     worldCameraInfo.tier = plan.tier;
     worldCameraInfo.fellBack = false;
+    worldCameraInfo.refusals = [];
+    const waits = [...WORLD_CAM_BUSY_WAITS_MS];
+    let over = false;
     const original = md.getUserMedia;
     const wrapped = (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
       let sent = constraints;
@@ -455,27 +462,33 @@ export class WorldSession {
       } catch {
         sent = constraints; // never stand between the engine and the camera
       }
-      const opening = original.call(md, sent);
-      if (sent === constraints) return opening;
-      return opening.catch((e: unknown) => {
-        const name = (e as { name?: string } | null)?.name;
-        // A refusal by the person stays a refusal (asking again could prompt twice).
-        if (name === 'NotAllowedError' || name === 'SecurityError') throw e;
-        worldCameraInfo.fellBack = true;
-        worldCameraInfo.sentAsked = worldCameraInfo.engineAsked;
-        return original.call(md, constraints);
+      // Not a camera request (the booth's microphone): none of our business.
+      if (constraints?.video === undefined || constraints.video === false) return original.call(md, constraints);
+      return openWorldCamera(sent, constraints, {
+        open: (request) => original.call(md, request),
+        waits,
+        wait: (ms) => new Promise<void>((done) => { window.setTimeout(done, ms); }),
+        isOver: () => over,
+        discard: (stream) => stream.getTracks().forEach((track) => track.stop()),
+        onRefused: (name) => { worldCameraInfo.refusals.push(name); },
+        onOwn: () => {
+          worldCameraInfo.fellBack = true;
+          worldCameraInfo.sentAsked = worldCameraInfo.engineAsked;
+        },
       });
     };
     md.getUserMedia = wrapped;
-    this.untuneCamera = () => {
+    this.untuneCamera = (gaveUp) => {
+      over = gaveUp;
       if (md.getUserMedia === wrapped) md.getUserMedia = original;
     };
   }
 
-  private releaseCameraRequests(): void {
+  /** `gaveUp`: no camera is wanted any more, so one that still opens is let go. */
+  private releaseCameraRequests(gaveUp = false): void {
     const undo = this.untuneCamera;
     this.untuneCamera = null;
-    try { undo?.(); } catch { /* another script replaced it: leave theirs */ }
+    try { undo?.(gaveUp); } catch { /* another script replaced it: leave theirs */ }
   }
 
   /** One PostHog event per AR camera start: what was asked and what the phone gave. */
@@ -487,11 +500,24 @@ export class WorldSession {
         engine_asked: worldCameraInfo.engineAsked,
         camera_asked: worldCameraInfo.sentAsked,
         fell_back: worldCameraInfo.fellBack,
+        refusals: worldCameraInfo.refusals.join(','),
         camera_w: s?.width ?? null,
         camera_h: s?.height ?? null,
         camera_fps: s?.frameRate ?? null,
       });
     } catch { /* a camera that will not describe itself */ }
+  }
+
+  /** Why 8th Wall did not start: the booth only knows that it moved on to the motion sensors. */
+  private noteFailedStart(reason: string, afterMs: number): void {
+    trackWorld('world_start_failed', {
+      reason,
+      refusals: worldCameraInfo.refusals.join(','),
+      after_ms: Math.round(afterMs),
+      tier: this.camPlan.tier,
+      sky: this.skyLayer,
+      hidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
+    });
   }
 
   /**
@@ -666,7 +692,7 @@ export class WorldSession {
       try { this.XR8?.stop(); } catch { /* already stopped */ }
       try { this.XR8?.clearCameraPipelineModules(); } catch { /* engine gone */ }
     }
-    this.releaseCameraRequests();
+    this.releaseCameraRequests(true);
     this.stopCamLearning?.();
     this.streamPromise = null;
     this.hasVideo = false;
