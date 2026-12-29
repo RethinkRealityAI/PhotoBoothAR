@@ -5,6 +5,7 @@
  * ./TripMap.tsx, the coastlines are public/wanderwall/flat.bin (built by
  * scripts/build-flat-map.mjs).
  */
+import { stickerKey } from '../../supabase/functions/find-place/stickers';
 import { distanceKm, type FeedPlace, type MapFeed, type RouteStop } from './geo';
 
 export interface Pt { x: number; y: number }
@@ -46,14 +47,36 @@ const STICKERS: readonly { id: string; lat: number; lng: number; km: number }[] 
   { id: 'hong-kong', lat: 22.3, lng: 114.17, km: 45 },
 ];
 
-/** The illustrated sticker of a place, or null when nobody has drawn it yet. */
-export function stickerFor(at: { lat: number; lng: number }): string | null {
-  let best: { id: string; km: number } | null = null;
-  for (const s of STICKERS) {
-    const km = distanceKm(at.lat, at.lng, s.lat, s.lng);
-    if (km <= s.km && (best === null || km < best.km)) best = { id: s.id, km };
+/** A town's own sticker reaches its photos this far from the centre. */
+const OWN_TOWN_KM = 60;
+
+/** A sticker the server painted (a `map_stickers` row): any city that is not one of the eight above. */
+export interface PaintedSticker { key: string; lat: number; lng: number; km: number; url: string }
+
+/** The illustrated sticker of a place, or null when nobody has drawn it yet:
+ *  the one painted for its own town, else the nearest one that reaches it. */
+export function stickerFor(
+  at: { lat: number; lng: number; city?: string; countryCode?: string }, painted: readonly PaintedSticker[] = [],
+): string | null {
+  if (at.city && at.countryCode) {
+    const key = stickerKey(at.countryCode, at.city);
+    // two towns of one country may share a name
+    const own = painted.find((s) => s.key === key && distanceKm(at.lat, at.lng, s.lat, s.lng) <= OWN_TOWN_KM);
+    if (own) return own.url;
   }
-  return best === null ? null : `/wanderwall/stickers/${best.id}.webp`;
+  let best: { url: string; km: number } | null = null;
+  for (const s of [...STICKERS.map((b) => ({ ...b, url: `/wanderwall/stickers/${b.id}.webp` })), ...painted]) {
+    const km = distanceKm(at.lat, at.lng, s.lat, s.lng);
+    if (km <= s.km && (best === null || km < best.km)) best = { url: s.url, km };
+  }
+  return best === null ? null : best.url;
+}
+
+/** A `map_stickers` row the map may show, or null. Only our own files and public storage. */
+export function readSticker(row: Record<string, unknown>): PaintedSticker | null {
+  const { key, lat, lng, km, picture_url: url } = row;
+  if (typeof key !== 'string' || typeof lat !== 'number' || typeof lng !== 'number' || typeof km !== 'number' || typeof url !== 'string') return null;
+  return url.startsWith('/wanderwall/') || url.startsWith('https://') ? { key, lat, lng, km, url } : null;
 }
 
 /* ── projection: Mercator, in degrees of longitude ─────────────────────────── */

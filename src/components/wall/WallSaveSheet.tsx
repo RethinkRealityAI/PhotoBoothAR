@@ -2,7 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * WallSaveSheet — "Save photos" on the live wall (platform walls only).
+ * WallSaveSheet — "Save photos" on the live wall (platform walls only), and
+ * SaveSheet, the same sheet for a page without an event around it (the
+ * Wanderwall map): the caller says what to call things.
  *
  * Pick many photos and clips off the wall, or all of them, and keep them in
  * one go: Save to Photos through the share sheet on a phone (small picks), or
@@ -18,7 +20,7 @@
  * A dialog (useDialog → aria-modal): the wall's keyboard paging stands down
  * while it is open, and Escape closes it.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check, CheckCheck, Download, Play, Share2, X } from 'lucide-react';
 import type { Post } from '../../types';
@@ -36,7 +38,7 @@ import {
   pickSummary, saveButtonLabel, shareFits, splitIntoParts, toggleAllShown, toggleId, visibleFilters,
   type WallSaveFilter,
 } from '../../lib/wallSave';
-import { BeamyLoader, BeamyNote, MagicCelebration, MagicScope, themeMagic } from '../magic/Magic';
+import { BeamyLoader, BeamyNote, MagicCelebration, MagicScope, themeMagic, type KitMagic } from '../magic/Magic';
 import { useEvent } from '../../events/EventContext';
 import { useStore } from '../../store';
 
@@ -52,8 +54,11 @@ const FILTER_LABEL: Record<WallSaveFilter, string> = {
 
 type Phase = 'select' | 'collecting' | 'ready' | 'done';
 
+/** What the sheet needs to know about a photo or clip. */
+export type SaveablePhoto = Pick<Post, 'id' | 'image_url' | 'media_type' | 'guest_name' | 'created_at'>;
+
 interface Props {
-  posts: readonly Post[];
+  posts: readonly SaveablePhoto[];
   /** This device's own post ids (the Mine chip). */
   mineIds: ReadonlySet<string>;
   /** Ids to open with already picked (search results, or Mine). */
@@ -63,13 +68,30 @@ interface Props {
   onClose: () => void;
 }
 
-export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter = 'all', viewportWidth, onClose }: Props) {
+export default function WallSaveSheet(props: Props) {
   const { config } = useEvent();
   const copy = useStore((s) => s.copy);
-  const reduced = useReducedMotion() ?? false;
-  const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, 'Save photos from the wall');
   const magic = useMemo(() => themeMagic(config.theme, config.accentHexes), [config.theme, config.accentHexes]);
-  const filePrefix = config.copy.filePrefix;
+  return <SaveSheet {...props} magic={magic} filePrefix={config.copy.filePrefix} shareTitle={copy.momentTitle} from="wall" archive="wall" />;
+}
+
+export function SaveSheet({ posts, mineIds, preselect, initialFilter = 'all', viewportWidth, onClose, magic, filePrefix, shareTitle, from, archive, picture, onSaved }: Props & {
+  magic: KitMagic;
+  /** What saved files are called. */
+  filePrefix: string;
+  /** Title for the share sheet. */
+  shareTitle: string;
+  /** Where the photos come from: "Back to the {from}". */
+  from: string;
+  /** Last word of the .zip's name. */
+  archive: string;
+  /** Draws a photo's tile; the photo itself when left out. */
+  picture?: (p: SaveablePhoto) => ReactNode;
+  /** Told how many were saved, once the last part is handed over. */
+  onSaved?: (count: number) => void;
+}) {
+  const reduced = useReducedMotion() ?? false;
+  const { panelRef, dialogProps } = useDialog<HTMLDivElement>(onClose, `Save photos from the ${from}`);
 
   const [filter, setFilter] = useState<WallSaveFilter>(initialFilter);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(preselect ?? []));
@@ -84,7 +106,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
 
   // ── Saving ──
   const [phase, setPhase] = useState<Phase>('select');
-  const [parts, setParts] = useState<Post[][]>([]);
+  const [parts, setParts] = useState<SaveablePhoto[][]>([]);
   const [partIndex, setPartIndex] = useState(0);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [files, setFiles] = useState<CollectedFile[]>([]);
@@ -102,7 +124,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
     [],
   );
 
-  const collectPart = useCallback(async (all: Post[][], index: number) => {
+  const collectPart = useCallback(async (all: SaveablePhoto[][], index: number) => {
     const part = all[index];
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -173,18 +195,19 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
       void collectPart(parts, partIndex + 1);
       return;
     }
+    onSaved?.(total);
     setPhase('done');
     setCelebrate((n) => n + 1);
     haptic('success');
-  }, [savedCount, files.length, partIndex, parts, collectPart]);
+  }, [savedCount, files.length, partIndex, parts, collectPart, onSaved]);
 
   const doShare = useCallback(async () => {
     haptic('tap');
-    const out = await shareFiles(files, { title: copy.momentTitle });
+    const out = await shareFiles(files, { title: shareTitle });
     if (out === 'shared') { partSaved(); return; }
     if (out === 'cancelled') return;
     setNote('Your phone wouldn’t take them that way. The download below still works.');
-  }, [files, copy.momentTitle, partSaved]);
+  }, [files, shareTitle, partSaved]);
 
   const doDownload = useCallback(() => {
     haptic('tap');
@@ -193,19 +216,19 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
         const f = files[0];
         downloadBlob(new Blob([f.bytes.slice()], { type: f.type }), f.name);
       } else {
-        downloadBlob(archiveOf(files), partArchiveName(filePrefix, partIndex, parts.length));
+        downloadBlob(archiveOf(files), partArchiveName(filePrefix, partIndex, parts.length, archive));
       }
       partSaved();
     } catch (err) {
       console.error('[WallSaveSheet] archive failed', err);
       setNote('That was too big to build here. Pick fewer and save them in a few goes.');
     }
-  }, [files, filePrefix, partIndex, parts.length, partSaved]);
+  }, [files, filePrefix, partIndex, parts.length, archive, partSaved]);
 
   const offerShare = shareFits(shareable, files.length);
   const multiPart = parts.length > 1;
 
-  const tile = (p: Post, i: number) => {
+  const tile = (p: SaveablePhoto, i: number) => {
     const on = selected.has(p.id);
     const isVideo = p.media_type === 'video';
     return (
@@ -229,7 +252,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
                 <Play className="h-3.5 w-3.5 fill-white text-white" aria-hidden />
               </span>
             </>
-          ) : (
+          ) : picture ? picture(p) : (
             <img src={p.image_url} alt="" loading="lazy" decoding="async" className="pointer-events-none h-full w-full object-cover" />
           )}
           {on && <span className="absolute inset-0 bg-[color:var(--color-accent)]/15" aria-hidden />}
@@ -282,7 +305,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
           {phase === 'select' && (
             <>
               {/* Filters + Select all */}
-              <div className="mt-3 flex items-center gap-2 overflow-x-auto hide-scrollbar pb-1">
+              <div className="mt-3 flex flex-wrap items-center gap-2 pb-1">
                 {chips.map((f) => {
                   const on = f === filter;
                   return (
@@ -323,7 +346,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
                     <BeamyNote
                       line="Nothing here yet!"
                       title={<span className="font-serif italic text-2xl text-ivory">No photos to save</span>}
-                      body={<span className="text-champagne/75">Once photos land on the wall you can save as many as you like from here.</span>}
+                      body={<span className="text-champagne/75">Once photos land on the {from} you can save as many as you like from here.</span>}
                     />
                   </div>
                 ) : (
@@ -456,7 +479,7 @@ export default function WallSaveSheet({ posts, mineIds, preselect, initialFilter
                       className="pressable rounded-full bg-foil px-6 min-h-12 font-sans font-semibold text-[color:var(--on-accent)] glow-accent"
                       style={px(14)}
                     >
-                      Back to the wall
+                      Back to the {from}
                     </button>
                   </div>
                 </div>

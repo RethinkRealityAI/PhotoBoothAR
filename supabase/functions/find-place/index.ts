@@ -15,12 +15,19 @@
  *   there (postId + token prove it), then builds a 3D model from the drawing
  *   when Meshy has credits to spare. Later calls only move a build along.
  *
+ * POST { op: 'stickers' }
+ *   -> 200 { added, painted: string[], failed: string[] }
+ *   Every city on a map gets a painted sticker (table map_stickers). Takes no
+ *   input: the work list comes from the maps themselves (stickers.ts). Called
+ *   by the map-stickers cron job (071) and by a phone that just pinned.
+ *
  * -> 400 invalid_body · 403 map_off · 404 not_found · 429 rate_limited ·
  *    502 find_failed · 503 ai_not_configured
  *
  * Secrets: GEMINI_API_KEY (needed) · MESHY_API_KEY (optional) ·
  * GEMINI_MODEL_PLACE, GEMINI_MODEL_PLACE_ART (optional model overrides) ·
- * WANDERWALL_ART_PER_DAY, WANDERWALL_3D_PER_DAY (0 switches either off).
+ * WANDERWALL_ART_PER_DAY, WANDERWALL_3D_PER_DAY, WANDERWALL_STICKERS_PER_DAY
+ * (0 switches any of them off).
  */
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
@@ -28,6 +35,10 @@ import {
   RESPONSE_SCHEMA, SYSTEM_PROMPT, artPrompt, cleanNear, cleanQuery, fold, readAnswer, toRow, userPrompt,
   type Candidate, type CityRow, type Near, type Status,
 } from './place.ts';
+import { cleanSticker, readPng, writePng } from './png.ts';
+import {
+  missingStickers, nextToPaint, stickerKey, stickerPrompt, type MapStop, type StickerRow,
+} from './stickers.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -182,13 +193,15 @@ async function store(sb: Client, path: string, bytes: Uint8Array, contentType: s
   return sb.storage.from('assets').getPublicUrl(path).data.publicUrl;
 }
 
-async function draw(key: string, p: ArtRow): Promise<Uint8Array> {
+const artModel = () => modelId('GEMINI_MODEL_PLACE_ART', 'gemini-nano-banana-3');
+
+async function draw(key: string, prompt: string): Promise<Uint8Array> {
   const res = await fetch(`${GEMINI}/interactions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' },
     body: JSON.stringify({
-      model: modelId('GEMINI_MODEL_PLACE_ART', 'gemini-nano-banana-3'),
-      input: [{ type: 'text', text: artPrompt(p) }],
+      model: artModel(),
+      input: [{ type: 'text', text: prompt }],
       response_format: { type: 'image', background: 'transparent', mime_type: 'image/png', aspect_ratio: '1:1', image_size: '1K' },
     }),
     signal: AbortSignal.timeout(90_000),
@@ -273,7 +286,7 @@ async function art(sb: Client, body: Record<string, unknown>): Promise<Response>
   if (!mine) return artAnswer((await load()) ?? place);
 
   try {
-    const picture_url = await store(sb, `_platform/wanderwall/places/${placeId}.png`, await draw(key, place), 'image/png');
+    const picture_url = await store(sb, `_platform/wanderwall/places/${placeId}.png`, await draw(key, artPrompt(place)), 'image/png');
     const { data } = await sb.from('map_places').update({ art_state: 'ready', picture_url }).eq('id', placeId).select(ART_COLS).single();
     place = (data as ArtRow | null) ?? place;
   } catch (e) {
@@ -287,6 +300,128 @@ async function art(sb: Client, body: Record<string, unknown>): Promise<Response>
     console.error('[find-place] 3D start', e); // the drawing stands on its own
   }
   return artAnswer(place);
+}
+
+/* ── city stickers ── */
+/** Two at a time: unpacking and cutting out a picture is most of the CPU time one call may use. */
+const STICKERS_PER_CALL = 2;
+/** The longest side a sticker is stored at: twice the size any screen shows it. */
+const STICKER_SIDE = 520;
+/** One 1K picture of the default model (Google's price list, Dec 2026). */
+const STICKER_USD = 0.0336;
+const STICKER_COLS = 'key, city, country, cc, lat, lng, km, subject, source, art_state, art_at, attempts';
+
+/** Every city somebody pinned a photo in, and every planned stop of a map that is on. */
+async function mapStops(sb: Client): Promise<MapStop[]> {
+  const [pins, events] = await Promise.all([
+    sb.from('map_pins').select('city, cc, lat, lng').neq('city', '').order('created_at', { ascending: false }).limit(1000),
+    sb.from('events').select('config').eq('config->map->>enabled', 'true').limit(500),
+  ]);
+  if (pins.error) throw pins.error;
+  if (events.error) throw events.error;
+  const seen = new Map<string, MapStop>();
+  for (const p of pins.data as Omit<MapStop, 'planned'>[]) {
+    const key = stickerKey(p.cc, p.city);
+    if (!seen.has(key)) seen.set(key, { ...p, planned: false });
+  }
+  const planned: MapStop[] = [];
+  for (const e of events.data as { config: { map?: { route?: unknown } } }[]) {
+    const route = e.config.map?.route;
+    if (!Array.isArray(route)) continue;
+    for (const s of route.slice(0, 60) as Record<string, unknown>[]) {
+      if (typeof s?.name === 'string' && typeof s.cc === 'string' && typeof s.lat === 'number' && typeof s.lng === 'number') {
+        planned.push({ city: s.name, cc: s.cc, lat: s.lat, lng: s.lng, planned: true });
+      }
+    }
+  }
+  return [...seen.values(), ...planned];
+}
+
+/** Small and quick to load: the storage service turns the cut-out into WebP; the PNG itself is the fallback. */
+async function storeSticker(sb: Client, key: string, png: Uint8Array): Promise<string> {
+  const base = `_platform/wanderwall/stickers/${key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+  const url = await store(sb, `${base}.png`, png, 'image/png');
+  try {
+    const small = await fetch(`${url.replace('/object/public/', '/render/image/public/')}?width=${STICKER_SIDE}&height=${STICKER_SIDE}&resize=contain&quality=82`, {
+      headers: { Accept: 'image/webp' }, signal: AbortSignal.timeout(15_000),
+    });
+    if (small.ok && small.headers.get('content-type') === 'image/webp') {
+      return await store(sb, `${base}.webp`, new Uint8Array(await small.arrayBuffer()), 'image/webp');
+    }
+    console.warn('[find-place] sticker stays a PNG', small.status, small.headers.get('content-type'));
+  } catch (e) {
+    console.warn('[find-place] sticker stays a PNG', e);
+  }
+  return url;
+}
+
+/** One city: claimed, painted, cleaned, stored. False = this try failed (or somebody else has it). */
+async function paintSticker(sb: Client, key: string, row: StickerRow): Promise<boolean> {
+  let claim = sb.from('map_stickers')
+    .update({ art_state: 'painting', art_at: new Date().toISOString(), attempts: row.attempts + 1 })
+    .eq('key', row.key).eq('art_state', row.art_state).eq('attempts', row.attempts);
+  if (row.art_at !== null) claim = claim.eq('art_at', row.art_at);
+  const { data: mine, error } = await claim.select('key').maybeSingle();
+  if (error) throw error;
+  if (!mine) return false;
+
+  const started = Date.now();
+  let painted = false;
+  let problem: string | null = null;
+  try {
+    const picture = await draw(key, stickerPrompt(row));
+    painted = true;
+    const picture_url = await storeSticker(sb, row.key, await writePng(cleanSticker(await readPng(picture), STICKER_SIDE)));
+    const { error: upErr } = await sb.from('map_stickers').update({ art_state: 'ready', picture_url, error: null }).eq('key', row.key);
+    if (upErr) throw upErr;
+  } catch (e) {
+    console.error('[find-place] sticker', row.key, e);
+    problem = (e instanceof Error ? e.message : 'failed').slice(0, 200);
+    // a city painted before keeps the picture it has
+    await sb.from('map_stickers').update({ art_state: 'failed', error: problem }).eq('key', row.key);
+  }
+  // paid for once the model answered, whatever became of the picture
+  const { error: logErr } = await sb.from('ai_calls').insert({
+    feature: 'place_art', provider: 'google', model: artModel(), ok: problem === null,
+    error_code: problem === null ? null : problem.split(':')[0].slice(0, 60),
+    latency_ms: Date.now() - started, cost_usd: painted ? STICKER_USD : null, meta: { kind: 'city_sticker', source: row.source },
+  });
+  if (logErr) console.warn('[ai_calls] insert failed', logErr.message);
+  return problem === null;
+}
+
+async function stickers(sb: Client): Promise<Response> {
+  const load = async (): Promise<StickerRow[]> => {
+    const { data, error } = await sb.from('map_stickers').select(STICKER_COLS).order('created_at').limit(2000);
+    if (error) throw error;
+    return data as StickerRow[];
+  };
+  let [rows, stops] = await Promise.all([load(), mapStops(sb)]);
+  let added = 0;
+  // the city list is only fetched when a stop has no sticker of its own name
+  if (stops.some((s) => !rows.some((r) => r.key === stickerKey(s.cc, s.city)))) {
+    const [list, checked] = await Promise.all([
+      cities(),
+      sb.from('map_places').select('cc, city').eq('hidden', false).limit(2000),
+    ]);
+    if (checked.error) throw checked.error;
+    const missing = missingStickers(stops, rows, list, new Set((checked.data as { cc: string; city: string }[]).map((p) => stickerKey(p.cc, p.city))));
+    if (missing.length > 0) {
+      const { error } = await sb.from('map_stickers').upsert(missing.map((m) => ({ ...m, source: 'trip' })), { onConflict: 'key', ignoreDuplicates: true });
+      if (error) throw error;
+      added = missing.length;
+      rows = await load();
+    }
+  }
+
+  const key = secret('GEMINI_API_KEY');
+  const cap = perDay('WANDERWALL_STICKERS_PER_DAY', 40);
+  if (key === null || cap === 0) return json(200, { added, painted: [], failed: [] });
+  const dayAgo = Date.now() - DAY;
+  const tripToday = rows.filter((r) => r.source === 'trip' && r.art_at !== null && Date.parse(r.art_at) > dayAgo).length;
+  const due = nextToPaint(rows, STICKERS_PER_CALL, { now: Date.now(), tripLeftToday: cap - tripToday });
+  const done = await Promise.all(due.map((r) => paintSticker(sb, key, r)));
+  return json(200, { added, painted: due.filter((_, i) => done[i]).map((r) => r.key), failed: due.filter((_, i) => !done[i]).map((r) => r.key) });
 }
 
 Deno.serve(async (req: Request) => {
@@ -303,6 +438,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (body.op === 'find') return await find(serviceClient(), req, body);
     if (body.op === 'art') return await art(serviceClient(), body);
+    if (body.op === 'stickers') return await stickers(serviceClient());
     return json(400, { error: 'invalid_body' });
   } catch (e) {
     console.error('[find-place]', body.op, e);

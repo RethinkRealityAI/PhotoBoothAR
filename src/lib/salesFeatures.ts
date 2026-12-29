@@ -448,7 +448,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'wanderwall',
         title: 'Wanderwall: a live photo map',
         line: 'Every photo pinned on a live 3D globe, an illustrated trip map you can play, and a photo wall for every destination.',
-        detail: 'Free on every plan. Pin in one tap and keep shooting. Place not listed? AI finds it and adds it. Photos go to the wall, the map or both. beamwall.app/wanderwall',
+        detail: 'Free on every plan. Anyone can save one photo or all of them. AI adds missing places and paints a sticker for every new city. beamwall.app/wanderwall',
         icon: 'sparkles',
         tag: 'Done for you',
         added: '2026-12-17',

@@ -17,7 +17,8 @@
  * The 3D scene is ./globe (vanilla three.js, ported from MEDIALIFE's "Where is
  * Bobo?"); this file is the UI around it. Pure logic: ./geo. Data: ./mapData.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, Globe2, Images, LayoutGrid, Map as MapIcon, MapPin, Maximize2, Search, Share2, Square, Volume2, VolumeX, X,
@@ -25,6 +26,7 @@ import {
 import { track } from '../lib/telemetry';
 import { linkedMapHref, mapHref } from '../lib/guestFlow';
 import { transformedUrl } from '../lib/mediaUrl';
+import { themeMagic } from '../components/magic/Magic';
 import { fetchPhotoAi, usePhotoAi } from '../lib/photoAi/client';
 import { localDay } from '../lib/photoAi/tripDays';
 import { LANDMARKS } from './landmarkData';
@@ -33,13 +35,13 @@ import {
   type FeedMedia, type FeedPlace, type MapFeed, type MapPin as Pin, type MapPost, type PickedPlace,
 } from './geo';
 import {
-  DEFAULT_MAP_EVENT, fetchAddedPlaces, fetchMapEvent, fetchMapRows, myShots, nudgeModel, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
+  DEFAULT_MAP_EVENT, fetchAddedPlaces, fetchMapEvent, fetchMapRows, fetchStickers, myShots, nudgeModel, PIN_PROBLEM, pinPost, rememberSource, sourceSlug, subscribeMapPins, visitSource,
   type MapEvent, type MyShot,
 } from './mapData';
 import type { FoundPlace } from './placeFinder';
 import PlacePicker from './PlacePicker';
 import Gallery from './Gallery';
-import { galleryItems, type GalleryItem } from './gallery';
+import { galleryItems, saveable, type GalleryItem } from './gallery';
 import MapPhoto from './MapPhoto';
 import MapSearch from './MapSearch';
 import TripStory from './TripStory';
@@ -48,15 +50,21 @@ import { postcardPlan, renderPostcard } from './postcard';
 import PlacesView from './PlacesView';
 import PlaceWall from './PlaceWall';
 import TripMap from './TripMap';
-import { tripStops, type TripStop } from './tripMap';
+import { stickerFor, tripStops, type PaintedSticker, type TripStop } from './tripMap';
 import type { Globe } from './globe/globe';
 import { sfx } from './globe/sfx';
 import './wanderwall.css';
 import './photoAi.css';
 import './views.css';
 
+/** The live wall's own save sheet, fetched when somebody saves. */
+const SaveSheet = lazy(() => import('../components/wall/WallSaveSheet').then((m) => ({ default: m.SaveSheet })));
+
 const BEAMY = '/mascot/beamy-greet.webp';
 const POLL_MS = 45_000;
+/** A city without a sticker gets one painted in about a minute: how often, and how many times, to look again. */
+const STICKER_POLL_MS = 40_000;
+const STICKER_LOOKS = 6;
 
 const BEAMY_LINES = [
   'Tap a glowing pin to fly there!',
@@ -73,6 +81,13 @@ const VIEWS: readonly { id: View; label: string; Icon: typeof Globe2 }[] = [
   { id: 'trip', label: 'Trip map', Icon: MapIcon },
   { id: 'places', label: 'Places', Icon: LayoutGrid },
 ];
+
+/** A light copy of a photo for the save sheet; the photo itself when the resizer has none. */
+function SaveTile({ url }: { url: string }) {
+  const [full, setFull] = useState(false);
+  const small = full ? null : transformedUrl(url, { width: 360 });
+  return <img src={small ?? url} alt="" loading="lazy" decoding="async" onError={() => setFull(true)} className="pointer-events-none h-full w-full object-cover" />;
+}
 
 /* ── the page ──────────────────────────────────────────────────────────────── */
 
@@ -117,11 +132,14 @@ export default function Wanderwall() {
   /** The full-screen gallery: which photo it opens on, whether as a grid, and
    *  the photos to swipe through when they are not all of them (a search, a story). */
   const [gallery, setGallery] = useState<{ id: string | null; grid: boolean; only?: GalleryItem[] } | null>(null);
+  /** Saving many photos at once: which are on offer, and which start picked. */
+  const [saving, setSaving] = useState<{ of: GalleryItem[]; picked: string[]; name: string } | null>(null);
   const [finding, setFinding] = useState(false);
   const lastFind = useRef('');
   /** The day the trip story is open on. */
   const [story, setStory] = useState<string | null>(null);
   const [added, setAdded] = useState<FoundPlace[]>([]);
+  const [painted, setPainted] = useState<PaintedSticker[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null);
   const [muted, setMuted] = useState(sfx.muted);
@@ -159,7 +177,13 @@ export default function Wanderwall() {
     () => new Map(added.flatMap((a) => (a.pictureUrl ? [[placeKey(a.place.cc, a.place.city, a.place.place), a.pictureUrl] as const] : []))),
     [added],
   );
-  const drawn = useCallback((key: string) => drawings.get(key.replace(/^stop:/, '')) ?? null, [drawings]);
+  /** The picture a stop wears: its city's sticker, else what was drawn for a place a guest added there. */
+  const arts = useMemo(
+    () => new Map(stops.map((s) => [s.key, stickerFor(s.place, painted) ?? drawings.get(s.key.replace(/^stop:/, '')) ?? null])),
+    [stops, painted, drawings],
+  );
+  const drawn = useCallback((key: string) => arts.get(key) ?? null, [arts]);
+  const unpainted = useMemo(() => stops.filter((s) => stickerFor(s.place, painted) === null).map((s) => s.key).join('|'), [stops, painted]);
   const ready = loaded && (view !== 'globe' || globeReady);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
   const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
@@ -173,7 +197,7 @@ export default function Wanderwall() {
    *  the history, so the phone's back button undoes it. */
   const show = useCallback((v: View, key: string | null = null, opts: { replace?: boolean; state?: unknown } = {}) => {
     const next = new URLSearchParams(window.location.search);
-    for (const k of ['view', 'place', 'g', 'at', 'photo']) next.delete(k);
+    for (const k of ['view', 'place', 'g', 's', 'at', 'photo']) next.delete(k);
     if (v !== 'globe') next.set('view', v);
     if (key !== null) next.set('place', key);
     setSearch(next, { replace: opts.replace ?? false, state: opts.state ?? { ww: true } });
@@ -337,6 +361,27 @@ export default function Wanderwall() {
     if (!globeReady) return;
     globeRef.current?.setAdded(added.map((a) => ({ place: a.place.place, city: a.place.city, picture: a.pictureUrl, model: a.modelUrl })));
   }, [added, globeReady]);
+
+  /* painted city stickers: read once, then again while a city is waiting for its own */
+  const hasEvent = event !== null;
+  useEffect(() => {
+    if (!hasEvent) return;
+    let off = false;
+    void fetchStickers().then((list) => { if (!off) setPainted(list); });
+    return () => { off = true; };
+  }, [hasEvent]);
+  useEffect(() => {
+    if (!hasEvent || unpainted === '') return;
+    let looks = 0;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      looks += 1;
+      if (looks >= STICKER_LOOKS) window.clearInterval(timer);
+      // a failed read must not take away what is already on the map
+      void fetchStickers().then((list) => { if (list.length > 0) setPainted(list); });
+    }, STICKER_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [hasEvent, unpainted]);
 
   /* open / close a place */
   const select = useCallback((key: string | null, idx = 0) => {
@@ -528,6 +573,30 @@ export default function Wanderwall() {
     setSearch(at, { replace: true, state: location.state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [galleryStep]);
+  const mapName = slug === DEFAULT_MAP_EVENT ? 'Wanderwall' : event?.name ?? 'Wanderwall';
+  /** The save sheet is a step in the history too: back closes it, and only it. */
+  const openSave = (of: GalleryItem[], picked: GalleryItem[], from: string, name = mapName) => {
+    sfx.tap();
+    setTour(null);
+    setSaving({ of, picked: picked.map((i) => i.media.id), name });
+    const at = new URLSearchParams(window.location.search);
+    at.set('s', '1');
+    setSearch(at, { state: { ww: true } });
+    track('wanderwall_save_opened', { from, photos: of.length });
+  };
+  const saveStep = search.has('s');
+  useEffect(() => {
+    if (!saveStep) { setSaving(null); return; }
+    if (saving !== null) return;
+    const at = new URLSearchParams(window.location.search);
+    at.delete('s');
+    setSearch(at, { replace: true, state: location.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveStep]);
+  const closeSave = useCallback(() => navigate(-1), [navigate]);
+  const savedMany = useCallback((count: number) => track('wanderwall_saved', { count }), []);
+  const savePhotos = useMemo(() => saveable(saving?.of ?? []), [saving]);
+  const saveMagic = useMemo(() => themeMagic(null, event?.accents), [event]);
   /** Closing on a photo leaves the globe on that photo when a place was open;
    *  a gallery opened from a wall, a search or a story goes back to it. */
   const closeGallery = (at: GalleryItem | null) => {
@@ -545,9 +614,8 @@ export default function Wanderwall() {
     sfx.tap();
     setPostcard({ status: 'making' });
     const run = ++postcardRun.current;
-    const title = slug === DEFAULT_MAP_EVENT ? 'Wanderwall' : event?.name ?? 'Wanderwall';
     const link = `beamwall.app/wanderwall${slug === DEFAULT_MAP_EVENT ? '' : `/${slug}`}`;
-    renderPostcard(postcardPlan(feedRef.current, { title, link }), BEAMY)
+    renderPostcard(postcardPlan(feedRef.current, { title: mapName, link }), BEAMY)
       .then((blob) => {
         if (postcardRun.current !== run) return;
         const file = new File([blob], 'wanderwall-postcard.png', { type: 'image/png' });
@@ -587,7 +655,7 @@ export default function Wanderwall() {
   /* Escape closes the top layer */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || saving) return; // the save sheet closes itself
       if (postcard) closePostcard();
       else if (picker) setPicker(null);
       else if (finding || story !== null || gallery) return; // these close themselves
@@ -715,6 +783,7 @@ export default function Wanderwall() {
             else { setFlight({ lat: wall.place.lat, lng: wall.place.lng, say: `${wall.place.city}: still ahead. Be the first to pin it!` }); show('globe'); }
           }}
           onShare={() => void shareLink(`/wanderwall/${slug}?view=places&place=${encodeURIComponent(wall.key)}`, `${wall.place.city} on Wanderwall`)}
+          onSave={(of) => openSave(of, of, 'place', `${mapName} ${wall.place.city}`)}
           onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'wall' }); }}
         />
       ) : (
@@ -723,6 +792,7 @@ export default function Wanderwall() {
           onOpen={(key) => openWall(key, 'places')}
           onStory={tellsStories ? () => openStory('places') : null}
           onAllPhotos={() => openGallery({ id: null, grid: true })}
+          onSave={() => openSave(allPhotos, [], 'places')}
           onPostcard={makePostcard}
           onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'places' }); }}
           passport={stamps.length > 0 && (
@@ -886,11 +956,26 @@ export default function Wanderwall() {
 
       {gallery && allPhotos.length > 0 && (
         <Gallery
-          items={gallery.only ?? allPhotos} startId={gallery.id} startGrid={gallery.grid}
+          items={gallery.only ?? allPhotos} startId={gallery.id} startGrid={gallery.grid} covered={saving !== null} filePrefix={mapName}
           onClose={closeGallery}
           onShowOnMap={(at) => { setGallery(null); setStory(null); setFinding(false); show('globe'); flyThere(at.placeKey, at.indexInPlace); }}
           onShare={(at) => void share(at.placeKey, at.city, at.media.id)}
+          onSave={(of, picked) => openSave(of, picked, 'gallery')}
+          onKept={(at) => track('wanderwall_photo_saved', { kind: at.media.kind })}
         />
+      )}
+      {/* outside .ww, whose element resets would undo the sheet's own styles */}
+      {saving && createPortal(
+        <div data-platform className="relative z-[80]">
+          <Suspense fallback={null}>
+            <SaveSheet
+              posts={savePhotos} mineIds={mine} preselect={saving.picked} viewportWidth={window.innerWidth} onClose={closeSave}
+              magic={saveMagic} filePrefix={saving.name} shareTitle={mapName} from="map" archive="photos" onSaved={savedMany}
+              picture={(p) => <SaveTile url={p.image_url} />}
+            />
+          </Suspense>
+        </div>,
+        document.body,
       )}
 
       {bubble && <div className="ww-bubble" role="status" style={{ transform: `translate(${Math.round(bubble.x)}px, ${Math.round(bubble.y)}px)` }}>{bubble.text}</div>}
