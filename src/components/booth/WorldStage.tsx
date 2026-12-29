@@ -506,14 +506,15 @@ function WorldScene({
   // objects, so there is nothing to dispose here.
   const modelUrl = character?.model ?? null;
   const tall = character?.height ?? 0;
+  const polished = character?.polished;
   useEffect(() => {
     if (modelUrl === null) { setCharObj(null); return; }
     let alive = true;
-    buildCharacter({ model: modelUrl, height: tall })
+    buildCharacter({ model: modelUrl, height: tall, polished }, gl)
       .then((c) => { if (alive) { setCharObj(c); onBoardReady(); } })
       .catch((e) => { console.warn('[WorldStage] character', e); if (alive) onBoardError(); });
     return () => { alive = false; };
-  }, [modelUrl, tall, onBoardReady, onBoardError]);
+  }, [modelUrl, tall, polished, gl, onBoardReady, onBoardError]);
 
   // A magazine cover Frame stands up as the 3D cover (lib/cover/build3d.ts),
   // built on demand so no other booth downloads it.
