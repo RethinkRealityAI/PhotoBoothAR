@@ -36,8 +36,8 @@ export default function PinTray({ eventId, mapWall, wallHref, visible }: { event
   }, [tone, visible, doneCount]);
   // Venue and ship Wi-Fi comes and goes: pick the queue up when it is back.
   useEffect(() => {
-    window.addEventListener('online', pinQueue.retryAll);
-    return () => window.removeEventListener('online', pinQueue.retryAll);
+    window.addEventListener('online', pinQueue.resumeAll);
+    return () => window.removeEventListener('online', pinQueue.resumeAll);
   }, []);
   useEffect(() => {
     if (!unsafe) return;

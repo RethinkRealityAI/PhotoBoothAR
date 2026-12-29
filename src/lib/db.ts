@@ -860,7 +860,12 @@ async function decodeSubmitPostError(e: unknown): Promise<string> {
  * (the booth) branch their copy on `error`; others can use submitPost below.
  * Legacy events fall back to the direct path on any function error.
  */
-export async function submitPostDetailed(eventId: string, input: SubmitPostInput): Promise<SubmitPostResult> {
+export async function submitPostDetailed(
+  eventId: string,
+  input: SubmitPostInput,
+  /** Shared by all attempts at one shot, so two uploads never make two posts (pinQueue.createOnePost). */
+  createOnce: (run: () => Promise<SubmitPostResult>) => Promise<SubmitPostResult> = (run) => run(),
+): Promise<SubmitPostResult> {
   const isVideo = input.mediaType === 'video';
   const mediaType: MediaType = input.mediaType ?? 'image';
   const ext = extFor(input.blob, isVideo ? 'webm' : 'jpg');
@@ -917,43 +922,45 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
       if (upErr) throw upErr;
     }
 
-    const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
-      body: {
-        action: 'finalize',
-        eventSlug: eventId,
-        sessionId,
-        path,
-        message: input.message?.trim() || null,
-        guestName: input.guestName?.trim() || null,
-        experienceId:
-          input.experienceId && !input.experienceId.startsWith('builtin:') ? input.experienceId : null,
-        challengeId: input.challengeId ?? null,
-        width: input.width ?? null,
-        height: input.height ?? null,
-        mediaType,
-        durationMs: input.durationMs ?? null,
-        // Only sent when there is something to send, so a request from a
-        // guest who tagged nobody is byte-identical to before.
-        ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
-        ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
-        ...(input.place ? { place: input.place } : {}),
-      },
+    return await createOnce(async () => {
+      const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
+        body: {
+          action: 'finalize',
+          eventSlug: eventId,
+          sessionId,
+          path,
+          message: input.message?.trim() || null,
+          guestName: input.guestName?.trim() || null,
+          experienceId:
+            input.experienceId && !input.experienceId.startsWith('builtin:') ? input.experienceId : null,
+          challengeId: input.challengeId ?? null,
+          width: input.width ?? null,
+          height: input.height ?? null,
+          mediaType,
+          durationMs: input.durationMs ?? null,
+          // Only sent when there is something to send, so a request from a
+          // guest who tagged nobody is byte-identical to before.
+          ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
+          ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+          ...(input.place ? { place: input.place } : {}),
+        },
+      });
+      if (finErr) throw finErr;
+      const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
+      const post = (finBody?.post ?? fin) as Post | null;
+      if (!post?.id) throw new Error('submit-post finalize returned no post');
+      // The delete token rides the finalize RESPONSE and nothing else — never a
+      // posts payload, so it cannot reach the wall or a realtime frame. (Named
+      // `minted`, not `token`: `token` is already the signed-UPLOAD token above,
+      // and two different secrets under one name in one scope is how they get
+      // swapped.)
+      const minted = finBody?.deleteToken;
+      return {
+        post,
+        ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
+        ...(finBody?.check === 'running' ? { checking: true } : {}),
+      };
     });
-    if (finErr) throw finErr;
-    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
-    const post = (finBody?.post ?? fin) as Post | null;
-    if (!post?.id) throw new Error('submit-post finalize returned no post');
-    // The delete token rides the finalize RESPONSE and nothing else — never a
-    // posts payload, so it cannot reach the wall or a realtime frame. (Named
-    // `minted`, not `token`: `token` is already the signed-UPLOAD token above,
-    // and two different secrets under one name in one scope is how they get
-    // swapped.)
-    const minted = finBody?.deleteToken;
-    return {
-      post,
-      ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
-      ...(finBody?.check === 'running' ? { checking: true } : {}),
-    };
   } catch (e) {
     if (LEGACY_EVENT_IDS.has(eventId)) {
       console.warn('[db] submitPost edge function failed — falling back to direct upload', e);

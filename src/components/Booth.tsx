@@ -108,7 +108,7 @@ import { isPrivateTry } from '../lib/privateTry';
 import { anyPhotoAi } from '../lib/photoAi/spec';
 import { waitsForCheck } from '../lib/photoAi/landing';
 import { placeLine } from '../lib/photoAi/captionIdeas';
-import { pinQueue, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
+import { createOnePost, pinQueue, type OnePost, type PinOutcome, type SendOutcome } from '../lib/pinQueue';
 import Onboarding, { useOnboarding } from './booth/Onboarding';
 import {
   CAMERA_HINT_COPY, CAMERA_HINT_COPY_MAP, cameraHintSeen, mapHref, markCameraHintSeen, safeLocalStorage, skipBoothSplash,
@@ -2809,7 +2809,7 @@ export default function Booth() {
       const expId = attachExp?.id ?? paintExp?.id ?? frameExp?.id ?? sceneExp?.id ?? (doorway ? `${SCENE_PREFIX}${doorway.id}` : undefined) ?? (effectId !== 'none' ? `builtin:shader:${effectId}` : undefined);
       const taggedChallenge = withChallenge ? selectedChallenge : null;
 
-      const submit = () => submitPostDetailed(eventId, {
+      const submit = (createOnce?: OnePost<SubmitPostResult>['create']) => submitPostDetailed(eventId, {
         blob,
         mediaType: isVideo ? 'video' : 'image',
         durationMs: capturedDurationMs,
@@ -2825,7 +2825,7 @@ export default function Booth() {
         // Photo tags (platform review panel only; absent = none).
         ...(tagging ? { people: tagging.people, tags: tagging.tags } : {}),
         ...(photoAiOn ? { place: placeLine(placeForSendRef.current.place) } : {}),
-      });
+      }, createOnce);
 
       /** What this device keeps of a post that is in. */
       const keep = (post: Post, deleteToken: string | undefined) => {
@@ -2847,6 +2847,8 @@ export default function Booth() {
         // Hand the photo to the queue and give the camera back NOW.
         const thumbUrl = URL.createObjectURL(blob);
         const filename = `${eventConfig.copy.filePrefix}-${Date.now()}.${isVideo ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg'}`;
+        const one = createOnePost<SubmitPostResult>();
+        let counted = false;
         pinQueue.add({
           place: pinTo,
           placeKey: pinTo !== null ? placeForSendRef.current.keyOf(pinTo) : '',
@@ -2854,14 +2856,17 @@ export default function Booth() {
           isVideo,
           timeoutMs: sendTimeoutFor(blob),
           send: async (): Promise<SendOutcome> => {
-            const { post, error, deleteToken, checking } = await submit();
+            const { post, error, deleteToken, checking } = await one.attempt(() => submit(one.create));
             if (!post) {
               track(...postSendFailed(error ?? 'unknown', funnelMedia));
               return { ok: false, error: error ?? 'network' };
             }
-            track(...postSent(funnelMedia, performance.now() - sendStartedAt, post.approved === false));
-            keep(post, deleteToken);
-            if (taggedChallenge) addCompletedChallenge(eventId, taggedChallenge.id);
+            if (!counted) {
+              counted = true; // two attempts can bring the same post home
+              track(...postSent(funnelMedia, performance.now() - sendStartedAt, post.approved === false));
+              keep(post, deleteToken);
+              if (taggedChallenge) addCompletedChallenge(eventId, taggedChallenge.id);
+            }
             // No token = this phone cannot prove the photo is its own, which
             // only pinning asks for: on the wall the photo is simply there.
             return deleteToken || pinTo === null
