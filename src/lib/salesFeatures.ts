@@ -91,7 +91,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'slow-wifi',
         title: 'Made for slow venue wifi',
         line: 'On weak venue wifi the booth keeps going: a tapped 3D prop counts up to 100% on its own tile, and Frames work straight away.',
-        detail: 'The event’s name and colours appear while the page loads, and a tapped tab lights up at once. First visits still need some connection.',
+        detail: 'First visits need some connection. With one-tap sending, a shot that could not go out stays on the phone and goes the next time the booth is opened.',
         icon: 'zap',
         added: '2026-12-22',
       },

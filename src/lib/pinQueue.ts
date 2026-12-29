@@ -32,6 +32,45 @@ export type SendOutcome =
   | { ok: false; error: string };
 export type PinOutcome = { ok: true } | { ok: false; error: string };
 
+/**
+ * One shot, one post, however many attempts it takes. On a weak connection the
+ * first upload can still be alive when a second one starts, and both used to
+ * post (four shots landed twice on Dec 29 2026). The attempt whose file is up
+ * first creates the post; every other attempt gets that same answer.
+ */
+export interface OnePost<T> {
+  /** Run one whole attempt. Answers as soon as ANY attempt has landed. */
+  attempt: (run: () => Promise<T>) => Promise<T>;
+  /** The step that creates the post. Rejects when it failed: then the next attempt may try its own. */
+  create: (run: () => Promise<T>) => Promise<T>;
+}
+
+export function createOnePost<T>(): OnePost<T> {
+  let creating: Promise<T> | null = null;
+  let done = false;
+  let land!: (v: T) => void;
+  const landed = new Promise<T>((r) => { land = r; });
+  return {
+    attempt: (run) => (done ? landed : Promise.race([run(), landed])),
+    create: async (run) => {
+      while (creating) {
+        try { return await creating; } catch { /* that one did not land: look again */ }
+      }
+      const mine = run();
+      creating = mine;
+      try {
+        const v = await mine;
+        done = true;
+        land(v);
+        return v;
+      } catch (e) {
+        creating = null;
+        throw e;
+      }
+    },
+  };
+}
+
 export interface PinJobInput {
   /** Where to pin it. Null = it goes to the live wall and is done once sent. */
   place: PickedPlace | null;
@@ -80,6 +119,8 @@ export interface PinQueue {
   retry: (id: number) => void;
   /** Try every photo again that a bad connection stopped. */
   retryAll: () => void;
+  /** The connection is back: the same without a tap, but never beside a request that is still open. */
+  resumeAll: () => void;
   dismiss: (id: number) => void;
   clearDone: () => void;
   subscribe: (fn: () => void) => () => void;
@@ -134,6 +175,20 @@ export function createPinQueue(page: PageWatch | null = null): PinQueue {
     patch(id, { status: 'waiting', error: null, autoRetries: job.autoRetries + 1 });
     pump();
   };
+  /**
+   * The connection works again (the phone says so, or a photo just landed): all
+   * shots a dead connection stopped go again. Not counted as an auto retry:
+   * each call needs a new sign of life, so it cannot loop.
+   */
+  const resumeAll = (except?: number) => {
+    for (const j of list) {
+      if (j.id === except || j.status !== 'failed' || j.error !== 'network') continue;
+      if (j.postId !== null) void pin(j.id);
+      else if (ended.has(j.id)) patch(j.id, { status: 'waiting', error: null });
+      else patch(j.id, { interrupted: true }); // still open: goes again when it ends
+    }
+    pump();
+  };
   /** Jobs whose latest request has answered (or died), so nothing of it can still land. */
   const ended = new Set<number>();
   page?.onChange(() => {
@@ -177,6 +232,7 @@ export function createPinQueue(page: PageWatch | null = null): PinQueue {
 
   async function sent(id: number, out: Extract<SendOutcome, { ok: true }>): Promise<void> {
     const checking = out.checking === true && !out.pendingApproval;
+    resumeAll(id); // this one got through, so the others can
     patch(id, { postId: out.postId, token: out.token, pendingApproval: out.pendingApproval, landing: checking ? 'checking' : 'up' });
     if (checking) {
       const look = find(id)?.look;
@@ -226,6 +282,7 @@ export function createPinQueue(page: PageWatch | null = null): PinQueue {
     },
     retry,
     retryAll: () => list.forEach((j) => retry(j.id)),
+    resumeAll: () => resumeAll(),
     dismiss: (id) => drop((j) => j.id === id),
     clearDone: () => drop(settled),
     subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
