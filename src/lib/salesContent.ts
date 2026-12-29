@@ -281,9 +281,9 @@ const NA_BRANDS_DECK: Deck = {
       id: 'demo',
       kind: 'demo',
       eyebrow: 'Try it now',
-      title: 'Your Christmas party, on their phone',
+      title: 'Your next event, on their phone',
       body: 'Pick a frame, add a prop, take a photo and beam it to the wall. This is what your guests see.',
-      demoKit: 'christmas',
+      demoKit: 'party',
       notes:
         'Let them try it: tap Start the camera here, or scan the QR on their own phone. Nothing is uploaded; photos stay on their device. It is a sample kit: their event gets frames in their brand, campaign and colours.',
     },
@@ -454,10 +454,10 @@ const NA_CREATORS_DECK: Deck = {
         { title: 'Your AR frame', body: 'On-brand, on every fan photo.', icon: 'Frame', showcase: 'frames' },
         { title: 'Fan challenges', body: 'Missions and a leaderboard for the room.', icon: 'Trophy', showcase: 'challenges' },
         { title: 'Sponsor-ready frames', body: 'Put a partner’s brand in every shot.', icon: 'Handshake', showcase: 'frames' },
-        { title: 'Keepsake highlight film', body: 'A highlight film of the night, on Deluxe.', icon: 'Film', showcase: 'keepsake' },
+        { title: 'Keepsake highlight film', body: 'A highlight film of the night, with the Event Pass.', icon: 'Film', showcase: 'keepsake' },
       ],
       notes:
-        'The sponsor angle is the money angle: a partner frame on every fan photo is a deliverable they can sell. The highlight film is Deluxe only.',
+        'The sponsor angle is the money angle: a partner frame on every fan photo is a deliverable they can sell. The highlight film comes with the Event Pass and Plus, not the free plan.',
     },
     {
       id: 'offer',
@@ -729,9 +729,9 @@ const NG_BRANDS_DECK: Deck = {
       id: 'demo',
       kind: 'demo',
       eyebrow: 'Try it now',
-      title: 'Your Christmas party, on their phone',
+      title: 'Your next event, on their phone',
       body: 'Pick a frame, add a prop, take a photo and beam it to the wall. This is what your guests see.',
-      demoKit: 'christmas',
+      demoKit: 'party',
       notes:
         'Let them try it: tap Start the camera here, or scan the QR on their own phone. Nothing is uploaded; photos stay on their device. It is a sample kit: their event gets frames in their brand, campaign and colours.',
     },
@@ -772,7 +772,7 @@ const NG_BRANDS_DECK: Deck = {
       body: 'Our team designs your frames, challenges and wall, then sends the links. Quoted per event, invoiced.',
       offerIds: ['ng-signature-700', 'ng-signature-custom'],
       notes:
-        'Most brand events fall in the 700+ / activation tier. Quote only after you have guest count, date and venue. Invoiced via PayPal or bank transfer; no prices until the offers thread confirms naira.',
+        'Most brand events fall in the 700+ / activation tier. Quote only after you have guest count, date and venue. Invoiced via PayPal or bank transfer; naira list prices are approved (₦350,000 up to 700 guests, from ₦600,000 above).',
     },
     {
       id: 'roi',

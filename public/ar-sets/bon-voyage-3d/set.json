@@ -1,0 +1,26 @@
+{
+  "width": 2.1,
+  "text": { "title": "{event}", "sign1": "BON", "sign2": "VOYAGE" },
+  "pieces": [
+    { "type": "bulbSign", "at": [0, 0, -0.95], "in": "none", "delay": 0, "dur": 3.2, "front": false,
+      "params": { "build": 1.15, "step": 0.1, "lines": ["{sign1}", "{sign2}"], "height": 0.34, "maxWidth": 1.6, "half": 0.86, "halo": 0.13, "power": 0.62, "panel": "#9c1a1a", "spring": 1.5, "crown": 2.0, "light": 2.2, "horn": 3.9 } },
+    { "type": "luggage", "at": [-0.82, 0, -0.46], "turn": 22, "in": "none", "delay": 0.3, "dur": 1.5, "front": false,
+      "params": { "every": 0.36, "cases": [
+        { "src": "/ar-sets/bon-voyage-3d/case-big.glb", "width": 0.56, "turn": 0 },
+        { "src": "/ar-sets/bon-voyage-3d/case-teal.glb", "width": 0.46, "turn": -13, "x": 0.02 },
+        { "src": "/ar-sets/bon-voyage-3d/hatbox.glb", "width": 0.29, "turn": 20, "x": -0.05, "z": 0.01 } ] } },
+    { "type": "globeShip", "at": [-0.73, 0, -0.76], "turn": 8, "in": "grow", "delay": 0.9, "dur": 0.8, "front": false,
+      "params": { "src": "/ar-sets/bon-voyage-3d/globe.glb", "height": 1.42, "ship": "/wanderwall/landmarks/cruise-ship.glb", "orbit": 0.41, "length": 0.32, "tilt": 14, "lap": 15 } },
+    { "type": "portTrunk", "at": [0.76, 0, -0.58], "turn": -18, "in": "none", "delay": 0.5, "dur": 2.6, "front": false,
+      "params": { "src": "/ar-sets/bon-voyage-3d/trunk.glb", "width": 0.62, "open": 1.0, "ports": [
+        { "src": "/wanderwall/landmarks/marina-bay-sands.glb", "height": 0.56, "x": 0.03, "y": 0.2, "z": -0.13, "turn": 12, "wait": 0, "glass": 0.9 },
+        { "src": "/wanderwall/landmarks/wat-arun.glb", "height": 0.46, "x": -0.13, "y": -0.03, "z": 0.03, "turn": 10, "wait": 0.25, "windows": 0.8 },
+        { "src": "/wanderwall/landmarks/notre-dame.glb", "height": 0.4, "x": 0.16, "y": -0.04, "z": 0.08, "turn": 4, "wait": 0.45, "windows": 1.2 } ] } },
+    { "type": "paperPlane", "at": [0, 0, 0], "in": "none", "delay": 2.1, "dur": 3, "front": false,
+      "params": { "length": 0.32, "speed": 1.6, "slow": 0.5, "path": [[0.84, 0.3, -0.6], [0.88, 1.0, -0.35], [0.8, 1.1, 0.2], [0.3, 0.66, 0.66], [-0.42, 0.72, 0.6], [-0.92, 1.2, 0.1], [-0.72, 1.75, -0.36]], "loop": { "x": 0, "z": 0.02, "rx": 0.84, "rz": 0.46, "y": 1.86, "up": -0.66 } } },
+    { "type": "standingWords", "at": [0, 0, 0.3], "in": "none", "delay": 2.7, "dur": 1.2, "front": true,
+      "params": { "text": "{title}", "font": "playfair", "height": 0.12, "maxWidth": 1.14, "bow": -0.05 } },
+    { "type": "goldFoil", "at": [0, 0, 0], "in": "none", "delay": 3.9, "dur": 0.7, "front": true,
+      "params": { "count": 260, "from": [[-0.8, 0.7, -0.4, 3.6], [0.84, 0.6, -0.5, 3.8], [-0.3, 2.45, -0.5, 1.3], [0.3, 2.45, -0.5, 1.3]] } }
+  ]
+}

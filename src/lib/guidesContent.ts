@@ -762,6 +762,15 @@ const MAKE_A_FRAME: GuideDoc = {
     },
     {
       kind: 'prose',
+      title: 'AR sets: a little world that builds itself around your guest',
+      body: [
+        'Some events have one more kind of tile in Props, marked AR: a whole scene instead of a single prop. The guest picks it, points the back camera at the floor, taps Build it here, and the scene puts itself together in the room. Solid 3D pieces fly in and lock together: a giant book assembles and opens, a cinema front rises on its columns, a trunk opens and a skyline climbs out. The middle stays clear, so one or two friends can step in and really be inside it.',
+        'It plays again whenever someone taps it or presses Replay, even in the middle of a video, so a clip can catch the moment it all comes to life. Afterwards it stays standing for photos, with small parts still moving. Move puts it somewhere else.',
+        'We design each one for the event: a book launch for a birthday with its own book, a cinema front with the guest of honour’s name on the sign, a bon voyage scene with the ports of a cruise. The same idea works for a product that assembles itself at a launch, a wedding arch or a big milestone number. Tell us the story of your event and we will build its set. An ordinary room is enough: stand the phone about three metres back, with some light.',
+      ],
+    },
+    {
+      kind: 'prose',
       title: 'Sky effects: paint the sky behind your guests',
       body: [
         'Outdoor event? The Effects tab has seven sky effects, each marked AR: Sunset Sky, Starry Night, Northern Lights, Firework Sky, Sky Lanterns, Floating Hearts and Names in Stars. A guest picks one, the booth switches to the back camera, and wherever the sky shows in the picture it is repainted, while buildings, trees and people stay in front and are tinted to match (a night sky dims the scene a little, a sunset warms it).',
@@ -1382,6 +1391,7 @@ const RUN_THE_NIGHT: GuideDoc = {
       body: [
         'The album is a public page holding every photo from the night, plus a collage each guest can build and save on their own phone — mosaic, filmstrip or scattered prints, their pick. Their own shots go in first and never get cut.',
         'It has its own QR card in Share & Print, next to the booth and wall ones. That code is the one worth putting in a thank-you message, because unlike the others it keeps working after you end the event — the thank-you screen a late scanner gets now links straight to it.',
+        'Sharing the My photos page works too. Someone who took photos on their own phone finds those there, and anyone else, a friend who missed the party or a guest snapped on someone else’s phone, sees the newest photos from the night with a button to the whole wall.',
         'Getting it into inboxes takes no presses at all. Guests are offered a "Send me the album" box on the screen they see after sending a photo, on your event’s welcome page and on their My photos page — nobody has to fill it in, and once a phone has left an address it stops asking. If one phone is being passed around (staff holding the booth, say), we notice once it has sent a handful of photos and lead that screen with a Scan to get this photo code instead, so each guest takes their own shot, and their own album box, home on their own phone. The morning after your event (around 10 AM the day after your event date, or 12 hours after you hit End), everyone who left an address gets one email, with an unsubscribe link at the bottom. Nobody else is contacted.',
         'On a paid plan that email opens with a short film of the night, made automatically from the booth photos, and the same film plays at the top of the album page. Want it out sooner, or not at all? Design your keepsake in Share & Print has an Email it the next day switch, and once you have hit End a Send keepsakes now button does it on the spot. Guests who already got it are never sent it twice.',
         'Send yourself a preview first if you want to see exactly what lands. That button works at any stage, including before the doors open, and it touches nothing but your own inbox.',

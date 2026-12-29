@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinQueue, trayView, unsafeToLeave, type PinJobInput, type PinOutcome, type SendOutcome } from './pinQueue';
+import { createOnePost, createPinQueue, trayView, unsafeToLeave, type PinJobInput, type PinOutcome, type SendOutcome } from './pinQueue';
 import type { LandingAnswer } from './photoAi/landing';
 
 const place = { lat: 9.5, lng: 100, place: 'Chaweng Beach', city: 'Ko Samui', country: 'Thailand', cc: 'TH' };
@@ -174,6 +174,107 @@ describe('pinQueue', () => {
       await flush();
       expect(plain).toHaveBeenCalledTimes(1);
       expect(fullSend).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the connection comes and goes', () => {
+    const dead: SendOutcome = { ok: false, error: 'network' };
+
+    it('sends the waiting shots again once another one gets through, without a tap', async () => {
+      const q = createPinQueue();
+      const a = vi.fn<() => Promise<SendOutcome>>().mockResolvedValueOnce(dead).mockResolvedValueOnce(okSend('a'));
+      const b = vi.fn<() => Promise<SendOutcome>>().mockResolvedValueOnce(dead).mockResolvedValueOnce(okSend('b'));
+      const full = vi.fn(async (): Promise<SendOutcome> => ({ ok: false, error: 'post_limit_reached' }));
+      q.add(input({ send: a })); q.add(input({ send: b })); q.add(input({ send: full }));
+      await flush();
+      expect(q.jobs().map((j) => j.status)).toEqual(['failed', 'failed', 'failed']);
+      q.add(input({ send: async () => okSend('c') }));
+      await flush();
+      expect(q.jobs().map((j) => j.status)).toEqual(['done', 'done', 'failed', 'done']);
+      expect(full).toHaveBeenCalledTimes(1);
+    });
+
+    it('pins a sent shot whose pin was lost', async () => {
+      const q = createPinQueue();
+      const pin = vi.fn<() => Promise<PinOutcome>>().mockResolvedValueOnce({ ok: false, error: 'network' }).mockResolvedValueOnce({ ok: true });
+      const send = vi.fn(async () => okSend());
+      q.add(input({ pin, send }));
+      await flush();
+      expect(q.jobs()[0].status).toBe('failed');
+      q.resumeAll();
+      await flush();
+      expect(q.jobs()[0].status).toBe('done');
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a request that is still open before going again', async () => {
+      const page = { hidden: () => false, onChange: () => {} };
+      const q = createPinQueue(page);
+      const a = gate<SendOutcome>();
+      const send = vi.fn<() => Promise<SendOutcome>>().mockReturnValueOnce(a.p).mockResolvedValueOnce(okSend());
+      q.add(input({ send }));
+      await vi.advanceTimersByTimeAsync(1000);
+      q.resumeAll();
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      a.open(dead);
+      await flush();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(q.jobs()[0].status).toBe('done');
+    });
+  });
+
+  describe('one shot, one post', () => {
+    /** A send in two steps, like the real one: the file goes up, then the post is created. */
+    function shot() {
+      const one = createOnePost<SendOutcome>();
+      const uploads: ReturnType<typeof gate<void>>[] = [];
+      const create = vi.fn(async (): Promise<SendOutcome> => okSend(`p${create.mock.calls.length}`));
+      const send = () => one.attempt(async () => {
+        const g = gate<void>();
+        uploads.push(g);
+        await g.p;
+        return one.create(create);
+      });
+      return { send, uploads, create };
+    }
+
+    it('makes one post when "Try again" overtakes an upload that is merely slow', async () => {
+      const q = createPinQueue();
+      const { send, uploads, create } = shot();
+      const pin = vi.fn(async (): Promise<PinOutcome> => ({ ok: true }));
+      const id = q.add(input({ send, pin }));
+      await vi.advanceTimersByTimeAsync(1000);
+      q.retry(id);
+      await flush();
+      expect(uploads).toHaveLength(2);
+      uploads[0].open(); // the old one lands first
+      await flush();
+      expect(q.jobs()[0]).toMatchObject({ status: 'done', postId: 'p1', token: 't-p1' });
+      uploads[1].open(); // and the new one after it
+      await flush();
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(pin).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares the answer when both files are up at the same moment', async () => {
+      const one = createOnePost<string>();
+      const g = gate<string>();
+      const second = vi.fn(async () => 'second');
+      const a = one.create(() => g.p);
+      const b = one.create(second);
+      g.open('first');
+      expect(await Promise.all([a, b])).toEqual(['first', 'first']);
+      expect(second).not.toHaveBeenCalled();
+      expect(await one.attempt(async () => 'third')).toBe('first');
+    });
+
+    it('lets the next attempt create it when the first one failed', async () => {
+      const one = createOnePost<string>();
+      const a = one.create(async () => { throw new Error('offline'); });
+      const b = one.create(async () => 'second');
+      await expect(a).rejects.toThrow('offline');
+      expect(await b).toBe('second');
     });
   });
 

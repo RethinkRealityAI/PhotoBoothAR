@@ -12,6 +12,7 @@
  * Pure, so it is unit-tested in node.
  */
 import type { Experience } from '../../types';
+import { normalizeArSetRef, type ArSetRef } from './arSet';
 import { normalizeCharacter, type CharacterSpec } from './character';
 
 export const WORLD_LOOK_PREFIX = 'world:';
@@ -52,6 +53,26 @@ export function characterLookOf(exp: Experience): Experience | null {
   };
 }
 
+/** The Props tile of an AR set (config.arSet): like a character's, it opens the AR page. */
+export function arSetLookOf(exp: Experience): Experience | null {
+  const arSet = exp.kind === '3d_attachment' ? normalizeArSetRef(exp.config?.arSet) : null;
+  if (arSet === null) return null;
+  return {
+    ...exp,
+    id: `${WORLD_LOOK_PREFIX}${exp.id}`,
+    asset_url: null,
+    config: { world: { frameUrl: '', frameId: exp.id, arSet } },
+  };
+}
+
+/** A stored row that lives on the AR page instead of being worn: its tile, or null. */
+export const standingLookOf = (exp: Experience): Experience | null => characterLookOf(exp) ?? arSetLookOf(exp);
+
+/** The AR set a selected tile builds, or null. */
+export function worldLookArSet(exp: Experience | null | undefined): ArSetRef | null {
+  return isWorldLook(exp) ? exp!.config.world!.arSet ?? null : null;
+}
+
 /** The character a selected tile stands up, or null (a Frame's tile, anything else). */
 export function worldLookCharacter(exp: Experience | null | undefined): CharacterSpec | null {
   return isWorldLook(exp) ? exp!.config.world!.character ?? null : null;
@@ -61,7 +82,7 @@ export function worldLookCharacter(exp: Experience | null | undefined): Characte
  * The catalog with a "3D" tile appended for each Frame that has border art.
  * Two Frames sharing the same art get one tile (a composite and its plain
  * border twin would otherwise stand up the same board twice).
- * A character's own row turns into its AR tile, in place.
+ * A character's or an AR set's own row turns into its AR tile, in place.
  */
 export function withWorldLooks(catalog: readonly Experience[]): Experience[] {
   // One tile per art, in catalog order. When a plain border and a composite
@@ -76,7 +97,7 @@ export function withWorldLooks(catalog: readonly Experience[]): Experience[] {
     if (!had || (had.kind !== 'border' && exp.kind === 'border')) byUrl.set(url, exp);
   }
   const extra = [...byUrl].map(([url, exp]) => worldLookOf(exp, url));
-  return [...catalog.map((e) => characterLookOf(e) ?? e), ...extra];
+  return [...catalog.map((e) => standingLookOf(e) ?? e), ...extra];
 }
 
 export function isWorldLook(exp: Experience | null | undefined): boolean {

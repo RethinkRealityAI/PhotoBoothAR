@@ -119,8 +119,8 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     tier: 'demo',
     image: 'event-voyage',
     rgb: '233, 199, 123',
-    realGuests: false,
-    proof: 'A concept we built to pitch a cruise line. Ship-venue Frames name the ship and use no logo. Singapore to Hong Kong, Dec 18 2026 to Jan 2 2027.',
+    realGuests: true,
+    proof: 'A concept we built to pitch a cruise line, now in use on the real sailing (Dec 18 to Jan 2): 124 photos and clips by Dec 28, 113 from one phone. The wall link opens the photo map. No cruise line logo.',
     links: platformLinks('solstice-voyage'),
   },
   {

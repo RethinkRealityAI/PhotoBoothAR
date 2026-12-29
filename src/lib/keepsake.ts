@@ -249,3 +249,35 @@ export function progressLabel(done: number, total: number): string {
   const clamped = Math.min(Math.max(done, 0), total);
   return `Collecting ${clamped} of ${total}`;
 }
+
+// ---------------------------------------------------------------------------
+// The event's photos, for a phone that has none of its own
+// ---------------------------------------------------------------------------
+
+/** How many of the event's photos /me shows: whole rows at 2, 3 and 4 columns. */
+export const EVENT_PHOTOS_SHOWN = 12;
+
+/**
+ * Which of the event's photos to show a guest whose phone took none.
+ *
+ * Hosts share the My photos link after the party, and the wall's "Scan to get
+ * your photos" code is scanned by people whose picture was taken on someone
+ * else's phone: they must meet the party's photos, not an empty page. Newest
+ * first, each photo once, rows without a file dropped, and never the photo
+ * already shown above by "scan to get this photo" (`skipId`).
+ */
+export function pickEventPhotos<T extends { id: string; image_url: string; created_at: string }>(
+  posts: readonly T[],
+  skipId: string | null = null,
+  max: number = EVENT_PHOTOS_SHOWN,
+): T[] {
+  const seen = new Set<string>();
+  return [...posts]
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .filter((p) => {
+      if (p.image_url === '' || p.id === skipId || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    })
+    .slice(0, max);
+}
