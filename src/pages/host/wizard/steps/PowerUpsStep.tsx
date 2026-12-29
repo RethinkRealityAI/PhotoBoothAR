@@ -27,6 +27,7 @@ import { StepShell } from '../chrome';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
 import { POWERUPS_SUBSTEPS } from '../../../../lib/wizard/subSteps';
 import { useSubSteps } from '../useSubSteps';
+import { useGesturesFlag } from '../../../../lib/gesturesFlag';
 import { useWizard } from '../wizardContext';
 import { useAutosave } from '../useAutosave';
 import LookStage from '../LookStage';
@@ -49,7 +50,16 @@ const GESTURE_ICON: Record<PowerUpPreset['glyph'], LucideIcon> = {
   smile: Smile, mouth: Laugh, brow: MoveUp, wink: EyeClosed, kiss: Heart, tilt: RotateCw, peace: Hand, palm: Hand, fist: Hand, temple: Hand,
 };
 
+/** With the platform's Gestures flag off, only Power gear is left to choose. */
 export default function PowerUpsStep() {
+  const gesturesFlag = useGesturesFlag(useWizard().ev.slug);
+  // Keyed: the sub-steps are fixed when the step opens.
+  return <PowerUps key={String(gesturesFlag)} gesturesFlag={gesturesFlag} />;
+}
+
+const GEAR_ONLY = POWERUPS_SUBSTEPS.filter((s) => s.id === 'gear');
+
+function PowerUps({ gesturesFlag }: { gesturesFlag: boolean }) {
   const w = useWizard();
   const { ev } = w;
   const [on, setOn] = useState<PowerUpId[]>(() => normalizePowerUps(ev.config.powerUps));
@@ -59,7 +69,7 @@ export default function PowerUpsStep() {
   const [busy, setBusy] = useState<string | null>(null);
   const [stageScene, setStageScene] = useState<string | null>(null);
   // Gestures and Power gear are separate decisions: guided sub-steps.
-  const sub = useSubSteps('powerups', POWERUPS_SUBSTEPS, { gestures: Hand, gear: Shield });
+  const sub = useSubSteps('powerups', gesturesFlag ? POWERUPS_SUBSTEPS : GEAR_ONLY, { gestures: Hand, gear: Shield });
   const tab = sub.current;
 
   useEffect(() => { void fetchExperiences(ev.slug).then(setRows); }, [ev.slug]);
@@ -100,9 +110,9 @@ export default function PowerUpsStep() {
   };
 
   const gearOn = rows ? offeredPowerScenes().filter((s) => rows.some((r) => wizardRefOf(r) === `starter:${s.id}`)).length : 0;
-  const counts = <span className="rounded-full bg-white/12 px-3 py-1 text-[12.5px] font-medium" aria-live="polite">{on.length} gesture{on.length === 1 ? '' : 's'} · {gearOn} gear on</span>;
+  const counts = <span className="rounded-full bg-white/12 px-3 py-1 text-[12.5px] font-medium" aria-live="polite">{gesturesFlag && `${on.length} gesture${on.length === 1 ? '' : 's'} · `}{gearOn} gear on</span>;
   const controls = (
-            <div {...sub.panelProps} className="outline-none">
+            <div {...(gesturesFlag ? sub.panelProps : {})} className="outline-none">
             {tab === 'gestures' && (<>
             <p className="text-[13px] text-white/65">A smile, a wink or a blown kiss sets off an effect, whatever Look a guest has on. Turn on as many as you like. Each gesture does one thing at a time.</p>
             <ul className="mt-4 grid sm:grid-cols-2 gap-2.5">
@@ -156,15 +166,15 @@ export default function PowerUpsStep() {
   );
   const previewNode = (
     <div className="flex flex-col items-center w-full">
-          <LookStage draft={draft} caption={stageScene ? offeredPowerScenes().find((s) => s.id === stageScene)?.name : 'Tap Preview to see a gesture'}>
+          <LookStage draft={draft} caption={stageScene ? offeredPowerScenes().find((s) => s.id === stageScene)?.name : gesturesFlag ? 'Tap Preview to see a gesture' : 'Pick a piece to see it'}>
             <TriggerEffects ref={fx} palette={palette} className="absolute inset-0 w-full h-full pointer-events-none z-20" />
           </LookStage>
-          <p className="mt-3 text-center text-[12.5px] text-white/65">{on.length === 0 ? 'No gestures on yet' : `${on.length} gesture${on.length === 1 ? '' : 's'} on`}</p>
+          {gesturesFlag && <p className="mt-3 text-center text-[12.5px] text-white/65">{on.length === 0 ? 'No gestures on yet' : `${on.length} gesture${on.length === 1 ? '' : 's'} on`}</p>}
     </div>
   );
 
   return (
-    <StepShell step="powerups" hint={sub.hint} aside={counts} tabs={sub.bar} nav={sub.nav} preview={previewNode} previewKind="stage" sheetLabel={stepDef('powerups').title}>
+    <StepShell step="powerups" hint={gesturesFlag ? sub.hint : 'Superhero gear your guests can wear. It joins your Looks.'} aside={counts} tabs={gesturesFlag ? sub.bar : undefined} nav={gesturesFlag ? sub.nav : undefined} preview={previewNode} previewKind="stage" sheetLabel={stepDef('powerups').title}>
       {controls}
     </StepShell>
   );

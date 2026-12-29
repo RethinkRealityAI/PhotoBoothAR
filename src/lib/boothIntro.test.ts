@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Experience } from '../types';
 import {
-  DEFAULT_BOOTH_INTRO, INTRO_BODY_MAX, availableIntroSteps, buildIntroSteps, editIntroStep, introGestures, introLooksFrom,
+  DEFAULT_BOOTH_INTRO, INTRO_BODY_MAX, availableIntroSteps, buildIntroSteps, editIntroStep, gesturelessIntro, hasGestures, introGestures, introLooksFrom,
   introSeen, listWords, markIntroSeen, normalizeBoothIntro, showcaseLooks, type IntroContext,
 } from './boothIntro';
 
@@ -99,6 +99,21 @@ describe('booth intro: dynamic steps', () => {
     expect(listWords(['a'])).toBe('a');
     expect(listWords(['a', 'b'])).toBe('a and b');
     expect(listWords(['a', 'b', 'c'])).toBe('a, b and c');
+  });
+});
+
+describe('booth intro: gestures switched off platform-wide', () => {
+  it('teaches no gesture and hides the hand button, and changes nothing else', () => {
+    const full: IntroContext = {
+      eventName: 'E', worldFrames: [], video: true, strip: true, canFlip: true, challenges: 2,
+      looks: [{ id: 'a', name: 'A', tab: 'frames', thumb: null, reacts: true }],
+      gestures: [{ gesture: 'Smile', effect: 'Sparkles' }],
+    };
+    const off = gesturelessIntro(full);
+    expect(hasGestures(full)).toBe(true);
+    expect(hasGestures(off)).toBe(false);
+    expect(availableIntroSteps(off)).toEqual(availableIntroSteps(full).filter((s) => s !== 'gestures'));
+    expect(full.looks[0].reacts).toBe(true);
   });
 });
 
