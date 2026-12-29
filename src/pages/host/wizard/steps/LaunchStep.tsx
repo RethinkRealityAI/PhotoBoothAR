@@ -24,6 +24,7 @@ import { currentPicks, fetchLooksData } from '../../../../lib/wizard/wizardApi';
 import { formatEventDate, ymdFromIso } from '../../../../lib/wizard/occasions';
 import type { WizardStepId } from '../../../../lib/wizard/wizardModel';
 import { StepShell } from '../chrome';
+import { useGesturesFlag } from '../../../../lib/gesturesFlag';
 import { useWizard } from '../wizardContext';
 import { wizardLook } from '../wizardTheme';
 
@@ -104,6 +105,7 @@ export default function LaunchStep() {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const welcomeUrl = `${origin}/e/${ev.slug}/welcome`;
   const powerUps = normalizePowerUps(ev.config.powerUps).length;
+  const gesturesFlag = useGesturesFlag(ev.slug);
   const dateLabel = formatEventDate(ymdFromIso(ev.starts_at));
 
   const doGoLive = async () => {
@@ -142,7 +144,7 @@ export default function LaunchStep() {
               <Row icon={CalendarDays} title={ev.name} detail={dateLabel ?? 'Date to be decided'} step="basics" ok onEdit={w.goTo} />
               <Row icon={ImageIcon} title="Welcome page" detail="Your background, border and welcome line" step="invite" ok onEdit={w.goTo} />
               <Row icon={Sparkles} title="Looks" detail={`${summary.looks} to pick from · ${summary.filters} ${summary.filters === 1 ? 'combo' : 'combos'}${summary.opening ? ` · opens with ${summary.opening}` : ''}`} step="looks" ok={summary.looks + summary.filters > 0} onEdit={w.goTo} />
-              <Row icon={Zap} title="Power-ups" detail={powerUps > 0 ? `${powerUps} gesture${powerUps === 1 ? '' : 's'} on` : 'None yet (optional)'} step="powerups" ok={powerUps > 0} onEdit={w.goTo} />
+              {gesturesFlag && <Row icon={Zap} title="Power-ups" detail={powerUps > 0 ? `${powerUps} gesture${powerUps === 1 ? '' : 's'} on` : 'None yet (optional)'} step="powerups" ok={powerUps > 0} onEdit={w.goTo} />}
               <Row icon={Trophy} title="Challenges" detail={summary.challenges > 0 ? `${summary.challenges} mission${summary.challenges === 1 ? '' : 's'}` : 'None yet (optional)'} step="challenges" ok={summary.challenges > 0} onEdit={w.goTo} />
               <Row icon={Monitor} title="Live wall" detail={`${summary.layout} wall`} step="booth" ok onEdit={w.goTo} />
               <Row icon={Gift} title="Keepsake" detail="The album every guest gets the morning after" step="keepsake" ok onEdit={w.goTo} />
