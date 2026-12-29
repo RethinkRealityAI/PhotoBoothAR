@@ -154,7 +154,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'gesture-looks',
         title: 'Looks that react',
         line: 'Breathe fire, blow a kiss, wink for butterflies, smile for gold glitter: the booth answers your face.',
-        detail: 'The hand button glows when a Look reacts, and a small line hints at the move. Tap it to see every move, or to turn gestures off for a calm photo.',
+        detail: 'Switched off on every event for now, so do not demo or promise it. We can turn it back on in one tap.',
         icon: 'sparkles',
         added: '2026-11-26',
       },
@@ -271,6 +271,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'powerups',
         title: 'Power-Ups',
         line: 'Eight face gestures a host switches on for every Look, from gold glitter to fire breath, plus coloured contacts that follow every glance.',
+        detail: 'The face gestures are switched off on every event for now. The contacts still work.',
         icon: 'zap',
         image: 'setup-powerups',
       },
@@ -278,7 +279,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'booth-intro',
         title: 'Beamy shows guests around',
         line: 'First time in the booth, Beamy gives a ten-second tour in the event’s colours, covering only what that event has.',
-        detail: 'It points at the real buttons, gesture button too, and ends on a live wall in the event’s name. Hosts can reword it, swap pictures or turn it off.',
+        detail: 'It points at the real buttons and ends on a live wall in the event’s name. Hosts can reword it, swap pictures or turn it off.',
         icon: 'smartphone',
         image: 'beamy-wave',
         added: '2026-11-27',
@@ -447,7 +448,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         id: 'wanderwall',
         title: 'Wanderwall: a live photo map',
         line: 'Every photo pinned on a live 3D globe, an illustrated trip map you can play, and a photo wall for every destination.',
-        detail: 'Free on every plan. AI adds places we do not list and paints a sticker for every new city. Photos go to the wall, the map or both. beamwall.app/wanderwall',
+        detail: 'Free on every plan. Anyone can save one photo or all of them. AI adds missing places and paints a sticker for every new city. beamwall.app/wanderwall',
         icon: 'sparkles',
         tag: 'Done for you',
         added: '2026-12-17',
@@ -670,7 +671,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-28';
+export const HUB_UPDATED = '2026-12-29';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

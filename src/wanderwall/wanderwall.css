@@ -484,7 +484,7 @@
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) var(--ww-gutter) 10px;
 }
-.ww-gal-head h2 { font-size: 24px; font-weight: 750; letter-spacing: -0.025em; }
+.ww-gal-head h2 { margin-right: auto; font-size: 24px; font-weight: 750; letter-spacing: -0.025em; }
 .ww-gal-head h2 small { font-size: 15px; font-weight: 600; color: var(--ww-muted); letter-spacing: 0; }
 .ww-gal-count { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px rgba(16, 12, 60, 0.7); }
 .ww-gal-stage { flex: 1; min-height: 0; }
@@ -501,6 +501,8 @@
 .ww-gal-where b { font-size: 18px; font-weight: 750; letter-spacing: -0.015em; line-height: 1.2; color: #fff; }
 .ww-gal-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ww-gal-do { flex: none; display: flex; align-items: center; gap: 8px; }
+/* room for its longest word, so the row holds still while it saves */
+.ww-gal-keep { min-width: 128px; }
 .ww-gal-strip { position: relative; display: flex; gap: 6px; margin-top: 10px; padding: 4px max(var(--ww-gutter), calc(50cqw - 430px)); overflow-x: auto; scrollbar-width: none; }
 .ww-gal-strip::-webkit-scrollbar { display: none; }
 .ww-gal-strip .ww-thumb { width: 44px; height: 58px; border-radius: 11px; }
@@ -509,7 +511,7 @@
   .ww-gal-info { flex-wrap: wrap; gap: 10px; }
   .ww-gal-where { flex-basis: 100%; }
   .ww-gal-do { width: 100%; }
-  .ww-gal-do .ww-btn { flex: 1; }
+  .ww-gal-do .ww-btn { flex: 1; min-width: 0; padding-inline: 10px; white-space: nowrap; }
   .ww-gal .ww-gal-arrow { width: 44px; height: 44px; }
 }
 /* a phone on its side: all the height goes to the photo */

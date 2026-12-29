@@ -116,7 +116,7 @@ import {
   challengeFromRouterState,
 } from '../lib/guestFlow';
 import { shouldShowOnboarding } from '../lib/boothCameraGate';
-import { DEFAULT_BOOTH_INTRO, hasGestures, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
+import { DEFAULT_BOOTH_INTRO, gesturelessIntro, hasGestures, introGestures, introLooksFrom, introSeen, markIntroSeen, type IntroContext } from '../lib/boothIntro';
 import ChallengeSelector from './booth/ChallengeSelector';
 
 // Foundation APIs
@@ -177,6 +177,7 @@ import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
 import { acquireMicTrack, cameraBusyCopy } from '../lib/camera';
 import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
+import { useGesturesFlag } from '../lib/gesturesFlag';
 import { videoBitsPerSecondFor } from '../lib/plans';
 import { dataUrlToBlob } from './booth/capture';
 import { challengeNeedsCheck, validateChallengePhoto } from '../lib/challengeValidation';
@@ -1747,7 +1748,11 @@ export default function Booth() {
   // engine sees no triggers at all: no detection loop, no bursts or beams, no
   // "Try this" card, and no hybrid MediaPipe expression path. Remembered per
   // event for this tab. Every legacy event has no triggers, so it is inert.
-  const [gesturesOn, setGesturesOn] = useState(() => readGesturesOn(safeSessionStorage(), eventId));
+  // The platform-wide Gestures flag (lib/gesturesFlag.ts) outranks it: flag off
+  // = gestures off for everyone, and no hand button or intro step either.
+  const gesturesFlag = useGesturesFlag(source === 'db' ? eventId : null);
+  const [guestGesturesOn, setGesturesOn] = useState(() => readGesturesOn(safeSessionStorage(), eventId));
+  const gesturesOn = gesturesFlag && guestGesturesOn;
   const triggers = effectiveTriggers(allTriggers, gesturesOn);
   const hasTriggers = triggers.length > 0;
   /**
@@ -2303,7 +2308,7 @@ export default function Booth() {
   /** The Look's gestures even while the guest has them off (the card shows what they would do). */
   const coachAll = useMemo(() => (source === 'db' ? gestureCoachFor(allTriggers, { hands: GUEST_HAND_TRACKING }) : null), [source, allTriggers]);
   /** The side-rail gesture button (opens the card with its on/off switch). Platform only. */
-  const gestureButton = showGestureToggle(source === 'db', allTriggers.length > 0, gesturesOn);
+  const gestureButton = showGestureToggle(gesturesFlag, allTriggers.length > 0, gesturesOn);
   const [coachOpen, setCoachOpen] = useState(false);
   const closeCoach = useCallback(() => setCoachOpen(false), []);
 
@@ -3162,7 +3167,7 @@ export default function Booth() {
   // What Beamy's intro shows: only what this booth really has (lib/boothIntro).
   const introCtx: IntroContext = useMemo(() => {
     const { looks, worldFrames } = introLooksFrom(catalog);
-    return {
+    const ctx: IntroContext = {
       eventName: copy.eventName,
       looks,
       worldFrames,
@@ -3172,7 +3177,8 @@ export default function Booth() {
       gestures: introGestures((eventConfig.powerUps ?? []).map((t) => t.id)),
       challenges: wallSettings.showChallenges !== false ? challenges.filter((c) => c.active).length : 0,
     };
-  }, [catalog, copy.eventName, videoAllowed, canFlip, eventConfig.powerUps, wallSettings.showChallenges, challenges]);
+    return gesturesFlag ? ctx : gesturelessIntro(ctx);
+  }, [gesturesFlag, catalog, copy.eventName, videoAllowed, canFlip, eventConfig.powerUps, wallSettings.showChallenges, challenges]);
   // Memoized: a fresh object literal per render made this a new prop identity
   // on every single re-render of the booth, defeating any memo downstream.
   const deckSelection: DeckSelection = useMemo(() => ({

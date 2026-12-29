@@ -4,8 +4,11 @@
  * waits underneath and flies to the photo's place on "Show on map".
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutGrid, MapPin, Play, Share2, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Download, LayoutGrid, MapPin, Play, Share2, X } from 'lucide-react';
 import { transformedUrl } from '../lib/mediaUrl';
+import { canShareFiles, collectFiles, downloadBlob, shareFiles, type CollectedFile } from '../lib/bulkSave';
+import { shareableVideo } from '../lib/mp4Export';
+import { isIos } from '../lib/pwa/install';
 import { LANDMARKS } from './landmarkData';
 import { agoLabel, flagEmoji, type FeedMedia } from './geo';
 import { filterItems, galleryFilters, groupByPlace, indexOfPhoto, stripWindow, type GalleryFilter, type GalleryItem } from './gallery';
@@ -13,6 +16,8 @@ import { sfx } from './globe/sfx';
 
 /** Full pictures are kept for the photo on screen and this many either side. */
 const NEAR = 2;
+
+const KEEP_LABEL = { idle: 'Download', busy: 'Getting it…', ready: 'Tap to save', saved: 'Saved', failed: 'Try again' };
 
 /** A small copy of a photo; the photo itself if the resizer cannot serve one. */
 function Thumb({ media, width }: { media: FeedMedia; width: number }) {
@@ -24,14 +29,24 @@ function Thumb({ media, width }: { media: FeedMedia; width: number }) {
   return <img src={small ?? media.url} alt="" loading="lazy" decoding="async" onError={() => setFull(true)} />;
 }
 
-export default function Gallery({ items: every, startId, startGrid, onClose, onShowOnMap, onShare }: {
+/** Saving the photo on screen. `ready` = an iPhone wants one more tap before it opens its share sheet. */
+type Keep = { id: string; state: 'busy' | 'saved' | 'failed' } | { id: string; state: 'ready'; file: CollectedFile };
+
+export default function Gallery({ items: every, startId, startGrid, covered, filePrefix, onClose, onShowOnMap, onShare, onSave, onKept }: {
   items: readonly GalleryItem[];
   startId: string | null;
   startGrid: boolean;
+  /** Something lies on top (the save sheet): the keyboard is its own. */
+  covered: boolean;
+  /** What a downloaded photo is called. */
+  filePrefix: string;
   /** Called with the photo that was on screen, or null from the grid. */
   onClose: (at: GalleryItem | null) => void;
   onShowOnMap: (at: GalleryItem) => void;
   onShare: (at: GalleryItem) => void;
+  /** Pick many of these to save; `picked` start ticked. */
+  onSave: (of: GalleryItem[], picked: GalleryItem[]) => void;
+  onKept: (at: GalleryItem) => void;
 }) {
   const [grid, setGrid] = useState(startGrid);
   const [filter, setFilter] = useState<GalleryFilter>('all');
@@ -79,7 +94,37 @@ export default function Gallery({ items: every, startId, startGrid, onClose, onS
     el.scrollTo({ left: i * el.clientWidth, behavior: Math.abs(i - indexRef.current) === 1 ? 'smooth' : 'instant' });
   }, [count]);
 
+  /* Download the photo on screen. An iPhone files a download away in Files, so
+     there it goes through the share sheet, whose Save Image puts it in Photos. */
+  const [keep, setKeep] = useState<Keep | null>(null);
+  const kept = keep !== null && keep.id === atId ? keep : null;
+  const hand = async (item: GalleryItem, file: CollectedFile, again: boolean) => {
+    const ios = isIos(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+    const out = ios && canShareFiles() ? await shareFiles([file], {}) : 'unsupported';
+    if (out === 'cancelled') { setKeep(null); return; }
+    // the tap was used up while the file came down: ask for a fresh one, once
+    if (out === 'failed' && !again) { setKeep({ id: item.media.id, state: 'ready', file }); return; }
+    if (out !== 'shared') downloadBlob(new Blob([file.bytes.slice()], { type: file.type }), file.name);
+    setKeep({ id: item.media.id, state: 'saved' });
+    onKept(item);
+  };
+  const download = async (item: GalleryItem) => {
+    if (kept?.state === 'busy') return;
+    sfx.tap();
+    if (kept?.state === 'ready') { await hand(item, kept.file, true); return; }
+    const { id, url, kind, seenAt, place } = item.media;
+    setKeep({ id, state: 'busy' });
+    const got = await collectFiles(
+      [{ id, url, kind, createdAt: Date.parse(seenAt) }],
+      { filePrefix: `${filePrefix} ${place || item.city}`, prepareVideo: shareableVideo },
+    ).catch(() => null);
+    const file = got?.files[0];
+    if (file) await hand(item, file, false);
+    else setKeep({ id, state: 'failed' });
+  };
+
   useEffect(() => {
+    if (covered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -98,7 +143,7 @@ export default function Gallery({ items: every, startId, startGrid, onClose, onS
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [at, go, grid, onClose]);
+  }, [at, covered, go, grid, onClose]);
 
   /* the small pictures follow */
   useEffect(() => {
@@ -118,6 +163,7 @@ export default function Gallery({ items: every, startId, startGrid, onClose, onS
       <div ref={rootRef} className="ww-gal is-grid" role="dialog" aria-modal="true" aria-labelledby="wwGalTitle">
         <div className="ww-gal-head">
           <h2 id="wwGalTitle" className="ww-display">All photos <small>{count}</small></h2>
+          {count > 0 && <button type="button" className="ww-btn ww-btn-sm" onClick={() => onSave([...every], filter === 'all' ? [] : items)}><Download size={16} />Save photos</button>}
           <button ref={closeRef} type="button" className="ww-icon" onClick={() => onClose(null)} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="ww-gal-scroll">
@@ -180,6 +226,10 @@ export default function Gallery({ items: every, startId, startGrid, onClose, onS
           </div>
           <div className="ww-gal-do">
             <button type="button" className="ww-btn ww-btn-sm" onClick={() => { sfx.tap(); onShowOnMap(at); }}><MapPin size={16} />Show on map</button>
+            <button type="button" className="ww-btn ww-btn-sm ww-gal-keep" onClick={() => void download(at)} aria-busy={kept?.state === 'busy'}>
+              {kept?.state === 'saved' ? <Check size={16} /> : <Download size={16} />}
+              <span aria-live="polite">{KEEP_LABEL[kept?.state ?? 'idle']}</span>
+            </button>
             <button type="button" className="ww-icon" onClick={() => onShare(at)} aria-label="Share this photo" title="Share"><Share2 size={18} /></button>
           </div>
         </div>

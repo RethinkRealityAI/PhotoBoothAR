@@ -2,6 +2,7 @@
  * Every photo on the map as one row to swipe through. Pure: the screen is
  * ./Gallery.tsx.
  */
+import type { SaveablePhoto } from '../components/wall/WallSaveSheet';
 import type { FeedMedia, FeedPlace } from './geo';
 
 export interface GalleryItem {
@@ -21,6 +22,13 @@ export type GalleryFilter = string;
 export function galleryItems(places: readonly FeedPlace[]): GalleryItem[] {
   return places.flatMap((p) =>
     p.media.map((media, indexInPlace) => ({ media, placeKey: p.key, indexInPlace, city: p.city, country: p.country, cc: p.countryCode })));
+}
+
+/** The same photos as the live wall's save sheet wants them. */
+export function saveable(items: readonly GalleryItem[]): SaveablePhoto[] {
+  return items.map(({ media: m }) => ({
+    id: m.id, image_url: m.url, media_type: m.kind, guest_name: m.credit === '' ? null : m.credit, created_at: m.seenAt,
+  }));
 }
 
 export function filterItems(items: readonly GalleryItem[], filter: GalleryFilter): GalleryItem[] {

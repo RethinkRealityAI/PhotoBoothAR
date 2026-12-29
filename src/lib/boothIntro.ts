@@ -215,6 +215,11 @@ export function introGestures(triggerIdsOrPresetIds: readonly string[]): { gestu
   return POWER_UP_PRESETS.filter((p) => ids.has(p.id)).map((p) => ({ gesture: p.gesture, effect: p.effect }));
 }
 
+/** The same booth with gestures switched off platform-wide: nothing reacts, so nothing is taught. */
+export function gesturelessIntro(ctx: IntroContext): IntroContext {
+  return { ...ctx, gestures: [], looks: ctx.looks.map((l) => (l.reacts === true ? { ...l, reacts: false } : l)) };
+}
+
 /* ── The steps a guest sees ─────────────────────────────────────────── */
 
 export type IntroArt =

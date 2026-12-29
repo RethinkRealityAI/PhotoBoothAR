@@ -2,14 +2,14 @@
  *  own proportions. A photo opens full screen and swipes to the next. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, ChevronLeft, ChevronRight, Globe2, Share2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Download, Globe2, Share2 } from 'lucide-react';
 import { flagEmoji } from './geo';
 import { galleryItems, type GalleryItem } from './gallery';
 import PhotoRows from './PhotoRows';
 import StopSticker from './StopSticker';
 import { stayLabel, type TripStop } from './tripMap';
 
-export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpen, onGo, onGlobe, onShare, onSnap }: {
+export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpen, onGo, onGlobe, onShare, onSave, onSnap }: {
   stop: TripStop;
   before: TripStop | null;
   after: TripStop | null;
@@ -19,6 +19,8 @@ export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpe
   onGo: (key: string) => void;
   onGlobe: () => void;
   onShare: () => void;
+  /** Save these photos (the sight on show, or the whole place). */
+  onSave: (of: GalleryItem[]) => void;
   onSnap: () => void;
 }) {
   const { place } = stop;
@@ -51,6 +53,7 @@ export default function PlaceWall({ stop, before, after, drawn, boothHref, onOpe
               : 'Still ahead'}</p>
             <div className="ww-page-do">
               <button type="button" className="ww-btn ww-btn-sm" onClick={onGlobe}><Globe2 size={16} />On the globe</button>
+              {stop.done && <button type="button" className="ww-btn ww-btn-sm" onClick={() => onSave(shown)}><Download size={16} />Save photos</button>}
               {stop.done && <button type="button" className="ww-btn ww-btn-sm" onClick={onShare}><Share2 size={16} />Share</button>}
             </div>
           </div>
