@@ -74,3 +74,31 @@ export function stageBleed(box: StageBox, availW: number, availH: number): { x: 
     y: Math.max(0, (box.h - availH) / 2),
   };
 }
+
+/**
+ * Where the booth's side buttons sit, in px from the right edge of the space
+ * around the stage. With enough room beside the picture they stand right next
+ * to it; with less they hug the screen's edge, so they cover as little of the
+ * Frame as possible; on a stage that runs off the screen they sit just inside.
+ */
+export function sideRailRight(box: StageBox, availW: number, button = 44, gap = 8): number {
+  const gutter = (availW - box.w) / 2;
+  if (gutter <= 0.5) return 12;
+  return Math.max(6, gutter - button - gap);
+}
+
+/** Screens shorter than this keep the top buttons floating over the picture. */
+export const SHORT_SCREEN = 620;
+/** The back button and the Challenges pill, from the screen's left edge. */
+const TOP_BUTTONS_W = 220;
+
+/**
+ * Whether the booth's top buttons get a strip of their own above the picture,
+ * so they never cover a Frame's title. Not when they already stand clear of it
+ * on a wide screen, and not on a short phone, where the strip would shrink the
+ * picture too much.
+ */
+export function topStripNeeded(availW: number, availH: number, screenH: number): boolean {
+  if (screenH < SHORT_SCREEN) return false;
+  return (availW - fitStageBox(availW, availH).w) / 2 < TOP_BUTTONS_W;
+}

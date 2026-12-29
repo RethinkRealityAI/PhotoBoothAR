@@ -130,7 +130,7 @@ import { parseFaceTrackingMode } from '../lib/faceEngine/engineSelect';
 import TrackingReadout from './ar/TrackingReadout';
 import LightingTuner from './booth/LightingTuner';
 import { getHandTrackerError, initializeHandLandmarker } from '../lib/handTracking';
-import { fitStageBox, fillStageBox, stageBleed, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
+import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topStripNeeded, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
 import ReportIssueButton from './support/ReportIssueButton';
 import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate, getLatestHeadPose } from '../lib/faceRig';
 import { detectHandsNow, getLatestHandFrame, resetHandRig } from '../lib/handRig';
@@ -289,6 +289,8 @@ const WARM_TIMEOUT_MS = 12_000;
  *  long between models so parsing never stacks up on the main thread. */
 const PRELOAD_START_MS = 2_500;
 const PRELOAD_GAP_MS = 600;
+/** The Look deck's usual height, until it is on screen and measured. */
+const DECK_H_GUESS = 194;
 /** World mode, mid-clip: why a tap that would change page did nothing yet. */
 const WORLD_REC_HINT_LEAVE = 'Stop recording to switch to a selfie Look';
 const WORLD_REC_HINT_ENTER = 'Stop recording to stand a Frame up in the room';
@@ -2391,21 +2393,40 @@ export default function Booth() {
   // present = this never runs and the inline style is unchanged.
   const stageAreaRef = useRef<HTMLDivElement | null>(null);
   const [fallbackStage, setFallbackStage] = useState<StageBox | null>(null);
-  // Platform booths: the stage FILLS the screen (Dapo, Nov 28 2026: "extend
-  // the camera full-screen and the frame, no more black and controls cutting
-  // it off"). On a phone the 9:16 box covers the screen and its left/right
-  // edges run off it (about 9% a side on a 390x844 phone); the deck and top
-  // bar float over it. Too square a screen (a Fold opened, a tablet, a laptop)
-  // would hide too much of the Frame, so it keeps the fitted box. The capture
+  // Platform booths have two views (Dapo, Dec 29 2026: "the frames fully
+  // visible and the controls below, so that the frames don't get cut off").
+  // CONTROLS SHOWING: the whole 9:16 Frame, in the space above the deck.
+  // CONTROLS HIDDEN: the stage FILLS the screen (his Nov 28 choice). On a
+  // phone the 9:16 box covers the screen and its left/right edges run off it
+  // (about 9% a side on a 390x844 phone). Too square a screen (a Fold opened,
+  // a tablet, a laptop) would hide too much of the Frame, so it keeps the
+  // fitted box. The capture
   // never changes: StageCanvas still writes the whole 9:16 frame. `bleed` is
   // how far the box runs past each edge, so the stage's own chips and sheets
   // stay on-screen (--stage-bleed-x / --stage-bleed-y).
-  const [fillStage, setFillStage] = useState<{ w: number; h: number; bx: number; by: number } | null>(null);
+  const [fillStage, setFillStage] = useState<{ w: number; h: number; bx: number; by: number; rail: number } | null>(null);
   // A magazine cover is type to its edges (masthead, side columns, the guest's
   // name), so it never runs off-screen: with one on, the stage is the fitted
   // box (Dapo, Dec 5 2026: the cover was cut off on a tall Samsung).
   // A host's own edge-to-edge Frame can ask for the same (config.fitWhole).
   const frameMustFit = coverTemplateOfId(frameExp?.id) !== null || frameExp?.config?.fitWhole === true;
+  /** The deck's height, kept while the deck itself steps aside (countdown,
+   *  flash), so the picture never changes size as a shot is taken. */
+  const [deckH, setDeckH] = useState(DECK_H_GUESS);
+  const deckObserverRef = useRef<ResizeObserver | null>(null);
+  const deckRef = useCallback((el: HTMLDivElement | null) => {
+    deckObserverRef.current?.disconnect();
+    deckObserverRef.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (el.offsetHeight > 0) setDeckH(el.offsetHeight); });
+    ro.observe(el);
+    deckObserverRef.current = ro;
+  }, []);
+  /** The top buttons stand above the picture instead of on it. */
+  const [topStrip, setTopStrip] = useState(true);
+  /** Full screen: controls hidden, or an AR piece is being placed (which has
+   *  its own buttons and wants the whole view). */
+  const stageFull = uiHidden || placingFrame;
   useEffect(() => {
     if (!platformBooth) return;
     const el = stageAreaRef.current;
@@ -2413,15 +2434,39 @@ export default function Booth() {
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
       if (!r) return;
+      // clientHeight holds the strip's padding too, so this cannot flip-flop.
+      if (!stageFull) setTopStrip(topStripNeeded(el.clientWidth, el.clientHeight, el.clientHeight + deckH));
       // Phones only: from `sm` up the booth keeps its framed, inset stage.
-      const box = fillStageBox(r.width, r.height, r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : 0);
+      const box = fillStageBox(r.width, r.height, stageFull && r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : 0);
       if (box.w <= 0) { setFillStage(null); return; }
       const bleed = stageBleed(box, r.width, r.height);
-      setFillStage((prev) => (prev && prev.w === box.w && prev.h === box.h ? prev : { w: box.w, h: box.h, bx: bleed.x, by: bleed.y }));
+      const rail = sideRailRight(box, r.width);
+      setFillStage((prev) => (prev && prev.w === box.w && prev.h === box.h && prev.rail === rail ? prev : { w: box.w, h: box.h, bx: bleed.x, by: bleed.y, rail }));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [phase, platformBooth, frameMustFit]);
+  }, [phase, platformBooth, frameMustFit, stageFull, deckH]);
+  // The picture glides between its two sizes. The box is resized once and only
+  // a transform moves, so the 3D canvases are not resized on every frame.
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const lastStageRectRef = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const el = stageBoxRef.current;
+    if (!platformBooth || !el || fillStage === null) return;
+    const prev = lastStageRectRef.current;
+    const now = el.getBoundingClientRect();
+    lastStageRectRef.current = now;
+    if (!prev || prev.width < 1 || now.width < 1 || prefersReducedMotion() || typeof el.animate !== 'function') return;
+    const scale = prev.width / now.width;
+    if (Math.abs(scale - 1) < 0.01) return;
+    const dx = prev.left + prev.width / 2 - (now.left + now.width / 2);
+    const dy = prev.top + prev.height / 2 - (now.top + now.height / 2);
+    const glide = el.animate(
+      [{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }],
+      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    return () => glide.cancel();
+  }, [fillStage, platformBooth]);
   /** The stage runs off the screen's edges (so it has no rounded corners or ring). */
   const stageCovers = fillStage !== null && (fillStage.bx > 0.5 || fillStage.by > 0.5);
   useEffect(() => {
@@ -3231,7 +3276,7 @@ export default function Booth() {
         // shutter and Photo / Video pill.
         <div className="relative">
           {recording && (
-            <svg className="pointer-events-none absolute -inset-[7px] z-10 -rotate-90" width="88" height="88" viewBox="0 0 88 88" aria-hidden>
+            <svg className="pointer-events-none absolute -left-[7px] -top-[7px] z-10 h-[calc(100%+14px)] w-[calc(100%+14px)] -rotate-90" viewBox="0 0 88 88" aria-hidden>
               <circle cx="44" cy="44" r="41" fill="none" stroke="rgba(239,68,68,0.25)" strokeWidth="4" />
               <RecordingClock subs={recordingMsSubsRef}>
                 {(ms) => (
@@ -3530,7 +3575,8 @@ export default function Booth() {
               labelled pills above the viewfinder, which on a phone took two
               rows and hid the top of the very frame the guest was choosing.
               It now floats OVER the stage, camera-app style. */}
-          {phase === 'camera' && ready && !placingFrame && (
+          {/* Platform full screen: nothing up here but the running clock of a clip. */}
+          {phase === 'camera' && ready && !placingFrame && (!lookDeckUi || !uiHidden || recording) && (
             <RecordingClock subs={recordingMsSubsRef}>
               {(ms) => (
                 <BoothTopBar
@@ -3605,13 +3651,19 @@ export default function Booth() {
             // hidden box still scrolls sideways (for good) when a button in it
             // takes focus.
             className={platformBooth
-              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden supports-[overflow:clip]:overflow-clip sm:px-2 sm:pb-1'
+              ? 'flex-1 relative min-h-0 flex items-center justify-center overflow-hidden supports-[overflow:clip]:overflow-clip'
               : 'flex-1 relative min-h-0 flex items-center justify-center px-2 pb-1'}
-            style={{ containerType: 'size' }}
+            style={platformBooth ? {
+              containerType: 'size',
+              marginBottom: stageFull ? 0 : deckH,
+              // 0.5rem + a 44px button + 0.25rem (BoothTopBar).
+              paddingTop: !stageFull && topStrip ? 'calc(env(safe-area-inset-top, 0px) + 3.5rem)' : 0,
+            } : { containerType: 'size' }}
           >
             <div
+              ref={stageBoxRef}
               className={platformBooth
-                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-[1.4rem] sm:ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)]'}`
+                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-lg sm:ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)]'}`
                 : 'relative h-full aspect-[9/16] max-w-full rounded-[1.4rem] overflow-hidden ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)] bg-noir-900 touch-pan-y'}
               style={
                 platformBooth && fillStage !== null
@@ -3620,6 +3672,8 @@ export default function Booth() {
                       height: fillStage.h,
                       ['--stage-bleed-x' as string]: `${fillStage.bx}px`,
                       ['--stage-bleed-y' as string]: `${fillStage.by}px`,
+                      // Hints start right under the picture's top edge when no button is on it.
+                      ...(!stageFull && topStrip ? { ['--stage-chips-top' as string]: '0.6rem' } : {}),
                     } as CSSProperties
                   : HAS_CONTAINER_UNITS || fallbackStage === null
                     ? { height: 'min(100cqh, calc(100cqw * 16 / 9))' }
@@ -3828,7 +3882,7 @@ export default function Booth() {
                 // The platform stage now starts at the top of the screen, so
                 // the hints clear the floating top bar (safe area + 44px row).
                 style={platformBooth ? {
-                  top: 'calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem)',
+                  top: 'var(--stage-chips-top, calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem))',
                   left: 'var(--stage-bleed-x, 0px)',
                   right: 'var(--stage-bleed-x, 0px)',
                 } : undefined}
@@ -3838,7 +3892,7 @@ export default function Booth() {
                 {/* A name-wearing prop is on: say whose name it shows, and let
                     the guest set or change it at any time (the one-time prompt
                     is easy to miss, and skipping it used to be final). */}
-                {coverWantsNames && phase === 'camera' && !askCoverNames && (
+                {coverWantsNames && phase === 'camera' && !uiHidden && !askCoverNames && (
                   <button
                     type="button"
                     onClick={() => setAskCoverNames(true)}
@@ -3850,7 +3904,7 @@ export default function Booth() {
                     </span>
                   </button>
                 )}
-                {(propWantsName || frameWantsName) && phase === 'camera' && !askName && (
+                {(propWantsName || frameWantsName) && phase === 'camera' && !uiHidden && !askName && (
                   <button
                     type="button"
                     onClick={() => { setNameDraft(propWantsInitials && !frameWantsName ? crestInitials : guestName); setAskName(true); }}
@@ -3981,10 +4035,35 @@ export default function Booth() {
                   gestures={gestureButton ? { on: gesturesOn, onToggle: toggleGestures } : undefined}
                 />
               )}
+              {/* The zoom in large while two fingers are on the picture. */}
+              {picture.pinching && phase === 'camera' && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" aria-hidden>
+                  <span className="rounded-full bg-black/45 px-5 py-2 font-sans text-[22px] font-semibold tabular-nums text-white">
+                    {zoomLabel(picture.zoom)}
+                  </span>
+                </div>
+              )}
+              {activeScene !== null && phase === 'camera' && ready && !uiHidden && (
+                <ScenePanel
+                  stage={sceneStage}
+                  onFailed={() => { setSceneExp(null); showBoothHint(SCENE_FAILED_HINT); }}
+                />
+              )}
+              {/* Reveal moment — transient DOM sibling only, never sampled by
+                  StageCanvas.drawFrame (which only reads the video/shader/
+                  three-canvas/overlay-image sources), so it cannot affect
+                  capturePhoto's pixels either way. Unmounts completely via
+                  AnimatePresence once `reveal` flips back to false. */}
+              <AnimatePresence>
+                {reveal && <RevealShimmer key="reveal-shimmer" />}
+              </AnimatePresence>
+            </div>
+              {/* The side rail. Beside the stage, not in it: it uses the room
+                  next to the picture, so it covers as little Frame as it can. */}
               {phase === 'camera' && ready && !uiHidden && !placingFrame && (pictureOn || frameHasIntro || (gestureButton && !coachOpen)) && (
-                // Short screens: higher up, or the last button (the hand) sits under the tabs.
                 <div
-                  className="absolute right-[calc(var(--stage-bleed-x,0px)+0.75rem)] top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5 [@media(max-height:760px)]:top-[38%]"
+                  className="absolute top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  style={{ right: fillStage?.rail ?? 12 }}
                   data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}
@@ -4009,36 +4088,13 @@ export default function Booth() {
                   {gestureButton && !coachOpen && <GestureButton on={gesturesOn} glow={gestureGlow} onOpen={openCoach} />}
                 </div>
               )}
-              {/* The zoom in large while two fingers are on the picture. */}
-              {picture.pinching && phase === 'camera' && (
-                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" aria-hidden>
-                  <span className="rounded-full bg-black/45 px-5 py-2 font-sans text-[22px] font-semibold tabular-nums text-white">
-                    {zoomLabel(picture.zoom)}
-                  </span>
-                </div>
-              )}
-              {activeScene !== null && phase === 'camera' && ready && !uiHidden && (
-                <ScenePanel
-                  stage={sceneStage}
-                  onFailed={() => { setSceneExp(null); showBoothHint(SCENE_FAILED_HINT); }}
-                />
-              )}
-              {/* Reveal moment — transient DOM sibling only, never sampled by
-                  StageCanvas.drawFrame (which only reads the video/shader/
-                  three-canvas/overlay-image sources), so it cannot affect
-                  capturePhoto's pixels either way. Unmounts completely via
-                  AnimatePresence once `reveal` flips back to false. */}
-              <AnimatePresence>
-                {reveal && <RevealShimmer key="reveal-shimmer" />}
-              </AnimatePresence>
-            </div>
           </div>
 
           {/* Control deck — the demo's shape: centered category tabs, one orb
               row, then the shutter row with the capture-mode pill and timer
               flanking the shutter. */}
-          {phase === 'camera' && ready && !uiHidden && !placingFrame && lookDeckUi && (
-            <div className="absolute inset-x-0 bottom-0 z-20">
+          {phase === 'camera' && ready && !placingFrame && lookDeckUi && (
+            <div ref={deckRef} className={`absolute inset-x-0 bottom-0 z-20 ${uiHidden ? 'pointer-events-none' : ''}`}>
               <BoothLookDeck
                 strip={lookStrip}
                 guestLooks={guestLooks}
@@ -4055,7 +4111,8 @@ export default function Booth() {
                 holdForVideo={videoAllowed}
                 recording={recording}
                 shutter={shutterNode}
-                onHideControls={() => setUiHidden(true)}
+                controlsHidden={uiHidden}
+                onToggleControls={() => setUiHidden((h) => !h)}
                 onFlip={canFlip ? () => { if (!recording) flipOrLeave(); } : undefined}
                 pendingIds={lookLoadingIds}
                 stripMode={stripMode}
@@ -4064,7 +4121,7 @@ export default function Booth() {
                 colorSlot={colorSlot}
                 guestHex={guestHex}
                 onGuestHex={setGuestHex}
-                hintEnabled={!onboardingVisible && !cameraHintShown && !moreOpen}
+                hintEnabled={!uiHidden && !onboardingVisible && !cameraHintShown && !moreOpen}
               />
             </div>
           )}
@@ -4107,8 +4164,9 @@ export default function Booth() {
             </div>
           )}
 
-          {/* Chrome hidden — just the shutter and a way back. */}
-          {phase === 'camera' && ready && uiHidden && !placingFrame && (
+          {/* Chrome hidden — just the shutter and a way back. Legacy booths only:
+              the platform deck keeps its own shutter and eye button. */}
+          {phase === 'camera' && ready && uiHidden && !placingFrame && !lookDeckUi && (
             <div className="absolute bottom-0 left-0 right-0 z-20 pb-safe-bottom [--safe-bottom:1.75rem] flex flex-col items-center gap-3">
               {shutterNode}
               <button

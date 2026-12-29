@@ -1051,7 +1051,7 @@ export default function WorldStage({
       {/* Hint pill: the booth's own pill style, top of the stage. */}
       <div
         className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
-        style={{ top: 'calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem)' }}
+        style={{ top: 'var(--stage-chips-top, calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem))' }}
         role="status"
         aria-live="polite"
       >

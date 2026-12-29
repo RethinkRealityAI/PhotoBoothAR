@@ -33,7 +33,7 @@
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowLeftRight, Ban, Circle, Dices, EyeOff, Film, LayoutGrid, Sparkles, SwitchCamera } from 'lucide-react';
+import { ArrowLeftRight, Ban, Circle, Dices, Eye, EyeOff, Film, LayoutGrid, Sparkles, SwitchCamera } from 'lucide-react';
 import LookThumb from './LookThumb';
 import { FavouriteHeart, HeartBadge } from './FavouriteHeart';
 import { LookTileLoading } from './LookLoading';
@@ -172,9 +172,9 @@ function Tile({
       aria-label={ariaLabel}
       // snap-CENTER, matching `centre()` below: with snap-start a centred
       // selection was immediately re-snapped to the left edge.
-      className="group flex w-[68px] shrink-0 snap-center select-none flex-col items-center gap-1.5 rounded-xl [-webkit-touch-callout:none]"
+      className="group flex w-[76px] shrink-0 snap-center select-none flex-col items-center gap-1 rounded-xl [-webkit-touch-callout:none]"
     >
-      <span className="relative h-[60px] w-[60px]">
+      <span className="relative h-[50px] w-[50px]">
         <motion.span
           animate={{ scale: active ? 1.1 : 1 }}
           transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 20 }}
@@ -193,15 +193,16 @@ function Tile({
           }}
         >
           {children}
-          {pending !== null && <LookTileLoading exp={pending} size={56} />}
+          {pending !== null && <LookTileLoading exp={pending} size={46} />}
         </motion.span>
         {badge}
       </span>
       {/* Label on its own scrim, so it stays legible over any camera image.
-          Up to two lines: sibling names are shortened by lib/lookLabels, and
-          the second line is what keeps a longer name distinguishable. */}
+          One line, so the row (and the picture above it) is the same height on
+          every tab: sibling names are shortened by lib/lookLabels, and the
+          name pill says the whole name when a Look goes on. */}
       <span
-        className="block max-w-full rounded-[10px] px-1.5 py-[3px] text-center font-sans text-[12px] leading-[1.15] transition-colors [overflow-wrap:anywhere]"
+        className="block max-w-full rounded-[10px] px-1 py-[2px] text-center font-sans text-[12px] leading-[1.2] transition-colors"
         style={{
           color: active ? 'var(--color-brand-fg)' : 'rgba(232,235,250,0.9)',
           fontWeight: active ? 600 : 500,
@@ -209,9 +210,7 @@ function Tile({
           textShadow: '0 1px 2px rgba(0,0,0,0.65)',
         }}
       >
-        {/* The clamp lives on an inner span: on the padded scrim itself a
-            third line peeked through the bottom padding. */}
-        <span className="line-clamp-2">{label}</span>
+        <span className="block truncate">{label}</span>
       </span>
     </button>
   );
@@ -226,7 +225,7 @@ function tabPad(count: number): string {
 }
 
 function Divider() {
-  return <span aria-hidden className="mt-[18px] h-6 w-px shrink-0 self-start rounded-full bg-white/25" />;
+  return <span aria-hidden className="mt-[13px] h-6 w-px shrink-0 self-start rounded-full bg-white/25" />;
 }
 
 /* ── Deck ─────────────────────────────────────────────────────────────── */
@@ -246,9 +245,11 @@ export interface BoothLookDeckProps extends LookHandlers {
   holdForVideo: boolean;
   recording: boolean;
   shutter: ReactNode;
-  /** Hides the deck and top bar to show the whole frame (bottom-left, beside
-   *  the strip button, so it is one tap rather than inside the menu). */
-  onHideControls: () => void;
+  /** Full screen: only the shutter and one small eye button, which stands
+   *  exactly where the hide button was, so the same tap brings the rest back
+   *  (Dapo, Dec 29 2026). Everything else keeps its place, unseen. */
+  controlsHidden: boolean;
+  onToggleControls: () => void;
   /** Front/back camera, in the same bottom-left pill as hide controls (Dapo,
    *  Dec 2 2026). Absent = the device has one camera: no button. */
   onFlip?: () => void;
@@ -267,7 +268,7 @@ export interface BoothLookDeckProps extends LookHandlers {
 export default function BoothLookDeck({
   strip, guestLooks, selection, sparkles, onToggleSparkles,
   onSelectEffect, onSelectFrame, onSelectAttachment, onSelectPaint, onSelectScene, onOpenAll, sheetOpen,
-  holdForVideo, recording, shutter, onHideControls, onFlip, pendingIds,
+  holdForVideo, recording, shutter, controlsHidden, onToggleControls, onFlip, pendingIds,
   stripMode = false, stripShots, onOpenStripPicker,
   colorSlot = null, guestHex = null, onGuestHex, hintEnabled,
 }: BoothLookDeckProps) {
@@ -477,21 +478,21 @@ export default function BoothLookDeck({
     for (const a of s.actions) runLookAction(a, handlers);
   };
 
+  /** The controls that step aside in full screen. */
+  const rest = `transition-opacity duration-200 motion-reduce:transition-none ${controlsHidden ? 'invisible opacity-0' : ''}`;
+
   return (
     <div
-      className="pb-safe-bottom [--safe-bottom:0.9rem] flex flex-col items-center gap-2.5 pt-12"
-      style={{
-        // A fade, not a panel: the frame stays visible right down to the
-        // shutter, which is what makes it feel like a camera. Light enough
-        // that the full-screen stage reads through it (the controls are glass
-        // and carry their own contrast); it was 0.9 black and read as a bar
-        // cutting the Frame off.
-        background: 'linear-gradient(to top, rgba(5,6,11,0.55) 0%, rgba(5,6,11,0.28) 45%, transparent)',
-      }}
+      // Below the picture, never over it (Dapo, Dec 29 2026: "the frames fully
+      // visible and the controls below"), so every pixel of height here makes
+      // the Frame smaller: keep the rows tight, and keep their height the same
+      // on every tab or the picture changes size as the guest browses.
+      className={`booth-dock pb-safe-bottom [--safe-bottom:0.5rem] flex flex-col items-center gap-1 pt-0.5 ${controlsHidden ? 'pointer-events-none' : ''}`}
+      data-controls-hidden={controlsHidden || undefined}
     >
       {/* Guest colour row — only when the applied 3D piece invites it. */}
       {colorSlot != null && onGuestHex && (
-        <div className="flex w-full max-w-md items-center gap-2 px-4">
+        <div className={`flex w-full max-w-md items-center gap-2 px-4 ${rest}`}>
           <span className="shrink-0 font-sans text-[12px] text-brand-muted/80">{colorSlot.label}</span>
           <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
             {colorSlot.swatches.map((hex) => {
@@ -524,7 +525,7 @@ export default function BoothLookDeck({
       )}
 
       {/* The strip, with its name pill / first-run hint floating above it. */}
-      <div className="relative w-full max-w-md">
+      <div className={`relative w-full max-w-md ${rest}`}>
         <div aria-live="polite" className="pointer-events-none absolute inset-x-0 -top-9 flex justify-center">
           <AnimatePresence mode="wait">
             {named !== null ? (
@@ -599,7 +600,7 @@ export default function BoothLookDeck({
                     setHint(false);
                     setPickedTab(t.id);
                   }}
-                  className={`relative flex min-h-11 items-center font-sans text-[14px] leading-none ${tabs.length > 4 ? 'px-px' : 'px-1'}`}
+                  className={`relative flex min-h-9 items-center font-sans text-[14px] leading-none ${tabs.length > 4 ? 'px-px' : 'px-1'}`}
                 >
                   <span
                     className={`relative flex h-8 items-center rounded-full transition-colors ${tabPad(tabs.length)}`}
@@ -655,7 +656,7 @@ export default function BoothLookDeck({
             }
           }}
           onPointerCancel={() => { swipeRef.current = null; }}
-          className="flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 pb-0.5 pt-2 hide-scrollbar"
+          className="flex snap-x snap-mandatory scroll-px-4 gap-1 overflow-x-auto overscroll-x-contain px-4 pb-0.5 pt-1.5 hide-scrollbar"
           style={{
             // Sideways is the strip's own scroll; vertical moves stay with us
             // (the swipe-up above) instead of being claimed by the browser.
@@ -762,12 +763,14 @@ export default function BoothLookDeck({
 
       {/* Shutter row: strip + hide controls + camera switch · SHUTTER (tap = photo, hold =
           video) · More looks. The Photo / Video switch is gone. */}
-      <div className="relative flex min-h-[76px] w-full max-w-md items-center justify-center px-3">
+      <div className="pointer-events-none relative flex min-h-[68px] w-full max-w-md items-center justify-center px-3 [&>*]:pointer-events-auto">
         {/* Wrapped like More looks: the glass classes set `position:
             relative`, which would put the pill back in flow. */}
         {!recording && (
           <div className="absolute left-3">
-            <div className="liquid-glass-raised flex items-center gap-0.5 rounded-full p-0.5">
+            {/* In full screen the eye keeps its exact spot: the pill's glass
+                and its other buttons only turn invisible around it. */}
+            <div className={`liquid-glass-raised flex items-center gap-0.5 rounded-full p-0.5 ${controlsHidden ? 'invisible' : ''}`}>
               {onOpenStripPicker && (
                 <button
                   type="button"
@@ -791,12 +794,13 @@ export default function BoothLookDeck({
               )}
               <button
                 type="button"
-                onClick={() => { haptic('toggle'); onHideControls(); }}
-                aria-label="Hide controls — see the full frame"
-                title="Hide controls"
-                className="pressable flex h-10 w-10 items-center justify-center rounded-full text-brand-fg/85"
+                onClick={() => { haptic('toggle'); onToggleControls(); }}
+                aria-label={controlsHidden ? 'Show controls' : 'Hide controls and go full screen'}
+                aria-pressed={controlsHidden}
+                title={controlsHidden ? 'Show controls' : 'Full screen'}
+                className={`pressable flex h-10 w-10 items-center justify-center rounded-full ${controlsHidden ? 'visible liquid-glass-raised text-brand-fg' : 'text-brand-fg/85'}`}
               >
-                <EyeOff className="h-[18px] w-[18px]" />
+                {controlsHidden ? <Eye className="h-[18px] w-[18px]" /> : <EyeOff className="h-[18px] w-[18px]" />}
               </button>
               {onFlip && (
                 <button
@@ -818,7 +822,7 @@ export default function BoothLookDeck({
         {/* Wrapped: the glass classes set `position: relative` for their rim,
             which would put the pill back in flow and shove the shutter left. */}
         {!recording && (
-          <div className="absolute right-3">
+          <div className={`absolute right-3 ${controlsHidden ? 'invisible' : ''}`}>
           <button
             type="button"
             onClick={() => { haptic('tap'); setHint(false); onOpenAll(); }}

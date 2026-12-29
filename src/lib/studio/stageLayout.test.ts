@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitStageBox, fillStageBox, stageBleed, STAGE_ASPECT } from './stageLayout';
+import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topStripNeeded, STAGE_ASPECT } from './stageLayout';
 
 describe('fitStageBox', () => {
   it('keeps 9:16 when the width binds — the case the CSS got wrong', () => {
@@ -88,5 +88,26 @@ describe('fillStageBox (booth phones: fill the screen)', () => {
   it('bad input is a zero box, never NaN', () => {
     expect(fillStageBox(0, 800)).toEqual({ w: 0, h: 0 });
     expect(fillStageBox(Number.NaN, 800)).toEqual({ w: 0, h: 0 });
+  });
+});
+
+describe('booth with the controls below the picture', () => {
+  it('keeps the side buttons off the Frame when there is room beside it', () => {
+    const box = fitStageBox(390, 490);
+    const right = sideRailRight(box, 390);
+    expect(right + 44).toBeLessThanOrEqual((390 - box.w) / 2);
+    // A laptop: right next to the picture, not at the far edge of the screen.
+    const wide = fitStageBox(1440, 700);
+    expect(sideRailRight(wide, 1440)).toBeCloseTo((1440 - wide.w) / 2 - 52);
+  });
+  it('hugs the edge when there is little room, and sits inside a full-screen stage', () => {
+    expect(sideRailRight({ w: 370, h: 658 }, 390)).toBe(6);
+    expect(sideRailRight(fillStageBox(390, 844), 390)).toBe(12);
+  });
+  it('gives the top buttons a strip on phones, not on laptops or very short screens', () => {
+    expect(topStripNeeded(390, 546, 740)).toBe(true);
+    expect(topStripNeeded(690, 635, 829)).toBe(true);
+    expect(topStripNeeded(1440, 706, 900)).toBe(false);
+    expect(topStripNeeded(375, 359, 553)).toBe(false);
   });
 });

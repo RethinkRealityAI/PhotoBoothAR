@@ -207,8 +207,8 @@ export default function BoothTopBar({
   ];
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-3 pt-safe-top [--safe-top:0.75rem]">
-      <div className="pointer-events-auto flex items-center gap-2">
+    <div className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-3 pt-safe-top ${compact ? 'gap-1.5 [--safe-top:0.5rem]' : 'gap-2 [--safe-top:0.75rem]'}`}>
+      <div className={`pointer-events-auto flex items-center gap-2 ${compact ? 'max-[379px]:gap-1' : ''}`}>
         {compact && !recording && (
           <Link
             to={compact.backTo}
@@ -223,7 +223,7 @@ export default function BoothTopBar({
         {leading}
       </div>
 
-      <div ref={wrapRef} className="pointer-events-auto relative flex items-center gap-2">
+      <div ref={wrapRef} className={`pointer-events-auto relative flex items-center gap-2 ${compact ? 'max-[379px]:gap-1' : ''}`}>
         {recording ? (
           // Recording collapses the chrome to one unmistakable indicator —
           // nothing else matters while the camera is rolling.
