@@ -853,6 +853,21 @@ async function decodeSubmitPostError(e: unknown): Promise<string> {
   return 'network';
 }
 
+/** For a shot that may take several attempts (components/booth/queueShot). */
+export interface SubmitPostOptions {
+  /** Shared by all attempts at one shot, so two uploads never make two posts (pinQueue.createOnePost). */
+  createOnce?: (run: () => Promise<SubmitPostResult>) => Promise<SubmitPostResult>;
+  /** An earlier attempt got the file up here: only the post may be missing. */
+  uploadedPath?: string | null;
+  /** The file is up; awaited before the post is created. */
+  onUploaded?: (path: string) => Promise<void>;
+  /** The post is no use without its token (it is still to be pinned). */
+  needsToken?: boolean;
+}
+
+/** The post was already there, but its one-time token went with a lost answer. */
+class TokenLostError extends Error {}
+
 /**
  * Upload a captured photo/video and create the wall post via the `submit-post`
  * edge function (init → signed upload → finalize). Returns the created Post
@@ -863,9 +878,9 @@ async function decodeSubmitPostError(e: unknown): Promise<string> {
 export async function submitPostDetailed(
   eventId: string,
   input: SubmitPostInput,
-  /** Shared by all attempts at one shot, so two uploads never make two posts (pinQueue.createOnePost). */
-  createOnce: (run: () => Promise<SubmitPostResult>) => Promise<SubmitPostResult> = (run) => run(),
+  opts: SubmitPostOptions = {},
 ): Promise<SubmitPostResult> {
+  const createOnce = opts.createOnce ?? ((run) => run());
   const isVideo = input.mediaType === 'video';
   const mediaType: MediaType = input.mediaType ?? 'image';
   const ext = extFor(input.blob, isVideo ? 'webm' : 'jpg');
@@ -892,6 +907,63 @@ export async function submitPostDetailed(
     } catch (e) {
       console.error('[db] submitPost (private demo)', e);
       return { post: null, error: 'network' };
+    }
+  }
+
+  const finalize = async (path: string): Promise<SubmitPostResult> => {
+    const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
+      body: {
+        action: 'finalize',
+        eventSlug: eventId,
+        sessionId,
+        path,
+        message: input.message?.trim() || null,
+        guestName: input.guestName?.trim() || null,
+        experienceId:
+          input.experienceId && !input.experienceId.startsWith('builtin:') ? input.experienceId : null,
+        challengeId: input.challengeId ?? null,
+        width: input.width ?? null,
+        height: input.height ?? null,
+        mediaType,
+        durationMs: input.durationMs ?? null,
+        // Only sent when there is something to send, so a request from a
+        // guest who tagged nobody is byte-identical to before.
+        ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
+        ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+        ...(input.place ? { place: input.place } : {}),
+      },
+    });
+    if (finErr) throw finErr;
+    const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
+    const post = (finBody?.post ?? fin) as Post | null;
+    if (!post?.id) throw new Error('submit-post finalize returned no post');
+    // The delete token rides the finalize RESPONSE and nothing else — never a
+    // posts payload, so it cannot reach the wall or a realtime frame. (Named
+    // `minted`, not `token`: `token` is already the signed-UPLOAD token above,
+    // and two different secrets under one name in one scope is how they get
+    // swapped.)
+    const minted = finBody?.deleteToken;
+    return {
+      post,
+      ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
+      ...(finBody?.check === 'running' ? { checking: true } : {}),
+    };
+  };
+
+  if (opts.uploadedPath) {
+    // The file is up. The server answers a repeated finalize with the same post.
+    const at = opts.uploadedPath;
+    try {
+      return await createOnce(async () => {
+        const res = await finalize(at);
+        if (opts.needsToken && !res.deleteToken) throw new TokenLostError();
+        return res;
+      });
+    } catch (e) {
+      const code = e instanceof TokenLostError ? 'token_lost' : await decodeSubmitPostError(e);
+      // Without its token the post can never be pinned, and without its file it
+      // cannot be made: only then does the whole shot go up again.
+      if (code !== 'token_lost' && code !== 'object_not_found') return { post: null, error: code };
     }
   }
 
@@ -922,45 +994,8 @@ export async function submitPostDetailed(
       if (upErr) throw upErr;
     }
 
-    return await createOnce(async () => {
-      const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
-        body: {
-          action: 'finalize',
-          eventSlug: eventId,
-          sessionId,
-          path,
-          message: input.message?.trim() || null,
-          guestName: input.guestName?.trim() || null,
-          experienceId:
-            input.experienceId && !input.experienceId.startsWith('builtin:') ? input.experienceId : null,
-          challengeId: input.challengeId ?? null,
-          width: input.width ?? null,
-          height: input.height ?? null,
-          mediaType,
-          durationMs: input.durationMs ?? null,
-          // Only sent when there is something to send, so a request from a
-          // guest who tagged nobody is byte-identical to before.
-          ...(input.people && input.people.length > 0 ? { people: input.people } : {}),
-          ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
-          ...(input.place ? { place: input.place } : {}),
-        },
-      });
-      if (finErr) throw finErr;
-      const finBody = (fin ?? null) as { post?: Post; deleteToken?: string; check?: string } | null;
-      const post = (finBody?.post ?? fin) as Post | null;
-      if (!post?.id) throw new Error('submit-post finalize returned no post');
-      // The delete token rides the finalize RESPONSE and nothing else — never a
-      // posts payload, so it cannot reach the wall or a realtime frame. (Named
-      // `minted`, not `token`: `token` is already the signed-UPLOAD token above,
-      // and two different secrets under one name in one scope is how they get
-      // swapped.)
-      const minted = finBody?.deleteToken;
-      return {
-        post,
-        ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
-        ...(finBody?.check === 'running' ? { checking: true } : {}),
-      };
-    });
+    await opts.onUploaded?.(path);
+    return await createOnce(() => finalize(path));
   } catch (e) {
     if (LEGACY_EVENT_IDS.has(eventId)) {
       console.warn('[db] submitPost edge function failed — falling back to direct upload', e);
