@@ -17,11 +17,11 @@
  * The 3D scene is ./globe (vanilla three.js, ported from MEDIALIFE's "Where is
  * Bobo?"); this file is the UI around it. Pure logic: ./geo. Data: ./mapData.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, Globe2, Images, LayoutGrid, Map as MapIcon, MapPin, Maximize2, Search, Share2, Square, Volume2, VolumeX, X,
+  ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, Globe2, ImagePlus, Images, LayoutGrid, Map as MapIcon, MapPin, Maximize2, Search, Share2, Square, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { linkedMapHref, mapHref } from '../lib/guestFlow';
@@ -29,6 +29,8 @@ import { transformedUrl } from '../lib/mediaUrl';
 import { themeMagic } from '../components/magic/Magic';
 import { fetchPhotoAi, usePhotoAi } from '../lib/photoAi/client';
 import { localDay } from '../lib/photoAi/tripDays';
+import { pinQueue, settled } from '../lib/pinQueue';
+import PinTray from '../components/booth/PinTray';
 import { LANDMARKS } from './landmarkData';
 import {
   agoLabel, buildFeed, flagEmoji, passportStamps, photoSpot, placeKey, stampDate,
@@ -43,6 +45,8 @@ import PlacePicker from './PlacePicker';
 import Gallery from './Gallery';
 import { galleryItems, saveable, type GalleryItem } from './gallery';
 import MapPhoto from './MapPhoto';
+import { skippedLine, sortPicks, type UploadRules } from './upload';
+import { fetchUploadRules, queueUpload, readPick, type Pick } from './uploadClient';
 import MapSearch from './MapSearch';
 import TripStory from './TripStory';
 import { storyDay, storyDays, storyPath, storyProblem, storyShots } from './storyView';
@@ -186,7 +190,10 @@ export default function Wanderwall() {
   const unpainted = useMemo(() => stops.filter((s) => stickerFor(s.place, painted) === null).map((s) => s.key).join('|'), [stops, painted]);
   const ready = loaded && (view !== 'globe' || globeReady);
   const pinnedIds = useMemo(() => new Set(rows.pins.map((p) => p.post_id)), [rows]);
-  const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id)), [shots, pinnedIds]);
+  const jobs = useSyncExternalStore(pinQueue.subscribe, pinQueue.jobs, pinQueue.jobs);
+  /** On their way to the map by themselves: nothing to ask the guest about. */
+  const pinning = useMemo(() => new Set(jobs.map((j) => j.postId)), [jobs]);
+  const unpinned = useMemo(() => shots.filter((s) => !pinnedIds.has(s.id) && !pinning.has(s.id)), [shots, pinnedIds, pinning]);
 
   const say = useCallback((text: string, ms = 3200) => {
     setToast(text);
@@ -197,7 +204,7 @@ export default function Wanderwall() {
    *  the history, so the phone's back button undoes it. */
   const show = useCallback((v: View, key: string | null = null, opts: { replace?: boolean; state?: unknown } = {}) => {
     const next = new URLSearchParams(window.location.search);
-    for (const k of ['view', 'place', 'g', 's', 'at', 'photo']) next.delete(k);
+    for (const k of ['view', 'place', 'g', 's', 'u', 'at', 'photo']) next.delete(k);
     if (v !== 'globe') next.set('view', v);
     if (key !== null) next.set('place', key);
     setSearch(next, { replace: opts.replace ?? false, state: opts.state ?? { ww: true } });
@@ -608,6 +615,99 @@ export default function Wanderwall() {
     else if (at && selected && !only && at.placeKey !== selected) select(at.placeKey, at.indexInPlace);
   };
 
+  /* ── photos and clips from the phone ──────────────────────────────────── */
+  /** Posted to the event the camera button leads to, if its host takes uploads. */
+  const target = event ? source ?? event.booth ?? slug : null;
+  const targetAi = usePhotoAi(target ?? '');
+  const [uploads, setUploads] = useState<UploadRules | null>(null);
+  useEffect(() => {
+    if (target === null) return;
+    let off = false;
+    setUploads(null);
+    void fetchUploadRules(target).then((rules) => { if (!off) setUploads(rules); });
+    return () => { off = true; };
+  }, [target]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  /** What is being placed: the photos read so far, how many are still coming, and where they were taken if we know. */
+  const [upload, setUpload] = useState<{ picks: Pick[]; coming: number; place: PickedPlace | null; note: string | null } | null>(null);
+  const uploadRef = useRef(upload);
+  uploadRef.current = upload;
+  /** Goes up when a batch is let go, so photos still being read are dropped. */
+  const uploadRun = useRef(0);
+  const uploadPlace = useRef<PickedPlace | null>(null);
+  const askForFiles = (from: string, at: PickedPlace | null = null) => {
+    sfx.tap();
+    uploadPlace.current = at;
+    fileInput.current?.click();
+    track('wanderwall_upload_opened', { from });
+  };
+  const uploadStep = search.has('u');
+  const letGo = useCallback(() => {
+    uploadRun.current += 1;
+    uploadRef.current?.picks.forEach((p) => URL.revokeObjectURL(p.thumbUrl));
+    uploadRef.current = null;
+    setUpload(null);
+  }, []);
+  useEffect(() => letGo, [letGo]);
+  const filesPicked = async (files: File[]) => {
+    if (uploads === null || files.length === 0) return;
+    const { ok, skipped } = sortPicks(files, uploads);
+    letGo();
+    if (ok.length === 0) { say(skippedLine(skipped, uploads.maxMb) ?? '', 4200); return; }
+    const run = uploadRun.current;
+    setTour(null);
+    setUpload({ picks: [], coming: ok.length, place: uploadPlace.current, note: null });
+    const at = new URLSearchParams(window.location.search);
+    at.set('u', '1');
+    setSearch(at, { state: { ww: true } });
+    // one at a time: thirty full photos opened together would empty a phone's memory
+    let read = 0;
+    for (const file of ok) {
+      const pick = await readPick(file);
+      if (uploadRun.current !== run) { if (pick) URL.revokeObjectURL(pick.thumbUrl); return; }
+      if (pick) read += 1;
+      else skipped.other += 1;
+      setUpload((u) => u && { ...u, coming: u.coming - 1, picks: pick ? [...u.picks, pick] : u.picks });
+    }
+    const line = skippedLine(skipped, uploads.maxMb);
+    if (read > 0) setUpload((u) => u && { ...u, note: line });
+    else { if (line !== null) say(line, 5200); closeUpload(); }
+  };
+  const closeUpload = () => {
+    letGo();
+    if (new URLSearchParams(window.location.search).has('u')) navigate(-1);
+  };
+  useEffect(() => {
+    if (!uploadStep) { if (uploadRef.current) letGo(); return; }
+    if (uploadRef.current) return;
+    // a reload, or forward again: the files are not known any more
+    const at = new URLSearchParams(window.location.search);
+    at.delete('u');
+    setSearch(at, { replace: true, state: location.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadStep]);
+  const pinUploads = (where: PickedPlace, ids: string[]) => {
+    if (upload === null || uploads === null) return;
+    const go = upload.picks.filter((p) => ids.includes(p.id));
+    const rest = upload.picks.filter((p) => !ids.includes(p.id));
+    // so this map knows them as the visitor's own
+    if (uploads.target !== slug) rememberSource(slug, uploads.target);
+    go.forEach((p) => queueUpload(p, where, uploads.target, targetAi));
+    sfx.select();
+    track('wanderwall_uploaded', { photos: go.length, clips: go.filter((p) => p.isVideo).length, place: placeKey(where.cc, where.city, where.place) });
+    // the queue owns the pictures it was given: letGo must not free them
+    uploadRef.current = { ...upload, picks: rest, place: null, note: null };
+    setUpload(uploadRef.current);
+    if (rest.length === 0) closeUpload();
+  };
+  const landed = jobs.filter(settled).map((j) => j.postId).join('|');
+  useEffect(() => { if (landed !== '' && event) void refresh(); }, [landed, event, refresh]);
+  const showUploaded = (postId: string | null, key: string) => {
+    pinQueue.clearDone();
+    const at = photoSpot(feedRef.current, postId, key);
+    if (at !== null) flyThere(at.key, at.index);
+  };
+
   /* the trip postcard: drawn on this device, shared or saved by the guest */
   const postcardRun = useRef(0);
   const makePostcard = () => {
@@ -658,6 +758,7 @@ export default function Wanderwall() {
       if (e.key !== 'Escape' || saving) return; // the save sheet closes itself
       if (postcard) closePostcard();
       else if (picker) setPicker(null);
+      else if (upload) closeUpload();
       else if (finding || story !== null || gallery) return; // these close themselves
       else if (wallKey !== null) back();
       else if (selected && view === 'globe') { setTour(null); select(null); }
@@ -703,7 +804,7 @@ export default function Wanderwall() {
   return (
     <div
       ref={rootRef}
-      className={`ww${ready ? ' is-ready' : ''} view-${view}${place && view === 'globe' ? ' has-card' : ''}${picker || postcard || finding || story !== null ? ' has-sheet' : ''}`}
+      className={`ww${ready ? ' is-ready' : ''} view-${view}${place && view === 'globe' ? ' has-card' : ''}${picker || upload || postcard || finding || story !== null ? ' has-sheet' : ''}`}
       data-brand="2"
     >
       <div className="ww-sky" aria-hidden />
@@ -785,6 +886,7 @@ export default function Wanderwall() {
           onShare={() => void shareLink(`/wanderwall/${slug}?view=places&place=${encodeURIComponent(wall.key)}`, `${wall.place.city} on Wanderwall`)}
           onSave={(of) => openSave(of, of, 'place', `${mapName} ${wall.place.city}`)}
           onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'wall' }); }}
+          onUpload={uploads === null ? null : () => askForFiles('wall', { lat: wall.place.lat, lng: wall.place.lng, place: '', city: wall.place.city, country: wall.place.country, cc: wall.place.countryCode })}
         />
       ) : (
         <PlacesView
@@ -826,7 +928,7 @@ export default function Wanderwall() {
       ))}
 
       <div className="ww-dock">
-        <div className={`ww-bar${empty ? ' is-empty' : ''}`}>
+        <div className={`ww-bar${empty ? ' is-empty' : ''}${uploads ? ' has-upload' : ''}`}>
           <nav className="ww-tabs ww-glass" aria-label="Ways to look at the map">
             {VIEWS.map(({ id, label, Icon }) => (
               <button
@@ -837,9 +939,16 @@ export default function Wanderwall() {
               </button>
             ))}
           </nav>
-          <Link className="ww-btn ww-btn-primary ww-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { view }); }}>
-            <Camera size={20} aria-hidden /><span>{empty ? 'Take the first photo' : 'Snap a photo'}</span>
-          </Link>
+          <div className="ww-add-photos">
+            {uploads && (
+              <button type="button" className="ww-btn ww-upload" onClick={() => askForFiles(view)} title="Upload photos">
+                <ImagePlus size={20} aria-hidden /><span>Upload</span>
+              </button>
+            )}
+            <Link className="ww-btn ww-btn-primary ww-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { view }); }}>
+              <Camera size={20} aria-hidden /><span>{empty ? 'Take the first photo' : 'Snap a photo'}</span>
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -892,6 +1001,20 @@ export default function Wanderwall() {
 
       {picker && shots.length > 0 && (
         <PlacePicker eventSlug={slug} shots={shots} initialShotId={picker.shotId} hint={picker.hint ?? null} confirmLabel="Pin it" busyLabel="Pinning…" onClose={() => setPicker(null)} onConfirm={pinShot} />
+      )}
+
+      {uploads && (
+        <input
+          ref={fileInput} type="file" multiple hidden accept={uploads.video ? 'image/*,video/*' : 'image/*'} aria-label="Photos to upload"
+          onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void filesPicked(files); }}
+        />
+      )}
+      {upload && upload.picks.length > 0 && (
+        <PlacePicker
+          eventSlug={slug} shots={upload.picks.map((p) => ({ id: p.id, imageUrl: p.thumbUrl, isVideo: p.isVideo }))}
+          initialShotId={null} hint={null} initialPlace={upload.place} confirmLabel="Pin it" busyLabel="Pinning…"
+          onClose={closeUpload} onConfirm={async () => null} many={{ coming: upload.coming, note: upload.note, onPin: pinUploads }}
+        />
       )}
 
       {postcard && (
@@ -974,6 +1097,17 @@ export default function Wanderwall() {
               picture={(p) => <SaveTile url={p.image_url} />}
             />
           </Suspense>
+        </div>,
+        document.body,
+      )}
+
+      {createPortal(
+        <div data-platform data-surface="night" className="ww-tray pointer-events-none fixed inset-x-0 z-[60] flex justify-center" style={{ top: 'calc(74px + env(safe-area-inset-top, 0px))' }}>
+          <PinTray
+            eventId={target ?? slug} mapWall={slug} wallHref={boothHref} busyLine="You can keep looking around"
+            visible={gallery === null && saving === null && picker === null && upload === null && story === null && !finding && postcard === null}
+            onOpen={(job) => showUploaded(job.postId, job.placeKey)}
+          />
         </div>,
         document.body,
       )}
