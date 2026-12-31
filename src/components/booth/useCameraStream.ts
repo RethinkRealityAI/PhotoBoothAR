@@ -76,6 +76,8 @@ interface UseCameraStream {
   switchFailed: { facing: Facing; id: number; wide: boolean } | null;
   /** The ultra-wide back lens, where the browser lists it as a camera of its own (opts.wideLens). */
   wide: WideLens;
+  /** keepMic: a microphone the caller opened (the record tap) becomes the visit's one, so a camera switch does not stop it. */
+  adoptMic: (track: MediaStreamTrack) => void;
 }
 
 export interface WideLens {
@@ -694,5 +696,9 @@ export function useCameraStream(
     available: wideId !== null && facingMode === 'environment', on: lensId !== null, set: setWideOn, backLenses,
   }), [wideId, facingMode, lensId, backLenses]);
 
-  return { videoRef, stream, micTrack, ready, error, needsTap, retry, facingMode, flipCamera, canFlip, switchFailed, wide };
+  const adoptMic = useCallback((track: MediaStreamTrack) => {
+    if (keepMicRef.current) micKeeperRef.current?.adopt(track);
+  }, []);
+
+  return { videoRef, stream, micTrack, ready, error, needsTap, retry, facingMode, flipCamera, canFlip, switchFailed, wide, adoptMic };
 }

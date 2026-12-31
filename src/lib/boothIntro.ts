@@ -289,7 +289,7 @@ const TAB_WORD: Record<LookTab, string> = { frames: 'Frames', props: 'Props', pa
 
 /** How the one capture button works: tap = photo, hold = video (no switch). */
 function captureWords(ctx: IntroContext): string {
-  const snap = ctx.video ? 'tap the big button to snap, or hold it to record a video' : 'tap the big button to snap';
+  const snap = ctx.video ? 'tap the big button to snap, or hold it to record a video. Double tap it to record hands-free' : 'tap the big button to snap';
   return `${snap}.${ctx.strip ? ' The film button makes a photo strip.' : ''}`;
 }
 
