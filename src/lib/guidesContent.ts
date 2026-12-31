@@ -712,7 +712,7 @@ const MAKE_A_FRAME: GuideDoc = {
         {
           title: 'Pick a ready-made one',
           body: 'Open your event and go to the Looks tab. At the top, Pick your looks shows the frames that come with every event: tap one to switch it on or off for guests, press Open with this on the one the booth should start with, and Save. Above them, Ready-made looks adds complete designs from Beamwall, best fit for your event first — tap one to add it to your booth straight away, tap again to take it off. Nothing to design, nothing to upload. This is the two-minute route.',
-          tip: 'Even if you plan to make your own, add one first so your booth is never empty while you experiment. Some frames print a line of your own, like your company name on a holiday-party frame: once one is on, a Your words on frames box appears in the Frames tab. Type your line there and it saves itself; leave it empty and the frame prints your event’s name.',
+          tip: 'Even if you plan to make your own, add one first so your booth is never empty while you experiment. Some frames print a line of your own, like your company name on a holiday-party frame: once one is on, a Your words on frames box appears in the Frames tab. Type your line there and it saves itself; leave it empty and the frame prints your event’s name. A family name frame goes one step further: each guest types their own family name in the booth, and the frame wishes everyone a Happy New Year from them, lettered to fit. Our team sets those up for you.',
           screen: 'setup-looks',
         },
         ...(AI_IN_PLANS ? [{

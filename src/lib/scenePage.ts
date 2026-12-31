@@ -11,6 +11,7 @@
  */
 import type { Experience, Post } from '../types';
 import { stripLayout } from './photoStrip';
+import { frameShowUrl } from './printDeck';
 import {
   isHex,
   normalizeScene,
@@ -400,7 +401,7 @@ export function stripPanelCrop(shots: 2 | 3): { cx: number; cy: number; scale: n
 export function heroFrameUrl(catalog: readonly Experience[], openingId: string | null): string | undefined {
   const ok = (u: unknown): u is string =>
     typeof u === 'string' && (u.startsWith('data:image/') || u.startsWith('https://') || /^\/(?!\/)/.test(u));
-  const frames = catalog.filter((e) => e.kind === 'border' && ok(e.asset_url));
+  const frames = catalog.filter((e) => e.kind === 'border' && ok(e.asset_url)).map((e) => ({ id: e.id, asset_url: frameShowUrl(e) }));
   const opening = openingId === null ? undefined : frames.find((e) => e.id === openingId);
   const own = frames.find((e) => !String(e.asset_url).startsWith('data:'));
   return (opening ?? own)?.asset_url ?? undefined;

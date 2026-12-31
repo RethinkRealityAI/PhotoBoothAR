@@ -57,6 +57,8 @@ describe('sky effects: the registry and the Effects slot', () => {
     expect(ids(null)).toEqual(['golden', 'stars', 'aurora', 'fireworks', 'lanterns', 'hearts', 'names']);
     expect(ids('some-other-pack')).toEqual(ids(null));
     expect(ids('island-golden-hour')).toEqual(['petals', 'heartbursts', 'vows', ...ids(null)]);
+    // An event may name one made for another pack in its own Effects list.
+    expect(skyExperiences([], null, ['deep-blue', 'sky:newyear']).map((e) => e.id.replace('builtin:shader:sky:', ''))).toEqual(['newyear', ...ids(null)]);
     // Sort order follows the row, so the pack's own effects come first in the tab.
     const orders = skyExperiences([], 'island-golden-hour').map((e) => e.sort_order);
     expect(orders).toEqual([...orders].sort((a, b) => a - b));

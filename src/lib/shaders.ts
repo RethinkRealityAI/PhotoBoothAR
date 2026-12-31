@@ -1451,6 +1451,80 @@ void main(){
   },
 
   {
+    // The stage fountain at midnight: a curtain of golden sparks pouring from
+    // the top corners, thinning out before it reaches the faces in the middle.
+    id: 'golden-cascade',
+    name: 'Golden Cascade',
+    description: 'A waterfall of golden sparks pouring down both sides, like stage fireworks at midnight.',
+    animated: true,
+    fragment: compose(`
+/* One sheet of falling sparks: thin threads, each a bright head with a cooling tail. */
+vec3 sparks(vec2 uv, float t, float cols, float seed, float reach){
+  float sway = 0.018 * sin(uv.y * 5.0 + t * 0.7 + seed) + 0.006 * sin(uv.y * 23.0 - t * 2.3 + seed);
+  float gx = (uv.x + sway * uv.y) * cols;
+  float id = floor(gx);
+  float h = hash11(id * 1.37 + seed), h2 = hash11(id * 2.71 + seed + 9.0);
+  float across = gx - id - 0.5 - (h2 - 0.5) * 0.55;
+  float fall = uv.y * (0.55 + 0.35 * h) + 0.42 * uv.y * uv.y;
+  float run = fall * (3.2 + 2.2 * h2) - t * (1.15 + 0.7 * h) + h * 17.0;
+  float drop = floor(run), u = fract(run);
+  float hd = hash21(vec2(id, drop + seed));
+  float tail = pow(u, 5.0) * step(0.22, hd);
+  float width = mix(0.045, 0.13, u);
+  float line = exp(-across * across / (width * width));
+  float end = reach * (0.62 + 0.55 * h);
+  float life = smoothstep(end, end * 0.35, uv.y);
+  float tw = 0.65 + 0.35 * sin(t * (18.0 + 22.0 * hd) + hd * 60.0);
+  float heat = clamp(u * life, 0.0, 1.0);
+  vec3 c = mix(vec3(0.86, 0.32, 0.05), vec3(1.0, 0.72, 0.28), smoothstep(0.1, 0.6, heat));
+  c = mix(c, vec3(1.0, 0.95, 0.78), smoothstep(0.75, 1.0, heat));
+  return c * line * tail * life * tw;
+}
+void main(){
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = base.rgb;
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(vUv.x * asp, vUv.y);
+  float side = min(vUv.x, 1.0 - vUv.x);
+  // Full at the sides, a light veil across the top, nothing over the faces.
+  float curtain = 1.0 - smoothstep(0.05, 0.30, side);
+  float veil = (1.0 - smoothstep(0.02, 0.22, vUv.y)) * 0.75;
+  float where = clamp(max(curtain, veil), 0.0, 1.0);
+  float l = luma(col);
+  vec3 warm = mix(col * vec3(0.80, 0.68, 0.66) + vec3(0.020, 0.008, 0.0), col * vec3(1.10, 1.00, 0.84), smoothstep(0.12, 0.70, l));
+  col = mix(col, warm, uContrast);
+  col *= 1.0 - 0.45 * uContrast * (1.0 - smoothstep(0.0, 0.26, side));
+  vec3 s = vec3(0.0);
+  s += sparks(uv, uTime, 46.0, 1.0, 1.02);
+  s += sparks(uv + vec2(0.013, 0.0), uTime * 1.12, 74.0, 23.0, 0.86) * 0.85;
+  s += sparks(uv + vec2(0.031, 0.0), uTime * 0.86, 118.0, 57.0, 0.70) * 0.65;
+  // The mouths of the fountain glow, and warm the air round them.
+  float glow = exp(-vUv.y * 5.5) * (0.35 + 0.65 * curtain) * (0.90 + 0.10 * sin(uTime * 7.0));
+  s = s * where * 1.55 + vec3(1.0, 0.62, 0.22) * (glow * 0.34 + curtain * 0.07 * (1.0 - vUv.y * 0.7));
+  col = screenBlend(col, clamp(s, 0.0, 1.0) * uIntensity);
+  // Stray embers drifting off the curtain, catching as they turn.
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 q = vec2(uv.x + 0.03 * sin(uTime * 0.8 + uv.y * 6.0 + fk * 2.0), uv.y - uTime * (0.16 - 0.05 * fk)) * (17.0 + 9.0 * fk) + fk * 7.3;
+    vec2 id = floor(q);
+    float h = hash21(id + fk * 31.0), h2 = hash21(id + 4.7);
+    if (h > 0.72) {
+      vec2 f = fract(q) - 0.5 - (vec2(h2, fract(h * 11.0)) - 0.5) * 0.6;
+      float on = pow(0.5 + 0.5 * sin(uTime * (3.0 + 5.0 * h2) + h * 40.0), 3.0);
+      float p = exp(-dot(f, f) * 420.0) + 0.25 * exp(-dot(f, f) * 60.0);
+      col = screenBlend(col, vec3(1.0, 0.80, 0.42) * p * on * uSparkle * (0.12 + 0.88 * (1.0 - smoothstep(0.12, 0.38, side))));
+    }
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Sparks', min: 0, max: 1.2, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Embers', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uContrast', label: 'Warm tone', min: 0, max: 1, step: 0.05, default: 0.6 },
+    ],
+  },
+
+  {
     // A warm shower in Saigon or Bangkok: drops running down the glass at the
     // sides, each one bending the city lights behind it.
     id: 'city-rain',

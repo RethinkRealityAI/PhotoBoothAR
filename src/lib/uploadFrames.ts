@@ -64,6 +64,8 @@ export function frameLettering(exp: Experience, platform: boolean): GuestLetteri
 
 export interface LetteringContext {
   guestName: string;
+  /** The family name for a greeting Frame (lib/familyLettering). */
+  familyName?: string;
   frameText: unknown;
   eventName: string;
 }
@@ -72,6 +74,7 @@ export interface LetteringContext {
 export function letteringText(spec: GuestLetteringConfig, exp: Experience, ctx: LetteringContext): string {
   if (spec.token === 'fixed') return spec.text ?? '';
   if (spec.token === 'eventText') return resolveFrameText(ctx.frameText, exp.id, ctx.eventName, spec.text);
+  if (spec.token === 'familyName') return (ctx.familyName ?? '').trim();
   return ctx.guestName.trim();
 }
 

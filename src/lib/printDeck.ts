@@ -26,12 +26,19 @@ export const MAX_FRAMED_PRINTS = 3;
 /** Finished booth Looks for an event with no Frame and no photos of its own. */
 export const SAMPLE_PRINTS: readonly string[] = ['/starters/soft-portrait.webp', '/starters/game-day.webp'];
 
+/** The art that stands for a Frame outside the booth. A family-name Frame is a
+ *  blank plaque until the booth letters it, so its tile picture (the same art,
+ *  lettered with a sample) stands in. */
+export function frameShowUrl(e: Experience): string | null | undefined {
+  return e.config?.lettering?.token === 'familyName' && e.thumbnail_url ? e.thumbnail_url : e.asset_url;
+}
+
 /** The event's own Frame art, in booth order. Built-in (`data:`) Frames are
  *  skipped: that shared set carries other events' artwork. */
 export function ownFrameUrls(catalog: readonly Experience[]): string[] {
   const out: string[] = [];
   for (const e of catalog) {
-    const u = e.asset_url;
+    const u = frameShowUrl(e);
     if (e.kind !== 'border' || typeof u !== 'string') continue;
     if (!u.startsWith('https://') && !/^\/(?!\/)/.test(u)) continue;
     if (!out.includes(u)) out.push(u);

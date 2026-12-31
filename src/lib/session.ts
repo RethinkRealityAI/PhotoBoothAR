@@ -20,6 +20,8 @@ type KeySuffix =
   | 'gallery'
   | 'guestName'
   | 'guestInitials'
+  | 'familyName'
+  | 'familyNameAsked'
   | 'completedChallenges'
   | 'guestNameSkipped'
   | 'keepsakeOptIn'
@@ -167,6 +169,38 @@ export function setGuestInitials(eventId: string, initials: string): void {
     else localStorage.removeItem(scopedKey(eventId, 'guestInitials'));
   } catch {
     /* non-fatal */
+  }
+}
+
+/**
+ * The family name a greeting Frame prints ("the Filgianos", lib/familyLettering).
+ * Kept apart from the guest's own name: a family is not one guest's wall name.
+ * An empty string clears it. Saving or skipping both count as having been asked.
+ */
+export function getFamilyName(eventId: string): string {
+  try {
+    return localStorage.getItem(scopedKey(eventId, 'familyName')) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setFamilyName(eventId: string, name: string): void {
+  try {
+    const v = name.trim().slice(0, 40);
+    if (v) localStorage.setItem(scopedKey(eventId, 'familyName'), v);
+    else localStorage.removeItem(scopedKey(eventId, 'familyName'));
+    localStorage.setItem(scopedKey(eventId, 'familyNameAsked'), '1');
+  } catch {
+    /* non-fatal */
+  }
+}
+
+export function hasAskedFamilyName(eventId: string): boolean {
+  try {
+    return localStorage.getItem(scopedKey(eventId, 'familyNameAsked')) === '1';
+  } catch {
+    return false;
   }
 }
 

@@ -28,6 +28,7 @@ import type { StudioDraft, StudioObject, Overlay2D, Object3D, DraftKind } from '
 import { MAX_OBJECTS, deriveKind } from './state';
 import { LAYER_ANIMATIONS, introFieldsOf } from './animation';
 import type { LayerAnimation, Transform2D, GuestLetteringConfig } from '../../types';
+import { parseLetteringBox, parseLetteringFinish } from '../familyLettering';
 import type { TriggerConfig } from './triggers';
 import { TRIGGER_SOURCES, BURST_STYLES } from './triggers';
 import { OVERLAY_SCALE, OVERLAY_POSITION, OVERLAY_ROTATION, FINISH_TINT_STRENGTH, clampToSpec } from './controlSpecs';
@@ -187,11 +188,16 @@ function transformOf(v: unknown): Transform2D {
 function letteringOf(v: unknown): GuestLetteringConfig | undefined {
   if (!isObj(v)) return undefined;
   const token = str(v.token);
-  if (token !== 'guestName' && token !== 'fixed' && token !== 'eventText') return undefined;
+  if (token !== 'guestName' && token !== 'fixed' && token !== 'eventText' && token !== 'familyName') return undefined;
   const placement = v.placement === 'top' ? 'top' : 'bottom';
   const style = ['script', 'serif', 'block', 'label'].includes(str(v.style)) ? (v.style as GuestLetteringConfig['style']) : 'script';
   const out: GuestLetteringConfig = { token: token as GuestLetteringConfig['token'], style, color: str(v.color, '#FFFFFF').slice(0, 32), placement };
   if (typeof v.text === 'string') out.text = v.text.slice(0, 120);
+  if (token === 'familyName') {
+    const box = parseLetteringBox(v.box);
+    if (box) out.box = box;
+    out.finish = parseLetteringFinish(v.finish) ?? 'gold';
+  }
   return out;
 }
 

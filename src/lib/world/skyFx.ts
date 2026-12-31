@@ -95,11 +95,13 @@ const NOW = '2026-01-01T00:00:00Z';
 /**
  * The sky effects as Effects-tab tiles (ids `builtin:shader:sky:<id>`, like
  * every built-in effect). `themePack` is the event's theme pack, if it wears
- * one: effects made for a pack show only there, and lead the row.
+ * one: effects made for a pack show only there, and lead the row. `named` is
+ * the event's own Effects list (arContent.shaderIds): an effect it names as
+ * `sky:<id>` shows whatever the event wears (Hello 2027 at a New Year party).
  */
-export function skyExperiences(hidden: readonly string[] = [], themePack: string | null = null): Experience[] {
+export function skyExperiences(hidden: readonly string[] = [], themePack: string | null = null, named: readonly string[] = []): Experience[] {
   const off = new Set(hidden);
-  const shown = SKY_EFFECTS.filter((e) => !e.packs || (themePack !== null && e.packs.includes(themePack)));
+  const shown = SKY_EFFECTS.filter((e) => !e.packs || (themePack !== null && e.packs.includes(themePack)) || named.includes(SKY_SHADER_PREFIX + e.id));
   const ordered = [...shown.filter((e) => e.packs), ...shown.filter((e) => !e.packs)];
   return ordered.map((e, i): Experience => ({
     id: `builtin:shader:${SKY_SHADER_PREFIX}${e.id}`,

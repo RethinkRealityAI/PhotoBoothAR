@@ -6,6 +6,7 @@
  */
 import type { OnboardingStep } from './events/types';
 import type { GuestLetteringStyle, GuestLetteringToken } from './lib/letteringFit';
+import type { LetteringBox, LetteringFinish } from './lib/familyLettering';
 import type { FaceTrackingMode } from './lib/faceEngine/types';
 import type { WallLook } from './lib/sceneThemes';
 import type { WallMusic } from './lib/wallMusic';
@@ -251,6 +252,10 @@ export interface GuestLetteringConfig {
   /** Any CSS colour the canvas accepts. Default '#FFFFFF'. */
   color: string;
   placement: 'top' | 'bottom';
+  /** 'familyName' only: the blank plaque or board on the art the family's name
+   *  is lettered into (fractions of the picture), and what the letters are made of. */
+  box?: LetteringBox;
+  finish?: LetteringFinish;
 }
 
 export interface ExperienceConfig {
