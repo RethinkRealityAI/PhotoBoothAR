@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdStep, clipTooShort, MIN_CLIP_MS, type HoldEvent, type HoldContext, type HoldEffect } from './shutterHold';
+import { holdStep, SECOND_TAP_MS, HOLD_TO_RECORD_MS, clipTooShort, MIN_CLIP_MS, type HoldEvent, type HoldContext, type HoldEffect } from './shutterHold';
 
 const video: HoldContext = { videoAllowed: true, recording: false };
 
@@ -16,8 +16,21 @@ function run(events: HoldEvent[], ctx: HoldContext = video): HoldEffect[] {
 }
 
 describe('shutter: tap for a photo, hold for a video', () => {
-  it('a quick tap takes one photo', () => {
-    expect(run(['down', 'up'])).toEqual(['photo']);
+  it('a quick tap takes one photo, once no second tap has come', () => {
+    expect(run(['down', 'up'])).toEqual([]);
+    expect(run(['down', 'up', 'tapTimer'])).toEqual(['photo']);
+  });
+  it('without video on the plan there is nothing to wait for: the tap snaps at once', () => {
+    expect(run(['down', 'up'], { videoAllowed: false, recording: false })).toEqual(['photo']);
+  });
+  it('a double tap records hands-free: the release does not stop it, and there is no photo', () => {
+    expect(run(['down', 'up', 'down', 'up', 'tapTimer', 'timer'])).toEqual(['startVideo']);
+  });
+  it('the next tap stops a hands-free clip and takes no photo', () => {
+    expect(run(['down', 'up', 'tapTimer'], { videoAllowed: true, recording: true })).toEqual(['stopVideo']);
+  });
+  it('the wait every photo pays stays shorter than a hold', () => {
+    expect(SECOND_TAP_MS).toBeLessThan(HOLD_TO_RECORD_MS);
   });
   it('holding past the threshold records, and letting go stops', () => {
     expect(run(['down', 'timer', 'up'])).toEqual(['startVideo', 'stopVideo']);
@@ -38,7 +51,7 @@ describe('shutter: tap for a photo, hold for a video', () => {
     expect(run(['down', 'up'], { videoAllowed: true, recording: true })).toEqual(['stopVideo']);
   });
   it('a stray timer after release starts nothing', () => {
-    expect(run(['down', 'up', 'timer'])).toEqual(['photo']);
+    expect(run(['down', 'up', 'timer', 'tapTimer'])).toEqual(['photo']);
   });
 });
 
