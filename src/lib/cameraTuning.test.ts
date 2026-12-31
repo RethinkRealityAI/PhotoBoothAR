@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { platformCameraTuning,
   CAMERA_TUNING_STORAGE_KEY, EMPTY_TUNING, FrameWindow, TUNING_PRESETS, describeTuning, exposureConstraint,
   frameStats, isTuned, parseCameraTuning, pictureQuality, readClipTest, readLimit, readStillTest, resolveCameraTuning, tuningQuery,
   tuningVideoTier, type TuningStorage,
@@ -198,5 +198,19 @@ describe('readStillTest', () => {
     expect(readStillTest(base)).toBe('A real still is 5.8x the pixels of a video frame and 3.0x sharper; it took 420 ms but the live picture froze 600 ms.');
     expect(readStillTest({ ...base, width: 1920, height: 1080, stillSharpness: 100, previewGapMs: 40 }))
       .toBe('A real still is no more pixels than a video frame and about as sharp; it took 420 ms and the live picture kept moving.');
+  });
+});
+
+describe('platformCameraTuning', () => {
+  it('asks for the whole 4:3 sensor, as tall as the usual picture', () => {
+    const t = platformCameraTuning(null, 8)!;
+    expect(tuningVideoTier(t)).toEqual({ width: { ideal: 1920 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } });
+    expect(platformCameraTuning(null, undefined)?.size).toEqual({ w: 1920, h: 1440 }); // iPhone reports no memory
+  });
+  it("leaves a tester's size and a small phone alone", () => {
+    const own = { ...EMPTY_TUNING, size: { w: 1280, h: 720 } };
+    expect(platformCameraTuning(own, 8)).toBe(own);
+    expect(platformCameraTuning(null, 2)).toBeNull();
+    expect(platformCameraTuning({ ...EMPTY_TUNING, ev: -1 }, 8)).toMatchObject({ ev: -1, size: { w: 1920, h: 1440 } });
   });
 });

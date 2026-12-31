@@ -87,19 +87,16 @@ export function sideRailRight(box: StageBox, availW: number, button = 44, gap = 
   return Math.max(6, gutter - button - gap);
 }
 
-/** Screens shorter than this keep the top buttons floating over the picture. */
-export const SHORT_SCREEN = 620;
 /** The back button and the Challenges pill, from the screen's left edge. */
 const TOP_BUTTONS_W = 220;
 
 /**
- * Whether the booth's top buttons get a strip of their own above the picture,
- * so they never cover a Frame's title. Not when they already stand clear of it
- * on a wide screen, and not on a short phone, where the strip would shrink the
- * picture too much.
+ * Whether the booth's top buttons stand in two columns, one down each side of
+ * the picture, instead of one row across its top. The picture reaches the top
+ * of the screen, so on a phone a row would lie over a Frame's title; the
+ * columns hug the edges, beside the Frame. A wide screen has room for the row.
  */
-export function topStripNeeded(availW: number, availH: number, screenH: number): boolean {
-  if (screenH < SHORT_SCREEN) return false;
+export function topButtonsInColumns(availW: number, availH: number): boolean {
   return (availW - fitStageBox(availW, availH).w) / 2 < TOP_BUTTONS_W;
 }
 

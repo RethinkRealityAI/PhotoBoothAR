@@ -32,6 +32,22 @@ export interface CameraTuning {
   iso: number | null;
 }
 
+/** The whole sensor: 4:3, as tall in portrait as the usual 1080p picture and a third wider. */
+export const WHOLE_SENSOR_SIZE = { w: 1920, h: 1440 } as const;
+
+/**
+ * What a platform booth asks the phone for. The photo is the 9:16 middle of the
+ * picture and the viewport is wider than that, so the booth asks for a 4:3
+ * camera: same height, so the same photo, plus real picture at both sides. Only
+ * a wish (`ideal`): a phone without that size answers with 1080p as before. A
+ * tester's own size wins, and a phone with little memory keeps 1080p.
+ */
+export function platformCameraTuning(tester: CameraTuning | null, memoryGb: number | undefined): CameraTuning | null {
+  if (tester?.size) return tester;
+  if (memoryGb !== undefined && memoryGb <= 2) return tester;
+  return { ...(tester ?? EMPTY_TUNING), size: { ...WHOLE_SENSOR_SIZE } };
+}
+
 export const EMPTY_TUNING: CameraTuning = { size: null, fps: null, ev: null, shutter: null, iso: null };
 
 /** What the booth asks for when nothing is tuned (lib/camera.ts first tier). */

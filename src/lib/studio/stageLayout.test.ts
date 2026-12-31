@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topStripNeeded, STAGE_ASPECT, wholeCameraRect, coversScreen, mirrorCopies } from './stageLayout';
+import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topButtonsInColumns, STAGE_ASPECT, wholeCameraRect, coversScreen, mirrorCopies } from './stageLayout';
 
 describe('fitStageBox', () => {
   it('keeps 9:16 when the width binds — the case the CSS got wrong', () => {
@@ -104,11 +104,11 @@ describe('booth with the controls below the picture', () => {
     expect(sideRailRight({ w: 370, h: 658 }, 390)).toBe(6);
     expect(sideRailRight(fillStageBox(390, 844), 390)).toBe(12);
   });
-  it('gives the top buttons a strip on phones, not on laptops or very short screens', () => {
-    expect(topStripNeeded(390, 546, 740)).toBe(true);
-    expect(topStripNeeded(690, 635, 829)).toBe(true);
-    expect(topStripNeeded(1440, 706, 900)).toBe(false);
-    expect(topStripNeeded(375, 359, 553)).toBe(false);
+  it('puts the top buttons down the sides on phones, in one row on laptops', () => {
+    expect(topButtonsInColumns(390, 546)).toBe(true);
+    expect(topButtonsInColumns(690, 635)).toBe(true);
+    expect(topButtonsInColumns(1440, 706)).toBe(false);
+    expect(topButtonsInColumns(375, 359)).toBe(true);
   });
 });
 

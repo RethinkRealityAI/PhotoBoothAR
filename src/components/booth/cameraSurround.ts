@@ -2,15 +2,16 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * The camera picture beyond the 9:16 photo, so the booth has no dead bands
- * while the whole Frame shows above the controls (Dapo, Dec 31 2026: "make the
- * camera be full. Extend to the sides and the top as well").
+ * The camera picture beyond the 9:16 photo: the camera viewport is everything
+ * above the controls, edge to edge, while the whole Frame shows (Dapo, Dec 31
+ * 2026: "it should take the full space above the controls, the bottom can still
+ * be the booth theme").
  *
  * Two layers, both lined up with the stage so the picture runs on over its edge:
- *   1. the whole camera, sharp: a phone's camera is wider than the photo, so
- *      this is real picture on both sides.
- *   2. past the camera's own edges (above and below: the photo uses its full
- *      height), the same picture mirrored outward and softened.
+ *   1. the whole camera, sharp: a 4:3 camera (Booth asks for one) is wider than
+ *      the photo, so this is real picture on both sides of a phone.
+ *   2. past the camera's own edges (an unfolded Fold, a laptop, a phone that
+ *      only gives 16:9), the same picture mirrored outward and softened.
  * With an effect or a Scene on, the raw camera would not match, so the stage's
  * finished picture is mirrored outward instead.
  *

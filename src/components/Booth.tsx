@@ -132,7 +132,7 @@ import { parseFaceTrackingMode } from '../lib/faceEngine/engineSelect';
 import TrackingReadout from './ar/TrackingReadout';
 import LightingTuner from './booth/LightingTuner';
 import { getHandTrackerError, initializeHandLandmarker } from '../lib/handTracking';
-import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topStripNeeded, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
+import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topButtonsInColumns, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
 import ReportIssueButton from './support/ReportIssueButton';
 import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate, getLatestHeadPose } from '../lib/faceRig';
 import { detectHandsNow, getLatestHandFrame, resetHandRig } from '../lib/handRig';
@@ -177,7 +177,7 @@ import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, re
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
 import { acquireMicTrack, cameraBusyCopy } from '../lib/camera';
-import { resolveCameraTuning } from '../lib/cameraTuning';
+import { platformCameraTuning, resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { useGesturesFlag } from '../lib/gesturesFlag';
 import { videoBitsPerSecondFor } from '../lib/plans';
@@ -656,8 +656,12 @@ export default function Booth() {
     if (source !== 'db' || typeof window === 'undefined') return null;
     let store: Storage | null = null;
     try { store = window.sessionStorage; } catch { store = null; }
-    return resolveCameraTuning(window.location.search, store);
-  }, [source]);
+    const tester = resolveCameraTuning(window.location.search, store);
+    // An AR page's camera is opened by 8th Wall, at its own size (worldCamera.ts).
+    return arFrameId !== null || worldSession !== null
+      ? tester
+      : platformCameraTuning(tester, (navigator as { deviceMemory?: number }).deviceMemory);
+  }, [source, arFrameId, worldSession]);
   const {
     videoRef, stream, micTrack, ready, error, needsTap, retry,
     facingMode, flipCamera, canFlip, switchFailed, wide: wideCamera,
@@ -2419,7 +2423,7 @@ export default function Booth() {
   // never changes: StageCanvas still writes the whole 9:16 frame. `bleed` is
   // how far the box runs past each edge, so the stage's own chips and sheets
   // stay on-screen (--stage-bleed-x / --stage-bleed-y).
-  const [fillStage, setFillStage] = useState<{ w: number; h: number; bx: number; by: number; rail: number } | null>(null);
+  const [fillStage, setFillStage] = useState<{ w: number; h: number; bx: number; by: number; rail: number; gutter: number } | null>(null);
   // A magazine cover is type to its edges (masthead, side columns, the guest's
   // name), so it never runs off-screen: with one on, the stage is the fitted
   // box (Dapo, Dec 5 2026: the cover was cut off on a tall Samsung).
@@ -2437,8 +2441,8 @@ export default function Booth() {
     ro.observe(el);
     deckObserverRef.current = ro;
   }, []);
-  /** The top buttons stand above the picture instead of on it. */
-  const [topStrip, setTopStrip] = useState(true);
+  /** The top buttons go down the two sides of the picture, off a Frame's title. */
+  const [topColumns, setTopColumns] = useState(true);
   /** Full screen: controls hidden, or an AR piece is being placed (which has
    *  its own buttons and wants the whole view). */
   const stageFull = uiHidden || placingFrame;
@@ -2449,14 +2453,13 @@ export default function Booth() {
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
       if (!r) return;
-      // clientHeight holds the strip's padding too, so this cannot flip-flop.
-      if (!stageFull) setTopStrip(topStripNeeded(el.clientWidth, el.clientHeight, el.clientHeight + deckH));
+      if (!stageFull) setTopColumns(topButtonsInColumns(r.width, r.height));
       // Phones only: from `sm` up the booth keeps its framed, inset stage.
       const box = fillStageBox(r.width, r.height, stageFull && r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : 0);
       if (box.w <= 0) { setFillStage(null); return; }
       const bleed = stageBleed(box, r.width, r.height);
       const rail = sideRailRight(box, r.width);
-      setFillStage((prev) => (prev && prev.w === box.w && prev.h === box.h && prev.rail === rail ? prev : { w: box.w, h: box.h, bx: bleed.x, by: bleed.y, rail }));
+      setFillStage((prev) => (prev && prev.w === box.w && prev.h === box.h && prev.rail === rail && Math.abs(prev.gutter - (r.width - box.w) / 2) < 1 ? prev : { w: box.w, h: box.h, bx: bleed.x, by: bleed.y, rail, gutter: Math.max(0, (r.width - box.w) / 2) }));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -2482,38 +2485,36 @@ export default function Booth() {
     );
     return () => glide.cancel();
   }, [fillStage, platformBooth]);
-  // The camera behind the stage, past the photo's edges (cameraSurround.ts).
-  const surroundHostRef = useRef<HTMLDivElement | null>(null);
+  // The camera past the photo's edges (cameraSurround.ts): it fills the space
+  // above the controls and stops there; behind the deck is the booth's theme.
   const surroundCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const surroundRef = useRef<SurroundTarget | null>(null);
   useLayoutEffect(() => {
-    const host = surroundHostRef.current;
     const canvas = surroundCanvasRef.current;
     const area = stageAreaRef.current;
     const stage = stageBoxRef.current;
-    if (!platformBooth || !host || !canvas || !area || !stage || typeof ResizeObserver === 'undefined') {
+    if (!platformBooth || !canvas || !area || !stage || typeof ResizeObserver === 'undefined') {
       surroundRef.current = null;
       return;
     }
     // One canvas pixel per CSS pixel: it is the soft part of the picture.
     const measure = () => {
-      const w = host.clientWidth;
-      const h = host.clientHeight;
+      const w = area.clientWidth;
+      const h = area.clientHeight;
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       // Offsets, not getBoundingClientRect: the glide's transform must not count.
       surroundRef.current = {
         canvas,
-        box: { x: area.offsetLeft + stage.offsetLeft, y: area.offsetTop + stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight },
+        box: { x: stage.offsetLeft, y: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight },
       };
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(host);
     ro.observe(area);
     ro.observe(stage);
     return () => { ro.disconnect(); surroundRef.current = null; };
-  }, [platformBooth, stageMounted, phase, fillStage, stageFull, topStrip, deckH, error]);
+  }, [platformBooth, stageMounted, phase, fillStage, stageFull, deckH, error]);
   /** The stage runs off the screen's edges (so it has no rounded corners or ring). */
   const stageCovers = fillStage !== null && (fillStage.bx > 0.5 || fillStage.by > 0.5);
   useEffect(() => {
@@ -3593,21 +3594,7 @@ export default function Booth() {
 
       {/* ── Camera stage + chrome (flex column; the FULL 9:16 frame shows) ── */}
       {!error && (
-        <div ref={surroundHostRef} className="relative z-0 flex-1 flex flex-col min-h-0">
-          {/* The camera past the photo's edges: behind the stage, the top
-              buttons and the deck, so no side of the screen is a dead band.
-              A little darker than the photo, which stays the bright part. */}
-          {platformBooth && stageMounted && (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden data-booth-surround>
-              <canvas
-                ref={surroundCanvasRef}
-                className="block h-full w-full"
-                style={{ filter: flipping ? 'blur(16px) brightness(0.8)' : 'none', transition: 'filter 200ms ease-out' }}
-              />
-              <div className="booth-surround-shade absolute inset-0" />
-            </div>
-          )}
-
+        <div className="relative z-0 flex-1 flex flex-col min-h-0">
           {/* Floating chrome — the old header was a wrapping row of five
               labelled pills above the viewfinder, which on a phone took two
               rows and hid the top of the very frame the guest was choosing.
@@ -3632,6 +3619,7 @@ export default function Booth() {
                   mapTo={source === 'db' && eventConfig.mapEnabled ? mapHref(eventId, eventConfig.mapWall) : undefined}
                   hideWall={eventConfig.mapOnly === true}
                   compact={lookDeckUi ? {
+                    columns: topColumns,
                     backTo: eventConfig.mapEnabled ? mapHref(eventId, eventConfig.mapWall) : `${basePath}/welcome`,
                     backLabel: eventConfig.mapEnabled ? 'Back to the map' : undefined,
                     // The timer moves up here on platform booths, camera-app
@@ -3651,7 +3639,7 @@ export default function Booth() {
                     <>
                       {!lookDeckUi && <Emblem size={30} className="shrink-0 drop-shadow-[0_0_10px_rgba(var(--accent-rgb),0.35)]" />}
                       {wallSettings.showChallenges && !recording && (
-                        <ChallengeSelector selectedChallenge={selectedChallenge} onSelect={setSelectedChallenge} />
+                        <ChallengeSelector selectedChallenge={selectedChallenge} onSelect={setSelectedChallenge} round={lookDeckUi && topColumns} />
                       )}
                     </>
                   }
@@ -3693,14 +3681,22 @@ export default function Booth() {
             style={platformBooth ? {
               containerType: 'size',
               marginBottom: stageFull ? 0 : deckH,
-              // 0.5rem + a 44px button + 0.25rem (BoothTopBar).
-              paddingTop: !stageFull && topStrip ? 'calc(env(safe-area-inset-top, 0px) + 3.5rem)' : 0,
             } : { containerType: 'size' }}
           >
+            {/* The camera past the photo's edges, so the viewport has no dead bands. */}
+            {platformBooth && stageMounted && (
+              <canvas
+                ref={surroundCanvasRef}
+                aria-hidden
+                data-booth-surround
+                className="pointer-events-none absolute inset-0 block h-full w-full"
+                style={{ filter: flipping ? 'blur(16px) brightness(0.8)' : 'none', transition: 'filter 200ms ease-out' }}
+              />
+            )}
             <div
               ref={stageBoxRef}
               className={platformBooth
-                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-lg sm:ring-1 ring-gold-700/25 shadow-[0_0_28px_rgba(0,0,0,0.28)]'}`
+                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full'}`
                 : 'relative h-full aspect-[9/16] max-w-full rounded-[1.4rem] overflow-hidden ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)] bg-noir-900 touch-pan-y'}
               style={
                 platformBooth && fillStage !== null
@@ -3709,8 +3705,11 @@ export default function Booth() {
                       height: fillStage.h,
                       ['--stage-bleed-x' as string]: `${fillStage.bx}px`,
                       ['--stage-bleed-y' as string]: `${fillStage.by}px`,
-                      // Hints start right under the picture's top edge when no button is on it.
-                      ...(!stageFull && topStrip ? { ['--stage-chips-top' as string]: '0.6rem' } : {}),
+                      // The buttons are down the sides, so hints start right under the top edge, between them.
+                      ...(!stageFull && topColumns ? {
+                        ['--stage-chips-top' as string]: 'calc(env(safe-area-inset-top, 0px) + 0.6rem)',
+                        ['--stage-chips-x' as string]: `${Math.max(0, 60 - fillStage.gutter)}px`,
+                      } : {}),
                     } as CSSProperties
                   : HAS_CONTAINER_UNITS || fallbackStage === null
                     ? { height: 'min(100cqh, calc(100cqw * 16 / 9))' }
@@ -3923,8 +3922,8 @@ export default function Booth() {
                 // the hints clear the floating top bar (safe area + 44px row).
                 style={platformBooth ? {
                   top: 'var(--stage-chips-top, calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem))',
-                  left: 'var(--stage-bleed-x, 0px)',
-                  right: 'var(--stage-bleed-x, 0px)',
+                  left: 'var(--stage-chips-x, var(--stage-bleed-x, 0px))',
+                  right: 'var(--stage-chips-x, var(--stage-bleed-x, 0px))',
                 } : undefined}
               >
                 {/* One-tap sends: where the last photos got to. */}
@@ -4089,6 +4088,10 @@ export default function Booth() {
                   onFailed={() => { setSceneExp(null); showBoothHint(SCENE_FAILED_HINT); }}
                 />
               )}
+              {/* The viewport is wider than the photo: two hairlines show what is kept. */}
+              {platformBooth && !stageFull && (fillStage?.gutter ?? 0) > 1 && (
+                <div aria-hidden className="pointer-events-none absolute inset-0 border-x border-white/20" data-photo-edges />
+              )}
               {/* Reveal moment — transient DOM sibling only, never sampled by
                   StageCanvas.drawFrame (which only reads the video/shader/
                   three-canvas/overlay-image sources), so it cannot affect
@@ -4102,8 +4105,12 @@ export default function Booth() {
                   next to the picture, so it covers as little Frame as it can. */}
               {phase === 'camera' && ready && !uiHidden && !placingFrame && (pictureOn || frameHasIntro || (gestureButton && !coachOpen)) && (
                 <div
-                  className="absolute top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2.5"
-                  style={{ right: fillStage?.rail ?? 12 }}
+                  className="absolute z-20 flex -translate-y-1/2 flex-col gap-2.5"
+                  // Midway between the column of top buttons (3 x 44px + gaps) and the controls.
+                  style={{
+                    right: fillStage?.rail ?? 12,
+                    top: topColumns ? 'calc(50% + env(safe-area-inset-top, 0px) / 2 + 5rem)' : '50%',
+                  }}
                   data-booth-rail
                   // Taps here are not stage taps (a double tap on the stage flips the camera).
                   onPointerDown={(e) => e.stopPropagation()}

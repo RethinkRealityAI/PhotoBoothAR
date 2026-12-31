@@ -24,9 +24,11 @@ import { useEvent } from '../../events/EventContext';
 interface Props {
   selectedChallenge: Challenge | null;
   onSelect: (c: Challenge | null) => void;
+  /** A round button like the booth's others, for the column beside the picture. */
+  round?: boolean;
 }
 
-export default function ChallengeSelector({ selectedChallenge, onSelect }: Props) {
+export default function ChallengeSelector({ selectedChallenge, onSelect, round = false }: Props) {
   const { eventId } = useEvent();
   const { challenges, challengesLoaded, fetchChallenges } = useStore();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -108,6 +110,21 @@ export default function ChallengeSelector({ selectedChallenge, onSelect }: Props
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+      ) : round ? (
+        <button
+          type="button"
+          onClick={openSheet}
+          aria-label={available.length > 0 ? `Challenges, ${available.length} to do` : 'Challenges'}
+          title="Challenges"
+          className="pressable liquid-glass-raised relative flex h-11 w-11 items-center justify-center rounded-full text-gold-200"
+        >
+          <Trophy className="h-[18px] w-[18px] text-gold-300" aria-hidden />
+          {available.length > 0 && (
+            <span aria-hidden className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foil px-1 font-label text-[10px] text-[color:var(--on-accent)]">
+              {available.length}
+            </span>
+          )}
+        </button>
       ) : (
         <button
           onClick={openSheet}
