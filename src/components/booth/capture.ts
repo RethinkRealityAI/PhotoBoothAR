@@ -82,7 +82,7 @@ export async function compositeCapture(input: CaptureInput): Promise<string> {
       if (runner.available) {
         const params = defaultParams(shaderId);
         // Draw unflipped video into runner (we'll mirror when drawing to composite)
-        const result = runner.draw(video, shaderId, params, false);
+        const result = runner.draw(video, shaderId, params, true);
         if (result) {
           // Draw shaded output (mirrored) over the raw video
           ctx.save();

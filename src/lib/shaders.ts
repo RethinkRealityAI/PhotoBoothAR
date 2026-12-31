@@ -31,7 +31,10 @@ export interface ShaderDef {
   /** OPT-IN seasonal filter: offered in the studio and LooksPicker, but an
    *  event's empty shaderIds ("show everything") never includes it
    *  (catalog.ts `pick`). Same contract as BuiltinBorder.seasonal. */
-  seasonal?: 'christmas';
+  seasonal?: 'christmas' | 'newyear';
+  /** Writes big words across the top of the picture, where most Frames have
+   *  their own title. The booth wears one or the other, never both. */
+  headline?: true;
   fragment: string;
   params: ShaderParam[];
 }
@@ -58,6 +61,7 @@ uniform float uGrain;
 uniform float uBloom;
 uniform float uSparkle;
 uniform float uFade;
+uniform float uMirror;   // 1 when the caller shows this picture mirrored (selfie camera)
 varying vec2 vUv;
 
 float hash11(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
@@ -98,6 +102,122 @@ vec4 bokehLayer(vec2 uv, float scale, float seed){
   return vec4(disc * (0.55 + 0.45 * sin(uTime * (0.5 + h) + h2 * 20.0)), h, h2, step(0.52, hash21(id + seed + 6.4)));
 }
 float sideWeight(vec2 uv){ return smoothstep(0.16, 0.52, length((uv - vec2(0.5, 0.52)) * vec2(1.0, 0.86))); }
+`;
+
+/**
+ * "2027" as one line of light, for every New Year effect: `year(p)` = distance
+ * to the nearest stroke (x), how far along that digit's stroke the nearest
+ * point is, 0 to 1 (y), and which digit it is (z). Units: a digit is about 1
+ * tall, y runs DOWN, the number is centred on 0 and about 2.95 wide.
+ */
+const YEAR = `
+const float PITCH = 0.76;
+/* Where this pixel ends up on screen. Use it, never vUv, for anything with
+   letters or numbers in it, or the selfie camera shows them backwards. */
+vec2 seen(){ return vec2(mix(vUv.x, 1.0 - vUv.x, uMirror), vUv.y); }
+vec2 segD(vec2 p, vec2 a, vec2 b, float s0, float len){
+  vec2 v = b - a;
+  float h = clamp(dot(p - a, v) / dot(v, v), 0.0, 1.0);
+  return vec2(length(p - a - v * h), s0 + h * len);
+}
+vec2 nearer(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
+vec2 twoD(vec2 p){
+  vec2 q = p - vec2(0.0, -0.22);
+  float a = atan(q.y, q.x);
+  if (a > 2.2) a -= 6.28318;
+  float ca = clamp(a, -2.97, 0.785);
+  vec2 r = vec2(length(q - 0.26 * vec2(cos(ca), sin(ca))), (ca + 2.97) * 0.26);
+  r = nearer(r, segD(p, vec2(0.184, -0.036), vec2(-0.27, 0.46), 0.976, 0.673));
+  r = nearer(r, segD(p, vec2(-0.27, 0.46), vec2(0.28, 0.46), 1.649, 0.55));
+  return vec2(r.x, r.y / 2.199);
+}
+vec2 zeroD(vec2 p){
+  float cy = clamp(p.y, -0.22, 0.22);
+  vec2 q = p - vec2(0.0, cy);
+  float d = abs(length(q) - 0.26);
+  float a = atan(q.x, -q.y);
+  float s = a >= 0.0
+    ? (a < 1.5708 ? a * 0.26 : a * 0.26 + 0.44)
+    : (a > -1.5708 ? 2.513 + a * 0.26 : 2.073 + a * 0.26);
+  if (abs(p.y) < 0.22) s = p.x > 0.0 ? 0.408 + p.y + 0.22 : 1.665 + 0.22 - p.y;
+  return vec2(d, s / 2.513);
+}
+vec2 sevenD(vec2 p){
+  vec2 r = nearer(segD(p, vec2(-0.27, -0.46), vec2(0.27, -0.46), 0.0, 0.54), segD(p, vec2(0.27, -0.46), vec2(-0.07, 0.46), 0.54, 0.981));
+  return vec2(r.x, r.y / 1.521);
+}
+vec2 digitD(vec2 p, float i){
+  if (i > 2.5) return sevenD(p);
+  return i > 0.5 && i < 1.5 ? zeroD(p) : twoD(p);
+}
+vec3 year(vec2 p){
+  float x = p.x / PITCH + 1.5;
+  float i = clamp(floor(x + 0.5), 0.0, 3.0);
+  float j = clamp(i + (x > i ? 1.0 : -1.0), 0.0, 3.0);
+  vec2 a = digitD(vec2(p.x - (i - 1.5) * PITCH, p.y), i);
+  vec2 b = digitD(vec2(p.x - (j - 1.5) * PITCH, p.y), j);
+  return a.x <= b.x ? vec3(a, i) : vec3(b, j);
+}
+/* Where the pen is, s along digit i (0 to 1). */
+vec2 pen(float i, float s){
+  vec2 q;
+  if (i > 2.5) { s *= 1.521; q = s < 0.54 ? vec2(-0.27 + s, -0.46) : mix(vec2(0.27, -0.46), vec2(-0.07, 0.46), (s - 0.54) / 0.981); }
+  else if (i > 0.5 && i < 1.5) {
+    s *= 2.513;
+    if (s < 0.408) q = vec2(0.0, -0.22) + 0.26 * vec2(sin(s / 0.26), -cos(s / 0.26));
+    else if (s < 0.848) q = vec2(0.26, -0.22 + s - 0.408);
+    else if (s < 1.665) q = vec2(0.0, 0.22) + 0.26 * vec2(cos((s - 0.848) / 0.26), sin((s - 0.848) / 0.26));
+    else if (s < 2.105) q = vec2(-0.26, 0.22 - (s - 1.665));
+    else q = vec2(0.0, -0.22) + 0.26 * vec2(-cos((s - 2.105) / 0.26), -sin((s - 2.105) / 0.26));
+  } else {
+    s *= 2.199;
+    if (s < 0.976) { float a = s / 0.26 - 2.97; q = vec2(0.0, -0.22) + 0.26 * vec2(cos(a), sin(a)); }
+    else if (s < 1.649) q = mix(vec2(0.184, -0.036), vec2(-0.27, 0.46), (s - 0.976) / 0.673);
+    else q = vec2(-0.27 + s - 1.649, 0.46);
+  }
+  return q + vec2((i - 1.5) * PITCH, 0.0);
+}
+/* The picture at night: blue shadows, warm lights, darker towards the top. */
+vec3 midnight(vec3 col, float k, float y){
+  float l = luma(col);
+  vec3 n = mix(col * vec3(0.62, 0.66, 0.98) + vec3(0.008, 0.010, 0.040), col * vec3(1.08, 0.98, 0.84), smoothstep(0.18, 0.70, l));
+  return mix(col, n, k) * (1.0 - 0.50 * k * (1.0 - smoothstep(0.02, 0.36, y)));
+}
+`;
+
+/** One firework: thin needles from a point, cooling as they slow (midnight-gold, fireworks-2027). */
+const BURST = `
+/* One burst on its own clock: rays with a spark at each tip, drooping as they fade. */
+vec3 burst(vec2 uv, vec2 at, float seed, float period, float asp){
+  float tt = uTime / period + hash11(seed) * 5.0;
+  float n = floor(tt), u = fract(tt);
+  float h = hash11(seed + n * 3.1);
+  vec2 c = at + (vec2(hash11(seed + n * 1.7), hash11(seed + n * 2.3)) - 0.5) * vec2(0.10 * asp, 0.16);
+  vec2 q = uv - c;
+  float grow = 1.0 - exp(-4.6 * u);
+  q.y -= 0.050 * u * u;
+  float R = (0.105 + 0.060 * h) * grow;
+  float r = length(q);
+  if (r > 0.24) return vec3(0.0);
+  float a = atan(q.y, q.x) / 6.28318 + 0.5;
+  float glow = 0.0;
+  for (int ring = 0; ring < 2; ring++) {
+    float m = ring == 0 ? 22.0 : 12.0;
+    float reach = R * (ring == 0 ? 1.0 : 0.58);
+    float j = floor(a * m);
+    float hj = hash21(vec2(j, seed + n + float(ring) * 9.0));
+    float ja = (j + 0.5 + 0.3 * (hj - 0.5)) / m * 6.28318 - 3.14159;
+    vec2 dir = vec2(cos(ja), sin(ja));
+    float al = dot(q, dir), ac = length(q - dir * al);
+    float len = reach * (0.82 + 0.28 * hj);
+    glow += smoothstep(len * 0.25, len, al) * step(al, len) * exp(-ac * ac * 420000.0) * 0.85;
+    vec2 tip = q - dir * len;
+    glow += exp(-dot(tip, tip) * 120000.0) * (u > 0.45 ? 0.45 + 0.55 * sin(uTime * 26.0 + hj * 50.0) : 1.0) * 1.3;
+  }
+  vec3 tint = h < 0.45 ? vec3(1.0, 0.77, 0.34) : h < 0.72 ? vec3(1.0, 0.93, 0.78) : h < 0.86 ? vec3(0.66, 0.60, 1.0) : vec3(1.0, 0.45, 0.52);
+  float fade = pow(1.0 - u, 1.35);
+  return (tint * 1.25 + 0.22) * glow * fade + tint * exp(-r * r * 130.0) * pow(1.0 - u, 3.5) * 0.55;
+}
 `;
 
 const compose = (effect: string) => `${HEADER}\n${effect}`;
@@ -1371,38 +1491,7 @@ void main(){
     name: 'Midnight Gold',
     description: 'Fireworks bursting at the sides and gold leaf falling, in warm midnight light.',
     animated: true,
-    fragment: compose(`
-/* One burst on its own clock: rays with a spark at each tip, drooping as they fade. */
-vec3 burst(vec2 uv, vec2 at, float seed, float period, float asp){
-  float tt = uTime / period + hash11(seed) * 5.0;
-  float n = floor(tt), u = fract(tt);
-  float h = hash11(seed + n * 3.1);
-  vec2 c = at + (vec2(hash11(seed + n * 1.7), hash11(seed + n * 2.3)) - 0.5) * vec2(0.10 * asp, 0.16);
-  vec2 q = uv - c;
-  float grow = 1.0 - exp(-4.6 * u);
-  q.y -= 0.050 * u * u;
-  float R = (0.105 + 0.060 * h) * grow;
-  float r = length(q);
-  if (r > 0.24) return vec3(0.0);
-  float a = atan(q.y, q.x) / 6.28318 + 0.5;
-  float glow = 0.0;
-  for (int ring = 0; ring < 2; ring++) {
-    float m = ring == 0 ? 22.0 : 12.0;
-    float reach = R * (ring == 0 ? 1.0 : 0.58);
-    float j = floor(a * m);
-    float hj = hash21(vec2(j, seed + n + float(ring) * 9.0));
-    float ja = (j + 0.5 + 0.3 * (hj - 0.5)) / m * 6.28318 - 3.14159;
-    vec2 dir = vec2(cos(ja), sin(ja));
-    float al = dot(q, dir), ac = length(q - dir * al);
-    float len = reach * (0.82 + 0.28 * hj);
-    glow += smoothstep(len * 0.25, len, al) * step(al, len) * exp(-ac * ac * 420000.0) * 0.85;
-    vec2 tip = q - dir * len;
-    glow += exp(-dot(tip, tip) * 120000.0) * (u > 0.45 ? 0.45 + 0.55 * sin(uTime * 26.0 + hj * 50.0) : 1.0) * 1.3;
-  }
-  vec3 tint = h < 0.45 ? vec3(1.0, 0.77, 0.34) : h < 0.72 ? vec3(1.0, 0.93, 0.78) : h < 0.86 ? vec3(0.66, 0.60, 1.0) : vec3(1.0, 0.45, 0.52);
-  float fade = pow(1.0 - u, 1.35);
-  return (tint * 1.25 + 0.22) * glow * fade + tint * exp(-r * r * 130.0) * pow(1.0 - u, 3.5) * 0.55;
-}
+    fragment: compose(`${BURST}
 void main(){
   vec4 base = texture2D(uTexture, vUv);
   vec3 col = base.rgb;
@@ -1629,9 +1718,371 @@ void main(){
       { key: 'uContrast', label: 'Evening tone', min: 0, max: 1, step: 0.05, default: 0.6 },
     ],
   },
+
+  {
+    // Someone writes the year in the air with a sparkler, the way a long
+    // exposure catches it, over and over.
+    id: 'sparkler-2027',
+    name: 'Sparkler 2027',
+    description: 'A sparkler writes 2027 in the air above you, spitting golden sparks as it goes.',
+    animated: true,
+    seasonal: 'newyear',
+    headline: true,
+    fragment: compose(`${YEAR}
+void main(){
+  vec2 sUv = seen();
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = midnight(base.rgb, uContrast, sUv.y);
+  float asp = uResolution.x / uResolution.y;
+  vec2 p = (vec2((sUv.x - 0.5) * asp, sUv.y) - vec2(0.0, 0.155)) / 0.142;
+  float t = mod(uTime + 1.2, 8.4);
+  float w = t / 0.92;                                     // digits written so far
+  float gone = smoothstep(6.6, 8.0, t);
+  vec3 light = vec3(0.0);
+  if (abs(p.y) < 2.6) {
+    vec3 d = year(p);
+    float age = w - d.z - d.y;                            // > 0 once the pen has passed
+    float on = smoothstep(0.0, 0.015, age);
+    float cool = exp(-max(age, 0.0) * 1.5);
+    // The line is not a tube: it is thousands of sparks, so it crackles.
+    float grit = 0.62 + 0.38 * hash21(floor(p * 70.0) + floor(uTime * 14.0));
+    float core = exp(-d.x * d.x * 950.0) * (0.85 + 0.6 * cool);
+    float glow = exp(-d.x * 17.0) * 0.42 + exp(-d.x * 5.0) * 0.13;
+    float ember = 1.0 - gone * (0.6 + 0.8 * hash21(floor(p * 26.0)));
+    vec3 hot = mix(vec3(1.0, 0.70, 0.28), vec3(1.0, 0.95, 0.82), clamp(cool + core * 0.5, 0.0, 1.0));
+    light += hot * (core * grit * 1.5 + glow) * on * clamp(ember, 0.0, 1.0);
+    // Sparks thrown off the line, falling and going out.
+    for (int k = 0; k < 2; k++) {
+      float fk = float(k);
+      vec2 q = p * (9.0 + 5.0 * fk); q.y -= uTime * (1.5 + fk);
+      vec2 id = floor(q);
+      float h = hash21(id + fk * 19.0);
+      vec2 f = fract(q) - 0.5 - (vec2(hash21(id + 3.3), hash21(id + 8.1)) - 0.5) * 0.6;
+      float tw = pow(0.5 + 0.5 * sin(uTime * (6.0 + 9.0 * h) + h * 40.0), 4.0);
+      float near = exp(-d.x * (3.4 + 1.5 * fk)) * step(0.45, h);
+      light += vec3(1.0, 0.80, 0.42) * (exp(-dot(f, f) * 170.0) + 0.2 * exp(-dot(f, f) * 26.0)) * tw * near * on * (0.35 + 1.3 * cool) * (1.0 - gone) * uSparkle * 1.6;
+    }
+    // The burning tip: white hot, needles in every direction, new ones each tick.
+    if (w < 4.0) {
+      vec2 q = p - pen(floor(w), fract(w));
+      float r = length(q);
+      float a = atan(q.y, q.x) / 6.28318 + 0.5;
+      for (int k = 0; k < 3; k++) {
+        float fk = float(k);
+        float m = 17.0 + 10.0 * fk;
+        float tick = floor(uTime * (17.0 + 5.0 * fk)) + fk * 31.0;
+        float j = floor(a * m);
+        float h = hash21(vec2(j, tick));
+        float off = abs(fract(a * m) - 0.5 - (h - 0.5) * 0.5) / m * 6.28318 * r;
+        float len = 0.16 + 0.66 * h * h;
+        light += vec3(1.0, 0.86, 0.56) * exp(-off * off * 9000.0) * smoothstep(len, len * 0.2, r) * step(0.35, h) * 1.1 * uSparkle;
+      }
+      light += vec3(1.0, 0.95, 0.85) * exp(-r * r * 260.0) * 2.0 + vec3(1.0, 0.68, 0.30) * exp(-r * 3.4) * 0.34;
+    }
+  }
+  // Its light lands on whoever is standing under it.
+  float lit = clamp(w, 0.0, 4.0) * 0.25 * (1.0 - gone) * (0.92 + 0.08 * sin(uTime * 31.0));
+  col += base.rgb * vec3(1.0, 0.66, 0.30) * exp(-max(sUv.y - 0.1, 0.0) * 3.0) * 0.30 * lit * uIntensity;
+  col = screenBlend(col, clamp(light, 0.0, 1.0) * uIntensity);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Light', min: 0, max: 1.2, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Sparks', min: 0, max: 1.2, step: 0.05, default: 1 },
+      { key: 'uContrast', label: 'Midnight tone', min: 0, max: 1, step: 0.05, default: 0.7 },
+    ],
+  },
+
+  {
+    // A shell goes up, bursts, and every star of it lands on the number.
+    id: 'fireworks-2027',
+    name: 'Firework 2027',
+    description: 'Fireworks climb and burst, and the big one opens into a glittering 2027.',
+    animated: true,
+    seasonal: 'newyear',
+    headline: true,
+    fragment: compose(`${BURST}${YEAR}
+void main(){
+  vec2 sUv = seen();
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = midnight(base.rgb, uContrast, sUv.y);
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(sUv.x * asp, sUv.y);
+  vec2 c = vec2(0.5 * asp, 0.165);
+  float cyc = 6.4;
+  float n = floor((uTime + 2.2) / cyc);
+  float t = mod(uTime + 2.2, cyc);
+  float h = hash11(n + 4.0);
+  vec3 tint = h < 0.4 ? vec3(1.0, 0.78, 0.36) : h < 0.7 ? vec3(1.0, 0.50, 0.62) : vec3(0.58, 0.72, 1.0);
+  vec3 light = vec3(0.0);
+  // The rocket.
+  if (t < 0.8) {
+    float k = t / 0.8;
+    vec2 q = uv - vec2(c.x + 0.012 * sin(t * 26.0), mix(0.95, c.y, 1.0 - (1.0 - k) * (1.0 - k)));
+    float tail = exp(-q.x * q.x * 90000.0) * smoothstep(0.17, 0.0, q.y) * step(0.0, q.y);
+    light += vec3(1.0, 0.82, 0.5) * (tail * 0.8 + exp(-dot(q, q) * 26000.0) * 1.6);
+  }
+  float u = t - 0.8;
+  if (u > 0.0) {
+    float grow = 1.0 - exp(-4.2 * u);
+    float drop = 0.05 * max(u - 2.4, 0.0) * max(u - 2.4, 0.0);
+    vec2 p = (uv - c) / 0.142;
+    vec2 q = vec2(p.x, p.y - drop) / max(grow, 0.02);
+    if (abs(q.y) < 1.1 && abs(q.x) < 1.95) {
+      float fade = 1.0 - smoothstep(4.0, 5.6, u);
+      for (int k = 0; k < 2; k++) {
+        float sc = k == 0 ? 13.0 : 21.0;
+        vec2 g = q * sc + float(k) * 0.5;
+        vec2 id = floor(g);
+        float hs = hash21(id + float(k) * 37.0 + n);
+        vec2 at = (id + 0.5 + (vec2(hash21(id + 1.7), hash21(id + 6.2)) - 0.5) * 0.42 - float(k) * 0.5) / sc;
+        float d = year(at).x;
+        if (d < 0.066) {
+          // Stretched along its flight while it still flies.
+          vec2 v = (q - at) * grow;
+          vec2 dir = normalize(at + 0.0001);
+          float al = dot(v, dir), ac = dot(v, vec2(-dir.y, dir.x));
+          float rush = exp(-3.4 * u);
+          float e = ac * ac * 5200.0 + al * al * mix(5200.0, 160.0, rush);
+          float tw = u < 1.0 ? 1.0 : 0.40 + 0.60 * pow(0.5 + 0.5 * sin(uTime * (7.0 + 9.0 * hs) + hs * 60.0), 2.0);
+          float out1 = smoothstep(hs * 0.5, hs * 0.5 + 0.35, fade);
+          vec3 star = mix(tint, vec3(1.0, 0.96, 0.88), 0.25 + 0.6 * hs * tw);
+          light += star * (exp(-e * 0.7) * 2.0 + exp(-e * 0.075) * 0.36) * tw * out1 * (k == 0 ? 1.0 : 0.6);
+        }
+      }
+      light += tint * exp(-year(q).x * 7.0) * 0.30 * fade * grow;
+    }
+    vec2 b = uv - c;
+    light += (tint * 0.5 + 0.5) * exp(-dot(b, b) * 60.0) * exp(-u * 9.0) * 1.4;
+    col += base.rgb * tint * exp(-u * 2.2) * 0.35 * (1.0 - sUv.y * 0.6) * uIntensity;
+  }
+  vec3 sky = burst(uv, vec2(0.10 * asp, 0.36), 1.0, 2.9, asp) + burst(uv, vec2(0.90 * asp, 0.34), 2.0, 3.3, asp)
+           + burst(uv, vec2(0.06 * asp, 0.62), 4.0, 4.1, asp) + burst(uv, vec2(0.94 * asp, 0.60), 5.0, 3.7, asp);
+  light += sky * uSparkle;
+  col = screenBlend(col, clamp(light, 0.0, 1.0) * uIntensity);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Light', min: 0, max: 1.2, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Side fireworks', min: 0, max: 1.2, step: 0.05, default: 0.75 },
+      { key: 'uContrast', label: 'Midnight tone', min: 0, max: 1, step: 0.05, default: 0.75 },
+    ],
+  },
+
+  {
+    // The sign over the club door: glass tubes that stutter on, then hold.
+    id: 'neon-2027',
+    name: 'Neon 2027',
+    description: 'A pink and blue neon 2027 that flickers on above you and lights up the room.',
+    animated: true,
+    seasonal: 'newyear',
+    headline: true,
+    fragment: compose(`${YEAR}
+float tube(float d){ return exp(-d * d * 3400.0); }
+void main(){
+  vec2 sUv = seen();
+  vec4 base = texture2D(uTexture, vUv);
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2((sUv.x - 0.5) * asp, sUv.y);
+  float l = luma(base.rgb);
+  vec3 club = mix(vec3(l), base.rgb, 0.95) * vec3(0.86, 0.68, 0.90) + vec3(0.020, 0.004, 0.045);
+  vec3 col = mix(base.rgb, club, uContrast);
+  // Pink from the left, blue from the right, strongest on what is already bright.
+  col += (vec3(1.0, 0.16, 0.55) * smoothstep(0.62, 0.0, sUv.x) + vec3(0.10, 0.50, 1.0) * smoothstep(0.38, 1.0, sUv.x)) * (0.05 + 0.34 * l) * uContrast;
+  vec3 light = vec3(0.0);
+  vec2 p = (uv - vec2(0.0, 0.158)) / 0.132;
+  float t = mod(uTime + 1.4, 11.0);
+  if (abs(p.y) < 3.2) {
+    vec3 d = year(p);
+    float s = t - 0.34 * d.z;                              // each digit strikes in turn
+    float on = s < 0.0 ? 0.0 : s < 0.9 ? step(0.45, hash21(vec2(floor(s * 17.0), d.z))) * 0.75 : 1.0;
+    on *= 0.95 + 0.05 * sin(uTime * 47.0 + d.z * 3.0);
+    if (d.z > 1.5 && d.z < 2.5 && t > 7.2 && t < 7.7) on *= step(0.5, hash11(floor(t * 19.0)));
+    vec3 pink = vec3(1.0, 0.18, 0.60), blue = vec3(0.12, 0.62, 1.0);
+    float inner = d.x, outer = abs(d.x - 0.105);
+    light += (pink * 1.25 + 0.55) * tube(inner) * on * 1.35;
+    light += pink * (exp(-inner * 13.0) * 0.62 + exp(-inner * 3.0) * 0.26) * on;
+    light += (blue * 1.2 + 0.40) * tube(outer * 1.35) * on * 0.95 + blue * exp(-outer * 17.0) * 0.36 * on;
+    // The glass is there even when it is dark.
+    light += vec3(0.20, 0.18, 0.26) * tube(inner * 1.2) * (1.0 - on) * 0.6;
+  }
+  // One thin tube running round the picture, a pulse travelling along it.
+  vec2 bx = abs(vec2(uv.x, uv.y - 0.5)) - vec2(0.5 * asp - 0.052, 0.5 - 0.034);
+  float r = abs(length(max(bx, 0.0)) + min(max(bx.x, bx.y), 0.0));
+  float run = 0.5 + 0.5 * sin(atan(uv.y - 0.5, uv.x) * 2.0 - uTime * 1.6);
+  vec3 rim = mix(vec3(1.0, 0.18, 0.60), vec3(0.12, 0.62, 1.0), smoothstep(-0.12, 0.12, uv.x + 0.06 * sin(uTime)));
+  float lit = smoothstep(1.4, 1.9, t);
+  light += ((rim + 0.45) * exp(-r * r * 260000.0) * (0.55 + 0.55 * run) + rim * exp(-r * 70.0) * (0.22 + 0.30 * run)) * lit * uSparkle;
+  col = screenBlend(col, clamp(light, 0.0, 1.0) * uIntensity);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Neon', min: 0, max: 1.2, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Light round the picture', min: 0, max: 1.2, step: 0.05, default: 0.85 },
+      { key: 'uContrast', label: 'Club tone', min: 0, max: 1, step: 0.05, default: 0.65 },
+    ],
+  },
+
+  {
+    // The big foil number balloons, bobbing over the crowd.
+    id: 'balloons-2027',
+    name: 'Balloons 2027',
+    description: 'Big gold foil balloons spell 2027 above you, floating and catching the light.',
+    animated: true,
+    seasonal: 'newyear',
+    headline: true,
+    fragment: compose(`${GLITTER}${YEAR}
+const float FAT = 0.135;
+/* What the foil mirrors, by where it faces: dark floor, warm room, bright lamps. */
+vec3 foil(vec3 n, float sh){
+  float up = -n.y;
+  float band = 0.5 + 0.5 * sin(n.x * 6.0 + up * 7.5 + sh);
+  vec3 c = mix(vec3(0.34, 0.17, 0.03), vec3(0.93, 0.62, 0.17), smoothstep(-0.75, 0.35, up + 0.25 * band));
+  c = mix(c, vec3(1.0, 0.86, 0.46), smoothstep(0.25, 0.85, up * 0.75 + 0.45 * band));
+  vec3 k = normalize(vec3(-0.42, -0.62, 0.66));
+  float s = max(dot(n, k), 0.0);
+  c += vec3(1.0, 0.95, 0.80) * (pow(s, 46.0) * 1.1 + pow(s, 9.0) * 0.22);
+  c += vec3(0.55, 0.42, 0.25) * pow(max(dot(n, normalize(vec3(0.75, 0.25, 0.60))), 0.0), 14.0) * 0.7;
+  return c;
+}
+void main(){
+  vec2 sUv = seen();
+  vec4 base = texture2D(uTexture, vUv);
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(sUv.x * asp, sUv.y);
+  float l = luma(base.rgb);
+  vec3 col = mix(base.rgb, mix(base.rgb * vec3(0.84, 0.76, 0.74), base.rgb * vec3(1.09, 1.0, 0.86), smoothstep(0.12, 0.7, l)), uContrast);
+  float side = sideWeight(sUv);
+  for (int k = 0; k < 2; k++) {
+    vec4 b = bokehLayer(uv, 5.0 + 3.2 * float(k), 3.0 + float(k) * 5.0);
+    col = screenBlend(col, mix(vec3(1.0, 0.70, 0.30), vec3(1.0, 0.88, 0.64), b.y) * b.x * b.w * side * uSparkle * 0.42);
+  }
+  vec2 p0 = (vec2((sUv.x - 0.5) * asp, sUv.y) - vec2(0.0, 0.165)) / 0.126;
+  float i = clamp(floor(p0.x / 0.83 + 2.0), 0.0, 3.0);
+  if (abs(p0.y) < 2.4) {
+    float hi = hash11(i + 3.0);
+    vec2 p = p0 - vec2((i - 1.5) * 0.83, 0.075 * sin(uTime * (0.8 + 0.25 * hi) + i * 1.9) + (mod(i, 2.0) - 0.5) * 0.10);
+    float rot = 0.055 * sin(uTime * (0.63 + 0.2 * hi) + i * 2.4);
+    p = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * p;
+    float px = 1.6 / (uResolution.y * 0.126);
+    // Its string, and the shadow it drops on the picture.
+    float sx = p.x - 0.035 * sin(p.y * 4.0 + uTime * 1.1 + i);
+    float line = smoothstep(0.012 + px, 0.012, abs(sx)) * step(0.5, p.y) * smoothstep(1.25, 0.75, p.y);
+    col = mix(col, vec3(0.98, 0.90, 0.70), line * 0.55 * uIntensity);
+    float sd = digitD(p - vec2(0.03, 0.09), i).x;
+    col *= 1.0 - 0.38 * exp(-max(sd - FAT * 0.8, 0.0) * 13.0) * uIntensity;
+    vec2 d = digitD(p, i);
+    if (d.x < FAT + px * 2.0) {
+      float e = 0.006;
+      vec2 g = vec2(digitD(p + vec2(e, 0.0), i).x, digitD(p + vec2(0.0, e), i).x) - d.x;
+      g = g / max(length(g), 0.0001);
+      float k = clamp(d.x / FAT, 0.0, 1.0);
+      // Foil puckers at the welded seam: short creases across the edge.
+      float pucker = sin(d.y * 170.0 + 3.0 * sin(d.y * 37.0)) * smoothstep(0.45, 1.0, k) * 0.34;
+      vec2 tan1 = vec2(-g.y, g.x);
+      float slope = k * smoothstep(0.0, 0.22, k);
+      vec3 nn = normalize(vec3(g * slope * 1.05 + tan1 * pucker, sqrt(max(1.0 - k * k, 0.02))));
+      vec3 c = foil(nn, i * 1.7 + 0.8 * sin(uTime * 0.7 + i));
+      c *= 0.60 + 0.40 * smoothstep(1.0, 0.80, k);
+      float glint = pow(max(sin(uTime * 1.3 + i * 1.7 + p.x * 5.0 - p.y * 3.0), 0.0), 40.0);
+      c += vec3(1.0, 0.95, 0.82) * glint * 0.35 * (1.0 - k);
+      col = mix(col, clamp(c, 0.0, 1.0), smoothstep(FAT + px, FAT - px, d.x) * clamp(uIntensity, 0.0, 1.0));
+    }
+  }
+  for (int k = 0; k < 2; k++) {
+    vec4 g = fleckLayer(uv, 15.0 + 9.0 * float(k), 0.07 + 0.03 * float(k), 2.0 + float(k) * 6.0);
+    col = screenBlend(col, mix(vec3(1.0, 0.74, 0.30), vec3(1.0, 0.92, 0.74), g.z) * clamp(g.x * 0.7 + g.y, 0.0, 1.0) * g.w * (0.15 + 0.85 * side) * uSparkle * 0.8);
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Balloons', min: 0, max: 1, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Glitter and lights', min: 0, max: 1.2, step: 0.05, default: 0.8 },
+      { key: 'uContrast', label: 'Warm tone', min: 0, max: 1, step: 0.05, default: 0.6 },
+    ],
+  },
+
+  {
+    // Midnight in the square: cut-foil numbers coming down with the confetti.
+    id: 'confetti-2027',
+    name: 'Confetti 2027',
+    description: 'Shiny foil 2027s tumble down with ribbons of gold, silver and pink confetti.',
+    animated: true,
+    seasonal: 'newyear',
+    fragment: compose(`${YEAR}
+vec3 paper(float h){ return h < 0.50 ? vec3(0.96, 0.72, 0.26) : h < 0.76 ? vec3(0.86, 0.88, 0.94) : h < 0.90 ? vec3(0.97, 0.62, 0.58) : vec3(0.98, 0.90, 0.66); }
+void main(){
+  vec2 sUv = seen();
+  vec4 base = texture2D(uTexture, vUv);
+  vec3 col = midnight(base.rgb, uContrast, 1.0);
+  float asp = uResolution.x / uResolution.y;
+  vec2 uv = vec2(sUv.x * asp, sUv.y);
+  // Plain confetti behind the numbers.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    vec2 q = vec2(uv.x + 0.02 * sin(uTime * 0.8 + uv.y * 5.0 + fk * 2.0), uv.y - uTime * (0.15 + 0.045 * fk)) * (12.0 + 5.0 * fk) + fk * 5.7;
+    vec2 id = floor(q);
+    float h = hash21(id + fk * 13.0), h2 = hash21(id + 4.9);
+    float x = (id.x + 0.5 - fk * 5.7) / (12.0 + 5.0 * fk) / asp;
+    float out1 = smoothstep(0.10, 0.42, abs(x - 0.5));
+    if (h > 0.80 - 0.42 * out1) {
+      vec2 f = fract(q) - 0.5 - (vec2(h2, fract(h * 13.0)) - 0.5) * 0.5;
+      float rot = uTime * (1.0 + 2.0 * h2) + h * 40.0;
+      f = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * f;
+      float turn = cos(uTime * (2.2 + 3.0 * h) + h2 * 20.0);
+      float m = smoothstep(1.0, 0.84, max(abs(f.x) / 0.13, abs(f.y) / (0.012 + 0.062 * abs(turn))));
+      vec3 c = paper(fract(h2 * 7.0)) * (0.42 + 0.62 * abs(turn)) + pow(abs(turn), 18.0) * 0.45;
+      col = mix(col, clamp(c, 0.0, 1.0), m * clamp(uSparkle, 0.0, 1.0));
+    }
+  }
+  // The numbers: near ones big, far ones small, kept off the middle of the picture.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float cw = 0.135 + 0.065 * fk;                         // cell, as a share of the height
+    vec2 cell = vec2(cw, cw * 0.86);
+    vec2 q = vec2(uv.x - fk * 0.05, uv.y - uTime * (0.055 + 0.030 * fk) + fk * 0.31);
+    float colId = floor(q.x / cell.x);
+    q.y += hash11(colId + fk * 7.0) * 3.0;
+    vec2 id = vec2(colId, floor(q.y / cell.y));
+    float h = hash21(id + fk * 23.0), h2 = hash21(id + 2.6 + fk);
+    float cx = ((id.x + 0.5) * cell.x + fk * 0.05) / asp;
+    float cy = sUv.y + ((id.y + 0.5) * cell.y - q.y);
+    float mid = (1.0 - smoothstep(0.16, 0.36, abs(cx - 0.5))) * smoothstep(0.16, 0.30, cy);
+    if (h > 0.56 + 0.50 * mid) {
+      vec2 f = q - (id + 0.5) * cell - vec2(0.10 * cw * sin(uTime * 0.9 + h * 20.0), (h2 - 0.5) * 0.10 * cw);
+      float rot = 0.45 * sin(uTime * (0.7 + 0.6 * h2) + h * 30.0) + (h2 - 0.5) * 0.7;
+      f = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * f;
+      float turn = cos(uTime * (0.8 + 0.8 * h) + h * 50.0);
+      turn = sign(turn) * max(abs(turn), 0.16);
+      vec2 p = f / (cw * 0.245);
+      p.y /= abs(turn);                                    // tips towards you, never mirrored
+      if (abs(p.y) < 1.0 && abs(p.x) < 1.9) {
+        float d = year(p).x;
+        float px = 1.5 / (uResolution.y * cw * 0.245);
+        float m = smoothstep(0.112 + px, 0.112 - px, d);
+        float sheen = pow(0.5 + 0.5 * sin(p.x * 1.6 - p.y * 0.9 + uTime * 2.2 + h * 20.0), 7.0);
+        vec3 c = paper(h2) * (0.52 + 0.50 * abs(turn)) + sheen * 0.62;
+        c *= 0.78 + 0.22 * smoothstep(0.112, 0.070, d);
+        float sh = smoothstep(0.24, 0.08, year(p - vec2(0.05, 0.12)).x) * 0.30;
+        col *= 1.0 - sh * (1.0 - m) * uIntensity;
+        col = mix(col, clamp(c, 0.0, 1.0), m * clamp(uIntensity, 0.0, 1.0) * (0.86 + 0.07 * fk));
+      }
+    }
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), base.a);
+}`),
+    params: [
+      { key: 'uIntensity', label: 'Numbers', min: 0, max: 1, step: 0.05, default: 1 },
+      { key: 'uSparkle', label: 'Confetti', min: 0, max: 1, step: 0.05, default: 0.9 },
+      { key: 'uContrast', label: 'Midnight tone', min: 0, max: 1, step: 0.05, default: 0.35 },
+    ],
+  },
 ];
 
 export const SHADER_MAP: Record<string, ShaderDef> = Object.fromEntries(SHADERS.map((s) => [s.id, s]));
+
+/** An effect that brings its own title, so it cannot share the picture with a Frame. */
+export const isHeadlineEffect = (id: string): boolean => SHADER_MAP[id]?.headline === true;
 
 /** Effects offered as booth/studio filters (excludes 'none' and special effects). */
 export const FILTER_SHADERS: ShaderDef[] = SHADERS.filter((s) => s.id !== 'none' && !s.special);
@@ -1755,6 +2206,7 @@ interface CompiledShader {
   aPos: number;
   uTexture: WebGLUniformLocation | null;
   uTime: WebGLUniformLocation | null;
+  uMirror: WebGLUniformLocation | null;
   uResolution: WebGLUniformLocation | null;
   uniforms: Record<UniformName, WebGLUniformLocation | null>;
 }
@@ -1863,6 +2315,7 @@ export class ShaderRunner {
       aPos: gl.getAttribLocation(prog, 'aPos'),
       uTexture: gl.getUniformLocation(prog, 'uTexture'),
       uTime: gl.getUniformLocation(prog, 'uTime'),
+      uMirror: gl.getUniformLocation(prog, 'uMirror'),
       uResolution: gl.getUniformLocation(prog, 'uResolution'),
       uniforms,
     };
@@ -1879,9 +2332,9 @@ export class ShaderRunner {
     source: TexImageSource,
     shaderId: string,
     params: Readonly<Record<string, number>> = NO_PARAMS,
-    _legacyFlip?: boolean, // accepted for backward-compat; flipping is handled by callers
+    /** The caller will show the result mirrored, so numbers must be drawn reversed. */
+    mirrored = false,
   ): HTMLCanvasElement | null {
-    void _legacyFlip;
     const gl = this.gl;
     if (!gl) return null;
     const def = SHADER_MAP[shaderId] ?? SHADER_MAP['none'];
@@ -1902,6 +2355,7 @@ export class ShaderRunner {
     }
     gl.uniform1i(shader.uTexture, 0);
     gl.uniform1f(shader.uTime, (performance.now() - this.start) / 1000);
+    gl.uniform1f(shader.uMirror, mirrored ? 1 : 0);
     gl.uniform2f(shader.uResolution, this.canvas.width, this.canvas.height);
 
     // Was `{ ...defaultParams(id), ...params }` — two objects per frame. The

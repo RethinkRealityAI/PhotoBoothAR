@@ -160,7 +160,7 @@ export default function StudioStage({
       const canvas = shaderCanvasRef.current;
       const runner = runnerRef.current;
       if (video && video.readyState >= 2 && canvas && runner?.available) {
-        const result = runner.draw(video, shaderId, shaderParamsRef.current);
+        const result = runner.draw(video, shaderId, shaderParamsRef.current, true);
         if (result) {
           const ctx = canvas.getContext('2d');
           if (ctx) {

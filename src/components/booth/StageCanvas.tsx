@@ -701,7 +701,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
         // Omitting the params argument uses the shader's shared frozen defaults
         // — identical values to the `defaultParams(eid)` object this allocated
         // on every single frame.
-        shaded = runner.draw(tracked !== null ? (tracked.source as TexImageSource) : video, eid);
+        shaded = runner.draw(tracked !== null ? (tracked.source as TexImageSource) : video, eid, undefined, isMirror);
         if (shadeGate) {
           if (shaded) markShaded(shadeGate, vt, eid, w, h);
           else invalidateShadeGate(shadeGate);

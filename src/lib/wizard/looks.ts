@@ -94,7 +94,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 /* ── The catalogue ─────────────────────────────────────────────────── */
 
-const SEASON_GROUP: Record<string, string> = { christmas: 'Christmas' };
+const SEASON_GROUP: Record<string, string> = { christmas: 'Christmas', newyear: 'New Year' };
 
 const ELEGANT: LookTag[] = ['wedding', 'gala'];
 const FUN: LookTag[] = ['party', 'birthday'];

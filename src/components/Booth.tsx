@@ -26,6 +26,7 @@ import { useCameraStream } from './booth/useCameraStream';
 import { useBoothTelemetry } from './booth/useBoothTelemetry';
 import { useBoothPicture } from './booth/useBoothPicture';
 import { BrightnessButton, ZoomButton } from './booth/PictureControls';
+import { isHeadlineEffect } from '../lib/shaders';
 import { zoomLabel } from '../lib/boothPicture';
 import Welcome from './booth/Welcome';
 import CameraErrorScreen from './booth/CameraError';
@@ -814,6 +815,8 @@ export default function Booth() {
   const applyEffect = useCallback((shaderId: string, exp: Experience | null = null) => {
     setEffectId(shaderId);
     setEffectExp(shaderId === 'none' ? null : exp);
+    // An effect that writes its own title takes the Frame's title off.
+    if (isHeadlineEffect(shaderId)) setFrameExp((cur) => (cur?.kind === 'composite' ? cur : null));
   }, []);
   const [sparkles, setSparkles] = useState(false);
   const [frameExp, setFrameExp] = useState<Experience | null>(null);
@@ -1274,6 +1277,7 @@ export default function Booth() {
       setAttachExp(exp);
     }
     setFrameExp(exp);
+    if (exp !== null) setEffectId((cur) => (isHeadlineEffect(cur) ? 'none' : cur));
     setOverlayTransform(exp?.config?.transform ?? DEFAULT_TRANSFORM);
     if (exp?.config?.ambientShader?.shaderId) {
       setEffectId(exp.config.ambientShader.shaderId);

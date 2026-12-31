@@ -113,7 +113,7 @@ function StandInGuest() {
   );
 }
 
-const SEASON_LABEL: Record<string, string> = { christmas: 'Christmas' };
+const SEASON_LABEL: Record<string, string> = { christmas: 'Christmas', newyear: 'New Year' };
 
 /** Ranked ids split into always-available looks and opt-in seasonal ones
  *  (grouped by season, ranked order kept inside each group). */

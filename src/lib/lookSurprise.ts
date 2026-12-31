@@ -22,6 +22,7 @@
  * cleared, so the result is exactly what was picked. It never hands back the
  * combination that is already on.
  */
+import { isHeadlineEffect } from './shaders';
 import type { DeckSelection } from './boothDeck';
 import type { LookAction, LookItem } from './lookStrip';
 import { WORLD_LOOK_PREFIX } from './world/worldLooks';
@@ -94,9 +95,10 @@ function draw(pool: readonly LookItem[], rng: () => number): Surprise | null {
 
   // An effect sometimes — always when nothing else was picked.
   let effect: LookItem | null = null;
-  if (sceneShader === null && effects.length > 0) {
+  const fitting = frame === null ? effects : effects.filter((i) => !isHeadlineEffect(i.shaderId!));
+  if (sceneShader === null && fitting.length > 0) {
     const nothingElse = frame === null && prop === null && paint === null;
-    if (nothingElse || rng() < EFFECT_CHANCE) effect = pick(effects, rng);
+    if (nothingElse || rng() < EFFECT_CHANCE) effect = pick(fitting, rng);
   }
 
   const place = scenes.length > 0 && rng() < SCENE_CHANCE ? pick(scenes, rng) : null;
