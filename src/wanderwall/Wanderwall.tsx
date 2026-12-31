@@ -215,6 +215,8 @@ export default function Wanderwall() {
     show('places', key);
     track('wanderwall_wall_opened', { place: key, from });
   }, [show]);
+  /** On a place's wall, scrolled past its name: the top bar says it instead. */
+  const [pastTitle, setPastTitle] = useState(false);
   const back = () => {
     sfx.tap();
     if (stepped) navigate(-1);
@@ -776,6 +778,9 @@ export default function Wanderwall() {
   const theirs = media?.place && place ? added.find((a) => a.place.place === media.place && a.place.city === place.city) ?? null : null;
   const landmark = ours ?? theirs;
   const empty = loaded && mediaPlaces.length === 0;
+  /** Photos added from a place's own wall were taken there, until the guest says otherwise. */
+  const wallPlace: PickedPlace | null = wall === null ? null
+    : { lat: wall.place.lat, lng: wall.place.lng, place: '', city: wall.place.city, country: wall.place.country, cc: wall.place.countryCode };
 
   if (eventError) {
     return (
@@ -814,15 +819,16 @@ export default function Wanderwall() {
       />
       <div ref={labelsRef} className="ww-labels" aria-hidden />
 
-      <header className="ww-top">
+      <header className={`ww-top${wall && !pastTitle ? ' is-clear' : ''}`}>
         {wallKey !== null ? (
-          <button type="button" className="ww-btn ww-btn-sm" onClick={back}><ArrowLeft size={17} />Back</button>
+          <button type="button" className="ww-icon" onClick={back} aria-label="Back" title="Back"><ArrowLeft size={19} /></button>
         ) : (
           <Link className="ww-brand ww-display" to="/" aria-label="Beamwall home">
             <img src="/icon-192.png" alt="" />
             <span>Wanderwall<br /><small>by Beamwall</small></span>
           </Link>
         )}
+        {wall && <b className={`ww-top-title ww-display${pastTitle ? ' is-on' : ''}`} aria-hidden>{wall.place.city}</b>}
         <div className="ww-top-right">
           {/* Only while a place card covers the dock and its own Snap button. */}
           <Link className="ww-icon ww-icon-snap" to={boothHref} onClick={() => { sfx.tap(); track('wanderwall_snap', { from: 'top' }); }} aria-label="Take a photo" title="Take a photo">
@@ -886,7 +892,8 @@ export default function Wanderwall() {
           onShare={() => void shareLink(`/wanderwall/${slug}?view=places&place=${encodeURIComponent(wall.key)}`, `${wall.place.city} on Wanderwall`)}
           onSave={(of) => openSave(of, of, 'place', `${mapName} ${wall.place.city}`)}
           onSnap={() => { sfx.tap(); track('wanderwall_snap', { from: 'wall' }); }}
-          onUpload={uploads === null ? null : () => askForFiles('wall', { lat: wall.place.lat, lng: wall.place.lng, place: '', city: wall.place.city, country: wall.place.country, cc: wall.place.countryCode })}
+          onUpload={uploads === null ? null : () => askForFiles('wall', wallPlace)}
+          onPastTitle={setPastTitle}
         />
       ) : (
         <PlacesView
@@ -941,7 +948,7 @@ export default function Wanderwall() {
           </nav>
           <div className="ww-add-photos">
             {uploads && (
-              <button type="button" className="ww-btn ww-upload" onClick={() => askForFiles(view)} title="Upload photos">
+              <button type="button" className="ww-btn ww-upload" onClick={() => askForFiles(wallPlace === null ? view : 'wall', wallPlace)} title="Upload photos">
                 <ImagePlus size={20} aria-hidden /><span>Upload</span>
               </button>
             )}
