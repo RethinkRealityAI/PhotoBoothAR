@@ -853,6 +853,21 @@ async function decodeSubmitPostError(e: unknown): Promise<string> {
   return 'network';
 }
 
+/** For a shot that may take several attempts (components/booth/queueShot). */
+export interface SubmitPostOptions {
+  /** Shared by all attempts at one shot, so two uploads never make two posts (pinQueue.createOnePost). */
+  createOnce?: (run: () => Promise<SubmitPostResult>) => Promise<SubmitPostResult>;
+  /** An earlier attempt got the file up here: only the post may be missing. */
+  uploadedPath?: string | null;
+  /** The file is up; awaited before the post is created. */
+  onUploaded?: (path: string) => Promise<void>;
+  /** The post is no use without its token (it is still to be pinned). */
+  needsToken?: boolean;
+}
+
+/** The post was already there, but its one-time token went with a lost answer. */
+class TokenLostError extends Error {}
+
 /**
  * Upload a captured photo/video and create the wall post via the `submit-post`
  * edge function (init → signed upload → finalize). Returns the created Post
@@ -860,7 +875,12 @@ async function decodeSubmitPostError(e: unknown): Promise<string> {
  * (the booth) branch their copy on `error`; others can use submitPost below.
  * Legacy events fall back to the direct path on any function error.
  */
-export async function submitPostDetailed(eventId: string, input: SubmitPostInput): Promise<SubmitPostResult> {
+export async function submitPostDetailed(
+  eventId: string,
+  input: SubmitPostInput,
+  opts: SubmitPostOptions = {},
+): Promise<SubmitPostResult> {
+  const createOnce = opts.createOnce ?? ((run) => run());
   const isVideo = input.mediaType === 'video';
   const mediaType: MediaType = input.mediaType ?? 'image';
   const ext = extFor(input.blob, isVideo ? 'webm' : 'jpg');
@@ -890,33 +910,7 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
     }
   }
 
-  try {
-    const { data: init, error: initErr } = await supabase.functions.invoke('submit-post', {
-      body: { action: 'init', eventSlug: eventId, sessionId, mediaType, contentType, ext },
-    });
-    if (initErr) throw initErr;
-    const { path, token } = (init ?? {}) as { path?: string; token?: string };
-    if (!path || !token) throw new Error('submit-post init returned no upload token');
-
-    if (input.blob.size >= RESUMABLE_MIN_BYTES) {
-      // Big phone videos (an event can allow up to 1 GB): 6 MB chunks that
-      // pick up where they stopped, instead of one request a Wi-Fi blip kills.
-      await uploadResumableSigned({
-        supabaseUrl: SUPABASE_URL,
-        anonKey: SUPABASE_ANON_KEY,
-        bucket: POSTS_BUCKET,
-        path,
-        token,
-        blob: input.blob,
-        contentType,
-      });
-    } else {
-      const { error: upErr } = await supabase.storage
-        .from(POSTS_BUCKET)
-        .uploadToSignedUrl(path, token, input.blob, { contentType });
-      if (upErr) throw upErr;
-    }
-
+  const finalize = async (path: string): Promise<SubmitPostResult> => {
     const { data: fin, error: finErr } = await supabase.functions.invoke('submit-post', {
       body: {
         action: 'finalize',
@@ -954,6 +948,54 @@ export async function submitPostDetailed(eventId: string, input: SubmitPostInput
       ...(isDeleteToken(minted) ? { deleteToken: minted } : {}),
       ...(finBody?.check === 'running' ? { checking: true } : {}),
     };
+  };
+
+  if (opts.uploadedPath) {
+    // The file is up. The server answers a repeated finalize with the same post.
+    const at = opts.uploadedPath;
+    try {
+      return await createOnce(async () => {
+        const res = await finalize(at);
+        if (opts.needsToken && !res.deleteToken) throw new TokenLostError();
+        return res;
+      });
+    } catch (e) {
+      const code = e instanceof TokenLostError ? 'token_lost' : await decodeSubmitPostError(e);
+      // Without its token the post can never be pinned, and without its file it
+      // cannot be made: only then does the whole shot go up again.
+      if (code !== 'token_lost' && code !== 'object_not_found') return { post: null, error: code };
+    }
+  }
+
+  try {
+    const { data: init, error: initErr } = await supabase.functions.invoke('submit-post', {
+      body: { action: 'init', eventSlug: eventId, sessionId, mediaType, contentType, ext },
+    });
+    if (initErr) throw initErr;
+    const { path, token } = (init ?? {}) as { path?: string; token?: string };
+    if (!path || !token) throw new Error('submit-post init returned no upload token');
+
+    if (input.blob.size >= RESUMABLE_MIN_BYTES) {
+      // Big phone videos (an event can allow up to 1 GB): 6 MB chunks that
+      // pick up where they stopped, instead of one request a Wi-Fi blip kills.
+      await uploadResumableSigned({
+        supabaseUrl: SUPABASE_URL,
+        anonKey: SUPABASE_ANON_KEY,
+        bucket: POSTS_BUCKET,
+        path,
+        token,
+        blob: input.blob,
+        contentType,
+      });
+    } else {
+      const { error: upErr } = await supabase.storage
+        .from(POSTS_BUCKET)
+        .uploadToSignedUrl(path, token, input.blob, { contentType });
+      if (upErr) throw upErr;
+    }
+
+    await opts.onUploaded?.(path);
+    return await createOnce(() => finalize(path));
   } catch (e) {
     if (LEGACY_EVENT_IDS.has(eventId)) {
       console.warn('[db] submitPost edge function failed — falling back to direct upload', e);

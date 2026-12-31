@@ -189,8 +189,9 @@ export function pickSummary(picked: readonly SaveablePost[]): string {
 }
 
 /** The archive name for part `index` (0-based) of `total`, e.g.
- *  `Mariba-Philip-wall-2-of-3.zip`. One part needs no number. */
-export function partArchiveName(prefix: string, index: number, total: number): string {
+ *  `Mariba-Philip-wall-2-of-3.zip`. One part needs no number. `what` names
+ *  the pile (the map saves "photos"). */
+export function partArchiveName(prefix: string, index: number, total: number, what = 'wall'): string {
   const clean = (prefix || 'event').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'event';
-  return total > 1 ? `${clean}-wall-${index + 1}-of-${total}.zip` : `${clean}-wall.zip`;
+  return total > 1 ? `${clean}-${what}-${index + 1}-of-${total}.zip` : `${clean}-${what}.zip`;
 }

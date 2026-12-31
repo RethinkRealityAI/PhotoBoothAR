@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, Sparkles, Images, BookOpen } from 'lucide-react';
+import { Camera, Download, Sparkles, Images, BookOpen } from 'lucide-react';
 import { flagEmoji, type MapFeed } from './geo';
 import MapPhoto from './MapPhoto';
 import StopSticker from './StopSticker';
@@ -32,7 +32,7 @@ function Cover({ stop, turn }: { stop: TripStop; turn: number }) {
   );
 }
 
-export default function PlacesView({ feed, stops, drawn, still, boothHref, onOpen, onStory, onAllPhotos, onPostcard, onSnap, passport, credits }: {
+export default function PlacesView({ feed, stops, drawn, still, boothHref, onOpen, onStory, onAllPhotos, onSave, onPostcard, onSnap, passport, credits }: {
   feed: MapFeed;
   stops: readonly TripStop[];
   drawn: (key: string) => string | null;
@@ -42,6 +42,7 @@ export default function PlacesView({ feed, stops, drawn, still, boothHref, onOpe
   onOpen: (key: string) => void;
   onStory: (() => void) | null;
   onAllPhotos: () => void;
+  onSave: () => void;
   onPostcard: () => void;
   onSnap: () => void;
   passport: ReactNode;
@@ -69,6 +70,7 @@ export default function PlacesView({ feed, stops, drawn, still, boothHref, onOpe
             <div className="ww-page-do">
               {onStory && <button type="button" className="ww-btn ww-btn-sm" onClick={onStory}><BookOpen size={16} />Trip story</button>}
               <button type="button" className="ww-btn ww-btn-sm" onClick={onAllPhotos}><Images size={16} />All photos</button>
+              <button type="button" className="ww-btn ww-btn-sm" onClick={onSave}><Download size={16} />Save photos</button>
               <button type="button" className="ww-btn ww-btn-sm" onClick={onPostcard}><Sparkles size={16} />Postcard</button>
             </div>
           )}

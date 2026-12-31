@@ -12,13 +12,22 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, MapPin, RefreshCw, Send, X } from 'lucide-react';
 import { haptic } from '../../lib/haptics';
-import { canRetry, pinQueue, settled, trayView, unsafeToLeave } from '../../lib/pinQueue';
+import { canRetry, pinQueue, settled, trayView, unsafeToLeave, type PinJob } from '../../lib/pinQueue';
 import { mapPhotoHref } from '../../lib/guestFlow';
 
 /** Long enough to read the place and tap it, short enough to clear the next pose. */
 const DONE_MS = 5200;
 
-export default function PinTray({ eventId, mapWall, wallHref, visible }: { eventId: string; mapWall: string | null; wallHref: string; visible: boolean }) {
+export default function PinTray({ eventId, mapWall, wallHref, visible, busyLine, onOpen }: {
+  eventId: string;
+  mapWall: string | null;
+  wallHref: string;
+  visible: boolean;
+  /** What to say while photos are on their way, outside the booth. */
+  busyLine?: string;
+  /** Already on the map: show the photo there instead of following a link. */
+  onOpen?: (job: PinJob) => void;
+}) {
   const jobs = useSyncExternalStore(pinQueue.subscribe, pinQueue.jobs, pinQueue.jobs);
   const reduce = useReducedMotion() ?? false;
   const view = trayView(jobs);
@@ -36,8 +45,8 @@ export default function PinTray({ eventId, mapWall, wallHref, visible }: { event
   }, [tone, visible, doneCount]);
   // Venue and ship Wi-Fi comes and goes: pick the queue up when it is back.
   useEffect(() => {
-    window.addEventListener('online', pinQueue.retryAll);
-    return () => window.removeEventListener('online', pinQueue.retryAll);
+    window.addEventListener('online', pinQueue.resumeAll);
+    return () => window.removeEventListener('online', pinQueue.resumeAll);
   }, []);
   useEffect(() => {
     if (!unsafe) return;
@@ -82,7 +91,12 @@ export default function PinTray({ eventId, mapWall, wallHref, visible }: { event
                 {view.job.place === null ? <Send className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
               </span>
             </span>
-            {view.onMap || view.onWall ? (
+            {view.onMap && onOpen ? (
+              <button type="button" onClick={() => { haptic('tap'); onOpen(view.job); }} className="flex min-h-12 min-w-0 items-center gap-2 text-left">
+                <Words title={view.title} line="Tap to see it" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-brand-fg/70" aria-hidden />
+              </button>
+            ) : view.onMap || view.onWall ? (
               <Link
                 to={view.onWall ? wallHref : mapPhotoHref(eventId, mapWall, view.job.placeKey, view.job.postId)}
                 onClick={() => haptic('tap')}
@@ -92,7 +106,7 @@ export default function PinTray({ eventId, mapWall, wallHref, visible }: { event
                 <ChevronRight className="h-4 w-4 shrink-0 text-brand-fg/70" aria-hidden />
               </Link>
             ) : (
-              <Words title={view.title} line={view.line} />
+              <Words title={view.title} line={view.tone === 'busy' && busyLine !== undefined ? busyLine : view.line} />
             )}
           </div>
           {view.tone === 'failed' && (

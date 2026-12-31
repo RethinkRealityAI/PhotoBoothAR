@@ -16,12 +16,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, EyeOff, ImagePlus, Loader2, RotateCcw, Sparkles, Wand2, PowerOff } from 'lucide-react';
 import { StepShell } from '../chrome';
 import { stepDef } from '../../../../lib/wizard/wizardModel';
+import { useGesturesFlag } from '../../../../lib/gesturesFlag';
 import { useWizard } from '../wizardContext';
 import { useAutosave } from '../useAutosave';
 import IntroPreview from '../IntroPreview';
 import {
   INTRO_BODY_MAX, INTRO_STEP_LABEL, INTRO_TITLE_MAX, PICTURE_STEPS, availableIntroSteps, buildIntroSteps, defaultIntroStep,
-  editIntroStep, introGestures, listWords, introLooksFrom, normalizeBoothIntro, type BoothIntroConfig, type IntroContext, type IntroLook,
+  editIntroStep, gesturelessIntro, introGestures, listWords, introLooksFrom, normalizeBoothIntro, type BoothIntroConfig, type IntroContext, type IntroLook,
   type IntroPicture, type IntroStepId,
 } from '../../../../lib/boothIntro';
 import { buildCatalog } from '../../../../lib/catalog';
@@ -77,16 +78,20 @@ export default function IntroStep() {
     return () => { live = false; };
   }, [ev.slug, runtime.arContent]);
 
-  const ctx: IntroContext = useMemo(() => ({
-    eventName: ev.name,
-    looks: loaded?.looks ?? [],
-    worldFrames: loaded?.worldFrames ?? [],
-    video: true,
-    strip: true,
-    canFlip: true,
-    gestures: introGestures(((ev.config.powerUps as { on?: unknown } | undefined)?.on as string[] | undefined) ?? []),
-    challenges: loaded?.challenges ?? 0,
-  }), [ev.name, ev.config.powerUps, loaded]);
+  const gesturesFlag = useGesturesFlag(ev.slug);
+  const ctx: IntroContext = useMemo(() => {
+    const full: IntroContext = {
+      eventName: ev.name,
+      looks: loaded?.looks ?? [],
+      worldFrames: loaded?.worldFrames ?? [],
+      video: true,
+      strip: true,
+      canFlip: true,
+      gestures: introGestures(((ev.config.powerUps as { on?: unknown } | undefined)?.on as string[] | undefined) ?? []),
+      challenges: loaded?.challenges ?? 0,
+    };
+    return gesturesFlag ? full : gesturelessIntro(full);
+  }, [gesturesFlag, ev.name, ev.config.powerUps, loaded]);
 
   const available = useMemo(() => availableIntroSteps(ctx), [ctx]);
   const steps = useMemo(() => buildIntroSteps(ctx, cfg), [ctx, cfg]);

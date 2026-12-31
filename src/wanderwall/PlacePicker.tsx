@@ -4,7 +4,7 @@
  * event whose photos go only to the map (components/booth/BoothPlacePicker).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LocateFixed, MapPin, Search, Sparkles, X } from 'lucide-react';
+import { Check, LocateFixed, MapPin, Search, Sparkles, X } from 'lucide-react';
 import { track } from '../lib/telemetry';
 import { readLastPlace, rememberPlace, suggestPlace } from '../lib/placeMemory';
 import { LANDMARKS, type Landmark } from './landmarkData';
@@ -41,7 +41,7 @@ function pickOf(f: FoundPlace): PickedPlace {
 const samePlace = (a: PickedPlace | null, b: PickedPlace) => !!a && a.place === b.place && a.city === b.city && a.cc === b.cc;
 
 export default function PlacePicker({
-  eventSlug, shots, initialShotId, hint, initialPlace, confirmLabel, busyLabel, onClose, onConfirm,
+  eventSlug, shots, initialShotId, hint, initialPlace, confirmLabel, busyLabel, onClose, onConfirm, many,
 }: {
   /** The event whose map this is for: adding a place is metered per event. */
   eventSlug: string;
@@ -56,8 +56,13 @@ export default function PlacePicker({
   onClose: () => void;
   /** Resolves with the line to show when it did not work, or null. */
   onConfirm: (place: PickedPlace, shotId: string) => Promise<string | null>;
+  /** Several shots pinned together: all start chosen, a tap leaves one for
+   *  another place. `coming` = shots still being read, `note` = what was left out. */
+  many?: { coming: number; note: string | null; onPin: (place: PickedPlace, shotIds: string[]) => void };
 }) {
   const [shotId, setShotId] = useState(initialShotId ?? shots[0]?.id ?? null);
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
+  const going = many ? shots.filter((s) => !left.has(s.id)) : [];
   const shot = shots.find((s) => s.id === shotId) ?? shots[0] ?? null;
   const hinted = useMemo(() => placeHintLandmarks(hint), [hint]);
   const [picked, setPicked] = useState<PickedPlace | null>(() => initialPlace
@@ -197,8 +202,27 @@ export default function PlacePicker({
     );
   };
 
+  const tapShot = (id: string) => {
+    sfx.tap();
+    setShotId(id);
+    if (!many) return;
+    setLeft((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
   const confirm = async () => {
     if (!shot || !picked || saving) return;
+    if (many) {
+      many.onPin(picked, going.map((s) => s.id));
+      rememberPlace(picked, hint);
+      // what was left out is next, and it was somewhere else
+      setLeft(new Set());
+      setPicked(null);
+      setQuery('');
+      return;
+    }
     setSaving(true);
     setError(null);
     const problem = await onConfirm(picked, shot.id);
@@ -212,7 +236,7 @@ export default function PlacePicker({
       <div className="ww-scrim" onClick={onClose} />
       <section className="ww-sheet is-pick ww-glass" role="dialog" aria-modal="true" aria-labelledby="wwPickTitle">
         <div className="ww-sheet-head">
-          <h2 id="wwPickTitle" className="ww-display">Where was this?</h2>
+          <h2 id="wwPickTitle" className="ww-display">{shots.length > 1 && many ? 'Where were these?' : 'Where was this?'}</h2>
           <button type="button" className="ww-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="ww-sheet-body">
@@ -227,18 +251,29 @@ export default function PlacePicker({
             <div className="ww-pick-side">
               {shots.length > 1 && (
                 <div className="ww-shots">
-                  {shots.slice(0, 12).map((s) => (
-                    <button key={s.id} type="button" className={`ww-thumb${s.id === shot?.id ? ' is-on' : ''}`} onClick={() => setShotId(s.id)} aria-label="Choose this photo">
-                      {s.isVideo ? <video src={s.imageUrl} muted playsInline preload="metadata" /> : <img src={s.imageUrl} alt="" loading="lazy" />}
-                    </button>
-                  ))}
+                  {(many ? shots : shots.slice(0, 12)).map((s, i) => {
+                    const on = many ? !left.has(s.id) : s.id === shot?.id;
+                    return (
+                      <button
+                        key={s.id} type="button" className={`ww-thumb${on ? ' is-on' : ''}`} onClick={() => tapShot(s.id)}
+                        aria-label={many ? `Photo ${i + 1}` : 'Choose this photo'} aria-pressed={many ? on : undefined}
+                      >
+                        {s.isVideo ? <video src={s.imageUrl} muted playsInline preload="metadata" /> : <img src={s.imageUrl} alt="" loading="lazy" />}
+                        {many && on && <span className="ww-thumb-on" aria-hidden><Check size={12} strokeWidth={3} /></span>}
+                      </button>
+                    );
+                  })}
                 </div>
+              )}
+              {many && (many.coming > 0 || shots.length > 1) && (
+                <p className="ww-note ww-shots-note" role="status">{many.coming > 0 ? `Getting ${many.coming} more ready…` : 'Taken somewhere else? Tap it to pin it after these.'}</p>
               )}
               <button type="button" className="ww-btn ww-btn-primary ww-pick-locate" onClick={locate} disabled={locating}>
                 <LocateFixed size={18} />{locating ? 'Finding you…' : near ? 'Find me again' : 'Use my location'}
               </button>
             </div>
             <div className="ww-pick-rest">
+              {many && many.note !== null && <p className="ww-err" role="status">{many.note}</p>}
               <p className="ww-note">Your exact position stays on this phone. Only the place you pick is saved.</p>
               {locError && <p className="ww-err">{locError}</p>}
 
@@ -326,10 +361,10 @@ export default function PlacePicker({
         </div>
         <div className="ww-sheet-foot">
           <p>
-            {picked ? <><b>{flagEmoji(picked.cc)} {picked.place || picked.city}</b>{[picked.place ? picked.city : '', picked.country].filter(Boolean).join(', ')}</> : 'Pick a place to pin this photo.'}
+            {picked ? <><b>{flagEmoji(picked.cc)} {picked.place || picked.city}</b>{[picked.place ? picked.city : '', picked.country].filter(Boolean).join(', ')}</> : many && shots.length > 1 ? 'Pick a place to pin these.' : 'Pick a place to pin this photo.'}
           </p>
-          <button type="button" className="ww-btn ww-btn-gold" disabled={!picked || !shot || saving} onClick={confirm}>
-            <MapPin size={18} />{saving ? busyLabel : confirmLabel}
+          <button type="button" className="ww-btn ww-btn-gold" disabled={!picked || !shot || saving || (many !== undefined && (many.coming > 0 || going.length === 0))} onClick={confirm}>
+            <MapPin size={18} />{saving ? busyLabel : many && shots.length > 1 ? `Pin ${going.length}` : confirmLabel}
           </button>
         </div>
       </section>

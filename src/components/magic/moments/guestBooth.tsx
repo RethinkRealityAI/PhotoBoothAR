@@ -15,16 +15,18 @@
  *   • UploadDoneCard       the upload page's success
  *   • GuestStatusScreen    event ended / not open yet / not found
  *   • KeepsakesEmptyNote / ChallengesEmptyNote   the /me and /challenges empties
+ *   • EventPhotosNote      /me on a phone with no photos of its own: the event's
  *
  * Phones get the 17 KB Beamy still, CSS-only motion. Nothing here ever renders
  * over a running camera: the warm-up unmounts the moment the camera is ready.
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, Images, LifeBuoy, RefreshCw, Upload } from 'lucide-react';
+import { Camera, Images, LifeBuoy, Play, RefreshCw, Upload } from 'lucide-react';
 import {
   BEAMY_STILL, BeamyLoader, BeamyNote, kitMagic, LivelyBeamy, MagicBurst, MagicCelebration, MagicField, MagicScope, type KitMagic,
 } from '../Magic';
+import PostImage from '../../ui/PostImage';
 import ThemePackBackdrop, { hasThemeBackdrop } from '../../theme/ThemePackBackdrop';
 import type { EventTheme } from '../../../lib/themePacks';
 import type { CameraFailure } from '../../../lib/camera';
@@ -473,6 +475,83 @@ export function KeepsakesEmptyNote({ magic, boothHref, wallHref }: { magic: KitM
   );
 }
 
+export interface EventPhoto {
+  id: string;
+  url: string;
+  isVideo: boolean;
+  /** Opens this photo on the event's wall (or its map). */
+  href: string;
+}
+
+/** /me on a phone that took no photos, at an event that has some. Hosts share
+ *  this link after the party, so it opens on the party, not on "nothing here". */
+export function EventPhotosNote({ magic, photos, wallHref, boothHref, onMap = false, onOpen }: {
+  magic: KitMagic;
+  photos: readonly EventPhoto[];
+  wallHref: string;
+  boothHref: string;
+  /** The event's photos live on a map, not a wall. */
+  onMap?: boolean;
+  onOpen?: (to: 'photo' | 'all' | 'booth') => void;
+}) {
+  return (
+    <MagicScope magic={magic} className="flex flex-col items-center gap-6">
+      <ul className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+        {photos.map((p, i) => (
+          <li key={p.id}>
+            <Link
+              to={p.href}
+              onClick={() => onOpen?.('photo')}
+              aria-label={`Open ${p.isVideo ? 'video' : 'photo'} ${i + 1} of ${photos.length}`}
+              className="pressable group relative block aspect-[9/16] overflow-hidden rounded-2xl liquid-glass"
+            >
+              {p.isVideo ? (
+                <>
+                  <video src={`${p.url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-hidden />
+                  <span className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white" aria-hidden>
+                    <Play size={14} fill="currentColor" />
+                  </span>
+                </>
+              ) : (
+                <PostImage
+                  src={p.url}
+                  alt=""
+                  displayWidth={280}
+                  priority={i < 2}
+                  eager={i < 4}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <Link to={wallHref} onClick={() => onOpen?.('all')} className={CTA}>
+        <Images size={15} strokeWidth={1.8} aria-hidden />
+        {onMap ? 'See them all on the map' : 'See them all on the wall'}
+      </Link>
+
+      <BeamyNote
+        line="Room for one more!"
+        layout="row"
+        size="sm"
+        title={<span className="font-serif italic text-xl font-normal text-foil-static">Want to be in it?</span>}
+        body={<span className="block max-w-xs text-brand-muted">Photos you take on this phone show up here, ready to save. Used another phone? Open this page there.</span>}
+      >
+        <Link
+          to={boothHref}
+          onClick={() => onOpen?.('booth')}
+          className="pressable inline-flex min-h-11 items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.07] px-6 font-label text-[11px] uppercase tracking-luxe text-brand-fg"
+        >
+          <Camera size={15} strokeWidth={1.8} aria-hidden />
+          Open the booth
+        </Link>
+      </BeamyNote>
+    </MagicScope>
+  );
+}
+
 /** /challenges with none: same copy and action as before, with Beamy. */
 export function ChallengesEmptyNote({ magic, boothHref }: { magic: KitMagic; boothHref: string }) {
   return (
@@ -680,6 +759,22 @@ export const SAMPLES: MagicSample[] = [
     where: '/e/:slug/me',
     audience: 'guest',
     render: ({ magic, pack }) => <OnContentPage pack={pack}><KeepsakesEmptyNote magic={magic} boothHref="#booth" wallHref="#wall" /></OnContentPage>,
+  },
+  {
+    id: 'me-event-photos',
+    title: "My photos, none from this phone: the event's own",
+    where: '/e/:slug/me',
+    audience: 'guest',
+    render: ({ magic, pack }) => (
+      <OnContentPage pack={pack}>
+        <EventPhotosNote
+          magic={magic}
+          photos={[...SAMPLE_SHOTS, ...SAMPLE_SHOTS].map((url, i) => ({ id: String(i), url, isVideo: false, href: '#photo' }))}
+          wallHref="#wall"
+          boothHref="#booth"
+        />
+      </OnContentPage>
+    ),
   },
   {
     id: 'challenges-empty',

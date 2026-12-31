@@ -113,5 +113,6 @@ describe('handoff and copy', () => {
     expect(partArchiveName('Mariba & Philip', 1, 3)).toBe('Mariba-Philip-wall-2-of-3.zip');
     expect(partArchiveName('Mariba & Philip', 0, 1)).toBe('Mariba-Philip-wall.zip');
     expect(partArchiveName('', 0, 1)).toBe('event-wall.zip');
+    expect(partArchiveName('Wanderwall Hue', 0, 1, 'photos')).toBe('Wanderwall-Hue-photos.zip');
   });
 });

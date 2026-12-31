@@ -21,6 +21,10 @@ describe('normalizeCharacter', () => {
     expect(normalizeCharacter({ model: '/a.glb', height: 0 })!.height).toBe(0.2);
     expect(normalizeCharacter({ model: '/a.glb', height: 90 })!.height).toBe(3);
   });
+  it('is polished only when the row says exactly so', () => {
+    expect(normalizeCharacter({ model: '/a.glb', height: 1, polished: true })).toEqual({ model: '/a.glb', height: 1, polished: true });
+    for (const polished of [false, 'yes', 1, null]) expect(normalizeCharacter({ model: '/a.glb', height: 1, polished })).toEqual({ model: '/a.glb', height: 1 });
+  });
   it('refuses anything else', () => {
     for (const bad of [null, undefined, 'x', [], {}, { model: 5 }, { model: '/a.png' }, { model: 'https://evil.example/a.glb' }, { model: 'javascript:1.glb' }, { model: '//evil.example/a.glb' }]) {
       expect(normalizeCharacter(bad)).toBeNull();

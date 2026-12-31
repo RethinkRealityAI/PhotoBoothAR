@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedMedia, FeedPlace } from './geo';
-import { filterItems, galleryFilters, galleryItems, groupByPlace, indexOfPhoto, stripWindow } from './gallery';
+import { filterItems, galleryFilters, galleryItems, groupByPlace, indexOfPhoto, saveable, stripWindow } from './gallery';
 
 const media = (id: string, mine = false): FeedMedia => ({
   id, kind: 'image', title: '', description: '', url: `https://x/${id}.jpg`, poster: null, width: 9, height: 16,
@@ -20,6 +20,9 @@ describe('gallery', () => {
   it('puts every photo in one row, place by place', () => {
     expect(items.map((i) => i.media.id)).toEqual(['a', 'b', 'c', 'd']);
     expect(items[1]).toMatchObject({ placeKey: 'TH:Ko Samui', indexInPlace: 1 });
+  });
+  it('hands photos to the save sheet in its own words', () => {
+    expect(saveable(items)[0]).toEqual({ id: 'a', image_url: 'https://x/a.jpg', media_type: 'image', guest_name: null, created_at: '2026-12-24T00:00:00Z' });
   });
   it('filters by country and by what this phone took', () => {
     expect(filterItems(items, 'TH').map((i) => i.media.id)).toEqual(['a', 'b', 'd']);

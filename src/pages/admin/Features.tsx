@@ -28,6 +28,8 @@ import LoadError from '../../components/ui/LoadError';
 import StatusPill from '../../components/ui/StatusPill';
 import FeaturePreview from '../../components/admin/FeaturePreview';
 import AiHostsSwitch from '../../components/admin/AiHostsSwitch';
+import GesturesSwitch from '../../components/admin/GesturesSwitch';
+import { GESTURES_FLAG } from '../../lib/gesturesFlag';
 import { ENTITLEMENTS, normalizeTier, type PlanTier } from '../../lib/plans';
 import { diffPlanDefaults, normalizeResolvedFeatures, type FeatureSet } from '../../lib/features';
 import { planChange, expiryWarning } from '../../lib/planSync';
@@ -127,6 +129,7 @@ export default function AdminFeatures() {
     void loadResolved(org.id);
   }, [org, loadResolved]);
 
+  const gesturesFlag = flags.find((f) => f.key === GESTURES_FLAG);
   const featureSet = useMemo(() => toFeatureSet(resolved), [resolved]);
 
   /** Live DB defaults vs the shipped bundle. Drift is visible, not discovered. */
@@ -207,6 +210,7 @@ export default function AdminFeatures() {
         </header>
 
         <AiHostsSwitch />
+        {gesturesFlag !== undefined && <GesturesSwitch flag={gesturesFlag} onChanged={loadFlags} />}
 
         {loadErr !== null && (
           <LoadError what="the flag registry" code={loadErr} onRetry={() => void loadFlags()} />
