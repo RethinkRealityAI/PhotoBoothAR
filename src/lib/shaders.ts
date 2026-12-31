@@ -1796,7 +1796,7 @@ void main(){
   {
     // A shell goes up, bursts, and every star of it lands on the number.
     id: 'fireworks-2027',
-    name: 'Fireworks 2027',
+    name: 'Firework 2027',
     description: 'Fireworks climb and burst, and the big one opens into a glittering 2027.',
     animated: true,
     seasonal: 'newyear',
