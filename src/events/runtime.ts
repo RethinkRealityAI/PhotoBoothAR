@@ -95,12 +95,12 @@ function buildRuntimeCopy(name: string, cfg: Record<string, unknown>): EventCopy
     onboardingSteps: [
       { eyebrow: 'Step One', title: 'Choose Your Look', body: 'Pick an Effect, then layer it with a Frame — they were designed to pair beautifully together.' },
       { eyebrow: 'Step Two', title: 'Flip & Adorn', body: 'Tap to flip between front and back cameras, and try a 3D accessory tracked live to your head.' },
-      { eyebrow: 'Step Three', title: 'Tap or Hold', body: 'Tap the shutter for a photo, or press and hold it to record a short clip with sound, motion and your effects. Let go to stop.' },
+      { eyebrow: 'Step Three', title: 'Tap or Hold', body: 'Tap the shutter for a photo, or press and hold it to record a short clip with sound, motion and your effects. Let go to stop. Double tap it to record hands-free, and tap once to stop.' },
       { eyebrow: 'Step Four', title: 'Send & Shine', body: 'Set a hands-free timer for the perfect pose, then beam your moment straight to the live wall.' },
       // Gestures exist but nothing taught them — this is the only surface that
       // can. Legacy coded events keep their own registry copy untouched; a DB
       // event's config.copy.onboardingSteps override also replaces this list.
-      { eyebrow: 'Step Five', title: 'Handy Moves', body: 'Swipe the camera to change your look · double-tap to flip the camera.' },
+      { eyebrow: 'Step Five', title: 'Handy Moves', body: 'Swipe the camera to change your look · double-tap it to switch cameras, even while you record.' },
     ],
     filePrefix: name.replace(/[^a-zA-Z0-9]+/g, '') || 'PhotoBooth',
     shareTitle: name,

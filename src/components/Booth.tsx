@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertCircle, ChevronUp, Hand, Images, Pencil, RotateCcw, ScanFace, Upload, X } from 'lucide-react';
+import { AlertCircle, ChevronUp, Hand, Images, Pencil, RotateCcw, ScanFace, SwitchCamera, Upload, X } from 'lucide-react';
 
 import EventBackground from './ui/EventBackground';
 import { Emblem } from './ui/EventLogo';
@@ -215,7 +215,7 @@ import {
 } from '../lib/photoStrip';
 import StripPicker from './booth/StripPicker';
 import { ShutterFace } from './ui/BrandShutter';
-import { holdStep, HOLD_TO_RECORD_MS, clipTooShort, CLIP_TOO_SHORT_HINT, type HoldEvent, type HoldState } from '../lib/shutterHold';
+import { holdStep, HOLD_TO_RECORD_MS, SECOND_TAP_MS, clipTooShort, CLIP_TOO_SHORT_HINT, type HoldEvent, type HoldState } from '../lib/shutterHold';
 import { track } from '../lib/telemetry';
 import { photoCaptured, postSendStarted, postSent, postSendFailed, type FunnelMedia } from '../lib/funnelEvents';
 import type { Transform2D, Experience, ExperienceLayer, AnchorConfig, Challenge, Post } from '../types';
@@ -294,6 +294,8 @@ const PRELOAD_START_MS = 2_500;
 const PRELOAD_GAP_MS = 600;
 /** The Look deck's usual height, until it is on screen and measured. */
 const DECK_H_GUESS = 194;
+/** After a camera switch mid-clip: how long the picture may still lock onto the tracker again. */
+const RELOCK_GRACE_MS = 4_000;
 /** World mode, mid-clip: why a tap that would change page did nothing yet. */
 const WORLD_REC_HINT_LEAVE = 'Stop recording to switch to a selfie Look';
 const WORLD_REC_HINT_ENTER = 'Stop recording to stand a Frame up in the room';
@@ -664,7 +666,7 @@ export default function Booth() {
   }, [source, arFrameId, worldSession]);
   const {
     videoRef, stream, micTrack, ready, error, needsTap, retry,
-    facingMode, flipCamera, canFlip, switchFailed, wide: wideCamera,
+    facingMode, flipCamera, canFlip, switchFailed, wide: wideCamera, adoptMic,
   // Platform booths with video ask for camera AND microphone in one prompt at
   // entry (Dapo, Nov 24 2026), so switching to video never asks again.
   } = useCameraStream(
@@ -764,15 +766,26 @@ export default function Booth() {
   }, [source]);
   const audioSyncRef = useRef<AudioSync | null>(null);
   const recordingNowRef = useRef(false);
+  const dropAudioSync = useCallback(() => {
+    audioSyncRef.current?.dispose();
+    audioSyncRef.current = null;
+  }, []);
+  useEffect(() => dropAudioSync, [dropAudioSync]);
   useEffect(() => {
-    if (!avSync.on || !audioWanted || !stream) return;
+    if (!avSync.on || !audioWanted) { dropAudioSync(); return; }
+    if (!stream) return;
     const mic = liveAudioTrack(stream.getAudioTracks());
     if (!mic) return; // no microphone yet: this clip records whatever the record tap opens, undelayed
     const wanted = () => {
       const age = smoothedPictureAgeMs(boothPictureClock, performance.now());
       return age === null ? null : audioDelayForPicture(age, avSync.trimMs);
     };
-    const sync = createAudioSync(mic, wanted() ?? 0);
+    // A clip that keeps rolling through a camera switch is recording THIS
+    // sync's track, and the microphone is the same one: carry on with it.
+    const running = audioSyncRef.current;
+    const keep = running !== null && recordingNowRef.current && running.micId === mic.id;
+    if (!keep) dropAudioSync();
+    const sync = keep ? running : createAudioSync(mic, wanted() ?? 0);
     if (!sync) return;
     audioSyncRef.current = sync;
     // Browsers start an AudioContext only after a tap: any tap in video mode
@@ -786,10 +799,9 @@ export default function Booth() {
     return () => {
       window.clearInterval(id);
       window.removeEventListener('pointerdown', wake);
-      if (audioSyncRef.current === sync) audioSyncRef.current = null;
-      sync.dispose();
+      if (audioSyncRef.current === sync && !recordingNowRef.current) dropAudioSync();
     };
-  }, [avSync, audioWanted, stream, micTrack]);
+  }, [avSync, audioWanted, stream, micTrack, dropAudioSync]);
   // Ask once which video encoder this phone runs in hardware (lib/recorder.ts).
   useEffect(() => {
     if (source === 'db') void primeEncoderInfo(PREVIEW_W, PREVIEW_H);
@@ -1026,11 +1038,17 @@ export default function Booth() {
   const [clipLocked, setClipLocked] = useState(false);
   // While a clip records, a fall-back to the live camera lasts until it ends:
   // the picture changes source at most once per clip (frameLockGuard.holdLive).
+  // A camera switch mid-clip starts that over: the tracker needs a moment to
+  // find the face again, and until then every picture is a live one.
+  const flippedInClipRef = useRef(false);
   useEffect(() => {
     if (source !== 'db') return;
-    setFrameLockRecording(recording);
-    return () => setFrameLockRecording(false);
-  }, [recording, source]);
+    if (!recording) flippedInClipRef.current = false;
+    else if (flipping) flippedInClipRef.current = true;
+    if (!recording || flipping) return;
+    const t = window.setTimeout(() => setFrameLockRecording(true), flippedInClipRef.current ? RELOCK_GRACE_MS : 0);
+    return () => { window.clearTimeout(t); setFrameLockRecording(false); };
+  }, [recording, flipping, source]);
   // ── Flash (lib/boothFlash.ts) ─────────────────────────────────────────
   // Platform booths with our own camera (not world mode, where 8th Wall owns
   // it). Selfie camera: the screen lights the face. Back camera: the phone's
@@ -1085,6 +1103,16 @@ export default function Booth() {
     lightsOutRef.current = () => setFlashLight('off');
     if (!hold) await new Promise((r) => setTimeout(r, SCREEN_FLASH.rampMs + SCREEN_FLASH.settleMs));
   }
+
+  // A camera switch puts the light out with the old camera; the clip gets the
+  // new camera's light (the ring for selfies, the torch at the back).
+  const clipFlipRef = useRef(false);
+  useEffect(() => {
+    if (flipping) { clipFlipRef.current = recordingNowRef.current; return; }
+    if (clipFlipRef.current && recordingNowRef.current) void lightUp(true);
+    clipFlipRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flipping]);
 
   // Elapsed recording time is published to <RecordingClock> subscribers instead
   // of held as Booth state — see RecordingClock. `recording` (a boolean that
@@ -2589,6 +2617,9 @@ export default function Booth() {
     haptic('capture');
     startRecording();
   }
+  /** The timers fire a moment after the tap: they must run the newest render's code. */
+  const shutterEventRef = useRef<(ev: HoldEvent) => void>(() => {});
+  useEffect(() => { shutterEventRef.current = shutterEvent; });
   function shutterEvent(ev: HoldEvent) {
     const step = holdStep(holdStateRef.current, ev, {
       videoAllowed,
@@ -2596,7 +2627,12 @@ export default function Booth() {
     });
     holdStateRef.current = step.state;
     if (step.state !== 'pressed') clearHoldTimer();
-    setShutterPressed(step.state !== 'idle');
+    if (step.state === 'tapped' && ev === 'up') {
+      // A photo, unless a second tap turns it into a video. The buzz answers the tap now.
+      haptic('tap');
+      holdTimerRef.current = window.setTimeout(() => shutterEventRef.current('tapTimer'), SECOND_TAP_MS);
+    }
+    setShutterPressed(step.state === 'pressed' || step.state === 'held');
     if (step.effect === 'photo') {
       haptic('capture');
       handleShutterPress();
@@ -2616,7 +2652,7 @@ export default function Booth() {
     shutterEvent('down');
     if (holdStateRef.current === 'pressed' && videoAllowed) {
       clearHoldTimer();
-      holdTimerRef.current = window.setTimeout(() => shutterEvent('timer'), HOLD_TO_RECORD_MS);
+      holdTimerRef.current = window.setTimeout(() => shutterEventRef.current('timer'), HOLD_TO_RECORD_MS);
     }
   }
   useEffect(() => () => clearHoldTimer(), []);
@@ -2761,6 +2797,7 @@ export default function Booth() {
         if (track && streamRef.current === source) {
           for (const old of source.getAudioTracks()) { source.removeTrack(old); old.stop(); }
           source.addTrack(track); // the camera hook's teardown stops it with the rest
+          adoptMic(track); // …or keeps it for the visit, so a camera switch mid-clip keeps the sound
         } else {
           track?.stop(); // the camera restarted meanwhile; its own stream decides
           if (!track) showBoothHint('Microphone is off, so this video will have no sound');
@@ -2869,6 +2906,13 @@ export default function Booth() {
     publishRecordingMs(0);
     setPhase('review');
   }
+
+  // The camera is gone for good mid-clip (a switch that found no camera at
+  // all): keep what was recorded instead of losing it with the picture.
+  useEffect(() => {
+    if (source === 'db' && error !== null && recorderRef.current) void stopRecording();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error, source]);
 
   // Cleanup recorder on unmount
   useEffect(() => {
@@ -3120,6 +3164,15 @@ export default function Booth() {
     else selectEffect(filterOptions[next].config!.shader!.shaderId, filterOptions[next]);
   }, [filterOptions, effectId, selectEffect]);
 
+  /** Platform booths with their own camera keep the clip rolling through a front/back switch. */
+  const canFlipInClip = source === 'db' && canFlip && arFrameId === null && worldSession === null && !micReopenForTest;
+  const flipInClip = useCallback(() => {
+    if (!canFlipInClip || flipping) return; // one switch at a time
+    haptic('toggle');
+    track('camera_flip_recording', { to: facingMode === 'user' ? 'environment' : 'user' });
+    flipCameraSmooth();
+  }, [canFlipInClip, flipping, facingMode, flipCameraSmooth]);
+
   const onStagePointerDown = useCallback((e: React.PointerEvent) => {
     if (phase !== 'camera' || arStage) return;
     // A second finger is a pinch (zoom), never half of a tap or a swipe.
@@ -3142,11 +3195,12 @@ export default function Booth() {
     // Not a swipe → a tap. Two quick ones in the same spot flip the camera.
     if (isDoubleTap(lastTapRef.current, end)) {
       lastTapRef.current = null;
-      if (canFlip && !recording) { haptic('toggle'); flipOrLeave(); }
+      if (recording) flipInClip();
+      else if (canFlip) { haptic('toggle'); flipOrLeave(); }
       return;
     }
     lastTapRef.current = end;
-  }, [phase, stepFilter, canFlip, recording, flipOrLeave, picture.onPointerEnd]);
+  }, [phase, stepFilter, canFlip, recording, flipOrLeave, flipInClip, picture.onPointerEnd]);
 
   // ── Orientation ───────────────────────────────────────────────────────
   // The stage is a fixed 9:16 box and the capture buffer is 1080x1920 by
@@ -3297,7 +3351,7 @@ export default function Booth() {
       {source === 'db' ? (
         // Platform booths: the brand shutter (purple glass core, white ring,
         // soft brand-hued inner glow). TAP = photo, PRESS AND HOLD = video,
-        // let go to stop (lib/shutterHold). Coded legacy events keep their own
+        // let go to stop, DOUBLE TAP = video until the next tap (lib/shutterHold). Coded legacy events keep their own
         // shutter and Photo / Video pill.
         <div className="relative">
           {recording && (
@@ -3322,7 +3376,7 @@ export default function Booth() {
             onPointerCancel={() => shutterEvent('cancel')}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => {
-              // Keyboards tap: Enter / Space take a photo, or stop a clip.
+              // Keyboards have no double tap to wait for: Enter / Space take a photo, or stop a clip.
               if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
                 e.preventDefault();
                 if (recorderRef.current) { haptic('toggle'); void stopRecording(); }
@@ -3335,7 +3389,7 @@ export default function Booth() {
             style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
             aria-label={recording
               ? 'Recording — let go, or tap, to stop'
-              : videoAllowed ? 'Take photo. Press and hold to record a video' : 'Take photo'}
+              : videoAllowed ? 'Take photo. Press and hold, or double tap, to record a video' : 'Take photo'}
           >
             <ShutterFace />
             {recording && (
@@ -3344,6 +3398,23 @@ export default function Booth() {
               </span>
             )}
           </motion.button>
+          {recording && canFlipInClip && (
+            <button
+              type="button"
+              // On the press, not the click: a second finger (the first one is
+              // holding the shutter) never produces a click.
+              onPointerDown={(e) => { if (e.pointerType !== 'mouse' || e.button === 0) flipInClip(); }}
+              onClick={(e) => { if (e.detail === 0) flipInClip(); }}
+              onContextMenu={(e) => e.preventDefault()}
+              aria-label="Switch camera (front / back), the video keeps recording"
+              title="Switch camera"
+              className="pressable liquid-glass-raised absolute right-full top-1/2 mr-9 flex h-12 w-12 -translate-y-1/2 select-none items-center justify-center rounded-full text-brand-fg"
+              // Inline: the glass class sets `position: relative` for its rim.
+              style={{ position: 'absolute', touchAction: 'none', WebkitTouchCallout: 'none' }}
+            >
+              <SwitchCamera className="h-5 w-5" aria-hidden />
+            </button>
+          )}
         </div>
       ) : mediaMode === 'photo' ? (
         <motion.button
@@ -3392,7 +3463,7 @@ export default function Booth() {
       )}
       {(mediaMode === 'video' || source === 'db') && recording && (
         <span className={source === 'db'
-          ? 'pointer-events-none absolute -top-7 rounded-full bg-black/45 px-2 py-0.5 font-label text-[10px] uppercase tracking-wide text-white/85'
+          ? 'pointer-events-none absolute left-full top-1/2 ml-9 -translate-y-1/2 whitespace-nowrap rounded-full bg-black/45 px-2 py-0.5 font-label text-[10px] uppercase tracking-wide text-white/85'
           : 'absolute -bottom-5 font-label text-[8px] uppercase tracking-wide text-brand-muted/60'}>
           <RecordingClock subs={recordingMsSubsRef}>
             {(ms) => <>{Math.ceil((VIDEO_MAX_MS - ms) / 1000)}s left</>}
@@ -3402,6 +3473,9 @@ export default function Booth() {
     </div>
   );
 
+  // Mid-clip the controls outlive a camera switch: the finger may be holding
+  // the shutter, and a button that unmounts never hears it let go.
+  const controlsUp = ready || (recording && stageMounted);
   // The first-run camera hint is on screen only over a live camera; the first
   // tap anywhere (or a capture, in handleShutterPress) puts it away for good.
   const cameraHintShown = cameraHint && started && !error && ready && phase === 'camera' && !uiHidden;
@@ -3600,7 +3674,7 @@ export default function Booth() {
               rows and hid the top of the very frame the guest was choosing.
               It now floats OVER the stage, camera-app style. */}
           {/* Platform full screen: nothing up here but the running clock of a clip. */}
-          {phase === 'camera' && ready && !placingFrame && (!lookDeckUi || !uiHidden || recording) && (
+          {phase === 'camera' && controlsUp && !placingFrame && (!lookDeckUi || !uiHidden || recording) && (
             <RecordingClock subs={recordingMsSubsRef}>
               {(ms) => (
                 <BoothTopBar
@@ -3778,6 +3852,7 @@ export default function Booth() {
                   // filtered pose.
                   frameLock={!worldMode && is3D && source === 'db' && (!recording || clipLocked)}
                   pictureClock={source === 'db'}
+                  softHold={flipping && recording}
                   maxFps={boothFpsCap}
                   active={true}
                   watermark={entitlements.watermark}
@@ -4140,7 +4215,7 @@ export default function Booth() {
           {/* Control deck — the demo's shape: centered category tabs, one orb
               row, then the shutter row with the capture-mode pill and timer
               flanking the shutter. */}
-          {phase === 'camera' && ready && !placingFrame && lookDeckUi && (
+          {phase === 'camera' && controlsUp && !placingFrame && lookDeckUi && (
             <div ref={deckRef} className={`absolute inset-x-0 bottom-0 z-20 ${uiHidden ? 'pointer-events-none' : ''}`}>
               <BoothLookDeck
                 strip={lookStrip}
@@ -4213,7 +4288,7 @@ export default function Booth() {
 
           {/* Chrome hidden — just the shutter and a way back. Legacy booths only:
               the platform deck keeps its own shutter and eye button. */}
-          {phase === 'camera' && ready && uiHidden && !placingFrame && !lookDeckUi && (
+          {phase === 'camera' && controlsUp && uiHidden && !placingFrame && !lookDeckUi && (
             <div className="absolute bottom-0 left-0 right-0 z-20 pb-safe-bottom [--safe-bottom:1.75rem] flex flex-col items-center gap-3">
               {shutterNode}
               <button

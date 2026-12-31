@@ -573,7 +573,7 @@ export default function BoothLookDeck({
                 className="liquid-glass-raised flex items-center gap-2 rounded-full px-3.5 py-1.5 font-sans text-[13px] text-brand-fg"
               >
                 <Circle className="h-3 w-3 fill-red-500 text-red-500" />
-                Tap for a photo · hold for video
+                Tap for a photo · hold or double tap for video
               </motion.span>
             ) : null}
           </AnimatePresence>
@@ -761,8 +761,8 @@ export default function BoothLookDeck({
         </div>
       </div>
 
-      {/* Shutter row: strip + hide controls + camera switch · SHUTTER (tap = photo, hold =
-          video) · More looks. The Photo / Video switch is gone. */}
+      {/* Shutter row: strip + hide controls + camera switch · SHUTTER (tap = photo, hold or
+          double tap = video) · More looks. The Photo / Video switch is gone. */}
       <div className="pointer-events-none relative flex min-h-[68px] w-full max-w-md items-center justify-center px-3 [&>*]:pointer-events-auto">
         {/* Wrapped like More looks: the glass classes set `position:
             relative`, which would put the pill back in flow. */}
