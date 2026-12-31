@@ -4,7 +4,8 @@
  *
  * The platform booth's one capture button: TAP for a photo, PRESS AND HOLD to
  * record a video, let go to stop (Dapo, Nov 28 2026: "hold to record, tap to
- * snap", replacing the Photo / Video switch).
+ * snap", replacing the Photo / Video switch). DOUBLE TAP records hands-free:
+ * the clip runs until the next tap (Dapo, Dec 31 2026: "double tap to record").
  *
  * Pure, so the rules are tested rather than buried in pointer handlers. The
  * component feeds it pointer events and a hold timer, and carries out the
@@ -15,8 +16,14 @@
  *  a firm tap is never a video, short enough that a hold feels instant. */
 export const HOLD_TO_RECORD_MS = 320;
 
-export type HoldState = 'idle' | 'pressed' | 'held';
-export type HoldEvent = 'down' | 'timer' | 'up' | 'cancel';
+/** After a tap, how long the button waits for a second one before it takes the
+ *  photo. Only where the plan has video; without it a tap snaps at once. Every
+ *  photo pays this wait, so keep it as short as a comfortable double tap. */
+export const SECOND_TAP_MS = 240;
+
+export type HoldState = 'idle' | 'pressed' | 'held' | 'tapped';
+/** 'timer' = the press became a hold; 'tapTimer' = no second tap came. */
+export type HoldEvent = 'down' | 'timer' | 'tapTimer' | 'up' | 'cancel';
 export type HoldEffect = 'none' | 'photo' | 'startVideo' | 'stopVideo';
 
 export interface HoldContext {
@@ -36,7 +43,10 @@ export interface HoldStep {
  *
  *   idle    --down-->   pressed            (start the hold timer)
  *   pressed --timer-->  held, startVideo   (only when video is allowed)
- *   pressed --up-->     idle, photo
+ *   pressed --up-->     tapped             (start the second-tap timer)
+ *                       idle, photo        (no video on the plan: at once)
+ *   tapped  --tapTimer--> idle, photo
+ *   tapped  --down-->   idle, startVideo   (double tap: runs until the next tap)
  *   pressed --cancel--> idle               (the press slid away: nothing)
  *   held    --up/cancel--> idle, stopVideo (letting go ends the clip)
  *
@@ -48,12 +58,16 @@ export function holdStep(state: HoldState, event: HoldEvent, ctx: HoldContext): 
   switch (event) {
     case 'down':
       if (ctx.recording) return { state: 'idle', effect: 'stopVideo' };
+      if (state === 'tapped') return { state: 'idle', effect: 'startVideo' };
       return { state: 'pressed', effect: 'none' };
     case 'timer':
       if (state === 'pressed' && ctx.videoAllowed) return { state: 'held', effect: 'startVideo' };
       return { state, effect: 'none' };
+    case 'tapTimer':
+      if (state === 'tapped') return { state: 'idle', effect: 'photo' };
+      return { state, effect: 'none' };
     case 'up':
-      if (state === 'pressed') return { state: 'idle', effect: 'photo' };
+      if (state === 'pressed') return ctx.videoAllowed ? { state: 'tapped', effect: 'none' } : { state: 'idle', effect: 'photo' };
       if (state === 'held') return { state: 'idle', effect: 'stopVideo' };
       return { state: 'idle', effect: 'none' };
     case 'cancel':
@@ -79,4 +93,4 @@ export function clipTooShort(bytes: number, durationMs: number | null | undefine
 }
 
 /** What the booth says when it drops one. */
-export const CLIP_TOO_SHORT_HINT = 'That was too quick. Hold the button to record';
+export const CLIP_TOO_SHORT_HINT = 'That was too quick. Hold the button, or double tap it, to record';

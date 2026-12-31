@@ -201,6 +201,13 @@ interface Props {
    * tester readout shows it. Absent/false ⇒ nothing is measured or watched.
    */
   pictureClock?: boolean;
+  /**
+   * The camera is being switched while a clip records: while there is no new
+   * picture, draw the last one going softly out of focus. The recording is
+   * this canvas, so the clip shows a transition instead of a frozen moment.
+   * Absent/false ⇒ the last picture simply stays, as before.
+   */
+  softHold?: boolean;
 }
 
 /** Live preview / record buffer. Exported so callers reporting a recording's
@@ -210,6 +217,33 @@ export const PREVIEW_H = 1280;
 /** Still-photo buffer. */
 export const CAPTURE_W = 1080;
 export const CAPTURE_H = 1920;
+
+/** How long the held picture takes to go soft (StageCanvas `softHold`). */
+const SOFT_HOLD_MS = 180;
+
+/** The last picture and a tiny copy of it: drawn large again, the tiny one is the blur (canvas filters are missing on Safari). */
+function holdPicture(canvas: HTMLCanvasElement, at: number) {
+  const copy = (src: HTMLCanvasElement, w: number, h: number) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    if (x) { x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); }
+    return c;
+  };
+  const sharp = copy(canvas, PREVIEW_W, PREVIEW_H);
+  return { at, sharp, soft: copy(copy(copy(sharp, PREVIEW_W / 4, PREVIEW_H / 4), PREVIEW_W / 10, PREVIEW_H / 10), PREVIEW_W / 20, PREVIEW_H / 20) };
+}
+
+function drawHeld(ctx: CanvasRenderingContext2D, held: ReturnType<typeof holdPicture>, now: number) {
+  const p = Math.min(1, Math.max(0, (now - held.at) / SOFT_HOLD_MS));
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(held.sharp, 0, 0, PREVIEW_W, PREVIEW_H);
+  ctx.globalAlpha = p;
+  ctx.drawImage(held.soft, 0, 0, PREVIEW_W, PREVIEW_H);
+  ctx.restore();
+}
 
 function coverFit(
   ctx: CanvasRenderingContext2D,
@@ -394,7 +428,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     overlayUrl, overlayTransform, overlayOpacity, overlays,
     threeCanvasId, active = true, watermark = true, effectsCanvas, lettering,
     burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null, backdrop = null,
-    introKey = null, adjustRef = null,
+    introKey = null, adjustRef = null, softHold = false,
   },
   ref,
 ) {
@@ -465,6 +499,8 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   useEffect(() => { burnSignatureRef.current = burnSignature ?? false; }, [burnSignature]);
   const frameGateRef = useRef(createFrameGate(maxFps));
   useEffect(() => { frameGateRef.current = createFrameGate(maxFps); }, [maxFps]);
+  const softHoldRef = useRef(softHold);
+  softHoldRef.current = softHold;
   const pictureClockRef = useRef(pictureClock);
   useEffect(() => {
     pictureClockRef.current = pictureClock;
@@ -835,6 +871,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    let held: ReturnType<typeof holdPicture> | null = null;
     function tick(now: number) {
       rafRef.current = requestAnimationFrame(tick);
       if (!activeRef.current) return;
@@ -844,7 +881,14 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       // bail after the clear below, flashing the stage dark. Keep the last
       // picture on screen instead until frames return.
       const liveVideo = videoRef.current;
-      if (!liveVideo || liveVideo.readyState < 2) return;
+      if (!liveVideo || liveVideo.readyState < 2) {
+        if (softHoldRef.current) {
+          held ??= holdPicture(canvas!, now);
+          drawHeld(ctx!, held, now);
+        }
+        return;
+      }
+      held = null;
       // An ENDED camera track still reports frames to the element, all black.
       const liveStream = liveVideo.srcObject;
       if (liveStream instanceof MediaStream && liveStream.getVideoTracks()[0]?.readyState === 'ended') return;
