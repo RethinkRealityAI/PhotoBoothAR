@@ -102,3 +102,32 @@ export function topStripNeeded(availW: number, availH: number, screenH: number):
   if (screenH < SHORT_SCREEN) return false;
   return (availW - fitStageBox(availW, availH).w) / 2 < TOP_BUTTONS_W;
 }
+
+/** A rectangle in the booth's own pixels. */
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/**
+ * Where the WHOLE camera picture lies when its middle fills `box` (the same
+ * cover-fit the stage draws with, zoom included). A phone's camera is wider
+ * than the 9:16 photo, so this reaches past the box on both sides: real
+ * picture, lined up with the stage.
+ */
+export function wholeCameraRect(box: Rect, vw: number, vh: number, zoom = 1): Rect | null {
+  if (!(vw > 0 && vh > 0 && box.w > 0 && box.h > 0 && zoom > 0)) return null;
+  const f = Math.max(box.w / vw, box.h / vh) * zoom;
+  const w = vw * f;
+  const h = vh * f;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
+/** Whether `r` leaves no part of a `w` x `h` screen uncovered (1 px of slack). */
+export function coversScreen(r: Rect, w: number, h: number): boolean {
+  return r.x <= 1 && r.y <= 1 && r.x + r.w >= w - 1 && r.y + r.h >= h - 1;
+}
+
+/** How many mirrored copies of `box` are needed before it, and after it, on one axis. */
+export function mirrorCopies(start: number, size: number, screen: number): [number, number] {
+  if (!(size > 0)) return [0, 0];
+  const n = (gap: number) => Math.min(4, Math.max(0, Math.ceil((gap - 0.5) / size)));
+  return [n(start), n(screen - start - size)];
+}

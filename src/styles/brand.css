@@ -2702,6 +2702,13 @@
 /* The booth's deck stands below the picture: a slightly smaller shutter
    leaves the Frame more room. */
 .booth-dock .bw-shutter { --bw-shutter-size: 66px; }
+/* Over the camera beyond the photo: enough shade for white labels in a bright room. */
+.booth-surround-shade {
+  background:
+    linear-gradient(to top, rgba(8, 8, 14, 0.62), rgba(8, 8, 14, 0.4) 12rem, rgba(8, 8, 14, 0) 17rem),
+    linear-gradient(to bottom, rgba(8, 8, 14, 0.3), rgba(8, 8, 14, 0) 6rem),
+    rgba(8, 8, 14, 0.16);
+}
 .bw-shutter::before {
   content: "";
   position: absolute;

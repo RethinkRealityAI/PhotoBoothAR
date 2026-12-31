@@ -34,6 +34,7 @@ import StageCanvas, {
 } from './booth/StageCanvas';
 import Overlay3D, { Overlay3DPiece } from './booth/Overlay3D';
 import { boothLightingFor } from '../lib/studio/lighting';
+import type { SurroundTarget } from './booth/cameraSurround';
 import TriggerEffects, { type TriggerEffectsHandle } from './booth/TriggerEffects';
 import PickerDrawer from './booth/PickerDrawer';
 import BoothControlDeck from './booth/BoothControlDeck';
@@ -2481,6 +2482,38 @@ export default function Booth() {
     );
     return () => glide.cancel();
   }, [fillStage, platformBooth]);
+  // The camera behind the stage, past the photo's edges (cameraSurround.ts).
+  const surroundHostRef = useRef<HTMLDivElement | null>(null);
+  const surroundCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const surroundRef = useRef<SurroundTarget | null>(null);
+  useLayoutEffect(() => {
+    const host = surroundHostRef.current;
+    const canvas = surroundCanvasRef.current;
+    const area = stageAreaRef.current;
+    const stage = stageBoxRef.current;
+    if (!platformBooth || !host || !canvas || !area || !stage || typeof ResizeObserver === 'undefined') {
+      surroundRef.current = null;
+      return;
+    }
+    // One canvas pixel per CSS pixel: it is the soft part of the picture.
+    const measure = () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      // Offsets, not getBoundingClientRect: the glide's transform must not count.
+      surroundRef.current = {
+        canvas,
+        box: { x: area.offsetLeft + stage.offsetLeft, y: area.offsetTop + stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight },
+      };
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    ro.observe(area);
+    ro.observe(stage);
+    return () => { ro.disconnect(); surroundRef.current = null; };
+  }, [platformBooth, stageMounted, phase, fillStage, stageFull, topStrip, deckH, error]);
   /** The stage runs off the screen's edges (so it has no rounded corners or ring). */
   const stageCovers = fillStage !== null && (fillStage.bx > 0.5 || fillStage.by > 0.5);
   useEffect(() => {
@@ -3560,7 +3593,20 @@ export default function Booth() {
 
       {/* ── Camera stage + chrome (flex column; the FULL 9:16 frame shows) ── */}
       {!error && (
-        <div className="relative z-0 flex-1 flex flex-col min-h-0">
+        <div ref={surroundHostRef} className="relative z-0 flex-1 flex flex-col min-h-0">
+          {/* The camera past the photo's edges: behind the stage, the top
+              buttons and the deck, so no side of the screen is a dead band.
+              A little darker than the photo, which stays the bright part. */}
+          {platformBooth && stageMounted && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden data-booth-surround>
+              <canvas
+                ref={surroundCanvasRef}
+                className="block h-full w-full"
+                style={{ filter: flipping ? 'blur(16px) brightness(0.8)' : 'none', transition: 'filter 200ms ease-out' }}
+              />
+              <div className="booth-surround-shade absolute inset-0" />
+            </div>
+          )}
 
           {/* Floating chrome — the old header was a wrapping row of five
               labelled pills above the viewfinder, which on a phone took two
@@ -3654,7 +3700,7 @@ export default function Booth() {
             <div
               ref={stageBoxRef}
               className={platformBooth
-                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-lg sm:ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)]'}`
+                ? `relative shrink-0 overflow-hidden bg-noir-900 ${pictureOn ? 'touch-none' : 'touch-pan-y'} ${stageCovers ? '' : 'h-full aspect-[9/16] max-w-full rounded-lg sm:ring-1 ring-gold-700/25 shadow-[0_0_28px_rgba(0,0,0,0.28)]'}`
                 : 'relative h-full aspect-[9/16] max-w-full rounded-[1.4rem] overflow-hidden ring-1 ring-gold-700/25 shadow-[0_10px_50px_rgba(0,0,0,0.6)] bg-noir-900 touch-pan-y'}
               style={
                 platformBooth && fillStage !== null
@@ -3720,6 +3766,7 @@ export default function Booth() {
                   overlays={worldLayer ? null : stageOverlays}
                   introKey={introKey}
                   adjustRef={pictureOn ? picture.adjustRef : null}
+                  surroundRef={platformBooth ? surroundRef : null}
                   // powerFxActive (db-only): a frame/filter-only scene's beam
                   // renders in that same canvas, so it must reach photos too.
                   threeCanvasId={worldLayer ? 'booth-world-layer' : (is3D || powerFxActive ? 'booth-3d-layer' : null)}
