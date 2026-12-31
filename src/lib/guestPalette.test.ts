@@ -168,6 +168,24 @@ describe('colourway swatches — flags and baked variants', () => {
     expect(out[0].asset_url).toBe('/models/m.glb');
   });
 
+  it('a second piece of the same prop follows the pick, region by region', () => {
+    const numbers = {
+      ...mask, id: 'numbers', asset_url: '/models/2027.glb',
+      template: { ...template([regions[1]]), id: 'numbers', glbUrl: '/models/2027.glb' },
+      customization: { parts: { feathers: { hex: '#d9b468' } } },
+    } as unknown as ExperienceLayer;
+    const hat = layer({ id: 'hat' }); // guest-pickable, but another region: not part of the mask
+    const all = [mask, numbers, hat];
+    const slot = guestColorSlot(all)!;
+    expect(slot.layerId).toBe('mask');
+    const flag = applyGuestColor(all, slot, '#009b3a')!;
+    expect(flag[1].customization?.parts?.feathers?.hex).toBe('#111111');
+    expect(flag[2]).toBe(hat);
+    expect(numbers.customization?.parts?.feathers?.hex).toBe('#d9b468');
+    // a plain colour paints it too (the pick is not in the palette here)
+    expect(applyGuestColor(all, slot, '#9b1028')![1].customization?.parts?.feathers?.hex).toBe('#9b1028');
+  });
+
   const shades = {
     id: 'shades', kind: '3d_attachment', asset_url: '/models/shades.glb',
     anchor: { anchor: 'noseBridge', offset: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1 },

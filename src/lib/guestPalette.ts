@@ -136,6 +136,21 @@ export function guestColorSlot(
 }
 
 /**
+ * A second piece of the SAME prop follows the pick: the "2027" on a mask names
+ * its region like the mask's own ("feathers") and flags it `guestPick`, so it
+ * takes the colour that region takes. Any other layer is returned untouched.
+ */
+function followGuestColor(l: ExperienceLayer, slot: GuestColorSlot, h: string): ExperienceLayer {
+  if (l.kind !== '3d_attachment' || !l.template) return l;
+  const shared = normalizeTemplate(l.template)?.regions
+    .filter((r) => r.guestPick === true && r.recolourable && slot.regionIds.includes(r.id)) ?? [];
+  if (shared.length === 0) return l;
+  const parts = { ...(l.customization?.parts ?? {}) };
+  for (const r of shared) parts[r.id] = { ...(parts[r.id] ?? {}), hex: slot.picks?.[h]?.parts?.[r.id] ?? h };
+  return { ...l, customization: { ...(l.customization ?? {}), parts } };
+}
+
+/**
  * `layers` with the slot's region hex overridden by the guest's pick. Returns
  * the SAME array reference when there is nothing to do (hex null / no slot /
  * hex equals current), so Booth's overlayPieces memo never churns for the
@@ -151,7 +166,7 @@ export function applyGuestColor<T extends readonly ExperienceLayer[]>(
   if (h === slot.currentHex) return layers;
   const pick = slot.picks?.[h];
   return layers.map((l) => {
-    if (l.id !== slot.layerId) return l;
+    if (l.id !== slot.layerId) return followGuestColor(l, slot, h);
     const parts = { ...(l.customization?.parts ?? {}) };
     for (const id of slot.regionIds) parts[id] = { ...(parts[id] ?? {}), hex: pick?.parts?.[id] ?? h };
     // A colourway may also paint recolourable regions outside the guest's
