@@ -1,6 +1,7 @@
 ## Goal
 2026-12-31: `new-year-2027` gets five Effects with 2027 in them and three Props (Glitter Top Hat in six finishes, Hat & Glasses, Party Headband). Dapo: "Push all live immediately when done no test". Go live = copy the three `experiences` rows and `config.arContent.shaderIds` from `new-year-2027-test`.
 
+2026-12-31 ROSE WALL SCENE (branch `claude/project-thread-uy7whz`, art only; Dapo: "Create thise rose photo wall background with neon happy new year as a scene"). `public/events/newyear/scenes/roses.webp` (span 140, sign 17 degrees wide so the slow drift never cuts it), first in `config.scenes.custom` on `new-year-2027-test`. NEXT: merge OK, then add the same `ny-roses` entry to `new-year-2027`. Art script: project files `beamwall/new-year-2027/rose-wall/`. NOT phone-tested.
 2026-12-31 SHUTTER UP WHEN CONTROLS ARE HIDDEN (branch `claude/shutter-above-frame-art`; Dapo, with a screenshot of the New Year booth: "When we hide contirls. Perhpas move the cpature button up more to like here so it doenst block bottom parts of all frames."): platform booths, controls hidden only; `data-lifted-shutter` in Booth.tsx. Carry it into the full-screen view of PR #291 when that merges.
 
 
