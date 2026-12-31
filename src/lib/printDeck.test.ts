@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Experience } from '../types';
-import { deckPrints, MAX_FRAMED_PRINTS, MAX_PRINTS, ownFrameUrls, printSlot, SAMPLE_PRINTS, frontNameTier } from './printDeck';
+import { deckPrints, normalizeDeck, MAX_FRAMED_PRINTS, MAX_PRINTS, ownFrameUrls, printSlot, SAMPLE_PRINTS, frontNameTier } from './printDeck';
 
 const exp = (over: Partial<Experience>) => ({ id: 'x', kind: 'border', asset_url: '/a.webp', ...over }) as Experience;
 const people = ['/p1.webp', '/p2.webp', '/p3.webp'];
@@ -43,6 +43,20 @@ describe('deckPrints', () => {
   it('shows finished sample Looks when there is no Frame', () => {
     const d = deckPrints({ screen: { photo: '/look.webp' }, frames: [], people });
     expect(d.slice(1).map((p) => p.photo)).toEqual([...SAMPLE_PRINTS]);
+  });
+});
+
+describe('normalizeDeck', () => {
+  it('keeps hand-picked prints in order, with their clips', () => {
+    expect(normalizeDeck([{ photo: '/a.webp' }, { photo: '/b.webp', video: '/b.mp4' }])).toEqual([
+      { id: '/a.webp', photo: '/a.webp' }, { id: '/b.webp', photo: '/b.webp', video: '/b.mp4' },
+    ]);
+  });
+  it('drops bad entries, repeats and unsafe URLs, and caps the deck', () => {
+    expect(normalizeDeck('x')).toEqual([]);
+    expect(normalizeDeck([null, '/a.webp', { video: '/a.mp4' }, { photo: 'javascript:1' }, { photo: '/a.webp', video: 'http://h/a.mp4' }, { photo: '/a.webp' }]))
+      .toEqual([{ id: '/a.webp', photo: '/a.webp' }]);
+    expect(normalizeDeck(Array.from({ length: 9 }, (_, i) => ({ photo: `/${i}.webp` })))).toHaveLength(MAX_PRINTS);
   });
 });
 
