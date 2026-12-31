@@ -132,7 +132,7 @@ import { parseFaceTrackingMode } from '../lib/faceEngine/engineSelect';
 import TrackingReadout from './ar/TrackingReadout';
 import LightingTuner from './booth/LightingTuner';
 import { getHandTrackerError, initializeHandLandmarker } from '../lib/handTracking';
-import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topButtonsInColumns, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
+import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topButtonsInColumns, EDGE_TRIM, MAX_STAGE_TRIM, type StageBox } from '../lib/studio/stageLayout';
 import ReportIssueButton from './support/ReportIssueButton';
 import { getLatestBlendshapes, detectFaceNow, getHeadFitEstimate, getLatestHeadPose } from '../lib/faceRig';
 import { detectHandsNow, getLatestHandFrame, resetHandRig } from '../lib/handRig';
@@ -177,7 +177,7 @@ import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, re
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
 import { acquireMicTrack, cameraBusyCopy } from '../lib/camera';
-import { platformCameraTuning, resolveCameraTuning } from '../lib/cameraTuning';
+import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { useGesturesFlag } from '../lib/gesturesFlag';
 import { videoBitsPerSecondFor } from '../lib/plans';
@@ -293,7 +293,7 @@ const WARM_TIMEOUT_MS = 12_000;
 const PRELOAD_START_MS = 2_500;
 const PRELOAD_GAP_MS = 600;
 /** The Look deck's usual height, until it is on screen and measured. */
-const DECK_H_GUESS = 194;
+const DECK_H_GUESS = 152;
 /** After a camera switch mid-clip: how long the picture may still lock onto the tracker again. */
 const RELOCK_GRACE_MS = 4_000;
 /** World mode, mid-clip: why a tap that would change page did nothing yet. */
@@ -658,12 +658,8 @@ export default function Booth() {
     if (source !== 'db' || typeof window === 'undefined') return null;
     let store: Storage | null = null;
     try { store = window.sessionStorage; } catch { store = null; }
-    const tester = resolveCameraTuning(window.location.search, store);
-    // An AR page's camera is opened by 8th Wall, at its own size (worldCamera.ts).
-    return arFrameId !== null || worldSession !== null
-      ? tester
-      : platformCameraTuning(tester, (navigator as { deviceMemory?: number }).deviceMemory);
-  }, [source, arFrameId, worldSession]);
+    return resolveCameraTuning(window.location.search, store);
+  }, [source]);
   const {
     videoRef, stream, micTrack, ready, error, needsTap, retry,
     facingMode, flipCamera, canFlip, switchFailed, wide: wideCamera, adoptMic,
@@ -2483,7 +2479,7 @@ export default function Booth() {
       if (!r) return;
       if (!stageFull) setTopColumns(topButtonsInColumns(r.width, r.height));
       // Phones only: from `sm` up the booth keeps its framed, inset stage.
-      const box = fillStageBox(r.width, r.height, stageFull && r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : 0);
+      const box = fillStageBox(r.width, r.height, stageFull && r.width < 640 && !frameMustFit ? MAX_STAGE_TRIM : EDGE_TRIM);
       if (box.w <= 0) { setFillStage(null); return; }
       const bleed = stageBleed(box, r.width, r.height);
       const rail = sideRailRight(box, r.width);
@@ -2513,7 +2509,7 @@ export default function Booth() {
     );
     return () => glide.cancel();
   }, [fillStage, platformBooth]);
-  // The camera past the photo's edges (cameraSurround.ts): it fills the space
+  // The picture past the photo's edges (cameraSurround.ts): it fills the space
   // above the controls and stops there; behind the deck is the booth's theme.
   const surroundCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const surroundRef = useRef<SurroundTarget | null>(null);
@@ -2525,16 +2521,18 @@ export default function Booth() {
       surroundRef.current = null;
       return;
     }
-    // One canvas pixel per CSS pixel: it is the soft part of the picture.
+    // Two canvas pixels per CSS pixel on phones, so the picture runs on over the edge as sharp as it was.
+    const k = Math.min(2, window.devicePixelRatio || 1);
     const measure = () => {
-      const w = area.clientWidth;
-      const h = area.clientHeight;
+      const w = Math.round(area.clientWidth * k);
+      const h = Math.round(area.clientHeight * k);
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       // Offsets, not getBoundingClientRect: the glide's transform must not count.
       surroundRef.current = {
         canvas,
-        box: { x: stage.offsetLeft, y: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight },
+        box: { x: stage.offsetLeft * k, y: stage.offsetTop * k, w: stage.offsetWidth * k, h: stage.offsetHeight * k },
+        scale: k,
       };
     };
     measure();
@@ -3386,7 +3384,7 @@ export default function Booth() {
             animate={{ scale: recording ? 1.12 : shutterPressed && !reducedMotionPref ? 0.9 : 1 }}
             transition={{ type: 'spring', stiffness: 520, damping: 26 }}
             className="bw-shutter select-none"
-            style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
+            style={{ ['--bw-shutter-size' as string]: '56px', touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
             aria-label={recording
               ? 'Recording — let go, or tap, to stop'
               : videoAllowed ? 'Take photo. Press and hold, or double tap, to record a video' : 'Take photo'}
@@ -3754,7 +3752,8 @@ export default function Booth() {
               : 'flex-1 relative min-h-0 flex items-center justify-center px-2 pb-1'}
             style={platformBooth ? {
               containerType: 'size',
-              marginBottom: stageFull ? 0 : deckH,
+              // A phone tall enough for the whole photo at full width leaves the rest to the deck.
+              marginBottom: stageFull ? 0 : `max(${deckH}px, calc(100% - 100vw * 16 / 9))`,
             } : { containerType: 'size' }}
           >
             {/* The camera past the photo's edges, so the viewport has no dead bands. */}
@@ -4162,10 +4161,6 @@ export default function Booth() {
                   stage={sceneStage}
                   onFailed={() => { setSceneExp(null); showBoothHint(SCENE_FAILED_HINT); }}
                 />
-              )}
-              {/* The viewport is wider than the photo: two hairlines show what is kept. */}
-              {platformBooth && !stageFull && (fillStage?.gutter ?? 0) > 1 && (
-                <div aria-hidden className="pointer-events-none absolute inset-0 border-x border-white/20" data-photo-edges />
               )}
               {/* Reveal moment — transient DOM sibling only, never sampled by
                   StageCanvas.drawFrame (which only reads the video/shader/

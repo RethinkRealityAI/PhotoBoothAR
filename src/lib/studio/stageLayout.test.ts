@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitStageBox, fillStageBox, sideRailRight, stageBleed, topButtonsInColumns, STAGE_ASPECT, wholeCameraRect, coversScreen, mirrorCopies } from './stageLayout';
+import { fitStageBox, fillStageBox, EDGE_TRIM, sideRailRight, stageBleed, topButtonsInColumns, STAGE_ASPECT, coversScreen, mirrorCopies } from './stageLayout';
 
 describe('fitStageBox', () => {
   it('keeps 9:16 when the width binds — the case the CSS got wrong', () => {
@@ -112,19 +112,8 @@ describe('booth with the controls below the picture', () => {
   });
 });
 
-describe('the camera past the edges of the photo', () => {
+describe('the picture past the edges of the photo', () => {
   const box = { x: 43, y: 56, w: 326, h: 326 * 16 / 9 };
-  it('reaches both sides of a phone with a 3:4 camera, lined up with the stage', () => {
-    const r = wholeCameraRect(box, 960, 1280)!;
-    expect(r.h).toBeCloseTo(box.h);
-    expect(r.x).toBeLessThanOrEqual(0);
-    expect(r.x + r.w).toBeGreaterThanOrEqual(412);
-    expect(r.x + r.w / 2).toBeCloseTo(box.x + box.w / 2);
-  });
-  it('grows with the zoom, and is null without a picture', () => {
-    expect(wholeCameraRect(box, 960, 1280, 2)!.h).toBeCloseTo(box.h * 2);
-    expect(wholeCameraRect(box, 0, 0)).toBeNull();
-  });
   it('knows when the stage already covers the screen', () => {
     expect(coversScreen(box, 412, 780)).toBe(false);
     expect(coversScreen({ x: -20, y: 0, w: 452, h: 804 }, 412, 780)).toBe(true);
@@ -134,5 +123,17 @@ describe('the camera past the edges of the photo', () => {
     expect(mirrorCopies(0, 580, 580)).toEqual([0, 0]);
     expect(mirrorCopies(525, 390, 1440)).toEqual([2, 2]);
     expect(mirrorCopies(-20, 452, 412)).toEqual([0, 0]);
+  });
+});
+
+describe('EDGE_TRIM (controls showing)', () => {
+  it('reaches both sides of a tall phone, scaled evenly and all but whole', () => {
+    const box = fillStageBox(411, 870 - 152, EDGE_TRIM);
+    expect(box.w).toBeCloseTo(411);
+    expect(box.w / box.h).toBeCloseTo(STAGE_ASPECT);
+    expect(stageBleed(box, 411, 870 - 152).y).toBeLessThan(box.h * 0.015);
+  });
+  it('keeps the whole Frame where full width would cut more than that', () => {
+    expect(fillStageBox(390, 664 - 152, EDGE_TRIM)).toEqual(fitStageBox(390, 664 - 152));
   });
 });

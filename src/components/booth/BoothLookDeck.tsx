@@ -172,9 +172,9 @@ function Tile({
       aria-label={ariaLabel}
       // snap-CENTER, matching `centre()` below: with snap-start a centred
       // selection was immediately re-snapped to the left edge.
-      className="group flex w-[76px] shrink-0 snap-center select-none flex-col items-center gap-1 rounded-xl [-webkit-touch-callout:none]"
+      className="group flex w-[76px] shrink-0 snap-center select-none flex-col items-center rounded-xl [-webkit-touch-callout:none]"
     >
-      <span className="relative h-[50px] w-[50px]">
+      <span className="relative h-[44px] w-[44px]">
         <motion.span
           animate={{ scale: active ? 1.1 : 1 }}
           transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 20 }}
@@ -193,20 +193,21 @@ function Tile({
           }}
         >
           {children}
-          {pending !== null && <LookTileLoading exp={pending} size={46} />}
+          {pending !== null && <LookTileLoading exp={pending} size={40} />}
         </motion.span>
         {badge}
       </span>
-      {/* Label on its own scrim, so it stays legible over any camera image.
+      {/* Label on its own scrim, tucked over the circle's lower edge: height
+          here is width off the picture above.
           One line, so the row (and the picture above it) is the same height on
           every tab: sibling names are shortened by lib/lookLabels, and the
           name pill says the whole name when a Look goes on. */}
       <span
-        className="block max-w-full rounded-[10px] px-1 py-[2px] text-center font-sans text-[12px] leading-[1.2] transition-colors"
+        className="relative -mt-[5px] block max-w-full rounded-[10px] px-1 py-px text-center font-sans text-[12px] leading-[1.2] transition-colors"
         style={{
           color: active ? 'var(--color-brand-fg)' : 'rgba(232,235,250,0.9)',
           fontWeight: active ? 600 : 500,
-          background: active ? 'rgba(var(--accent-rgb),0.34)' : 'rgba(5,6,11,0.55)',
+          background: active ? 'color-mix(in srgb, var(--color-accent) 34%, rgba(5,6,11,0.85))' : 'rgba(5,6,11,0.66)',
           textShadow: '0 1px 2px rgba(0,0,0,0.65)',
         }}
       >
@@ -225,7 +226,7 @@ function tabPad(count: number): string {
 }
 
 function Divider() {
-  return <span aria-hidden className="mt-[13px] h-6 w-px shrink-0 self-start rounded-full bg-white/25" />;
+  return <span aria-hidden className="mt-[10px] h-6 w-px shrink-0 self-start rounded-full bg-white/25" />;
 }
 
 /* ── Deck ─────────────────────────────────────────────────────────────── */
@@ -487,7 +488,7 @@ export default function BoothLookDeck({
       // visible and the controls below"), so every pixel of height here makes
       // the Frame smaller: keep the rows tight, and keep their height the same
       // on every tab or the picture changes size as the guest browses.
-      className={`booth-dock pb-safe-bottom [--safe-bottom:0.5rem] flex flex-col items-center gap-1 pt-0.5 ${controlsHidden ? 'pointer-events-none' : ''}`}
+      className={`booth-dock pb-safe-bottom [--safe-bottom:0.25rem] flex flex-col items-center gap-0.5 ${controlsHidden ? 'pointer-events-none' : ''}`}
       data-controls-hidden={controlsHidden || undefined}
     >
       {/* Guest colour row — only when the applied 3D piece invites it. */}
@@ -600,10 +601,10 @@ export default function BoothLookDeck({
                     setHint(false);
                     setPickedTab(t.id);
                   }}
-                  className={`relative flex min-h-9 items-center font-sans text-[14px] leading-none ${tabs.length > 4 ? 'px-px' : 'px-1'}`}
+                  className={`relative flex min-h-8 items-center font-sans text-[14px] leading-none ${tabs.length > 4 ? 'px-px' : 'px-1'}`}
                 >
                   <span
-                    className={`relative flex h-8 items-center rounded-full transition-colors ${tabPad(tabs.length)}`}
+                    className={`relative flex h-7 items-center rounded-full transition-colors ${tabPad(tabs.length)}`}
                     style={{
                       color: on ? 'var(--color-brand-fg)' : 'rgba(240,242,252,0.94)',
                       fontWeight: on ? 650 : 500,
@@ -656,7 +657,7 @@ export default function BoothLookDeck({
             }
           }}
           onPointerCancel={() => { swipeRef.current = null; }}
-          className="flex snap-x snap-mandatory scroll-px-4 gap-1 overflow-x-auto overscroll-x-contain px-4 pb-0.5 pt-1.5 hide-scrollbar"
+          className="flex snap-x snap-mandatory scroll-px-4 gap-1 overflow-x-auto overscroll-x-contain px-4 pt-1 hide-scrollbar"
           style={{
             // Sideways is the strip's own scroll; vertical moves stay with us
             // (the swipe-up above) instead of being claimed by the browser.
@@ -763,7 +764,7 @@ export default function BoothLookDeck({
 
       {/* Shutter row: strip + hide controls + camera switch · SHUTTER (tap = photo, hold or
           double tap = video) · More looks. The Photo / Video switch is gone. */}
-      <div className="pointer-events-none relative flex min-h-[68px] w-full max-w-md items-center justify-center px-3 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none relative flex min-h-[56px] w-full max-w-md items-center justify-center px-3 [&>*]:pointer-events-auto">
         {/* Wrapped like More looks: the glass classes set `position:
             relative`, which would put the pill back in flow. */}
         {!recording && (

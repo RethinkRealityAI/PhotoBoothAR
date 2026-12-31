@@ -745,14 +745,6 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       if (!scene) liftRef.current.draw(ctx, w, h);
     } else if (!scene) drawLiftOnce(ctx, w, h, liftRef.current.now);
 
-    // The camera carried on past the photo's edges, on its own canvas. From
-    // the same picture as this draw, so the two never drift apart.
-    if (shadeGate !== null && surroundRef?.current) {
-      surroundPainterRef.current.draw(surroundRef.current, ctx.canvas, {
-        camera, vw, vh, mirror: isMirror, zoom, tone, plain: !scene && (eid === 'none' || !runner.available),
-      });
-    }
-
     // Step 3: Three.js canvas
     const threeId = threeCanvasIdRef.current;
     if (threeId) {
@@ -873,6 +865,12 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     const signatureConfig = eventConfigRef.current;
     if (withSignature && watermarkRef.current && signatureConfig) {
       drawSignature(ctx, w, h, signatureConfig);
+    }
+
+    // The finished picture, Frame and all, carried on past the photo's edges
+    // on its own canvas: live preview only, never part of a photo or clip.
+    if (shadeGate !== null && surroundRef?.current) {
+      surroundPainterRef.current.draw(surroundRef.current, ctx.canvas);
     }
   }, [videoRef, adjustRef, surroundRef]);
 

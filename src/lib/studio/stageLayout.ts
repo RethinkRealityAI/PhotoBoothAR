@@ -46,6 +46,13 @@ export function fitStageBox(availW: number, availH: number, ratio: number = STAG
 export const MAX_STAGE_TRIM = 0.3;
 
 /**
+ * With the controls showing, the photo and its Frame reach both sides of the
+ * screen when that costs at most this much of their height (2% at the top and
+ * at the bottom, inside the margin Frames keep). It is scaled, never stretched.
+ */
+export const EDGE_TRIM = 0.04;
+
+/**
  * The booth's guest stage on a phone: the smallest 9:16 box that COVERS the
  * space (camera-app style, no black bars, edges run off-screen), unless that
  * would hide more than `maxTrim` of the box on either axis, in which case it
@@ -102,20 +109,6 @@ export function topButtonsInColumns(availW: number, availH: number): boolean {
 
 /** A rectangle in the booth's own pixels. */
 export interface Rect { x: number; y: number; w: number; h: number }
-
-/**
- * Where the WHOLE camera picture lies when its middle fills `box` (the same
- * cover-fit the stage draws with, zoom included). A phone's camera is wider
- * than the 9:16 photo, so this reaches past the box on both sides: real
- * picture, lined up with the stage.
- */
-export function wholeCameraRect(box: Rect, vw: number, vh: number, zoom = 1): Rect | null {
-  if (!(vw > 0 && vh > 0 && box.w > 0 && box.h > 0 && zoom > 0)) return null;
-  const f = Math.max(box.w / vw, box.h / vh) * zoom;
-  const w = vw * f;
-  const h = vh * f;
-  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
-}
 
 /** Whether `r` leaves no part of a `w` x `h` screen uncovered (1 px of slack). */
 export function coversScreen(r: Rect, w: number, h: number): boolean {
