@@ -196,6 +196,9 @@ describe('placeHintLandmarks', () => {
   it('finds the places a Frame is named for', () => {
     expect(placeHintLandmarks('Lad Koh')[0].id).toBe('lad-koh-viewpoint');
     expect(placeHintLandmarks('Luon Cave')[0].id).toBe('luon-cave');
+    expect(placeHintLandmarks('NYE Harbour')[0].id).toBe('tsim-sha-tsui-clock-tower');
+    expect(placeHintLandmarks('Mong Kok')[0].id).toBe('ladies-market');
+    expect(placeHintLandmarks('Cable Car')[0].id).toBe('tian-tan-buddha');
     expect(placeHintLandmarks('Sung Sot')[0].id).toBe('sung-sot-cave');
     expect(placeHintLandmarks('The Climb')[0].id).toBe('ti-top-island');
     expect(placeHintLandmarks('Ha Long Bay')[0].id).toBe('ha-long-bay');
