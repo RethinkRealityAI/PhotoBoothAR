@@ -1,7 +1,7 @@
 ## Goal
 2026-12-31: `new-year-2027` gets five Effects with 2027 in them and three Props (Glitter Top Hat in six finishes, Hat & Glasses, Party Headband). Dapo: "Push all live immediately when done no test". Go live = copy the three `experiences` rows and `config.arContent.shaderIds` from `new-year-2027-test`.
 
-2026-12-31 SHUTTER UP WHEN CONTROLS ARE HIDDEN (branch `claude/shutter-above-frame-art`; Dapo, with a screenshot of the New Year booth: "When we hide contirls. Perhpas move the cpature button up more to like here so it doenst block bottom parts of all frames."): platform booths, controls hidden only; `data-lifted-shutter` in Booth.tsx. Carry it into the full-screen view of PR #291 when that merges.
+2026-12-31 SHUTTER UP WHEN CONTROLS ARE HIDDEN (branch `claude/shutter-above-frame-art`; Dapo, with a screenshot of the New Year booth: "When we hide contirls. Perhpas move the cpature button up more to like here so it doenst block bottom parts of all frames."): platform booths, controls hidden only (lowered the same day from 27% to 20% of the Frame's height; Dapo: "moved too far up ... happy medium"); `data-lifted-shutter` in Booth.tsx. Carry it into the full-screen view of PR #291 when that merges.
 
 
 2026-12-31 (branch `claude/project-thread-uy7whz`): Dapo: "Us es9mw pics and cids of me and. My family on thw nye wall for the splash/ welcome". New config key `events.config.deck` (finished prints, photo or silent clip, no Frame on top) + the family's shots from the New Year wall in `public/events/newyear/family/`. On `new-year-2027-test`; the live event `new-year-2027` gets the same key after the merge.

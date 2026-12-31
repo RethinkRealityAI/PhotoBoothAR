@@ -4222,12 +4222,13 @@ export default function Booth() {
           )}
           {/* The shutter stands above the words at the bottom of a Frame (Dapo, Dec 31
               2026), measured on the Frame itself, which is centred on the screen:
-              its lower edge is 27% of the Frame's height up. The way back is one small
+              its lower edge is 20% of the Frame's height up (27% was too far up, he said:
+              "primarily above the bottom frame text of most frames"), never below its old spot. The way back is one small
               button in the corner, off the names a Frame carries in its middle. */}
           {platformBooth && phase === 'camera' && controlsUp && uiHidden && !placingFrame && (
             <div
               className="pointer-events-none absolute inset-x-0 z-20 flex justify-center [&>*]:pointer-events-auto"
-              style={{ bottom: `max(1.5rem, calc(50% - ${Math.round((fillStage?.h ?? 0) * 0.23)}px))` }}
+              style={{ bottom: `max(5.25rem, calc(50% - ${Math.round((fillStage?.h ?? 0) * 0.30)}px))` }}
               data-lifted-shutter
             >
               {shutterNode}
