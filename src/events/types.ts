@@ -12,6 +12,7 @@ import type { PopupKit } from '../lib/popupKit';
 import type { EventScenes } from '../lib/scenes/sceneSpec';
 import type { EventScene } from '../lib/sceneThemes';
 import type { EventTheme } from '../lib/themePacks';
+import type { Print } from '../lib/printDeck';
 import type { TriggerConfig } from '../lib/studio/triggers';
 
 /** A single numbered step on the /join landing + onboarding. */
@@ -176,6 +177,10 @@ export interface EventConfig {
    *  booth splash (events.config.splashPhotos, lib/splashPhotos). DB events only;
    *  absent = sample guests. Validated like a scene image. */
   splashPhotos?: string[];
+  /** Finished booth photos and clips that make up the whole deck of prints on
+   *  the welcome page and booth splash (events.config.deck, printDeck
+   *  normalizeDeck). DB events only; absent = the deck above. */
+  deck?: Print[];
   /** Per-file cap in MB on the guest upload page (events.config.uploadMaxMb,
    *  lib/uploadLimits). DB events only; absent = UPLOAD_DEFAULT_MB. */
   uploadMaxMb?: number;

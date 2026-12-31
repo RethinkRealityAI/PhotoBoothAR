@@ -4,18 +4,23 @@
  *
  * What the front door's deck of prints holds (welcome page and booth splash,
  * components/theme/PrintDeck): finished photos from THIS event's booth, the
- * opening Look first. Never a guest's photo from the wall (Dapo, 2026-11-23).
+ * opening Look first. Never a guest's photo from the wall (Dapo, 2026-11-23),
+ * unless we put it there by hand for its owner (`events.config.deck`).
  *
  * Pure: no React, no DOM.
  */
 import type { Experience } from '../types';
 import type { BoothScreen } from './scenePage';
+import { resolveSceneImageUrl } from './sceneThemes';
 
 export interface Print {
   id: string;
   photo: string;
   /** Frame art drawn over the photo. */
   frame?: string;
+  /** A silent clip that plays while this print is in front; `photo` is its
+   *  first picture, shown until the clip runs. */
+  video?: string;
 }
 
 /** One in front, one each side, and at most two waiting behind. */
@@ -25,6 +30,27 @@ export const MAX_FRAMED_PRINTS = 3;
 
 /** Finished booth Looks for an event with no Frame and no photos of its own. */
 export const SAMPLE_PRINTS: readonly string[] = ['/starters/soft-portrait.webp', '/starters/game-day.webp'];
+
+/**
+ * Finished prints chosen by hand (events.config.deck): booth photos and clips
+ * with their Frame already in the picture, so nothing is drawn over them.
+ * They replace the whole deck. `[{ photo, video? }]`, front one first; URLs
+ * are checked like scene images and a print without a good photo is dropped.
+ */
+export function normalizeDeck(raw: unknown): Print[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Print[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { photo: p, video: v } = item as { photo?: unknown; video?: unknown };
+    const photo = resolveSceneImageUrl(p);
+    if (!photo || out.some((o) => o.photo === photo)) continue;
+    const video = resolveSceneImageUrl(v);
+    out.push({ id: photo, photo, ...(video ? { video } : {}) });
+    if (out.length === MAX_PRINTS) break;
+  }
+  return out;
+}
 
 /** The art that stands for a Frame outside the booth. A family-name Frame is a
  *  blank plaque until the booth letters it, so its tile picture (the same art,
