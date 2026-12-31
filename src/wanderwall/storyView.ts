@@ -141,3 +141,66 @@ export function storyProblem(error: string): StoryProblem {
 export function storyPath(slug: string, defaultSlug: string, day: string): string {
   return `${slug === defaultSlug ? '/wanderwall' : `/wanderwall/${slug}`}?story=${day}`;
 }
+
+/** A band on a place's wall: one photo stands tall, the others are stacked in pairs beside it. */
+export interface PhotoBand {
+  kind: 'band';
+  height: number;
+  /** Columns from left to right, each with its photos from top to bottom. */
+  columns: { width: number; at: number[] }[];
+}
+
+/** Plain photos between two bands. */
+const BETWEEN = 6;
+
+/**
+ * A place's wall: a band, some rows, a band the other way round, and so on.
+ * Nothing is cropped: the sizes follow from the photos' own shapes. A clip
+ * never takes the tall spot while a photo is there to take it.
+ */
+export function wallLayout(
+  ratios: readonly number[], clips: readonly boolean[], width: number,
+  opts: { gap: number; target: number; maxHeight: number; band: number },
+): (PhotoBand | ({ kind: 'row' } & PhotoRow))[] {
+  const n = ratios.length;
+  if (n === 0 || width <= 0) return [];
+  const ok = ratios.map((r) => (Number.isFinite(r) && r > 0 ? Math.min(4, Math.max(0.3, r)) : DEFAULT_RATIO));
+  const { gap, band } = opts;
+  /** Columns beside the tall photo: the height that fills the width exactly. */
+  const fit = (big: number, rest: readonly number[]) => {
+    const per: number[] = [];
+    for (let i = 0; i < rest.length; i += 2) per.push(1 / (1 / ok[rest[i]] + 1 / ok[rest[i + 1]]));
+    const sum = per.reduce((a, b) => a + b, 0);
+    // width = height * big + each (height - gap) * per + the gaps between columns
+    return { height: (width - gap * per.length + gap * sum) / (ok[big] + sum), per };
+  };
+  const out: ReturnType<typeof wallLayout> = [];
+  let from = 0;
+  let left = true;
+  while (from < n) {
+    let best: { height: number; columns: PhotoBand['columns']; used: number } | null = null;
+    for (let used = 3; used <= Math.min(13, n - from); used += 2) {
+      const all = Array.from({ length: used }, (_, i) => from + i);
+      const big = all.find((i) => !clips[i]) ?? from;
+      const rest = all.filter((i) => i !== big);
+      const { height, per } = fit(big, rest);
+      if (height < band * 0.6 || height > band * 1.35) continue;
+      if (best !== null && Math.abs(Math.log(best.height / band)) <= Math.abs(Math.log(height / band))) continue;
+      const tall = { width: height * ok[big], at: [big] };
+      const pairs = per.map((p, c) => ({ width: (height - gap) * p, at: [rest[c * 2], rest[c * 2 + 1]] }));
+      best = { height, used, columns: left ? [tall, ...pairs] : [...pairs, tall] };
+    }
+    if (best !== null) {
+      out.push({ kind: 'band', height: best.height, columns: best.columns });
+      from += best.used;
+      left = !left;
+    }
+    // a wide wall fits more photos in the rows between two bands
+    let to = Math.min(n, from + Math.max(BETWEEN, 2 * Math.floor(width / (opts.target * DEFAULT_RATIO + gap))));
+    if (n - to < 3) to = n;
+    const start = from;
+    out.push(...photoRows(ok.slice(start, to), width, opts).map((r) => ({ kind: 'row' as const, ...r, at: r.at.map((i) => i + start) })));
+    from = to;
+  }
+  return out;
+}

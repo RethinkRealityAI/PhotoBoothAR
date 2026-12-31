@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TripStory } from '../lib/photoAi/spec';
 import type { GalleryItem } from './gallery';
 import type { MapPin, MapPost } from './geo';
-import { dayParts, photoRows, placeList, storyDay, storyDays, storyPath, storyProblem, storyShots, storyStops } from './storyView';
+import { dayParts, photoRows, placeList, storyDay, storyDays, storyPath, storyProblem, storyShots, storyStops, wallLayout } from './storyView';
 
 const item = (id: string, city: string, place = ''): GalleryItem => ({
   placeKey: city, indexInPlace: 0, city, country: 'Vietnam', cc: 'VN',
@@ -113,5 +113,45 @@ describe('words and links', () => {
   it('links the default map without its slug', () => {
     expect(storyPath('wanderwall', 'wanderwall', '2026-12-24')).toBe('/wanderwall?story=2026-12-24');
     expect(storyPath('solstice', 'wanderwall', '2026-12-24')).toBe('/wanderwall/solstice?story=2026-12-24');
+  });
+});
+
+describe('wallLayout', () => {
+  const P = 9 / 16;
+  const opts = { gap: 6, target: 205, maxHeight: 330, band: 430 };
+  const no = (n: number) => Array<boolean>(n).fill(false);
+  const order = (blocks: ReturnType<typeof wallLayout>) => blocks.flatMap((b) => (b.kind === 'row' ? b.at : b.columns.flatMap((c) => c.at)));
+
+  it('shows every photo once and fills the width with each band, on any screen', () => {
+    for (const width of [328, 380, 642, 1132]) {
+      for (const n of [1, 2, 3, 4, 7, 10, 11, 50]) {
+        for (const ratios of [Array<number>(n).fill(P), Array.from({ length: n }, (_, i) => [P, 4 / 3, 0.75, 1, 16 / 9][i % 5])]) {
+          const blocks = wallLayout(ratios, no(n), width, opts);
+          expect(order(blocks).sort((a, b) => a - b)).toEqual(ratios.map((_, i) => i));
+          for (const b of blocks) {
+            if (b.kind === 'row') { expect(b.width).toBeLessThanOrEqual(width); continue; }
+            expect(b.columns.reduce((w, c) => w + c.width, 0) + opts.gap * (b.columns.length - 1)).toBeCloseTo(width, 3);
+            // nothing is cropped: a column's photos and the gap between them make up the height
+            for (const c of b.columns) expect(c.at.reduce((h, i) => h + c.width / ratios[i], 0) + opts.gap * (c.at.length - 1)).toBeCloseTo(b.height, 3);
+          }
+        }
+      }
+    }
+  });
+  it('opens with one tall photo beside two, and turns the next band round', () => {
+    const bands = wallLayout(Array<number>(20).fill(P), no(20), 380, opts).filter((b) => b.kind === 'band');
+    expect(bands[0].columns.map((c) => c.at)).toEqual([[0], [1, 2]]);
+    expect(bands[1].columns.map((c) => c.at.length)).toEqual([2, 1]);
+  });
+  it('gives the tall spot to a photo before a clip', () => {
+    const [band] = wallLayout([P, P, P], [true, true, false], 380, opts);
+    expect(band.kind === 'band' && band.columns.map((c) => c.at)).toEqual([[2], [0, 1]]);
+    const [clips] = wallLayout([P, P, P], [true, true, true], 380, opts);
+    expect(clips.kind === 'band' && clips.columns[0].at).toEqual([0]);
+  });
+  it('survives no photos, no width and nonsense ratios', () => {
+    expect(wallLayout([], [], 300, opts)).toEqual([]);
+    expect(wallLayout([1], [false], 0, opts)).toEqual([]);
+    expect(order(wallLayout([NaN, 0, -1], no(3), 380, opts)).sort()).toEqual([0, 1, 2]);
   });
 });

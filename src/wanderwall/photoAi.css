@@ -118,9 +118,16 @@
 .ww-story-photos { min-width: 0; display: grid; gap: 8px; }
 .ww-story-row { display: flex; gap: 8px; max-width: 100%; }
 .ww-story-photo { position: relative; flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: rgba(26, 23, 64, 0.35); box-shadow: 0 20px 36px -24px rgba(8, 6, 40, 0.95); transition: transform 0.3s var(--ww-ease), box-shadow 0.2s; }
-.ww-story-photo:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 24px 40px -24px rgba(8, 6, 40, 0.95); }
+.ww-story-col { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.ww-story-col > .ww-story-photo { width: 100%; min-height: 0; }
+/* a light passes over a picture that is still on its way */
+.ww-story-photo:not(.is-shown)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 32%, rgba(214, 212, 255, 0.2) 50%, transparent 68%); background-size: 260% 100%; animation: ww-tile-wait 1.7s linear infinite; }
+@keyframes ww-tile-wait { from { background-position: 130% 0; } to { background-position: -60% 0; } }
+/* a tap leaves :hover behind on a phone */
+@media (hover: hover) { .ww-story-photo:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 24px 40px -24px rgba(8, 6, 40, 0.95); } }
 .ww-story-photo:active { transform: scale(0.985); }
-.ww-story-photo :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ww-story-photo :where(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.45s; }
+.ww-story-photo.is-shown :where(img, video) { opacity: 1; }
 .ww-story-photo .ww-play { position: absolute; right: 9px; bottom: 9px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(26, 23, 64, 0.72); }
 .ww .ww-story-closing { max-width: 21em; margin: 4px auto 0; text-align: center; font-family: 'Caveat', cursive; font-weight: 600; font-size: clamp(27px, 7.4cqw, 34px); line-height: 1.16; text-wrap: balance; }
 .ww-story-do { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 28px; }
