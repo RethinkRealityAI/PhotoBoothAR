@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertCircle, ChevronUp, Hand, Images, Pencil, RotateCcw, ScanFace, SwitchCamera, Upload, X } from 'lucide-react';
+import { AlertCircle, ChevronUp, Eye, Hand, Images, Pencil, RotateCcw, ScanFace, SwitchCamera, Upload, X } from 'lucide-react';
 
 import EventBackground from './ui/EventBackground';
 import { Emblem } from './ui/EventLogo';
@@ -4205,7 +4205,7 @@ export default function Booth() {
           )}
 
           {/* Chrome hidden — just the shutter and a way back. */}
-          {phase === 'camera' && controlsUp && uiHidden && !placingFrame && (
+          {phase === 'camera' && controlsUp && uiHidden && !placingFrame && !platformBooth && (
             <div className="absolute bottom-0 left-0 right-0 z-20 pb-safe-bottom [--safe-bottom:1.75rem] flex flex-col items-center gap-3">
               {shutterNode}
               <button
@@ -4213,6 +4213,32 @@ export default function Booth() {
                 className="pressable liquid-glass-raised flex min-h-11 items-center gap-1 rounded-full px-4 font-label text-[10px] uppercase tracking-wide text-brand-fg/70"
               >
                 <ChevronUp className="w-3 h-3" /> Controls
+              </button>
+            </div>
+          )}
+          {/* The shutter stands above the words at the bottom of a Frame (Dapo, Dec 31
+              2026), measured on the Frame itself, which is centred on the screen:
+              its lower edge is 27% of the Frame's height up. The way back is one small
+              button in the corner, off the names a Frame carries in its middle. */}
+          {platformBooth && phase === 'camera' && controlsUp && uiHidden && !placingFrame && (
+            <div
+              className="pointer-events-none absolute inset-x-0 z-20 flex justify-center [&>*]:pointer-events-auto"
+              style={{ bottom: `max(1.5rem, calc(50% - ${Math.round((fillStage?.h ?? 0) * 0.23)}px))` }}
+              data-lifted-shutter
+            >
+              {shutterNode}
+            </div>
+          )}
+          {platformBooth && phase === 'camera' && controlsUp && uiHidden && !placingFrame && !recording && (
+            <div className="absolute bottom-0 left-3 z-20 pb-safe-bottom [--safe-bottom:1rem]">
+              <button
+                type="button"
+                onClick={() => { haptic('toggle'); setUiHidden(false); }}
+                aria-label="Show controls"
+                title="Show controls"
+                className="pressable liquid-glass-raised flex h-11 w-11 items-center justify-center rounded-full text-brand-fg"
+              >
+                <Eye className="h-[18px] w-[18px]" aria-hidden />
               </button>
             </div>
           )}
