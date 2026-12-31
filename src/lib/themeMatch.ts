@@ -43,6 +43,7 @@ export const FILTER_LOOKS: Record<string, { occasions: TemplateId[]; tone: strin
   'tropic-sunset': { occasions: ['wedding', 'party', 'birthday'], tone: '#FF9E6B' },
   'beach-day': { occasions: ['party', 'birthday', 'wedding'], tone: '#35C9C4' },
   'deep-blue': { occasions: ['party', 'birthday'], tone: '#1FA6C9' },
+  'golden-cascade': { occasions: ['party', 'gala', 'wedding'], tone: '#F0B24A' },
   'midnight-gold': { occasions: ['party', 'gala', 'corporate'], tone: '#F2C14E' },
   'city-rain': { occasions: ['party', 'corporate'], tone: '#5C8FD6' },
 };

@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Experience } from '../../types';
 import { FRAME_W, FRAME_H, loadImage } from '../booth/capture';
 import { drawGuestLettering } from '../../lib/letteringDraw';
+import { loadFamilyFont } from '../../lib/familyLetteringDraw';
 import { LETTERING_FONT_CSS } from '../../lib/letteringFit';
 import {
   frameIsPlainImage, frameLettering, layerPlacement, letteringText, stillFrameLayers, type LetteringContext,
@@ -53,7 +54,10 @@ export async function renderFrameStill(exp: Experience, platform: boolean, ctx: 
   const spec = frameLettering(exp, platform);
   if (spec) {
     const name = letteringText(spec, exp, ctx);
-    if (name) {
+    if (spec.token === 'familyName') {
+      await loadFamilyFont(spec.finish ?? 'gold');
+      drawGuestLettering(g, FRAME_W, FRAME_H, spec, name);
+    } else if (name) {
       // The face must be loaded before the canvas measures it, or the name is
       // fitted (and drawn) in the fallback font.
       try { await document.fonts?.load(LETTERING_FONT_CSS[spec.style](64)); } catch { /* fallback face is fine */ }

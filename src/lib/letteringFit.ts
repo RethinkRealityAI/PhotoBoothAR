@@ -15,6 +15,8 @@
  * name that renders slightly small is fine and one that runs off the edge is not.
  */
 
+import { parseLetteringBox, parseLetteringFinish, type LetteringBox, type LetteringFinish } from './familyLettering';
+
 /** The four looks a host can pick for guest-name lettering. */
 export type GuestLetteringStyle = 'script' | 'serif' | 'block' | 'label';
 
@@ -80,9 +82,11 @@ export const MIN_FONT_PX = 30;
  *                events.config.arContent.frameText and resolved by
  *                lib/frameText.ts. `text` is then only the sample shown when
  *                the host has typed nothing and the event has no name.
+ *   'familyName' the guest's FAMILY name, lettered into the Frame's own plaque
+ *                or board (`box` + `finish`; lib/familyLettering.ts)
  */
-export type GuestLetteringToken = 'guestName' | 'fixed' | 'eventText';
-const TOKENS: ReadonlySet<string> = new Set<GuestLetteringToken>(['guestName', 'fixed', 'eventText']);
+export type GuestLetteringToken = 'guestName' | 'fixed' | 'eventText' | 'familyName';
+const TOKENS: ReadonlySet<string> = new Set<GuestLetteringToken>(['guestName', 'fixed', 'eventText', 'familyName']);
 
 const STYLES: ReadonlySet<string> = new Set<GuestLetteringStyle>(['script', 'serif', 'block', 'label']);
 const PLACEMENTS: ReadonlySet<string> = new Set(['top', 'bottom']);
@@ -105,6 +109,8 @@ export function normalizeGuestLettering(v: unknown): {
   style: GuestLetteringStyle;
   color: string;
   placement: 'top' | 'bottom';
+  box?: LetteringBox;
+  finish?: LetteringFinish;
 } | null {
   if (v === null || v === undefined || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
@@ -120,7 +126,9 @@ export function normalizeGuestLettering(v: unknown): {
   // A 'fixed' line with nothing to say is the same as no lettering at all.
   if (token === 'fixed' && !text) return null;
   const color = typeof o.color === 'string' && o.color.trim() ? o.color.trim() : DEFAULT_LETTERING_COLOR;
-  return { token, text, style, color, placement };
+  if (token !== 'familyName') return { token, text, style, color, placement };
+  const box = parseLetteringBox(o.box);
+  return { token, text, style, color, placement, ...(box ? { box } : {}), finish: parseLetteringFinish(o.finish) ?? 'gold' };
 }
 
 export interface LetteringFit {

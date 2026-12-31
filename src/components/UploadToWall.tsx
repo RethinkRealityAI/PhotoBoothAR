@@ -30,7 +30,7 @@ import { compositeUpload, DEFAULT_CROP } from './booth/capture';
 import { buildCatalog } from '../lib/catalog';
 import { submitPostDetailed } from '../lib/db';
 import { isPrivateTry } from '../lib/privateTry';
-import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames, getCoverNames } from '../lib/session';
+import { savePhoto, getGuestName, setGuestName as persistGuestName, rememberTaggedNames, getCoverNames, getFamilyName, setFamilyName as persistFamilyName } from '../lib/session';
 import { COVER_MAX_GUESTS, coverExperiences, normalizeCovers, normalizeNames } from '../lib/cover/spec';
 import { frameIsPlainImage, uploadFrameChoices } from '../lib/uploadFrames';
 import { useCoverArt } from './booth/useCoverArt';
@@ -86,6 +86,8 @@ function UploadInner() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [guestName, setGuestName] = useState(() => getGuestName(eventId));
+  /** For Frames that sign with a family name (lib/familyLettering): the booth's own answer, editable here. */
+  const [familyName, setFamilyName] = useState(() => getFamilyName(eventId));
   const [posting, setPosting] = useState(false);
   const [progress, setProgress] = useState<PostProgress | null>(null);
   /** `postedIds` = the items that really went up (the platform success fans their thumbnails). */
@@ -135,9 +137,14 @@ function UploadInner() {
   // Layered and name Frames are flattened into one still (the booth's picture
   // at rest), so the stage, thumbnails and the post all show the whole Frame.
   const letteringCtx = useMemo(
-    () => ({ guestName, frameText: config.arContent.frameText, eventName: config.copy.eventName }),
-    [guestName, config],
+    () => ({ guestName, familyName, frameText: config.arContent.frameText, eventName: config.copy.eventName }),
+    [guestName, familyName, config],
   );
+  const familyFrameIds = useMemo(
+    () => new Set(frameChoices.filter((f) => platform && f.config?.lettering?.token === 'familyName').map((f) => f.id)),
+    [frameChoices, platform],
+  );
+  const usesFamilyFrame = items.some((i) => i.frameId !== null && familyFrameIds.has(i.frameId));
   const frames = useUploadFrameArt(frameChoices, platform, letteringCtx);
 
   const addFiles = useCallback((files: File[]) => {
@@ -505,6 +512,18 @@ function UploadInner() {
             {step === 'frame' && (
               <motion.div key="frame" className="flex-1 min-h-0 flex flex-col"
                 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
+                {usesFamilyFrame && (
+                  <input
+                    type="text"
+                    value={familyName}
+                    maxLength={32}
+                    onChange={(e) => { setFamilyName(e.target.value); persistFamilyName(eventId, e.target.value); }}
+                    placeholder="Your family name, e.g. the Filgianos"
+                    aria-label="Family name on your Frame"
+                    autoCapitalize="off"
+                    className="shrink-0 mx-auto mb-3 w-full max-w-sm rounded-xl border border-white/15 bg-white/[0.07] px-4 py-3 text-center font-sans text-base text-brand-fg placeholder:text-brand-muted/60 outline-none focus:border-[color:var(--color-accent)]"
+                  />
+                )}
                 <div className="flex-1 min-h-0">
                   <FrameEditor
                     items={items}

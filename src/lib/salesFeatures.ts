@@ -143,6 +143,15 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         image: 'guest-effects',
       },
       {
+        id: 'family-frames',
+        title: 'Family name Frames',
+        line: 'Guests type their family name and the Frame says it in gold: Happy New Year from the Garcias.',
+        detail: 'The name is lettered to fit, stays on their phone, and shows on photos, clips and uploads. We set the Frame up for the event.',
+        icon: 'sparkles',
+        tag: 'Done for you',
+        added: '2026-12-31',
+      },
+      {
         id: 'animated-frames',
         title: 'Animated frames',
         line: 'Frames that come alive: balloons rise, stars twinkle, petals sway, and the motion is saved in every video.',

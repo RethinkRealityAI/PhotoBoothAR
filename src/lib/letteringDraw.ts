@@ -8,6 +8,7 @@
  * for the preview and 1080×1920 for the capture.
  */
 import type { GuestLetteringConfig } from '../types';
+import { drawFamilyLettering } from './familyLetteringDraw';
 import { fitLettering, regionForPlacement, MIN_FONT_PX, LETTERING_FONT_CSS } from './letteringFit';
 
 /* The font table and its warm-up probes moved to lib/letteringFit.ts, which the
@@ -22,6 +23,12 @@ export function drawGuestLettering(
   spec: GuestLetteringConfig,
   name: string,
 ) {
+  if (spec.token === 'familyName') {
+    // No name yet still reads as a finished Frame ("from All of Us"), never a blank plaque.
+    const r = regionForPlacement(spec.placement, 1, 1);
+    drawFamilyLettering(ctx, w, h, spec.box ?? r, spec.finish ?? 'gold', name);
+    return;
+  }
   const raw = spec.token === 'fixed' ? (spec.text ?? '') : name;
   if (!raw.trim()) return; // no name yet (guest skipped) → draw nothing
   // 'label' is tracked-out uppercase, so the case change happens BEFORE fitting

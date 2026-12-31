@@ -1205,6 +1205,7 @@ function GuestLetteringControls({
             >
               <option value="guestName">Each guest's own name</option>
               <option value="eventText">The host's line (typed per event in Looks)</option>
+              {cfg.token === 'familyName' && <option value="familyName">Each guest's family name</option>}
               {cfg.token === 'fixed' && <option value="fixed">This fixed line</option>}
             </select>
           </div>

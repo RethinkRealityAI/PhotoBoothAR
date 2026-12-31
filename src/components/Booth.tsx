@@ -101,6 +101,7 @@ import ChallengeCheck from './booth/ChallengeCheck';
 import SendOff from './booth/SendOff';
 import SendFailed from './booth/SendFailed';
 import PinTray from './booth/PinTray';
+import FamilyNameSheet from './booth/FamilyNameSheet';
 import { useMapPlace } from './booth/useMapPlace';
 import { type SentPhoto } from './booth/useLandings';
 import { usePhotoAi } from '../lib/photoAi/client';
@@ -161,7 +162,7 @@ import { submitPostDetailed, getStudioSettings, type SubmitPostInput, type Submi
 import { DEFAULT_STUDIO_SETTINGS, HEAD_SCALE_MIN, HEAD_SCALE_MAX, type StudioSettings } from '../lib/studio/occluder';
 import {
   savePhoto, addCompletedChallenge, getCompletedChallenges, setGuestName, getGuestName, hasSkippedGuestName, skipGuestName, rememberTaggedNames,
-  getGuestInitials, setGuestInitials,
+  getGuestInitials, setGuestInitials, getFamilyName, setFamilyName, hasAskedFamilyName,
   getCoverNames, setCoverNames, hasAskedCoverNames, markCoverNamesAsked,
 } from '../lib/session';
 import {
@@ -1142,7 +1143,7 @@ export default function Booth() {
     // A look that is ONLY hand-held gear shows nothing without hand tracking,
     // which guest booths don't run (GUEST_HAND_TRACKING): leave it out.
     // Sky effects: AR tiles in the Effects tab (hosts can hide them like any built-in).
-    const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null) : [];
+    const sky = skyTiles ? skyExperiences(presetOverrides?.hidden, eventConfig.theme?.pack ?? null, eventConfig.arContent.shaderIds) : [];
     // Decorate: pieces to place and paint, only for events whose host switched a set on.
     const decor = source === 'db' ? decorExperiences(eventConfig.decorSets ?? []) : [];
     // Scenes: places and moods behind the guest (a doorway needs the AR page, like the sky).
@@ -1695,6 +1696,11 @@ export default function Booth() {
     void guestNameTick;
     return getGuestName(eventId);
   }, [eventId, guestNameTick]);
+  /** The family name a greeting Frame prints: "the Filgianos" (lib/familyLettering). */
+  const familyName = useMemo(() => {
+    void guestNameTick;
+    return getFamilyName(eventId);
+  }, [eventId, guestNameTick]);
   // 'eventText' frames print the HOST's line for this event (a company name on
   // a shared library frame: lib/frameText.ts), else the event's own name.
   // Platform events only; a coded legacy event never resolves it (it never
@@ -1707,8 +1713,9 @@ export default function Booth() {
     if (letteringSpec.token === 'eventText') {
       return source === 'db' ? resolveFrameText(frameTextStore, frameExp?.id, eventDisplayName, letteringSpec.text) : '';
     }
+    if (letteringSpec.token === 'familyName') return familyName;
     return guestName;
-  }, [letteringSpec, guestName, source, frameTextStore, frameExp?.id, eventDisplayName]);
+  }, [letteringSpec, guestName, familyName, source, frameTextStore, frameExp?.id, eventDisplayName]);
   /** The name prompt is owed when the frame wants the GUEST's name, we don't
    *  have one, and they haven't already declined for this event. */
   /** A selected 3D piece engraves the guest's name (a cap's front label).
@@ -1731,6 +1738,15 @@ export default function Booth() {
   const [nameDraft, setNameDraft] = useState('');
   /** The picked Frame prints the guest's own name (platform events only). */
   const frameWantsName = source === 'db' && letteringSpec?.token === 'guestName';
+  /** The picked Frame signs the photo with a family name. Asked for once, as the
+   *  Frame goes on; without one it reads "from All of Us", so it never blocks a shot. */
+  const frameWantsFamily = source === 'db' && letteringSpec?.token === 'familyName';
+  const [askFamily, setAskFamily] = useState(false);
+  useEffect(() => {
+    if (!frameWantsFamily || phase !== 'camera' || !started || onboardingVisible) return;
+    if (!hasAskedFamilyName(eventId)) setAskFamily(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameExp?.id, frameWantsFamily, started, onboardingVisible]);
   // Picking a name-wearing prop OR name Frame asks for the name right away, so
   // the guest sees it on the look while framing instead of an empty plate
   // until they shoot. Skipping is remembered per event (needsGuestName). Waits
@@ -3186,11 +3202,12 @@ export default function Booth() {
   useEffect(() => {
     goNextFrameRef.current = () => {
       const now = performance.now();
-      if (phase !== 'camera' || arFrameId !== null || askName || askCoverNames || now - nextFrameAtRef.current < NEXT_FRAME_GAP_MS) return;
+      if (phase !== 'camera' || arFrameId !== null || askName || askFamily || askCoverNames || now - nextFrameAtRef.current < NEXT_FRAME_GAP_MS) return;
       // A Frame that has to ask for a name first is for a tap, not an eyebrow.
       const asks = (exp: Experience) => {
         const cover = coverTemplateOfId(exp.id);
         if (cover) return coverWantsGuestNames(coverSettings.find((c) => c.template === cover) ?? null) && !hasAskedCoverNames(eventId);
+        if (exp.config?.lettering?.token === 'familyName') return !hasAskedFamilyName(eventId);
         return exp.config?.lettering?.token === 'guestName' && !guestName.trim() && !hasSkippedGuestName(eventId);
       };
       const next = nextFrame(lookStrip, frameExp?.id ?? null, (i) => asks(i.exp));
@@ -3416,7 +3433,7 @@ export default function Booth() {
   }, [coachAll]);
   /** Nothing else is talking to the guest over the live camera. */
   const hintsFree = started && !error && phase === 'camera' && ready && !uiHidden && !recording && !onboardingVisible
-    && !placingFrame && !cameraHintShown && !coachOpen && !gestureToast && !boothHint && !faceHint && !askName && !askCoverNames;
+    && !placingFrame && !cameraHintShown && !coachOpen && !gestureToast && !boothHint && !faceHint && !askName && !askFamily && !askCoverNames;
 
   // Once per event per device: some Looks react, and this is the button to
   // look for. Beamy's intro says the same, so a guest who read that step
@@ -3934,6 +3951,18 @@ export default function Booth() {
                     </span>
                   </button>
                 )}
+                {frameWantsFamily && phase === 'camera' && !askFamily && (
+                  <button
+                    type="button"
+                    onClick={() => setAskFamily(true)}
+                    className="pressable liquid-glass-raised pointer-events-auto flex min-h-11 max-w-full items-center gap-2 px-4 py-2 rounded-full"
+                  >
+                    <Pencil className="w-4 h-4 shrink-0 text-gold-300" aria-hidden />
+                    <span className="min-w-0 truncate font-sans text-[13px] text-ivory">
+                      {familyName ? `From ${familyName}` : 'Tap to add your family name'}
+                    </span>
+                  </button>
+                )}
                 {/* First-run hint (platform only — replaces the five-slide intro). */}
                 <AnimatePresence>
                   {cameraHintShown && (
@@ -4343,6 +4372,23 @@ export default function Booth() {
           onPostAnyway={() => {
             const p = pendingSendRef.current;
             doSubmit(p?.guestName ?? '', p?.message ?? '', false, p?.tagging);
+          }}
+        />
+      )}
+
+      {/* ── Family name for a greeting Frame ───────────────────────────── */}
+      {askFamily && (
+        <FamilyNameSheet
+          initial={familyName}
+          onSave={(line) => {
+            setFamilyName(eventId, line);
+            setGuestNameTick((t) => t + 1);
+            setAskFamily(false);
+          }}
+          onSkip={() => {
+            // Remembered as asked; whatever was typed before stays.
+            setFamilyName(eventId, familyName);
+            setAskFamily(false);
           }}
         />
       )}
