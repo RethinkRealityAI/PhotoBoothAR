@@ -74,3 +74,57 @@ export function stageBleed(box: StageBox, availW: number, availH: number): { x: 
     y: Math.max(0, (box.h - availH) / 2),
   };
 }
+
+/**
+ * Where the booth's side buttons sit, in px from the right edge of the space
+ * around the stage. With enough room beside the picture they stand right next
+ * to it; with less they hug the screen's edge, so they cover as little of the
+ * Frame as possible; on a stage that runs off the screen they sit just inside.
+ */
+export function sideRailRight(box: StageBox, availW: number, button = 44, gap = 8): number {
+  const gutter = (availW - box.w) / 2;
+  if (gutter <= 0.5) return 12;
+  return Math.max(6, gutter - button - gap);
+}
+
+/** The back button and the Challenges pill, from the screen's left edge. */
+const TOP_BUTTONS_W = 220;
+
+/**
+ * Whether the booth's top buttons stand in two columns, one down each side of
+ * the picture, instead of one row across its top. The picture reaches the top
+ * of the screen, so on a phone a row would lie over a Frame's title; the
+ * columns hug the edges, beside the Frame. A wide screen has room for the row.
+ */
+export function topButtonsInColumns(availW: number, availH: number): boolean {
+  return (availW - fitStageBox(availW, availH).w) / 2 < TOP_BUTTONS_W;
+}
+
+/** A rectangle in the booth's own pixels. */
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/**
+ * Where the WHOLE camera picture lies when its middle fills `box` (the same
+ * cover-fit the stage draws with, zoom included). A phone's camera is wider
+ * than the 9:16 photo, so this reaches past the box on both sides: real
+ * picture, lined up with the stage.
+ */
+export function wholeCameraRect(box: Rect, vw: number, vh: number, zoom = 1): Rect | null {
+  if (!(vw > 0 && vh > 0 && box.w > 0 && box.h > 0 && zoom > 0)) return null;
+  const f = Math.max(box.w / vw, box.h / vh) * zoom;
+  const w = vw * f;
+  const h = vh * f;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
+/** Whether `r` leaves no part of a `w` x `h` screen uncovered (1 px of slack). */
+export function coversScreen(r: Rect, w: number, h: number): boolean {
+  return r.x <= 1 && r.y <= 1 && r.x + r.w >= w - 1 && r.y + r.h >= h - 1;
+}
+
+/** How many mirrored copies of `box` are needed before it, and after it, on one axis. */
+export function mirrorCopies(start: number, size: number, screen: number): [number, number] {
+  if (!(size > 0)) return [0, 0];
+  const n = (gap: number) => Math.min(4, Math.max(0, Math.ceil((gap - 0.5) / size)));
+  return [n(start), n(screen - start - size)];
+}

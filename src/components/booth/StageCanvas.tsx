@@ -20,6 +20,7 @@ import {
   useRef, useEffect, forwardRef, useImperativeHandle, useCallback,
 } from 'react';
 import { BacklightLift, drawLiftOnce } from './backlight';
+import { CameraSurround, type SurroundTarget } from './cameraSurround';
 import { drawGlitterFall, preloadBurstArt } from './burstDraw';
 import {
   ShaderRunner, createShadeGate, canReuseShade, markShaded, invalidateShadeGate,
@@ -201,6 +202,12 @@ interface Props {
    * tester readout shows it. Absent/false ⇒ nothing is measured or watched.
    */
   pictureClock?: boolean;
+  /**
+   * Platform booths: a canvas behind the stage that carries the camera on past
+   * the photo's edges (cameraSurround.ts). Live preview only. Absent/null ⇒
+   * nothing is drawn.
+   */
+  surroundRef?: React.RefObject<SurroundTarget | null> | null;
   /**
    * The camera is being switched while a clip records: while there is no new
    * picture, draw the last one going softly out of focus. The recording is
@@ -428,7 +435,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     overlayUrl, overlayTransform, overlayOpacity, overlays,
     threeCanvasId, active = true, watermark = true, effectsCanvas, lettering,
     burnSignature = false, frameLock = false, maxFps = 0, pictureClock = false, frameSource = null, backdrop = null,
-    introKey = null, adjustRef = null, softHold = false,
+    introKey = null, adjustRef = null, surroundRef = null, softHold = false,
   },
   ref,
 ) {
@@ -440,6 +447,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
   const captureRunnerRef = useRef<ShaderRunner | null>(null);
   const lastLayersRef = useRef<CaptureLayers | null>(null);
   const liftRef = useRef(new BacklightLift());
+  const surroundPainterRef = useRef(new CameraSurround());
   const rafRef = useRef<number>(0);
   const overlayImgRef = useRef<HTMLImageElement | null>(null);
   const eventConfigRef = useRef(eventConfig);
@@ -737,6 +745,14 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
       if (!scene) liftRef.current.draw(ctx, w, h);
     } else if (!scene) drawLiftOnce(ctx, w, h, liftRef.current.now);
 
+    // The camera carried on past the photo's edges, on its own canvas. From
+    // the same picture as this draw, so the two never drift apart.
+    if (shadeGate !== null && surroundRef?.current) {
+      surroundPainterRef.current.draw(surroundRef.current, ctx.canvas, {
+        camera, vw, vh, mirror: isMirror, zoom, tone, plain: !scene && (eid === 'none' || !runner.available),
+      });
+    }
+
     // Step 3: Three.js canvas
     const threeId = threeCanvasIdRef.current;
     if (threeId) {
@@ -858,7 +874,7 @@ const StageCanvas = forwardRef<StageCanvasHandle, Props>(function StageCanvas(
     if (withSignature && watermarkRef.current && signatureConfig) {
       drawSignature(ctx, w, h, signatureConfig);
     }
-  }, [videoRef, adjustRef]);
+  }, [videoRef, adjustRef, surroundRef]);
 
   useEffect(() => {
     const runner = new ShaderRunner(PREVIEW_W, PREVIEW_H);

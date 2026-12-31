@@ -78,7 +78,11 @@ export interface BoothTopBarProps {
    * "Hide controls" tucked into the more menu. Absent ⇒ exactly today's bar,
    * which is what the legacy single-event sites keep.
    */
-  compact?: { backTo: string; backLabel?: string; extra?: ReactNode };
+  compact?: {
+    backTo: string; backLabel?: string; extra?: ReactNode;
+    /** Phones: the buttons go down the two sides of the picture, off the Frame's title. */
+    columns?: boolean;
+  };
   /** Map events (Wanderwall): the event's map leads the menu. Absent on every other event. */
   mapTo?: string;
   /** Map-only events: photos never reach the live wall, so it is not in the menu. */
@@ -199,6 +203,7 @@ export default function BoothTopBar({
     };
   }, [menuOpen]);
 
+  const columns = compact?.columns === true;
   const DESTS = [
     ...(mapTo ? [{ to: mapTo, label: 'The map', Icon: Globe2 }] : []),
     ...(hideWall ? [] : [{ to: `${basePath}/wall`, label: 'Live wall', Icon: GalleryIcon }]),
@@ -207,8 +212,8 @@ export default function BoothTopBar({
   ];
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-3 pt-safe-top [--safe-top:0.75rem]">
-      <div className="pointer-events-auto flex items-center gap-2">
+    <div className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between pt-safe-top ${columns ? 'px-1.5' : 'px-3'} ${compact ? 'gap-1.5 [--safe-top:0.5rem]' : 'gap-2 [--safe-top:0.75rem]'}`}>
+      <div className={`pointer-events-auto flex gap-2 ${columns ? 'flex-col items-start' : 'items-center'} ${compact ? 'max-[379px]:gap-1' : ''}`}>
         {compact && !recording && (
           <Link
             to={compact.backTo}
@@ -223,7 +228,7 @@ export default function BoothTopBar({
         {leading}
       </div>
 
-      <div ref={wrapRef} className="pointer-events-auto relative flex items-center gap-2">
+      <div ref={wrapRef} className={`pointer-events-auto relative flex gap-2 ${columns ? 'flex-col items-end' : 'items-center'} ${compact ? 'max-[379px]:gap-1' : ''}`}>
         {recording ? (
           // Recording collapses the chrome to one unmistakable indicator —
           // nothing else matters while the camera is rolling.
@@ -269,7 +274,7 @@ export default function BoothTopBar({
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   className={compact
-                    ? 'liquid-glass-raised absolute right-0 top-14 z-40 flex w-52 flex-col gap-0.5 rounded-2xl p-1.5'
+                    ? `liquid-glass-raised absolute z-40 flex w-52 flex-col gap-0.5 rounded-2xl p-1.5 ${columns ? 'right-[3.25rem] top-0' : 'right-0 top-14'}`
                     : 'liquid-glass-raised absolute right-0 top-14 z-40 flex w-44 flex-col gap-0.5 rounded-2xl p-1.5'}
                   // `.liquid-glass-raised` sets `position: relative` in the same
                   // utilities layer and out-orders `absolute`, so the open menu

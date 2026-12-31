@@ -2699,6 +2699,9 @@
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
+/* The booth's deck stands below the picture: a slightly smaller shutter
+   leaves the Frame more room. */
+.booth-dock .bw-shutter { --bw-shutter-size: 66px; }
 .bw-shutter::before {
   content: "";
   position: absolute;

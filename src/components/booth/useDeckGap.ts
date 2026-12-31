@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
  * the deck is hidden or not there (callers fall back to a percentage). Polled
  * once a second as well, since the deck mounts, hides and changes tabs on
  * its own schedule. Shared by the AR stages (World mode, Decorate) so their
- * floating buttons always sit in the clear space above the tabs.
+ * floating buttons always sit in the clear space above the tabs. The deck now
+ * stands below the stage, so this is usually the 8 px minimum, or the height
+ * of a name pill floating over the picture's bottom edge.
  */
 export function useDeckGap(
   stageRef: React.RefObject<HTMLElement | null>,
@@ -31,7 +33,8 @@ export function useDeckGap(
       const row = document.getElementById('look-row');
       if (!stage || !row) { setGap(null); return; }
       const rr = row.getBoundingClientRect();
-      if (rr.height === 0) { setGap(null); return; }
+      // Hidden controls keep their place in the layout (visibility: hidden).
+      if (rr.height === 0 || getComputedStyle(row).visibility === 'hidden') { setGap(null); return; }
       const deck = row.parentElement;
       const tabs = deck?.querySelector('[role="tablist"]')?.getBoundingClientRect();
       // The deck floats its look-name pill and first-run hints ("Swipe for
@@ -58,7 +61,7 @@ export function useDeckGap(
           if (pill && pill.width > 0 && pill.right > slotLeft) top = Math.min(top, pill.top - 2);
         }
       }
-      let next = Math.max(0, Math.round(stageBottom - top + (rightAligned ? 8 : 10)));
+      let next = Math.max(8, Math.round(stageBottom - top + (rightAligned ? 8 : 10)));
       if (rightAligned) {
         // A right-aligned button 44px tall at this gap would span
         // [stageBottom - next - 44, stageBottom - next]; on a short phone the

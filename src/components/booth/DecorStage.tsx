@@ -751,7 +751,7 @@ export default function DecorStage({
 
       <div
         className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
-        style={{ top: 'calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem)' }}
+        style={{ top: 'var(--stage-chips-top, calc(var(--stage-bleed-y, 0px) + env(safe-area-inset-top, 0px) + 4.25rem))' }}
         role="status"
         aria-live="polite"
       >
@@ -787,7 +787,7 @@ export default function DecorStage({
       {/* Tool rail: right edge, clear of the shutter and the top bar. */}
       {phase === 'decorating' && !recording && (
         <div
-          className="absolute right-[calc(var(--stage-bleed-x,0px)+0.5rem)] top-[calc(var(--stage-bleed-y,0px)+env(safe-area-inset-top,0px)+7.5rem)] z-30 flex flex-col gap-1.5 rounded-[26px] glass-strong border border-gold-400/20 p-1.5"
+          className="absolute right-[calc(var(--stage-bleed-x,0px)+0.5rem)] top-[calc(var(--stage-chips-top,calc(var(--stage-bleed-y,0px)+env(safe-area-inset-top,0px)+4.25rem))+3.25rem)] z-30 flex flex-col gap-1.5 rounded-[26px] glass-strong border border-gold-400/20 p-1.5"
           role="toolbar"
           aria-label="Decorate tools"
         >
