@@ -25,6 +25,7 @@ import { powerUpTriggers } from '../lib/wizard/powerUps';
 import { EVENT_ROW_SELECT, peekBootRowSync, takeBootRow } from '../lib/eventBoot';
 import { normalizeBoothIntro } from '../lib/boothIntro';
 import { normalizeSplashPhotos } from '../lib/splashPhotos';
+import { normalizeDeck } from '../lib/printDeck';
 import { eventPopupKit } from '../lib/popupKit';
 import { normalizeUploadMaxMb } from '../lib/uploadLimits';
 import { MAX_EVENT_HASHTAGS, normalizeTags } from '../lib/postTags';
@@ -171,6 +172,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
   const popupKit = eventPopupKit(cfg.popupKit);
   // The honouree's photos for the welcome page's deck of prints.
   const splashPhotos = normalizeSplashPhotos(cfg.splashPhotos);
+  const deck = normalizeDeck(cfg.deck);
   // Per-file cap on the guest upload page; absent = the default 50 MB.
   const uploadMaxMb = normalizeUploadMaxMb(cfg.uploadMaxMb);
   // Event-wide power-ups (setup wizard): preset ids → booth triggers.
@@ -217,6 +219,7 @@ export function buildRuntimeConfig(row: EventRow): EventConfig {
     ...(boothScreen ? { boothScreen } : {}),
     ...(popupKit ? { popupKit } : {}),
     ...(splashPhotos.length > 0 ? { splashPhotos } : {}),
+    ...(deck.length > 0 ? { deck } : {}),
     ...(uploadMaxMb !== undefined ? { uploadMaxMb } : {}),
     ...(powerUps.length > 0 ? { powerUps } : {}),
     ...(boothIntro ? { boothIntro } : {}),

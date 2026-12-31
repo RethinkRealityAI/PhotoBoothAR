@@ -243,14 +243,15 @@ export function useBoothScreen(): BoothScreen | null {
  * The front door's deck of prints (lib/printDeck). Empty until the opening
  * shot is ready (useBoothScreen), then that shot alone; the prints behind it
  * join together once their pictures have decoded, so nothing ever pops in
- * half drawn and the first paint never waits for them.
+ * half drawn and the first paint never waits for them. A deck picked by hand
+ * (`config.deck`) needs no Looks, so it starts at once.
  */
 export function usePrintDeck(): Print[] {
   const { config } = useEvent();
   const catalog = useBoothCatalog();
   const screen = useBoothScreen();
   const prints = useMemo(
-    () => (screen ? deckPrints({
+    () => config.deck ?? (screen ? deckPrints({
       screen,
       frames: ownFrameUrls(catalog),
       own: honoureePhoto(config),

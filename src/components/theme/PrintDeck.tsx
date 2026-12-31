@@ -65,6 +65,40 @@ function usePrintWidth() {
   return { ref, width };
 }
 
+/** A print's clip: loaded once it is first in front, silent, playing only
+ *  there. The still below stays until pictures really move, so a phone that
+ *  refuses to play (iOS Low Power Mode, until a touch) just shows the photo.
+ *  It is the content of the print, so reduced motion does not stop it. */
+function PrintClip({ src, playing }: { src: string; playing: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [wanted, setWanted] = useState(playing);
+  const [running, setRunning] = useState(false);
+  useEffect(() => { if (playing) setWanted(true); }, [playing]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !wanted) return;
+    if (!playing) { el.pause(); return; }
+    const go = () => { el.muted = true; void el.play().catch(() => {}); };
+    go();
+    window.addEventListener('pointerdown', go, { once: true });
+    return () => window.removeEventListener('pointerdown', go);
+  }, [playing, wanted]);
+  return (
+    <video
+      ref={ref}
+      src={wanted ? src : undefined}
+      muted
+      loop
+      playsInline
+      disablePictureInPicture
+      preload="auto"
+      onPlaying={() => setRunning(true)}
+      className="pd-photo"
+      style={{ opacity: running ? 1 : 0, transition: 'opacity 0.25s ease' }}
+    />
+  );
+}
+
 export default function PrintDeck({ prints, to, linkState, onOpen }: {
   prints: readonly Print[];
   /** Where the front print leads, unless `onOpen` is given. */
@@ -149,6 +183,7 @@ export default function PrintDeck({ prints, to, linkState, onOpen }: {
         {prints.map((p, i) => (
           <div key={p.id} className="pd-print" data-slot={printSlot(i, front, n)} onClick={() => tap(i)}>
             <img src={p.photo} alt="" decoding="async" draggable={false} className="pd-photo" />
+            {p.video && <PrintClip src={p.video} playing={printSlot(i, front, n) === 'front'} />}
             {p.frame && <img src={p.frame} crossOrigin="anonymous" alt="" decoding="async" draggable={false} className="pd-frame" />}
           </div>
         ))}
