@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  coverCropRect, defaultParams, defaultParamsFrozen, SHADER_MAP,
+  coverCropRect, defaultParams, defaultParamsFrozen, SHADER_MAP, SHADERS, isHeadlineEffect,
   createShadeGate, canReuseShade, markShaded, invalidateShadeGate,
 } from './shaders';
 
@@ -175,6 +175,29 @@ describe('ShaderRunner on a lost WebGL context', () => {
       expect(calls).toEqual([]); // never handed a null shader to shaderSource
     } finally {
       g.document = prevDoc;
+    }
+  });
+});
+
+describe('effects with the year in them', () => {
+  const year = SHADERS.filter((s) => s.id.endsWith('-2027'));
+
+  it('are New Year looks, so they never appear at another event by themselves', () => {
+    expect(year.length).toBe(5);
+    for (const s of year) expect(s.seasonal, s.id).toBe('newyear');
+  });
+
+  it('take the Frame off when they write a title across the top', () => {
+    expect(year.filter((s) => isHeadlineEffect(s.id)).map((s) => s.id))
+      .toEqual(['sparkler-2027', 'fireworks-2027', 'neon-2027', 'balloons-2027']);
+    expect(isHeadlineEffect('none')).toBe(false);
+  });
+
+  it('lay everything out in screen space, so the selfie camera does not show 7202', () => {
+    for (const s of year) {
+      const body = s.fragment.slice(s.fragment.indexOf('void main'));
+      expect(body, s.id).toContain('vec2 sUv = seen();');
+      expect(body.replace('texture2D(uTexture, vUv)', ''), s.id).not.toMatch(/\bvUv\b/);
     }
   });
 });

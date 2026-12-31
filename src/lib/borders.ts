@@ -74,7 +74,7 @@ export interface BuiltinBorder {
 }
 
 /** Seasons an opt-in look can belong to (also the LooksPicker group label). */
-export type Season = 'christmas';
+export type Season = 'christmas' | 'newyear';
 
 /* ---- Recolouring (platform events only) ----------------------------
  * The built-in art is drawn in two colour families: the gold ramp (GOLD_DEFS

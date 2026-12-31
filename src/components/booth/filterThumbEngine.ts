@@ -145,7 +145,7 @@ function loop(now: number) {
 
   const r = runner;
   if (!r) return;
-  const out = r.draw(v, shaderId);
+  const out = r.draw(v, shaderId, undefined, mirrored);
   if (!out) return;
 
   for (const t of targets) {
