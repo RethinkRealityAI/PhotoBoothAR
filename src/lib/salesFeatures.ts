@@ -247,7 +247,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         id: 'modes',
         title: 'Photos, videos and strips',
-        line: 'Photos, short videos with sound, and 2-, 3- or 4-shot photo strips laid out in the event’s colours.',
+        line: 'Photos, short videos with clear, even sound, and 2-, 3- or 4-shot photo strips laid out in the event’s colours.',
         detail: 'Tap for a photo, hold or double tap for a video. Switch cameras while it records. Videos run up to 30 seconds on Free, 90 on the Event Pass or Beamwall Plus.',
         icon: 'camera',
         image: 'photo-strips',
@@ -706,7 +706,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-31';
+export const HUB_UPDATED = '2027-01-01';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

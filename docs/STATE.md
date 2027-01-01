@@ -1,4 +1,5 @@
 ## Goal
+2027-01-01 CLIP SOUND (branch `claude/project-thread-k3w3yj`; Dapo: "Can we improve the audio quality capture from videos"). See CLAUDE.md CLIP SOUND. No server change. NEXT: Dapo's phone test (compare with `?sound=raw`) and merge OK, then read PostHog `clip_sound`.
 2026-12-31: `new-year-2027` gets five Effects with 2027 in them and three Props (Glitter Top Hat in six finishes, Hat & Glasses, Party Headband). Dapo: "Push all live immediately when done no test". Go live = copy the three `experiences` rows and `config.arContent.shaderIds` from `new-year-2027-test`.
 
 2026-12-31 SHUTTER UP WHEN CONTROLS ARE HIDDEN (branch `claude/shutter-above-frame-art`; Dapo, with a screenshot of the New Year booth: "When we hide contirls. Perhpas move the cpature button up more to like here so it doenst block bottom parts of all frames."): platform booths, controls hidden only (lowered the same day from 27% to 20% of the Frame's height; Dapo: "moved too far up ... happy medium"); `data-lifted-shutter` in Booth.tsx. Carry it into the full-screen view of PR #291 when that merges.

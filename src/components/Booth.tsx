@@ -2795,6 +2795,8 @@ export default function Booth() {
         onTick: publishRecordingMs,
         onMaxReached: () => stopRecording(rec),
         onError: (e) => failRecording(rec, e),
+        // `?sound=raw` keeps the sound exactly as recorded, to compare on a phone.
+        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') !== 'raw',
       });
       recorderRef.current = rec;
       rec.start(recStream);
@@ -2842,7 +2844,14 @@ export default function Booth() {
     setCapturedDurationMs(clipMs);
     capturedMediaTypeRef.current = 'video';
     capturedFunnelMediaRef.current = 'video';
-    if (source === 'db') track(...photoCaptured('video', clipMs));
+    if (source === 'db') {
+      track(...photoCaptured('video', clipMs));
+      // How clips really sound per phone, in numbers only (lib/soundPolish.ts).
+      const s = rec.sound;
+      track('clip_sound', s === null
+        ? { polished: false, tidy: rec.lastTidy }
+        : { polished: true, tidy: rec.lastTidy, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
+    }
     setRecording(false);
     publishRecordingMs(0);
     setPhase('review');

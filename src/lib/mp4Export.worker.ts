@@ -9,15 +9,16 @@
  * terminates it on a timeout, which is a hard cancel.
  */
 import { toShareableMp4, warmMp4, type Mp4Level, type Mp4Outcome } from './mp4Export';
+import type { SoundPlan } from './soundPolish';
 
 export type Mp4WorkerRequest =
   /** Load the converter (and the AAC encoder if `aac`) while the guest records. */
   | { kind: 'warm'; aac: boolean }
-  | { kind: 'convert'; blob: Blob; level: Mp4Level };
+  | { kind: 'convert'; blob: Blob; level: Mp4Level; polish?: boolean };
 
 export type Mp4WorkerMessage =
   | { kind: 'progress'; progress: number }
-  | { kind: 'done'; blob: Blob; outcome: Mp4Outcome };
+  | { kind: 'done'; blob: Blob; outcome: Mp4Outcome; sound?: SoundPlan };
 
 interface WorkerScope {
   onmessage: ((e: MessageEvent<Mp4WorkerRequest>) => void) | null;
@@ -31,11 +32,12 @@ scope.onmessage = (e) => {
     void warmMp4(msg.aac);
     return;
   }
-  const { blob, level } = msg;
+  const { blob, level, polish } = msg;
   // The client owns the timeout (it terminates this worker), so none here.
   void toShareableMp4(blob, {
     level,
+    polish,
     timeoutMs: 10 * 60_000,
     onProgress: (progress) => scope.postMessage({ kind: 'progress', progress }),
-  }).then((r) => scope.postMessage({ kind: 'done', blob: r.blob, outcome: r.outcome }));
+  }).then((r) => scope.postMessage({ kind: 'done', blob: r.blob, outcome: r.outcome, sound: r.sound }));
 };

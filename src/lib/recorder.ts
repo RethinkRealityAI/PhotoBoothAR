@@ -7,6 +7,7 @@
  * optional audio track) to a single Blob, with a hard max-duration cap.
  */
 import { convertMp4, isMp4Type, prewarmMp4 } from './mp4Export';
+import type { SoundPlan } from './soundPolish';
 
 /**
  * Pick the best-supported recording container/codec for this browser.
@@ -134,6 +135,8 @@ export interface RecorderOptions {
    *  just silently truncates. Optional and additive: callers that don't pass it
    *  keep the old behavior. */
   onError?: (e: Event) => void;
+  /** Clean up the clip's sound after Stop (lib/soundPolish.ts). Default off. */
+  polishSound?: boolean;
 }
 
 /**
@@ -174,7 +177,7 @@ export class StreamRecorder {
       this.opts.onError?.(e);
     };
     this.rec.start(250); // gather chunks periodically so we never lose data
-    prewarmMp4(this.mimeType);
+    prewarmMp4(this.mimeType, this.opts.polishSound);
     this.startTs = performance.now();
 
     this.tickTimer = setInterval(() => {
@@ -199,13 +202,17 @@ export class StreamRecorder {
     const raw = await this.stopRaw();
     if (!isMp4Type(raw.type) || raw.size === 0) return raw;
     const t0 = performance.now();
-    const r = await convertMp4(raw, { level: 'remux' });
+    const r = await convertMp4(raw, { level: 'remux', polish: this.opts.polishSound });
+    this.sound = r.sound ?? null;
     this.lastTidy = `${r.outcome} in ${Math.round(performance.now() - t0)} ms`;
     return r.blob;
   }
 
   /** "converted in 240 ms" — what stop() did to the last clip (tester readout / logs). */
   lastTidy = '';
+
+  /** What the sound clean-up did to the last clip, or null when its sound is as recorded. */
+  sound: SoundPlan | null = null;
 
   private stopRaw(): Promise<Blob> {
     return new Promise((resolve) => {
