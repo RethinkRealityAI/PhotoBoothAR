@@ -5,13 +5,15 @@
  * Platform sign-in page. Neutral premium look (dark, centered glass card,
  * accent-gradient "Beamwall" wordmark) — this is the platform, not an event.
  */
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { signInWithEmail, signInWithGoogle, resendConfirmation } from '../../lib/auth';
 import { usePageTitle } from '../../lib/usePageTitle';
 import AuthShell from './AuthShell';
 import PasswordInput from './PasswordInput';
+import { safeLocalStorage } from '../../lib/guestFlow';
 import { safeReturnPath } from '../../lib/authRedirect';
+import { ANY_EVENT, authHref, clearKeepIntent, readKeepParam, setKeepIntent } from '../../lib/keepPhotos';
 
 const inputClass =
   'w-full rounded-xl bg-white/[0.04] border border-white/10 px-4 py-3 text-sm text-brand-fg ' +
@@ -23,7 +25,15 @@ export default function Login() {
   const navigate = useNavigate();
   // A signed-out deep link (a setup step, billing) bounced here with its path
   // in router state; go back there, not to the dashboard.
-  const returnTo = safeReturnPath((useLocation().state as { from?: unknown } | null)?.from);
+  const location = useLocation();
+  const from = (location.state as { from?: unknown } | null)?.from;
+  /** A guest keeping their photos (`?keep=<event>`), or sent here by /photos. */
+  const keepSlug = readKeepParam(location.search);
+  const keeping = keepSlug !== null || from === '/photos';
+  const returnTo = keeping ? '/photos' : safeReturnPath(from);
+  // Someone else's unfinished "Keep in my account" on a shared phone must not
+  // carry into this sign-in.
+  useEffect(() => { if (keepSlug === null) clearKeepIntent(safeLocalStorage()); }, [keepSlug]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +84,8 @@ export default function Login() {
     if (googleLoading) return;
     setError(null);
     setGoogleLoading(true);
+    // Google comes back to /host, which reads this to go on to /photos.
+    if (keeping) setKeepIntent(safeLocalStorage(), keepSlug ?? ANY_EVENT, Date.now());
     try {
       const { error: err } = await signInWithGoogle();
       if (err) {
@@ -90,7 +102,7 @@ export default function Login() {
   // AuthShell scrolls and centres with my-auto (never items-center), so a
   // card taller than the viewport keeps its top in reach.
   return (
-    <AuthShell page="signin">
+    <AuthShell page={keeping ? 'keep' : 'signin'}>
       <div className="w-full animate-rise-in">
         <div className="glass-strong rounded-3xl px-6 py-7 sm:px-8 sm:py-10 shadow-[0_24px_90px_rgba(0,0,0,0.6)]">
           <Link
@@ -102,7 +114,7 @@ export default function Login() {
           {/* The page had no h1 at all — no title for a screen reader, and the
               first heading on the page was an h2. */}
           <h1 className="mt-2 text-center font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
-            Sign in to your events
+            {keeping ? 'Sign in to your photos' : 'Sign in to your events'}
           </h1>
 
           <button
@@ -201,8 +213,8 @@ export default function Login() {
 
           <p className="mt-7 text-center text-sm text-brand-muted/70">
             New here?{' '}
-            <Link to="/signup" className="text-accent underline-offset-4 hover:underline">
-              Create your event
+            <Link to={keeping ? authHref('/signup', keepSlug ?? ANY_EVENT) : '/signup'} className="text-accent underline-offset-4 hover:underline">
+              {keeping ? 'Create a free account' : 'Create your event'}
             </Link>
           </p>
 

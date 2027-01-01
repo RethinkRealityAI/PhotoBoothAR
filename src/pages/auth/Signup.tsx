@@ -5,12 +5,15 @@
  * Platform signup page. On success shows a "check your email" state
  * (Supabase default email confirmation); confirmed users land at /host.
  */
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { signUpWithEmail, signInWithGoogle, resendConfirmation } from '../../lib/auth';
+import { safeLocalStorage } from '../../lib/guestFlow';
 import { usePageTitle } from '../../lib/usePageTitle';
 import AuthShell from './AuthShell';
 import PasswordInput from './PasswordInput';
+import { authHref, clearKeepIntent, readKeepParam, setKeepIntent } from '../../lib/keepPhotos';
+import { holdEvent } from '../../lib/keepPhotosClient';
 
 const inputClass =
   'w-full rounded-xl bg-white/[0.04] border border-white/10 px-4 py-3 text-sm text-brand-fg ' +
@@ -19,6 +22,13 @@ const inputClass =
 
 export default function Signup() {
   usePageTitle('Create your account — Beamwall');
+  const navigate = useNavigate();
+  /** A guest keeping their photos (`?keep=<event>`), not a host. */
+  const keepSlug = readKeepParam(useLocation().search);
+  const keeping = keepSlug !== null;
+  const loginHref = authHref('/login', keepSlug);
+  // See Login: nobody else's unfinished "Keep in my account" comes along.
+  useEffect(() => { if (keepSlug === null) clearKeepIntent(safeLocalStorage()); }, [keepSlug]);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,6 +48,8 @@ export default function Signup() {
     if (googleLoading) return;
     setError(null);
     setGoogleLoading(true);
+    // Google comes back to /host, which reads this to go on to /photos.
+    if (keepSlug !== null) setKeepIntent(safeLocalStorage(), keepSlug, Date.now());
     try {
       const { error: err } = await signInWithGoogle();
       if (err) {
@@ -57,7 +69,8 @@ export default function Signup() {
     setError(null);
     setSubmitting(true);
     try {
-      const { data, error: err } = await signUpWithEmail(email.trim(), password, displayName.trim(), promoCode);
+      const guest = keepSlug === null ? undefined : { code: await holdEvent(keepSlug) };
+      const { data, error: err } = await signUpWithEmail(email.trim(), password, displayName.trim(), promoCode, guest);
       if (err) {
         setError(err.message);
         return;
@@ -68,6 +81,8 @@ export default function Signup() {
       // no email. A populated `identities` array means a real new signup.
       if (data.user && data.user.identities?.length === 0) {
         setAlreadyRegistered(true);
+      } else if (keeping && data.session) {
+        navigate('/photos', { replace: true }); // no confirmation needed
       } else {
         setSubmitted(true);
       }
@@ -89,7 +104,7 @@ export default function Signup() {
   // AuthShell scrolls and centres with my-auto (never items-center), so a
   // card taller than the viewport keeps its top in reach.
   return (
-    <AuthShell page="signup" moment={submitted ? 'signupSent' : null}>
+    <AuthShell page={keeping ? 'keep' : 'signup'} moment={submitted ? 'signupSent' : null}>
       <div className="w-full animate-rise-in">
         <div className="glass-strong rounded-3xl px-6 py-7 sm:px-8 sm:py-10 shadow-[0_24px_90px_rgba(0,0,0,0.6)]">
           <Link
@@ -116,7 +131,7 @@ export default function Signup() {
                   height rather than sitting at its 16px line box. */}
               <div className="mt-6 flex flex-col items-center gap-1 text-sm">
                 <Link
-                  to="/login"
+                  to={loginHref}
                   className="inline-flex min-h-11 items-center px-3 text-accent underline-offset-4 hover:underline"
                 >
                   Sign in
@@ -137,8 +152,10 @@ export default function Signup() {
               <h2 className="mt-3 font-serif text-2xl text-brand-fg">Check your email</h2>
               <p className="mt-3 text-sm leading-relaxed text-brand-muted/80">
                 We sent a confirmation link to{' '}
-                <span className="text-brand-fg">{email.trim()}</span>. Click it to activate your
-                account — once confirmed, you&rsquo;ll go straight to your events.
+                <span className="text-brand-fg">{email.trim()}</span>. Click it to activate your{' '}
+                {keeping
+                  ? <>account, and your photos will be waiting there.</>
+                  : <>account — once confirmed, you&rsquo;ll go straight to your events.</>}
               </p>
               <p className="mt-3 text-sm leading-relaxed text-brand-muted/80">
                 Not there after a minute? Check spam or promotions — it comes from Beamwall.
@@ -172,7 +189,7 @@ export default function Signup() {
               </div>
               <p className="mt-6 text-sm text-brand-muted/60">
                 Already confirmed?{' '}
-                <Link to="/login" className="text-accent underline-offset-4 hover:underline">
+                <Link to={loginHref} className="text-accent underline-offset-4 hover:underline">
                   Sign in
                 </Link>
               </p>
@@ -183,7 +200,7 @@ export default function Signup() {
                   also matches the CTA that brings people here — this action was
                   called four different things across the funnel. */}
               <h1 className="mt-2 text-center font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
-                Create your event
+                {keeping ? 'Keep your photos' : 'Create your event'}
               </h1>
 
               <button
@@ -259,7 +276,7 @@ export default function Signup() {
                   </span>
                 </label>
 
-                {showPromo ? (
+                {keeping ? null : showPromo ? (
                   <label className="flex flex-col gap-1.5">
                     <span className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">
                       Promo code <span className="text-brand-muted/40">(optional)</span>
@@ -315,7 +332,7 @@ export default function Signup() {
 
               <p className="mt-5 text-center text-sm text-brand-muted/70">
                 Already have an account?{' '}
-                <Link to="/login" className="text-accent underline-offset-4 hover:underline">
+                <Link to={loginHref} className="text-accent underline-offset-4 hover:underline">
                   Sign in
                 </Link>
               </p>

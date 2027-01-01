@@ -238,6 +238,14 @@ const HostEmailsPreview = import.meta.env.VITE_EVENT
 const EmailPreferences = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
   : lazyRoute(() => import('./pages/EmailPreferences'));
+/** /photos: a guest's kept photos from every event (lib/keepPhotos). Same fold. */
+const AccountPhotos = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazyRoute(() => import('./pages/AccountPhotos'));
+/** Sends photos taken after "Keep in my account" along. Its own small chunk. */
+const KeepFollower = import.meta.env.VITE_EVENT
+  ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
+  : lazy(() => import('./components/booth/KeepPhotos').then((m) => ({ default: m.KeepFollower })).catch(() => ({ default: () => null })));
 /** An AR set without a phone (/ar-set-preview?set=), deploy previews and localhost only. Same fold. */
 const ArSetPreview = import.meta.env.VITE_EVENT
   ? ((() => null) as unknown as LazyExoticComponent<ComponentType>)
@@ -486,7 +494,7 @@ export default function App() {
               {import.meta.env.DEV && (
                 <Route path="/dev/reveal-editor" element={<Suspense fallback={null}><DevRevealEditorHarness /></Suspense>} />
               )}
-              <Route path="/e/:slug" element={<EventProvider><GuestZoomLock /><FirstLookHandover /><Outlet /></EventProvider>}>
+              <Route path="/e/:slug" element={<EventProvider><GuestZoomLock /><FirstLookHandover /><Suspense fallback={null}><KeepFollower /></Suspense><Outlet /></EventProvider>}>
                 {guestRoutes()}
                 {/* /e/:slug/admin/* falls through here — the studio moved to /host */}
                 <Route path="*" element={<EventIndexRedirect />} />
@@ -605,6 +613,7 @@ export default function App() {
               <Route path="/analytics-preview/:section?" element={<AnalyticsPreview />} />
               <Route path="/host-emails-preview" element={<HostEmailsPreview />} />
               <Route path="/email-preferences" element={<EmailPreferences />} />
+              <Route path="/photos" element={<AccountPhotos />} />
               <Route path="/camera-lab" element={<CameraLab />} />
               <Route path="/camera-perf" element={<CameraPerf />} />
               <Route path="/ar-set-preview" element={<ArSetPreview />} />

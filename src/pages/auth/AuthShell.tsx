@@ -21,7 +21,7 @@
  * Beamy and his bubble are aria-hidden: the page's real content is the form.
  */
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Gift, MonitorPlay, Pause, Play, Sparkles } from 'lucide-react';
+import { Gift, Images, MonitorPlay, Pause, Play, Smartphone, Sparkles } from 'lucide-react';
 import beamyPoster from '../../assets/sales/beamy.webp';
 import {
   BEAMY_LINES,
@@ -63,7 +63,17 @@ const HERO_COPY: Record<AuthBeamyPage, { title: string; body: string }> = {
     title: 'Back to the booth in a minute.',
     body: 'Set a fresh password and pick up where you left off. Your events, looks and photos are all still there.',
   },
+  keep: {
+    title: 'Keep the photos you took.',
+    body: 'A free account holds your photos and clips from every event, so you can open them on any phone.',
+  },
 };
+
+const KEEP_FEATURES = [
+  { icon: Images, label: 'Photos and clips' },
+  { icon: Smartphone, label: 'On any phone' },
+  { icon: Gift, label: 'Free' },
+] as const;
 
 const FEATURES = [
   { icon: Sparkles, label: 'AR looks & 3D props' },
@@ -266,7 +276,7 @@ export default function AuthShell({ page, moment = null, children }: {
             </div>
 
             <ul className="mt-5 flex flex-wrap gap-2.5">
-              {FEATURES.map(({ icon: Icon, label }) => (
+              {(page === 'keep' ? KEEP_FEATURES : FEATURES).map(({ icon: Icon, label }) => (
                 <li
                   key={label}
                   className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 text-[14px] text-brand-fg/90 backdrop-blur-md"

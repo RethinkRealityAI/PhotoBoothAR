@@ -11,8 +11,9 @@
  * competitor's trademark ever appears in a line.
  */
 
-/** signin/signup, plus 'reset' for the forgot- and new-password pages. */
-export type AuthBeamyPage = 'signin' | 'signup' | 'reset';
+/** signin/signup, 'reset' for the forgot- and new-password pages, and 'keep'
+ *  for a guest signing in or up to keep their photos. */
+export type AuthBeamyPage = 'signin' | 'signup' | 'reset' | 'keep';
 
 /** Clips in public/mascot/beamy.glb that return Beamy to his rest pose. */
 export type GreeterClip = 'Idle' | 'Wave' | 'Hop' | 'SideEye' | 'Dance';
@@ -45,6 +46,12 @@ export const BEAMY_LINES: Record<AuthBeamyPage, readonly BeamyLine[]> = {
     { text: 'Happens to the best of us. It only takes a minute.', clip: 'SideEye' },
     { text: 'Your events and photos are right where you left them.', clip: 'Hop' },
     { text: 'New password, same booth. Nearly there!', clip: 'Wave' },
+  ],
+  keep: [
+    { text: 'Hi! Let’s get your photos safely on board.', clip: 'Wave' },
+    { text: 'Every photo you took, on any phone you own.', clip: 'Hop' },
+    { text: 'It’s free, and it only takes a minute.', clip: 'SideEye' },
+    { text: 'New ones you take tonight come along too!', clip: 'Dance' },
   ],
 };
 

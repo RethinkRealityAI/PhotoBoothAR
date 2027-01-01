@@ -439,6 +439,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         added: '2026-12-25',
       },
       {
+        id: 'guest-accounts',
+        title: 'Guests keep their photos',
+        line: 'One tap saves a guest’s photos to a free account, and they can open them on any phone, from every event they have been to.',
+        detail: 'No sign-in is ever needed to use the booth. On a shared phone we ask whose photos they are before saving anything.',
+        icon: 'smartphone',
+        added: '2027-01-01',
+      },
+      {
         id: 'tags-search',
         title: 'Tag friends, search the wall',
         line: 'Guests tag who is in a photo and add hashtags like #afterparty, then search the wall to find every photo of a friend.',
@@ -706,7 +714,7 @@ export function searchFeatures(groups: FeatureGroup[], query: string): FeatureGr
 
 /** The day someone last checked this whole hub against what shipped. Bump it
  *  on every hub update; the Features tab shows it so reps know it is current. */
-export const HUB_UPDATED = '2026-12-31';
+export const HUB_UPDATED = '2027-01-01';
 
 /** How long a feature wears the New badge after it goes live. */
 export const NEW_FOR_DAYS = 21;

@@ -28,6 +28,7 @@ import { copyText } from '../../lib/clipboard';
 import SpotlightTour from '../../components/ui/SpotlightTour';
 import FirstPhotoMoment from '../../components/host/FirstPhotoMoment';
 import QuickCreateForm from '../../components/host/QuickCreateForm';
+import PhotosOnPhone from '../../components/host/PhotosOnPhone';
 import { coverWithPost, firstPhotoWatchSlugs, isCelebratablePost } from '../../lib/firstPhoto';
 import { subscribeToPosts } from '../../lib/db';
 import type { Post } from '../../types';
@@ -921,6 +922,7 @@ export default function EventsList() {
           onClose={() => setFirstPhoto(null)}
         />
       )}
+      {!loading && events !== null && <PhotosOnPhone ownSlugs={events.map((e) => e.slug)} />}
       <header className="relative mb-7 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[15px] text-brand-muted">

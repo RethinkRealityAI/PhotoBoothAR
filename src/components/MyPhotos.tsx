@@ -115,6 +115,7 @@ import { EventPhotosNote, KeepsakesEmptyNote } from './magic/moments/guestBooth'
 import { POST_PARAM, readPostParam } from '../lib/wallFindYours';
 import PostHandoff from './booth/PostHandoff';
 import AlbumOptIn from './booth/AlbumOptIn';
+import KeepPhotos from './booth/KeepPhotos';
 import CaptionEditor from './booth/CaptionEditor';
 import { useLandings } from './booth/useLandings';
 import { isPrivateTry } from '../lib/privateTry';
@@ -1772,7 +1773,12 @@ export default function MyPhotos() {
             nothing on the frozen coded events). */}
         {handoffId !== null
           ? <PostHandoff postId={handoffId} />
-          : <AlbumOptIn surface="me" look="page" className="mx-auto mb-5 max-w-md" />}
+          : (
+            <>
+              <KeepPhotos magic={magic} className="mx-auto mb-3 max-w-md" />
+              <AlbumOptIn surface="me" look="page" className="mx-auto mb-5 max-w-md" />
+            </>
+          )}
         {/* Locally-saved captures are still shown when the server read fails,
             but the guest is told the list is incomplete rather than being left
             to assume some of their photos vanished. */}

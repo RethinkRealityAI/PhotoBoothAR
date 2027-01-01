@@ -4,7 +4,7 @@ import {
   photoCaptured, postSendStarted, postSent, postSendFailed,
   captureDownloaded, captureShared, albumOptinShown, albumOptinSubmitted,
   postHandoffOpened, hostSignedUp, eventCreated, eventWentLive,
-  checkoutStarted, checkoutReturned, type FunnelCall,
+  checkoutStarted, checkoutReturned, keepOffered, keepStarted, keepSaved, type FunnelCall,
 } from './funnelEvents';
 
 /** Every value a builder can put on the wire, flattened. */
@@ -24,6 +24,7 @@ describe('funnelEvents', () => {
       photoCaptured('photo'), postSendStarted('video'), postSent('photo', 10), postSendFailed('network', 'photo'),
       captureDownloaded('photo', 'file'), captureShared('video', 'share_sheet'),
       albumOptinShown('sent'), albumOptinSubmitted('sent', true), postHandoffOpened('ready'),
+      keepOffered(true), keepStarted(), keepSaved('asked', true, 3, 0),
       hostSignedUp('email'), eventCreated('wedding'), eventWentLive(),
       checkoutStarted('credit_pack'), checkoutReturned('success', 'billing'),
     ];

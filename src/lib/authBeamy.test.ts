@@ -12,7 +12,7 @@ import {
   type AuthBeamyPage,
 } from './authBeamy';
 
-const PAGES: AuthBeamyPage[] = ['signin', 'signup', 'reset'];
+const PAGES: AuthBeamyPage[] = ['signin', 'signup', 'reset', 'keep'];
 
 describe('authBeamy lines', () => {
   it.each(PAGES)('%s has several lines that fit the phone bubble', (page) => {

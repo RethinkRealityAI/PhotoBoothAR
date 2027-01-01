@@ -34,6 +34,7 @@ export function routeContext(pathname: string): RouteContext {
       : 'guest';
     return { surface, eventSlug: decodeSafe(ev[1]) };
   }
+  if (p === '/photos') return { surface: 'guest', eventSlug: null };
   const recap = /^\/r\/([^/?#]+)/.exec(p);
   if (recap) return { surface: 'recap', eventSlug: decodeSafe(recap[1]) };
   if (p.startsWith('/card') || p.startsWith('/c/')) return { surface: 'card', eventSlug: null };
