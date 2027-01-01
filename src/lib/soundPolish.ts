@@ -19,9 +19,10 @@
  *
  * Pure math, no browser calls: tested in node.
  */
+import { CROWD_REDUCTION_DB, HISS_REDUCTION_DB, denoise, hissStrength, topRise } from './soundDenoise';
 
-/** Where a clip's loudness is taken to (LUFS). Close to the -14 to -16 of social apps; louder than this squashes voices flat. */
-export const TARGET_LUFS = -18;
+/** Where a clip's loudness is taken to (LUFS): the -16 that phones and social apps play speech at. */
+export const TARGET_LUFS = -16;
 /** Most gain a clip gets. More only makes hiss and room hum loud. */
 export const MAX_GAIN_DB = 24;
 /** A quiet clip with no louder moments is an empty room, not a voice: it gets at most this. */
@@ -30,6 +31,16 @@ export const MAX_ROOM_GAIN_DB = 8;
 export const SILENCE_LUFS = -62;
 /** No sample leaves louder than this (dBFS), so AAC has room to round up. */
 export const CEILING_DB = -1.5;
+/**
+ * The most the noise removal may take from a clip's loud moments (dB). Those
+ * are what the clip is of: a voice, music, a crowd. Jan 1 2027: a clean-up
+ * without this limit took 9 to 14 dB out of real clips with music in them,
+ * and the full gain could not bring them back.
+ */
+export const MAX_LOUD_LOSS_DB = 2;
+/** Noise may be turned down this much further than the clip is turned up (dB). */
+const NOISE_BELOW_RECORDED_DB = 6;
+const MAX_AIR_CUT_DB = 15;
 
 const RUMBLE_HZ = 75;
 const COMP_THRESHOLD_DB = -18;
@@ -43,14 +54,17 @@ export interface SoundPlan {
   presenceDb: number;
   /**
    * High shelf from 9.5 kHz, 0 or negative. Raw phone microphones ring up
-   * there: on Dec 31 2026 clips 10 to 15 kHz stood 10 to 20 dB ABOVE 6 to 9,
+   * there: on Dec 31 2026 clips 10 to 15 kHz stood 14 to 26 dB ABOVE 6 to 9,
    * which no voice does. It follows the voice, so noise removal cannot tell it
-   * from sound, and turned up with the rest it is heard as hiss.
+   * from sound, and turned up with the rest it is heard as hiss. Only a RISE
+   * is cut: a top end that is level or falls is the clip's own crispness.
    */
   airDb: number;
   gainDb: number;
   /** Loudness measured before, for logs. */
   inputLufs: number;
+  /** 0 to 1: how much the clip is an empty room, quiet and steady, and not a voice or music (gainLimitDb). */
+  room: number;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -304,15 +318,15 @@ export function analyseSound(mono: Float32Array, rate: number, recorded: Float32
   const voiceBand = [highpass(300, 0.707, rate), lowpass(3000, 0.707, rate)];
   const voice = band(voiceBand);
   const clear = band([highpass(3000, 0.707, rate), highpass(3000, 0.707, rate), lowpass(6000, 0.707, rate)]);
-  const sharp = band([highpass(6000, 0.707, rate), highpass(6000, 0.707, rate), lowpass(9000, 0.707, rate), lowpass(9000, 0.707, rate)]);
-  const air = band([highpass(10500, 0.707, rate), highpass(10500, 0.707, rate)]);
+  const rise = topRise(mono, rate);
   const loudFrom = voice.slice().sort((a, b) => a - b)[Math.floor(voice.length / 2)];
   const sum = (b: number[]) => powerDb(b.reduce((p, c, i) => (voice[i] >= loudFrom ? p + c : p), 0) / voice.length);
   const voiceDb = sum(voice);
   const tone = {
     lowDb: -clamp(sum(low) - voiceDb - 3, 0, 12),
     presenceDb: clamp(voiceDb - sum(clear) - 20, 0, 6),
-    airDb: -clamp(sum(air) - sum(sharp) + 6, 0, 18),
+    // A real top end is level or falls (measured: -1 to +5 dB); the ring stands 10 to 23 dB up and is flattened.
+    airDb: -clamp(2 * (rise - 4), 0, clamp(rise, 0, MAX_AIR_CUT_DB)),
   };
 
   // Level: gain to the target, then again for what the compressor took.
@@ -320,17 +334,84 @@ export function analyseSound(mono: Float32Array, rate: number, recorded: Float32
   const now = loudness(shaped, rate);
   // (at the least, what the filters took: a clip never comes out fainter than it went in, unless it was too loud)
   const same = recorded === mono;
-  const most = Math.max(gainLimitDb(
+  const limit = gainLimitDb(
     same ? now : loudness(filtered(recorded, toneChain(tone, rate)), rate),
     voiceSpread(same ? voice : blockPowers(filtered(recorded, [...rumbleCut(rate), ...voiceBand]), rate)),
-  ), Math.min(MAX_GAIN_DB, (same ? before : loudness(mono, rate)) - now));
+  );
+  const most = Math.max(limit, Math.min(MAX_GAIN_DB, (same ? before : loudness(mono, rate)) - now));
   let gainDb = clamp(TARGET_LUFS - now, -12, most);
   for (let round = 0; round < 2 && gainDb < most; round++) {
     const trial = shaped.slice();
     createLeveller(gainDb, rate)([trial]);
     gainDb = clamp(gainDb + clamp(TARGET_LUFS - loudness(trial, rate), 0, 6), -12, most);
   }
-  return { ...tone, gainDb, inputLufs: before };
+  return { ...tone, gainDb, inputLufs: before, room: (MAX_GAIN_DB - limit) / (MAX_GAIN_DB - MAX_ROOM_GAIN_DB) };
+}
+
+/** What the clean-up decided for a clip, for logs. */
+export type CleanPlan = SoundPlan & {
+  /** 0 to 1: how much the steady sound under the clip is hiss, not people or music (lib/soundDenoise.ts). */
+  hiss: number;
+  /** How far the steady noise was turned down (dB, 0 = not at all). */
+  noiseDb: number;
+  /** What the noise removal would have taken from the loud moments (dB). Over the limit = it was held back. */
+  lostDb: number;
+};
+
+const mixDown = (ch: readonly Float32Array[]): Float32Array =>
+  ch.length === 1 ? ch[0] : ch[0].map((_, i) => ch.reduce((sum, c) => sum + c[i], 0) / ch.length);
+
+/**
+ * How much of a clip's loud moments the noise removal took (dB, 0 or more).
+ * Loud = the loudest third of the 0.1 s blocks of the recording, heard the way
+ * the clip will be (`tone`), so rumble under a voice does not hide the voice.
+ */
+export function loudLossDb(recorded: Float32Array, cleaned: Float32Array, rate: number, tone: Pick<SoundPlan, 'lowDb' | 'presenceDb' | 'airDb'> = { lowDb: 0, presenceDb: 0, airDb: 0 }): number {
+  const chain = toneChain(tone, rate);
+  const before = blockPowers(filtered(recorded, chain), rate);
+  const after = blockPowers(filtered(cleaned, chain), rate);
+  const from = before.slice().sort((a, b) => a - b)[Math.floor(before.length * 0.67)];
+  let was = 0;
+  let is = 0;
+  before.forEach((p, i) => { if (p >= from) { was += p; is += after[i] ?? 0; } });
+  return Math.max(0, powerDb(was) - powerDb(is));
+}
+
+/**
+ * The whole clean-up of a decoded clip: steady noise out, then the plan for
+ * tone and level. `recorded`: one array per different channel. null = leave
+ * the clip alone.
+ *
+ * It removes STEADY noise only. There is no voice-only filter: at an event the
+ * music, the cheering and the room ARE the clip (on Jan 1 2027 one took 9 to
+ * 14 dB out of real clips, and 5 to 8 dB out of the loud moments of clips of
+ * people talking; the full gain could not bring them back). And since what is
+ * noise cannot be told reliably beforehand, the result is CHECKED:
+ *   • If the loud moments lost more than MAX_LOUD_LOSS_DB, the recording is
+ *     mixed back in until they have not. Those moments are what the clip is of.
+ *     (An empty room has no such moments: it may lose what it is turned up by.)
+ *   • Noise is allowed down no further than the clip is turned up, plus a
+ *     little: hiss became a problem only when quiet clips were made loud.
+ */
+export function cleanClip(recorded: readonly Float32Array[], rate: number): { plan: CleanPlan; channels: Float32Array[] } | null {
+  const before = mixDown(recorded);
+  const first = analyseSound(before, rate);
+  if (!first) return null;
+  const hiss = hissStrength(before, rate);
+  const noiseDb = Math.min(Math.max(0, first.gainDb) + NOISE_BELOW_RECORDED_DB, CROWD_REDUCTION_DB + (HISS_REDUCTION_DB - CROWD_REDUCTION_DB) * hiss);
+  if (noiseDb < 1) return { plan: { ...first, hiss, noiseDb: 0, lostDb: 0 }, channels: recorded.slice() };
+
+  const channels = recorded.map((c) => denoise(c, rate, noiseDb));
+  const lostDb = loudLossDb(before, mixDown(channels), rate, first);
+  // (only a clip that is clearly a room: a faint voice in one still counts as a voice)
+  const may = MAX_LOUD_LOSS_DB + clamp(2 * first.room - 1, 0, 1) * Math.max(0, first.gainDb - MAX_LOUD_LOSS_DB);
+  if (lostDb > may) {
+    // cleaned and recorded line up sample for sample, so a mix of the two is the same clean-up, weaker
+    const w = (1 - fromDb(-may)) / (1 - fromDb(-lostDb));
+    channels.forEach((c, k) => { const r = recorded[k]; for (let i = 0; i < c.length; i++) c[i] = r[i] + w * (c[i] - r[i]); });
+  }
+  const plan = analyseSound(mixDown(channels), rate, before);
+  return plan && { plan: { ...plan, hiss, noiseDb, lostDb }, channels };
 }
 
 /** Apply a plan to consecutive blocks of planar sound, in place. Adds no delay. */

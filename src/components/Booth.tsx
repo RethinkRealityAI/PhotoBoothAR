@@ -2796,10 +2796,8 @@ export default function Booth() {
         onTick: publishRecordingMs,
         onMaxReached: () => stopRecording(rec),
         onError: (e) => failRecording(rec, e),
-        // OFF for guests since Jan 1 2027: the clean-up took music and room sound
-        // out of real clips as if they were noise. Clips keep the sound as
-        // recorded; `?sound=clean` runs the clean-up, to test on a phone.
-        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') === 'clean',
+        // `?sound=raw` keeps the sound exactly as recorded, to compare on a phone.
+        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') !== 'raw',
       });
       recorderRef.current = rec;
       rec.start(recStream);
@@ -2854,7 +2852,7 @@ export default function Booth() {
       const mic = micSettings(liveAudioTrack(streamRef.current?.getAudioTracks() ?? []));
       track('clip_sound', s === null
         ? { polished: false, tidy: rec.lastTidy, ...mic }
-        : { polished: true, tidy: rec.lastTidy, ...mic, air_db: Math.round(s.airDb), hiss: Math.round(s.hiss * 100) / 100, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
+        : { polished: true, tidy: rec.lastTidy, ...mic, air_db: Math.round(s.airDb), hiss: Math.round(s.hiss * 100) / 100, noise_db: Math.round(s.noiseDb), lost_db: Math.round(s.lostDb * 10) / 10, room: Math.round(s.room * 100) / 100, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
     }
     setRecording(false);
     publishRecordingMs(0);
