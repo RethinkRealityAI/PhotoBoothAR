@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, DENIED_REOPEN_DELAYS_MS, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
+  cameraHealthVerdict, canAskAgain, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, DENIED_REOPEN_DELAYS_MS, tickIsTrustworthy, MAX_REACQUIRES_IN_A_ROW, MUTE_GRACE_MS,
   MUTE_REPEAT_GRACE_MS, MUTE_REPEAT_WINDOW_MS,
   MAX_RESUMES_PER_STREAM, shouldResumePaused,
   REACQUIRE_MIN_GAP_MS, STALL_PLAY_MS, STALL_REACQUIRE_MS, FRESH_STALL_REACQUIRE_MS, FRESH_STALL_REATTACH_MS, FRESH_STREAM_MS,
@@ -191,6 +191,31 @@ describe('reopenNeedsTap', () => {
   it('leaves every other camera failure to its own screen', () => {
     for (const f of ['NotReadableError', 'NotFoundError', 'OverconstrainedError', 'webview', 'unknown']) {
       expect(reopenNeedsTap(f, { grantedThisPage: true, tapRefused: false })).toBe(false);
+    }
+  });
+});
+
+describe('canAskAgain', () => {
+  it('offers the question again to a guest who refused the first ask', () => {
+    expect(canAskAgain('NotAllowedError', { grantedThisPage: false, tapRefused: false })).toBe(true);
+  });
+
+  it('gives way to the settings steps once the tap was refused too', () => {
+    expect(canAskAgain('NotAllowedError', { grantedThisPage: false, tapRefused: true })).toBe(false);
+  });
+
+  it('never overlaps with the paused-camera screen', () => {
+    for (const grantedThisPage of [true, false]) {
+      for (const tapRefused of [true, false]) {
+        const s = { grantedThisPage, tapRefused };
+        expect(canAskAgain('NotAllowedError', s) && reopenNeedsTap('NotAllowedError', s)).toBe(false);
+      }
+    }
+  });
+
+  it('leaves every other camera failure to its own screen', () => {
+    for (const f of ['NotReadableError', 'NotFoundError', 'OverconstrainedError', 'webview', 'unknown']) {
+      expect(canAskAgain(f, { grantedThisPage: false, tapRefused: false })).toBe(false);
     }
   });
 });

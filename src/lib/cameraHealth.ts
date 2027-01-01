@@ -236,6 +236,22 @@ export function reopenNeedsTap(
 }
 
 /**
+ * Whether a guest who was refused before the camera ever opened here can simply
+ * be asked again with one tap. Safari on iPhone shows its own question again
+ * when the ask comes from a tap, with no reload and no settings (production,
+ * Dec 16-18 2026: all three phones that tapped Try again got the camera), but
+ * refuses at once when nobody tapped. Five guests who were shown the settings
+ * steps first never tapped and never got a camera (Nov 28 - Dec 31 2026, one of
+ * them a new host trying their own booth). Once the tap is refused too, the
+ * steps are right.
+ */
+export function canAskAgain(
+  failure: string, s: { grantedThisPage: boolean; tapRefused: boolean },
+): boolean {
+  return failure === 'NotAllowedError' && !s.grantedThisPage && !s.tapRefused;
+}
+
+/**
  * The watchdog's own clock can be late (a long main-thread task, a throttled
  * tab). A late tick must not read as a frozen camera: the frame callbacks were
  * blocked by the same task. True when this tick came on time.

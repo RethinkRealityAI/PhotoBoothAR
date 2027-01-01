@@ -118,7 +118,7 @@ export interface CameraHelp {
  */
 export function platformCameraHelp(
   error: CameraFailure,
-  env: { ios: boolean; inApp: boolean; noCameraBody: string; needsTap?: boolean },
+  env: { ios: boolean; inApp: boolean; noCameraBody: string; needsTap?: boolean; askAgain?: boolean },
 ): CameraHelp {
   switch (error) {
     case 'NotAllowedError':
@@ -134,15 +134,28 @@ export function platformCameraHelp(
           retryLabel: 'Turn my camera back on',
         };
       }
+      // An iPhone shows its question again when the ask comes from a tap, so
+      // that is the whole screen. The settings steps wait until it is refused.
+      // Android remembers a Block, so it goes straight to the steps.
+      if (env.askAgain && env.ios) {
+        return {
+          title: 'Let’s switch your camera on',
+          line: 'I need your camera for this one!',
+          lead: 'Tap below, then choose Allow when your iPhone asks.',
+          steps: null,
+          retry: true,
+          retryLabel: 'Turn my camera on',
+        };
+      }
       return {
         title: 'Let’s switch your camera on',
         line: 'I need your camera for this one!',
         lead: 'Your browser is keeping the camera from the booth. To allow it:',
         steps: env.ios
           ? [
-              'Tap the “aA” button in Safari’s address bar',
-              'Choose Website Settings, then Camera, then Allow',
-              'Or open Settings, then Safari, then Camera',
+              'Tap the page menu at the left of Safari’s address bar (a small page with lines, or “aA”)',
+              'Open Website Settings (it may be under More or ⋯), then Camera, then Allow',
+              'Or open the Settings app, then Apps, then Safari, then Camera',
               'Come back here and tap Try again',
             ]
           : [
@@ -600,7 +613,8 @@ const SAMPLE_REPORT = (
   </button>
 );
 
-const CAMERA_CASES: { id: string; title: string; error: CameraFailure; ios?: boolean; inApp?: boolean; needsTap?: boolean }[] = [
+const CAMERA_CASES: { id: string; title: string; error: CameraFailure; ios?: boolean; inApp?: boolean; needsTap?: boolean; askAgain?: boolean }[] = [
+  { id: 'camera-ask-again', title: 'Camera refused once (iPhone)', error: 'NotAllowedError', ios: true, askAgain: true },
   { id: 'camera-blocked-iphone', title: 'Camera blocked (iPhone)', error: 'NotAllowedError', ios: true },
   { id: 'camera-blocked-android', title: 'Camera blocked (Android / desktop)', error: 'NotAllowedError' },
   { id: 'camera-needs-tap', title: 'Camera paused, one tap brings it back', error: 'NotAllowedError', ios: true, needsTap: true },
@@ -623,6 +637,7 @@ export const SAMPLES: MagicSample[] = [
           ios: c.ios === true,
           inApp: c.inApp === true,
           needsTap: c.needsTap === true,
+          askAgain: c.askAgain === true,
           noCameraBody: 'We couldn’t find a camera on this device. You can still upload a photo or see the wall below.',
         })}
         magic={magic}

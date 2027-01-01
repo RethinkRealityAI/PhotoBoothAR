@@ -20,6 +20,8 @@ interface Props {
   error: CameraErrorType;
   /** The camera had already opened here: one tap brings it back (platform only). */
   needsTap?: boolean;
+  /** The first ask was refused: a tap may bring the phone's question back (platform only). */
+  askAgain?: boolean;
   onRetry: () => void;
 }
 
@@ -42,7 +44,7 @@ function isIOS(): boolean {
   );
 }
 
-export default function CameraErrorScreen({ error, needsTap = false, onRetry }: Props) {
+export default function CameraErrorScreen({ error, needsTap = false, askAgain = false, onRetry }: Props) {
   const copy = useStore((s) => s.copy);
   const { basePath, source, config } = useEvent();
   const slug = slugFromBasePath(basePath);
@@ -108,6 +110,7 @@ export default function CameraErrorScreen({ error, needsTap = false, onRetry }: 
           inApp: typeof navigator !== 'undefined' && isLikelyInAppBrowser(navigator.userAgent),
           noCameraBody: noCameraBody(IS_LEGACY_BUILD),
           needsTap,
+          askAgain,
         })}
         magic={themeMagic(config.theme, config.accentHexes)}
         onRetry={onRetry}
