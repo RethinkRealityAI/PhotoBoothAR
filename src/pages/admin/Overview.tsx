@@ -26,6 +26,7 @@ import {
   type TriageSeverity, type TriageSignal,
 } from '../../lib/adminTriage';
 import { formatCount, formatCents } from '../../lib/adminFormat';
+import SecurityWatch from '../../components/admin/SecurityWatch';
 
 /** How many recent orders the money signal scans. Every claim it makes is
  *  scoped to this number in the UI — `list_orders` has no status filter, so a
@@ -159,6 +160,8 @@ export default function Overview() {
       ) : metrics ? (
         <Totals m={metrics} />
       ) : null}
+
+      <SecurityWatch />
     </AdminPage>
   );
 }

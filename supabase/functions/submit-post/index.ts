@@ -240,8 +240,8 @@ function clientIp(req: Request): string {
  * true when the bump stayed within `max`, false when over. `key` is either a
  * raw guest session id (the original quota) or a ':'-prefixed bucket
  * ('ip:<addr>', 'day:<YYYY-MM-DD>') — SESSION_ID_RE forbids ':' so buckets can
- * never collide with real sessions. Same read-then-write pattern as before
- * (races can miscount by a hair; acceptable for abuse control).
+ * never collide with real sessions. Counted in one statement in the database
+ * (migration 073): read-then-write let a burst of parallel requests through.
  */
 async function bumpQuota(
   sb: Client,
@@ -250,41 +250,11 @@ async function bumpQuota(
   windowMs: number,
   max: number,
 ): Promise<boolean> {
-  const { data: quota, error } = await sb
-    .from('guest_quota')
-    .select('window_start, post_count')
-    .eq('event_id', eventSlug)
-    .eq('session_id', key)
-    .maybeSingle();
+  const { data, error } = await sb.rpc('bump_guest_quota', {
+    p_event: eventSlug, p_key: key, p_window_ms: windowMs, p_max: max,
+  });
   if (error) throw error;
-
-  if (!quota) {
-    const { error: insErr } = await sb
-      .from('guest_quota')
-      .upsert(
-        { event_id: eventSlug, session_id: key, window_start: new Date().toISOString(), post_count: 1 },
-        { onConflict: 'event_id,session_id' },
-      );
-    if (insErr) throw insErr;
-    return true;
-  }
-  if (Date.now() - new Date(quota.window_start).getTime() > windowMs) {
-    const { error: resetErr } = await sb
-      .from('guest_quota')
-      .update({ window_start: new Date().toISOString(), post_count: 1 })
-      .eq('event_id', eventSlug)
-      .eq('session_id', key);
-    if (resetErr) throw resetErr;
-    return true;
-  }
-  if (quota.post_count >= max) return false;
-  const { error: bumpErr } = await sb
-    .from('guest_quota')
-    .update({ post_count: quota.post_count + 1 })
-    .eq('event_id', eventSlug)
-    .eq('session_id', key);
-  if (bumpErr) throw bumpErr;
-  return true;
+  return data === true;
 }
 
 function asUuidOrNull(value: unknown): string | null {

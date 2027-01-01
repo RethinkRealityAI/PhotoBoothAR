@@ -4,6 +4,9 @@
  *
  * Thin wrappers over supabase.auth for the platform (host signup/login),
  * plus a `useSession()` hook that stays subscribed to auth state changes.
+ *
+ * Call these, never supabase.auth directly: the ones that take an email carry
+ * the robot check (lib/captcha.ts), and Supabase refuses them without it.
  */
 import { useEffect, useState } from 'react';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
@@ -12,6 +15,7 @@ import { invalidateProSubscriptionCache } from './host';
 import { authRedirectUrl } from './authRedirect';
 import { track } from './telemetry';
 import { hostSignedUp } from './funnelEvents';
+import { captchaToken, friendlyCaptchaError } from './captcha';
 
 /**
  * Where confirmed / OAuth-redirected users land after auth completes.
@@ -35,8 +39,10 @@ export async function signUpWithEmail(email: string, password: string, displayNa
       // profile → handle_new_org redeems it when the org is created.
       data: { display_name: displayName, ...(code ? { promo_code: code } : {}) },
       emailRedirectTo: HOST_REDIRECT(),
+      captchaToken: await captchaToken('signup'),
     },
   });
+  friendlyCaptchaError(res);
   // Funnel: the method only — never the address or name.
   if (res.error === null) track(...hostSignedUp('email'));
   return res;
@@ -52,17 +58,21 @@ export async function signUpWithEmail(email: string, password: string, displayNa
  * exists, and its response is enumeration-safe, so this is callable from the
  * unauthenticated screens.
  */
-export function resendConfirmation(email: string) {
-  return supabase.auth.resend({
+export async function resendConfirmation(email: string) {
+  return friendlyCaptchaError(await supabase.auth.resend({
     type: 'signup',
     email,
-    options: { emailRedirectTo: HOST_REDIRECT() },
-  });
+    options: { emailRedirectTo: HOST_REDIRECT(), captchaToken: await captchaToken('resend') },
+  }));
 }
 
 /** Email + password sign-in. */
-export function signInWithEmail(email: string, password: string) {
-  return supabase.auth.signInWithPassword({ email, password });
+export async function signInWithEmail(email: string, password: string) {
+  return friendlyCaptchaError(await supabase.auth.signInWithPassword({
+    email,
+    password,
+    options: { captchaToken: await captchaToken('signin') },
+  }));
 }
 
 /** Google OAuth — navigates away to the provider, then back to /host. */
@@ -93,10 +103,11 @@ export function signOut() {
  * with a short-lived recovery session (implicit flow, detectSessionInUrl),
  * where they set a new password via `updatePassword`.
  */
-export function sendPasswordReset(email: string) {
-  return supabase.auth.resetPasswordForEmail(email, {
+export async function sendPasswordReset(email: string) {
+  return friendlyCaptchaError(await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: authRedirectUrl('/reset-password', window.location),
-  });
+    captchaToken: await captchaToken('reset'),
+  }));
 }
 
 /** Set a new password for the currently-authenticated (or recovery) session. */
