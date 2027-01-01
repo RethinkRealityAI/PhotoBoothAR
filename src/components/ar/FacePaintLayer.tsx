@@ -29,6 +29,10 @@
  *    (lib/facePaint/mpMesh.ts) on the standard topology, so the paint still
  *    shows. No face, or a stale sample ⇒ the group is hidden. Never a frozen
  *    or misplaced face.
+ *  - MULTI-FACE (`extraFaces`): everybody in the shot wears the paint. The
+ *    picture of the paint is drawn once and shared; each face has its own mesh,
+ *    pose, material and skin tone (two friends rarely share one). A living
+ *    paint's second coat spreads on all of them when the main guest sets it off.
  *
  * Lazily loaded (React.lazy) by every mount, so neither this file nor the
  * painter can enter a bundle that never shows face paint — including the
@@ -37,7 +41,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getLatestBlendshapes, updateHeadPose } from '../../lib/faceRig';
+import { getLatestBlendshapes, updateExtraHeadPose, updateHeadPose } from '../../lib/faceRig';
 import { getMediapipeFaceLandmarks, getTrackedFaceMesh, getTrackedFaceMeshTopology, getTrackedFrameSource } from '../../lib/faceEngine';
 import objText from '../../assets/ar/canonical_face_model.obj?raw';
 import { parseObj } from '../../lib/studio/occluder';
@@ -288,6 +292,18 @@ function canonicalPositions(): ArrayLike<number> {
 
 const easeInOut = (t: number): number => t * t * (3 - 2 * t);
 
+/** One face wearing the paint: slot 0 = the primary, 1..2 = friends beside them. */
+interface PaintedFace {
+  slot: number;
+  geometry: THREE.BufferGeometry;
+  position: THREE.BufferAttribute;
+  material: THREE.ShaderMaterial;
+  group: THREE.Group | null;
+  mesh: THREE.Mesh | null;
+  /** This face's own mean skin luminance (EMA); -1 = not measured yet. */
+  lum: number;
+}
+
 /** Decoded logos, shared across mounts (studio preview + live + booth). */
 const logoCache = new Map<string, Promise<LogoImage | null>>();
 
@@ -318,6 +334,7 @@ export default function FacePaintLayer({
   videoId,
   mirror = true,
   reacts = true,
+  extraFaces = 0,
   onVisibilityChange,
 }: {
   spec: FacePaintSpec;
@@ -325,9 +342,10 @@ export default function FacePaintLayer({
   mirror?: boolean;
   /** False = gestures are switched off: a paint with a second coat wears both, still. */
   reacts?: boolean;
+  /** How many faces beside the primary can be tracked (faceEngine extraFaceSlotCount). */
+  extraFaces?: number;
   onVisibilityChange?: (visible: boolean) => void;
 }) {
-  const group = useRef<THREE.Group>(null);
   const visibleRef = useRef<boolean | null>(null);
   const [topology, setTopology] = useState<Topology | null>(null);
   const [logo, setLogo] = useState<LogoImage | null>(null);
@@ -379,21 +397,16 @@ export default function FacePaintLayer({
   const built = useMemo(() => {
     if (!topology) return null;
     const n = topology.points;
-    const geometry = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
-    position.setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('position', position);
-    geometry.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(topology.uvs), 2));
-    geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(topology.indices), 1));
-    geometry.setAttribute('aEdge', new THREE.BufferAttribute(outerRingDistance(topology.indices, n, MAX_RINGS), 1));
     return {
-      geometry,
-      position,
+      points: n,
+      // Shared by every face's geometry: only positions and normals differ.
+      uv: new THREE.BufferAttribute(Float32Array.from(topology.uvs), 2),
+      index: new THREE.BufferAttribute(Uint32Array.from(topology.indices), 1),
+      edge: new THREE.BufferAttribute(outerRingDistance(topology.indices, n, MAX_RINGS), 1),
       pairs: mirrorPairs(topology.uvs, topology.indices, n),
       frame: faceFrameFromUvs(topology.uvs, FACE_PAINT_TEXTURE_PX),
     };
   }, [topology]);
-  useEffect(() => () => built?.geometry.dispose(), [built]);
 
   // Repaint only when the LOOK changes (serialized key), never per frame.
   const key = facePaintKey(spec);
@@ -431,11 +444,19 @@ export default function FacePaintLayer({
     return { canvas: c, ctx: c.getContext('2d'), texture: t, ref: r, refCtx: r.getContext('2d', { willReadFrequently: true }) };
   }, []);
   useEffect(() => () => skin.texture.dispose(), [skin]);
-  const refState = useRef({ lum: -1, at: 0 });
+  const refAt = useRef(0);
   const size = useThree((st) => st.size);
   const camera = useThree((st) => st.camera);
 
-  const material = useMemo(() => new THREE.ShaderMaterial({
+  const faces = useMemo<PaintedFace[]>(() => (built === null ? [] : Array.from({ length: 1 + extraFaces }, (_, slot) => {
+    const geometry = new THREE.BufferGeometry();
+    const position = new THREE.BufferAttribute(new Float32Array(built.points * 3), 3);
+    position.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', position);
+    geometry.setAttribute('uv', built.uv);
+    geometry.setIndex(built.index);
+    geometry.setAttribute('aEdge', built.edge);
+    const material = new THREE.ShaderMaterial({
     vertexShader: PAINT_VERT,
     fragmentShader: isLive ? LIVE_FRAG : PAINT_FRAG,
     uniforms: {
@@ -473,26 +494,30 @@ export default function FacePaintLayer({
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
-  }), [texture, skin, isLive, live, coats]);
-  useEffect(() => () => material.dispose(), [material]);
+    });
+    return { slot, geometry, position, material, group: null, mesh: null, lum: -1 };
+  })), [built, extraFaces, texture, skin, isLive, live, coats]);
+  useEffect(() => () => { for (const f of faces) { f.geometry.dispose(); f.material.dispose(); } }, [faces]);
   const foilHex = design?.foilSlot === undefined ? null : spec.colors[design.foilSlot] ?? null;
   useEffect(() => {
     if (!isLive || !built) return;
-    material.uniforms.uFrom.value.set(...spreadFrom(design?.live?.coat, built.frame));
-    material.uniforms.uHasKey.value = foilHex === null ? 0 : 1;
-    if (foilHex !== null) {
-      const n = parseInt(foilHex.slice(1), 16);
-      material.uniforms.uFoilKey.value.set(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+    for (const { material } of faces) {
+      material.uniforms.uFrom.value.set(...spreadFrom(design?.live?.coat, built.frame));
+      material.uniforms.uHasKey.value = foilHex === null ? 0 : 1;
+      if (foilHex !== null) {
+        const n = parseInt(foilHex.slice(1), 16);
+        material.uniforms.uFoilKey.value.set(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+      }
     }
-  }, [material, isLive, built, design, foilHex]);
-  useEffect(() => { material.uniforms.uOpacity.value = spec.opacity; }, [material, spec.opacity]);
+  }, [faces, isLive, built, design, foilHex]);
+  useEffect(() => { for (const f of faces) f.material.uniforms.uOpacity.value = spec.opacity; }, [faces, spec.opacity]);
   // Full-face looks take the skin's shading fully; accents keep a lighter touch.
   const fullFace = FACE_PAINT_DESIGN_MAP[spec.design]?.fullFace === true;
-  useEffect(() => { material.uniforms.uShade.value = fullFace ? 1 : 0.6; }, [material, fullFace]);
+  useEffect(() => { for (const f of faces) f.material.uniforms.uShade.value = fullFace ? 1 : 0.6; }, [faces, fullFace]);
   // Twinkle is a DESIGN property (never a stored-spec field), so every scene
   // saved before it existed keeps uShimmer 0 and the untouched shader path.
   const shimmer = FACE_PAINT_DESIGN_MAP[spec.design]?.shimmer === true;
-  useEffect(() => { material.uniforms.uShimmer.value = shimmer ? 1 : 0; }, [material, shimmer]);
+  useEffect(() => { for (const f of faces) f.material.uniforms.uShimmer.value = shimmer ? 1 : 0; }, [faces, shimmer]);
   // Reduced motion: the glints hold still (a fixed time), never pulse.
   const reducedMotion = useRef(false);
   useEffect(() => {
@@ -503,19 +528,20 @@ export default function FacePaintLayer({
     mq.addEventListener?.('change', sync);
     return () => mq?.removeEventListener?.('change', sync);
   }, []);
-  const meshRef = useRef<THREE.Mesh>(null);
   const _v = useMemo(() => new THREE.Vector3(), []);
   /** The mesh rebuilt from MediaPipe's landmarks (backup tracker), per sample. */
   const mpMesh = useRef({ buf: new Float32Array(MP_MESH_POINTS * 3), t: -1, ok: false });
   const _lums = useMemo(() => [] as number[], []);
 
-  /** Copy the frame the compositor draws (tracked frame, else live video) and refresh the tone reference. */
-  const sampleSkin = (video: HTMLVideoElement | null) => {
-    const u = material.uniforms;
+  /** Copy the frame the compositor draws (tracked frame, else live video) once, and refresh each shown face's tone reference from it. */
+  const sampleSkin = (video: HTMLVideoElement | null, shown: readonly PaintedFace[]) => {
     const src: CanvasImageSource | null = getTrackedFrameSource() ?? (video && video.readyState >= 2 ? video : null);
     const sw = src === null ? 0 : src instanceof HTMLVideoElement ? src.videoWidth : (src as HTMLCanvasElement).width;
     const sh = src === null ? 0 : src instanceof HTMLVideoElement ? src.videoHeight : (src as HTMLCanvasElement).height;
-    if (src === null || !(sw > 0) || !(sh > 0) || skin.ctx === null) { u.uHasSkin.value = 0; return; }
+    if (src === null || !(sw > 0) || !(sh > 0) || skin.ctx === null) {
+      for (const f of shown) f.material.uniforms.uHasSkin.value = 0;
+      return;
+    }
     const scale = SKIN_PX / Math.min(sw, sh);
     const w = Math.max(2, Math.round(sw * scale));
     const h = Math.max(2, Math.round(sh * scale));
@@ -526,50 +552,76 @@ export default function FacePaintLayer({
     }
     skin.ctx.drawImage(src, 0, 0, w, h);
     skin.texture.needsUpdate = true;
-    u.uK.value = size.height > 0 ? (size.width / size.height) / (sw / sh) : 1;
-    u.uMirror.value = mirror ? -1 : 1;
+    const k = size.height > 0 ? (size.width / size.height) / (sw / sh) : 1;
 
     const now = performance.now();
-    const st = refState.current;
-    const m = meshRef.current;
-    if (m !== null && built !== null && skin.refCtx !== null && now - st.at >= REF_EVERY_MS) {
-      st.at = now;
+    // A face that has just joined is measured at once, never shaded with a friend's tone.
+    if (skin.refCtx !== null && (now - refAt.current >= REF_EVERY_MS || shown.some((f) => f.lum < 0))) {
+      refAt.current = now;
       const rs = REF_PX / Math.min(w, h);
       const rw = Math.max(2, Math.round(w * rs)), rh = Math.max(2, Math.round(h * rs));
       if (skin.ref.width !== rw || skin.ref.height !== rh) { skin.ref.width = rw; skin.ref.height = rh; }
       skin.refCtx.drawImage(skin.canvas, 0, 0, rw, rh);
       const px = skin.refCtx.getImageData(0, 0, rw, rh).data;
-      const pos = built.position.array as Float32Array;
-      _lums.length = 0;
-      for (const i of REF_LANDMARKS) {
-        if (i * 3 + 2 >= pos.length) continue;
-        _v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(m.matrixWorld).project(camera);
-        const f = frameUvFromNdc(_v.x, _v.y, size.width / size.height, sw / sh, mirror);
-        const x = Math.floor(f.u * rw), y = Math.floor((1 - f.v) * rh);
-        if (x < 0 || y < 0 || x >= rw || y >= rh) continue;
-        const o = (y * rw + x) * 4;
-        _lums.push((0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255);
-      }
-      if (_lums.length >= 3) {
-        _lums.sort((x, y) => x - y);
-        const med = _lums[_lums.length >> 1];
-        st.lum = st.lum < 0 ? med : st.lum + (med - st.lum) * 0.3;
+      for (const face of shown) {
+        if (face.mesh === null) continue;
+        const pos = face.position.array as Float32Array;
+        _lums.length = 0;
+        for (const i of REF_LANDMARKS) {
+          if (i * 3 + 2 >= pos.length) continue;
+          _v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(face.mesh.matrixWorld).project(camera);
+          const f = frameUvFromNdc(_v.x, _v.y, size.width / size.height, sw / sh, mirror);
+          const x = Math.floor(f.u * rw), y = Math.floor((1 - f.v) * rh);
+          if (x < 0 || y < 0 || x >= rw || y >= rh) continue;
+          const o = (y * rw + x) * 4;
+          _lums.push((0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2]) / 255);
+        }
+        if (_lums.length >= 3) {
+          _lums.sort((x, y) => x - y);
+          const med = _lums[_lums.length >> 1];
+          face.lum = face.lum < 0 ? med : face.lum + (med - face.lum) * 0.3;
+        }
       }
     }
-    if (st.lum > 0) { u.uRefLum.value = st.lum; u.uHasSkin.value = 1; } else u.uHasSkin.value = 0;
+    for (const { material, lum } of shown) {
+      const u = material.uniforms;
+      u.uK.value = k;
+      u.uMirror.value = mirror ? -1 : 1;
+      u.uHasSkin.value = lum > 0 ? 1 : 0;
+      if (lum > 0) u.uRefLum.value = lum;
+    }
   };
 
+  /** The head-local mesh to paint for a face this frame, or null (nobody there, or a stale sample). */
+  const meshOf = (slot: number, now: number): ArrayLike<number> | null => {
+    const mesh = getTrackedFaceMesh(slot);
+    if (mesh !== null) return now - mesh.t <= STALE_MESH_MS ? mesh.vertices : null;
+    if (slot > 0) return null; // the backup tracker follows one face
+    const lm = getMediapipeFaceLandmarks();
+    if (lm === null || now - lm.t > STALE_MESH_MS) return null;
+    const mm = mpMesh.current;
+    if (mm.t !== lm.t) {
+      mm.t = lm.t;
+      mm.ok = headMeshFromLandmarks(mm.buf, lm.landmarks, lm.matrix, canonicalPositions(), lm.aspect);
+    }
+    return mm.ok ? mm.buf : null;
+  };
+
+  /** Poses the primary face even before there is a mesh to paint: this rig's poll drives detection. */
+  const _probe = useMemo(() => new THREE.Group(), []);
+
   useFrame((st) => {
-    const g = group.current;
-    if (!g) return;
-    if (shimmer) material.uniforms.uTime.value = reducedMotion.current ? 0 : st.clock.elapsedTime;
+    if (shimmer) for (const f of faces) f.material.uniforms.uTime.value = reducedMotion.current ? 0 : st.clock.elapsedTime;
     if (live) {
       const now = performance.now();
       const blend = getLatestBlendshapes();
-      material.uniforms.uTime.value = st.clock.elapsedTime;
       // The guest asked for this with their face, so it is not cut back for Reduce Motion (as with bursts).
-      material.uniforms.uReact.value = !reacts ? (driver ? 1 : 0)
+      const react = !reacts ? (driver ? 1 : 0)
         : driver ? easeInOut(driver.step(blend !== null && now - blend.t <= STALE_MESH_MS ? blend.scores : null, now)) : 0;
+      for (const { material } of faces) {
+        material.uniforms.uTime.value = st.clock.elapsedTime;
+        material.uniforms.uReact.value = react;
+      }
     }
     if (topology?.source !== 'xr8') {
       const t = getTrackedFaceMeshTopology();
@@ -579,29 +631,20 @@ export default function FacePaintLayer({
       }
     }
     const video = document.getElementById(videoId) as HTMLVideoElement | null;
-    const posed = video ? updateHeadPose(g, video, mirror) : false;
+    const posed = video ? updateHeadPose(faces[0]?.group ?? _probe, video, mirror) : false;
     const now = performance.now();
-    // 8th Wall's live mesh when it runs; otherwise the one MediaPipe's landmarks give.
-    let v: ArrayLike<number> | null = null;
-    if (posed && built) {
-      const mesh = getTrackedFaceMesh();
-      if (mesh !== null) {
-        if (now - mesh.t <= STALE_MESH_MS) v = mesh.vertices;
-      } else {
-        const lm = getMediapipeFaceLandmarks();
-        if (lm !== null && now - lm.t <= STALE_MESH_MS) {
-          const mm = mpMesh.current;
-          if (mm.t !== lm.t) {
-            mm.t = lm.t;
-            mm.ok = headMeshFromLandmarks(mm.buf, lm.landmarks, lm.matrix, canonicalPositions(), lm.aspect);
-          }
-          if (mm.ok) v = mm.buf;
-        }
+    const shown: PaintedFace[] = [];
+    for (const f of faces) {
+      const g = f.group;
+      if (g === null || built === null) continue;
+      const here = f.slot === 0 ? posed : updateExtraHeadPose(g, f.slot, mirror);
+      const v = here ? meshOf(f.slot, now) : null;
+      g.visible = v !== null;
+      if (v === null) {
+        if (f.slot > 0) f.lum = -1; // the next person in this place has their own skin
+        continue;
       }
-    }
-    const fresh = v !== null;
-    if (v !== null && built) {
-      const out = built.position.array as Float32Array;
+      const out = f.position.array as Float32Array;
       const n = Math.min(out.length, v.length) / 3;
       if (mirror) {
         const pairs = built.pairs;
@@ -614,11 +657,11 @@ export default function FacePaintLayer({
       } else {
         for (let i = 0; i < n * 3; i++) out[i] = v[i];
       }
-      built.position.needsUpdate = true;
-      built.geometry.computeVertexNormals();
+      f.position.needsUpdate = true;
+      f.geometry.computeVertexNormals();
+      shown.push(f);
     }
-    if (fresh && built) sampleSkin(video);
-    g.visible = fresh;
+    if (shown.length > 0) sampleSkin(video, shown);
     // Reports the FACE (head pose), not the paint: after a fallback to
     // MediaPipe there is no mesh, but the guest's face is still found and the
     // booth must not coach "center your face" at someone already centred.
@@ -629,13 +672,17 @@ export default function FacePaintLayer({
   });
 
   return (
-    <group ref={group} visible={false}>
-      {/* A contacts-only look has no pigment: skip the (empty) paint mesh. */}
-      {built && hasFacePaintPigment(spec) && (
-        <mesh ref={meshRef} geometry={built.geometry} material={material} renderOrder={-3} frustumCulled={false} />
-      )}
-      {/* Coloured Contacts ride this tracked group (same pose, same "fresh mesh or hidden" rule). */}
-      {built && spec.eyes && <ContactLensLayer spec={spec.eyes} videoId={videoId} mirror={mirror} />}
-    </group>
+    <>
+      {faces.map((f) => (
+        <group key={f.slot} ref={(g) => { f.group = g; }} visible={false}>
+          {/* A contacts-only look has no pigment: skip the (empty) paint mesh. */}
+          {hasFacePaintPigment(spec) && (
+            <mesh ref={(m) => { f.mesh = m; }} geometry={f.geometry} material={f.material} renderOrder={-3} frustumCulled={false} />
+          )}
+          {/* Coloured Contacts ride this tracked group (same pose, same "fresh mesh or hidden" rule). */}
+          {spec.eyes && <ContactLensLayer spec={spec.eyes} videoId={videoId} mirror={mirror} faceSlot={f.slot} />}
+        </group>
+      ))}
+    </>
   );
 }

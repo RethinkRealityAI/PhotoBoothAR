@@ -213,6 +213,7 @@ export function useBoothTelemetry(input: BoothTelemetryInput): void {
       track('tracking_quality', {
         engine: q.engine, seconds: q.seconds, poses_per_sec: q.posesPerSec,
         live_pct: q.livePct, fallbacks: q.fallbacks, lag_ms: q.lagMs,
+        max_faces: q.maxFaces, group_pct: q.groupPct,
       });
     };
     const id = window.setInterval(send, QUALITY_EVERY_MS);

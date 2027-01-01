@@ -50,6 +50,8 @@ const WARM_SAMPLES = 24;
 const EMA_ALPHA = 1 / WARM_SAMPLES;
 /** A face gone this long is a new guest: forget the ears. */
 export const EAR_FORGET_AFTER_MS = 1500;
+/** Samples the ear model looks for one face's ears before giving up (hair, a hijab, a turned head). */
+export const EAR_SEARCH_SAMPLES = 120;
 
 export type EarSource = 'lobe' | 'canal' | 'mirrored' | 'edge' | 'default';
 
@@ -69,6 +71,8 @@ export interface EarState {
   right: Side;
   /** Time of the last observation; NaN before the first. */
   lastT: number;
+  /** Samples observed while the ear model was running. */
+  searched: number;
 }
 
 export interface EarEstimate {
@@ -82,12 +86,24 @@ const avg = (): Avg => ({ v: [0, 0, 0], n: 0 });
 const side = (): Side => ({ lobe: avg(), canal: avg(), edge: avg() });
 
 export function createEarState(): EarState {
-  return { left: side(), right: side(), lastT: Number.NaN };
+  return { left: side(), right: side(), lastT: Number.NaN, searched: 0 };
 }
 
 export function resetEarState(s: EarState): void {
   for (const sd of [s.left, s.right]) for (const a of [sd.lobe, sd.canal, sd.edge]) a.n = 0;
   s.lastT = Number.NaN;
+  s.searched = 0;
+}
+
+/**
+ * Does this face still need 8th Wall's ear model? An ear does not move on the skull, so once
+ * both sides are averaged (or the search ran out) the estimate stands without it. That matters:
+ * the ear model is about two thirds of the tracker's work, per face (measured headless, one
+ * pass: 24 ms with it, 8 ms without; three faces 74 and 24).
+ */
+export function earsNeedModel(s: EarState): boolean {
+  const known = (sd: Side) => sd.lobe.n >= WARM_SAMPLES || sd.canal.n >= WARM_SAMPLES;
+  return s.searched < EAR_SEARCH_SAMPLES && !(known(s.left) && known(s.right));
 }
 
 /** A finite point inside the plausible ear box for its side (sign = +1 left, −1 right). */

@@ -516,8 +516,15 @@ function extraState(slot: number): ExtraPoseState {
 }
 
 /** Step every extra face handed over with the primary sample just taken. Platform only. */
-function stepExtraFaces(): void {
+function stepExtraFaces(subjectChanged: boolean): void {
   const list = getExtraFaces();
+  // The main face left and a friend took its place: the slot that friend came from is empty now.
+  // Held for HOLD_MS like a lost face, it drew a second, frozen prop beside the friend's real one.
+  if (subjectChanged) {
+    for (let i = 0; i < _extras.length; i++) {
+      if (_extras[i] !== undefined && !list.some((e) => e.slot === i + 1)) _extras[i].has = false;
+    }
+  }
   if (list.length === 0) return;
   const lock = isFrameLockActive();
   const key = lock ? `lock:${_lockProfile}` : 'standard';
@@ -658,7 +665,7 @@ function detectIfDue(video: HTMLVideoElement, now: number) {
   _gHas = true;
   if (!isLegacyFaceSession()) {
     stepSharedFilter(s.t, prevSeen, hadFace);
-    stepExtraFaces();
+    stepExtraFaces(s.subjectChanged === true);
   }
   _rawPoseTap?.(s, _gPos, _gQuat);
   // Feed the head-fit estimator on every detection frame (~30/s). Pure

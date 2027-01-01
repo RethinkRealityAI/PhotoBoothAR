@@ -8,7 +8,7 @@
 import { createContext, useContext, useMemo, useRef, useEffect, useState, ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { initFaceEngine, getTrackedEars } from '../../lib/faceEngine';
+import { initFaceEngine, getTrackedEars, retainEarTracking } from '../../lib/faceEngine';
 import { updateHeadPose, updateExtraHeadPose, detectFaceNow, scaledAnchorBase, anchorOffset, normalizeAnchorVersion } from '../../lib/faceRig';
 import { loadModel } from '../../lib/glbCache';
 import { drawableScene } from '../../lib/boothAssets';
@@ -569,8 +569,8 @@ export function FaceRig({
   /**
    * MULTI-FACE. 0 (the default, every existing caller) = the primary tracked face,
    * exactly as before. 1..2 = an extra face (faceRig.updateExtraHeadPose): this rig
-   * never runs detection (the primary rig does), its ears and occluder are the
-   * static ones, and it is never editable.
+   * never runs detection (the primary rig does) and it is never editable. Its ears and
+   * occluder follow that face.
    */
   faceSlot?: number;
   /** The piece's anchor calibration version (faceRig ANCHOR_PRESETS_V2); absent
@@ -606,8 +606,9 @@ export function FaceRig({
   // every legacy event and old saved scene — keeps its fixed point).
   const onEarAnchor = (anchor === 'leftEar' || anchor === 'rightEar') && normalizeAnchorVersion(anchorVersion) === 2;
   const extra = faceSlot > 0;
-  // The tracked ears are the PRIMARY guest's: an extra face keeps the static lobe.
-  const liveEar = onEarAnchor && !holdPose && !extra;
+  const liveEar = onEarAnchor && !holdPose;
+  // The tracker only looks for ears while something hangs from one (it is most of its work).
+  useEffect(() => (onEarAnchor ? retainEarTracking() : undefined), [onEarAnchor]);
   const [ear, setEar] = useState<{ self: EarVec; other: EarVec } | null>(null);
   const earRef = useRef<{ self: EarVec; other: EarVec } | null>(null);
 
@@ -638,6 +639,7 @@ export function FaceRig({
         visibleRef.current = shown;
         onVisibilityChange?.(shown);
       }
+      followEars();
       return;
     }
     const video = document.getElementById(videoId) as HTMLVideoElement | null;
@@ -663,13 +665,17 @@ export function FaceRig({
       visibleRef.current = visible;
       onVisibilityChange?.(visible);
     }
-    // LIVE EARS. The lobes are a per-guest average in head space (earPoints.ts),
-    // so they settle within a second and then barely move: re-render only when
-    // one moved by more than EAR_EPS_CM.
+    followEars();
+  });
+
+  // LIVE EARS. The lobes are a per-guest average in head space (earPoints.ts),
+  // so they settle within a second and then barely move: re-render only when
+  // one moved by more than EAR_EPS_CM.
+  function followEars(): void {
     if (!onEarAnchor) {
       if (earRef.current !== null) { earRef.current = null; setEar(null); }
     } else if (liveEar) {
-      const e = earAnchorPoints(anchor, getTrackedEars(), mirror);
+      const e = earAnchorPoints(anchor, getTrackedEars(faceSlot), mirror);
       const cur = earRef.current;
       if (!e.tracked) {
         if (cur !== null) { earRef.current = null; setEar(null); }
@@ -679,7 +685,7 @@ export function FaceRig({
         setEar(next);
       }
     }
-  });
+  }
 
   // Anchors scale WITH the calibrated head — otherwise raising headScale grows
   // the occluder around a prop that stayed put, and the head eats it.
@@ -704,7 +710,7 @@ export function FaceRig({
     <group ref={head} visible={false}>
       {/* Depth-only head: a sibling of the asset (NOT inside the gizmo) so the
           real head occludes props regardless of the prop's placement. */}
-      {occlude && <FaceOccluder scale={headScale} debug={debugOcclusion} live={!extra} mirror={mirror} />}
+      {occlude && <FaceOccluder scale={headScale} debug={debugOcclusion} live faceSlot={faceSlot} mirror={mirror} />}
       <AssetGizmo
         base={base}
         config={config ?? {}}

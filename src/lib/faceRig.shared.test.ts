@@ -274,6 +274,20 @@ describe('extra faces (multi-face, platform)', () => {
     expect(rig.updateExtraHeadPose(g, 1, false)).toBe(false);
   });
 
+  it('a friend who becomes the main face leaves no frozen prop behind in their old slot', () => {
+    const v = video();
+    const g = new THREE.Group();
+    feed(1000, 0);
+    eng.extras = [extra(7, 1, 1000, 15)];
+    rig.updateHeadPose(new THREE.Group(), v, false);
+    expect(rig.updateExtraHeadPose(g, 1, false)).toBe(true);
+    now = 1033; // the main guest walked off: face 7 is the primary now and slot 1 is empty
+    eng.extras = [];
+    eng.next = { t: now, matrix: poseMatrix(15, 0, -60, 0), blendshapes: {}, keypoints: null, subjectChanged: true };
+    rig.updateHeadPose(new THREE.Group(), v, false);
+    expect(rig.updateExtraHeadPose(g, 1, false)).toBe(false);
+  });
+
   it('legacy never shows an extra face', () => {
     eng.legacy = true;
     feed(1000, 0);

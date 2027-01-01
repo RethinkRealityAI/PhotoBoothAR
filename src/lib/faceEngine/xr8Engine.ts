@@ -34,8 +34,8 @@ import type { ExtraFace, FaceEngine, FaceSample } from './types';
 import { createXr8SessionManager, loadXr8, type Xr8Global, type Xr8SessionManager } from './xr8Session';
 import { xr8Keypoints, xr8LocalToHeadCm, xr8ToFaceMatrix, type Xr8Transform, type Xr8Uv, type Xr8Vec3 } from './xr8Pose';
 import { createXr8ExpressionState, resetXr8ExpressionState, xr8Expressions } from './xr8Expressions';
-import { createEarState, estimateEars, observeEars, resetEarState, type EarEstimate, type EarVec } from './earPoints';
-import { createFaceSlotState, faceSlotsLost, faceSlotsObserve, parseMaxFaces, resetFaceSlots } from './multiFace';
+import { createEarState, earsNeedModel, estimateEars, observeEars, resetEarState, type EarEstimate, type EarState, type EarVec } from './earPoints';
+import { createFaceSlotState, faceSlotsLost, faceSlotsObserve, parseMaxFaces, resetFaceSlots, slotOf } from './multiFace';
 import { visibleTimeout } from '../visibleTimeout';
 import {
   analysedFrameAfterPass,
@@ -107,8 +107,9 @@ export interface Xr8EngineOptions {
   /** DetectGate spacing (default XR8_DETECT_INTERVAL_MS). */
   detectIntervalMs?: number;
   /** 8th Wall's dedicated ear model (lobe / canal / helix per ear). Default XR8_ENABLE_EARS.
-   *  It can only be chosen BEFORE the pipeline runs: a later FaceController.configure is
-   *  ignored (measured), so it is an engine option, not a runtime switch. */
+   *  Starting with it loads the model, which cannot be added to a running pipeline; once
+   *  loaded it goes off and on with FaceController.configure at once (measured), which is how
+   *  setEarsWanted keeps it off unless an earring is on. */
   ears?: boolean;
   /** FaceController maxDetections, 1..3 (multiFace.ts). Default 1. Like `ears`, it is read
    *  only BEFORE the pipeline runs. Face 1 (the primary) drives every single-face API; the
@@ -116,7 +117,8 @@ export interface Xr8EngineOptions {
   maxFaces?: number;
 }
 
-/** Ear tracking on by default: it is what puts earrings on the real ear (earPoints.ts). */
+/** Ear tracking available by default: it is what puts earrings on the real ear (earPoints.ts).
+ *  The model only RUNS while setEarsWanted(true) and some face's ears are not known yet. */
 export const XR8_ENABLE_EARS = true;
 /** Tester switch: `?ears=0` turns the ear model off for this page load (a phone
  *  A/B for its cost). Grants nothing; anything else keeps the default. */
@@ -139,8 +141,11 @@ export interface Xr8FaceEngine extends FaceEngine {
   /** Static topology; null until init() has resolved. */
   getFaceMeshTopology(): Xr8FaceTopology | null;
   /** This guest's ear lobes in the contract head frame (earPoints.ts); null when no face is
-   *  tracked. A fresh object per call. */
-  getEarEstimate(): EarEstimate | null;
+   *  tracked. A fresh object per call. `slot` 1..2 = an extra face. */
+  getEarEstimate(slot?: number): EarEstimate | null;
+  /** Something on screen hangs from an ear: run the ear model until each tracked face's ears
+   *  are known. Off by default. */
+  setEarsWanted(on: boolean): void;
   /** The faces tracked beside the primary, handed over with the last sample poll() returned
    *  (same frame). Empty with maxFaces 1, when only one face is tracked, and when none is. */
   getExtraFaces(): readonly ExtraFace[];
@@ -228,7 +233,13 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
   const mesh: Xr8FaceMesh = { vertices: meshBuf, t: 0 };
   let meshValid = false;
   const expr = createXr8ExpressionState();
-  const ears = createEarState();
+  let ears = createEarState();
+  /** What is known of each extra face, by 8th Wall id (the primary's is `meshBuf` / `ears`). */
+  const extraData = new Map<number, { verts: Float32Array; ears: EarState }>();
+  const earsAllowed = options.ears ?? earsEnabledByUrl();
+  let earsWanted = false;
+  /** The ear model is running. It starts on (that is what loads it); syncEarModel stops it. */
+  let earModelOn = earsAllowed;
   const earIn: Xr8Vec3[] = EAR_POINT_NAMES.map(() => ({ x: 0, y: 0, z: 0 }));
   const earCm = new Float32Array(EAR_POINT_NAMES.length * 3);
   /** The draw canvas shows a real-video analysed frame (not the placeholder). */
@@ -277,7 +288,7 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     intrinsics: ArrayLike<number> | undefined,
     feed: unknown,
     pre: Float32Array | null = null,
-    extras: readonly { id: number; slot: number; matrix: Float32Array }[] = NO_EXTRAS,
+    extras: readonly Omit<ExtraFace, 't'>[] = NO_EXTRAS,
   ): void {
     if (!sm || !intrinsics || !(sm.source instanceof HTMLVideoElement)) return; // placeholder frames carry no face
     const now = performance.now();
@@ -298,16 +309,17 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     mesh.t = now;
     // A fresh object per sample (≤ ~30/s): consumers may hold on to a sample's map.
     const blendshapes = meshValid ? xr8Expressions(meshBuf, now, expr, {}) : null;
-    observeEarPoints(d.attachmentPoints, now);
+    observeEarPoints(ears, d.attachmentPoints, now);
     latest = { t: now, matrix, blendshapes, keypoints: d.uvsInCameraFrame ? xr8Keypoints(d.uvsInCameraFrame) : null };
     if (analysed && Number.isFinite(analysed.stagedMs)) latest.frameMs = analysed.stagedMs;
     if (subjectSwitched) {
       latest.subjectChanged = true;
       subjectSwitched = false;
     }
-    latestExtras = extras.length === 0 ? NO_EXTRAS : extras.map((e) => ({ id: e.id, slot: e.slot, t: now, matrix: e.matrix }));
+    latestExtras = extras.length === 0 ? NO_EXTRAS : extras.map((e) => ({ ...e, t: now }));
     fresh = true;
     passEmitT = now;
+    syncEarModel();
   }
 
   /** facefound / faceupdated. Single-face: the latest detail wins (the shipped behaviour). */
@@ -317,12 +329,36 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     else pendingFace = d;
   }
 
+  /** Run 8th Wall's ear model only while an earring is on and a tracked face's ears are not known. */
+  function syncEarModel(): void {
+    if (!earsAllowed || !ready || !XR8) return;
+    let on = earsWanted;
+    if (on && latest !== null && latest.matrix !== null) {
+      on = earsNeedModel(ears);
+      for (const e of latestExtras) {
+        const data = extraData.get(e.id);
+        if (data !== undefined && earsNeedModel(data.ears)) on = true;
+      }
+    }
+    if (on === earModelOn) return;
+    try {
+      XR8.FaceController.configure({ enableEars: on });
+      earModelOn = on;
+    } catch (e) {
+      console.warn('[xr8Engine] ear model switch failed', e);
+    }
+  }
+
   /** The primary was lost and another tracked face promoted: what we knew is the old person's. */
   function onSubjectSwitch(): void {
     subjectSwitched = true;
     meshValid = false;
     resetXr8ExpressionState(expr);
-    resetEarState(ears);
+    // The promoted face keeps the ears it was already measured with.
+    const known = slots.primary === null ? undefined : extraData.get(slots.primary);
+    if (known !== undefined) ears = known.ears;
+    else resetEarState(ears);
+    if (slots.primary !== null) extraData.delete(slots.primary);
   }
 
   /**
@@ -380,18 +416,30 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     const primary = pid === null ? undefined : faces.get(pid);
     const pm = pid === null ? undefined : matrices.get(pid);
     if (pid === null || primary === undefined || pm === undefined) return;
-    const extras: { id: number; slot: number; matrix: Float32Array }[] = [];
+    const extras: Omit<ExtraFace, 't'>[] = [];
+    for (const id of extraData.keys()) if (slotOf(slots, id) < 1) extraData.delete(id);
     for (let i = 0; i < slots.extras.length; i++) {
       const id = slots.extras[i];
       const m = id === null ? undefined : matrices.get(id);
-      if (id !== null && m !== undefined) extras.push({ id, slot: i + 1, matrix: m });
+      const d = id === null ? undefined : faces.get(id);
+      if (id === null || m === undefined || d === undefined) continue;
+      const size = d.vertices ? d.vertices.length * 3 : 0;
+      let data = extraData.get(id);
+      if (data === undefined) {
+        data = { verts: new Float32Array(size), ears: createEarState() };
+        extraData.set(id, data);
+      }
+      if (data.verts.length < size) data.verts = new Float32Array(size);
+      observeEarPoints(data.ears, d.attachmentPoints, now);
+      const n = d.vertices ? xr8LocalToHeadCm(d.vertices, data.verts) : 0;
+      extras.push(n > 0 ? { id, slot: i + 1, matrix: m, vertices: data.verts } : { id, slot: i + 1, matrix: m });
     }
     onFace(primary, intrinsics, processCpuResult?.facecontroller?.cameraFeedTexture, pm, extras);
   }
 
   /** Fold this frame's ear sightings into the per-guest averages. A missing or all-zero point
    *  (8th Wall's "lost") is passed as null; earPoints range-checks the rest. Never throws. */
-  function observeEarPoints(ap: FaceDetail['attachmentPoints'], now: number): void {
+  function observeEarPoints(s: EarState, ap: FaceDetail['attachmentPoints'], now: number): void {
     if (!ap) return;
     const found: boolean[] = [];
     for (let i = 0; i < EAR_POINT_NAMES.length; i++) {
@@ -402,7 +450,8 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     }
     xr8LocalToHeadCm(earIn, earCm);
     const at = (i: number): EarVec | null => (found[i] ? [earCm[i * 3], earCm[i * 3 + 1], earCm[i * 3 + 2]] : null);
-    observeEars(ears, now, { lobe: at(0), canal: at(1), edge: at(2) }, { lobe: at(3), canal: at(4), edge: at(5) });
+    observeEars(s, now, { lobe: at(0), canal: at(1), edge: at(2) }, { lobe: at(3), canal: at(4), edge: at(5) });
+    if (earModelOn) s.searched++;
   }
 
   function onLost(): void {
@@ -623,6 +672,7 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     fresh = false;
     resetFaceSlots(slots);
     lastSeenById.clear();
+    extraData.clear();
     tickFaces.clear();
     tickLost.length = 0;
     subjectSwitched = false;
@@ -670,8 +720,8 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
           XR8.FaceController.configure({
             meshGeometry: [XR8.FaceController.MeshGeometry.FACE],
             coordinates: { mirroredDisplay: false, axes: 'RIGHT_HANDED' },
-            maxDetections: maxFaces, // BEFORE run, like enableEars (a later configure is ignored)
-            enableEars: options.ears ?? earsEnabledByUrl(),
+            maxDetections: maxFaces, // BEFORE run (a later configure is ignored)
+            enableEars: earsAllowed, // loads the ear model; syncEarModel stops it again below
           });
           XR8.clearCameraPipelineModules();
           // GlTextureRenderer draws, every runRender, the texture FaceController pairs with its
@@ -687,6 +737,7 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
         }
         if (disposed) throw new Error('8th Wall engine was disposed');
         ready = true;
+        syncEarModel();
         lastPollMs = performance.now();
       })();
       initPromise.catch(() => cleanup());
@@ -730,8 +781,16 @@ export function createXr8Engine(options: Xr8EngineOptions = {}): Xr8FaceEngine {
     getFaceMeshTopology() {
       return topology;
     },
-    getEarEstimate() {
-      return meshValid && ready ? estimateEars(ears) : null;
+    getEarEstimate(slot = 0) {
+      if (!ready) return null;
+      if (slot === 0) return meshValid ? estimateEars(ears) : null;
+      const id = handedExtras.find((e) => e.slot === slot)?.id;
+      const data = id === undefined ? undefined : extraData.get(id);
+      return data === undefined ? null : estimateEars(data.ears);
+    },
+    setEarsWanted(on) {
+      earsWanted = on;
+      syncEarModel();
     },
     getExtraFaces() {
       return ready && !disposed ? handedExtras : NO_EXTRAS;

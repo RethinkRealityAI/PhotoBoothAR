@@ -184,10 +184,12 @@ const lockGuard = createFrameLockGuard();
 /** Hybrid: while the head moves fast the expression reader gives way to the pose. */
 const headMotion = new HeadMotion();
 /** Since the last takeTrackingQuality(). `ms` = time really spent polling (a hidden page does not count). */
-const quality = { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: 0 };
+const quality = { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: 0, groupPoses: 0, maxFaces: 0 };
 let xr8: FaceEngine | null = null;
 let xr8Status: Status = 'idle';
 let xr8Reason: string | null = null;
+/** Rigs on screen that hang something from an ear (retainEarTracking). */
+let earHolders = 0;
 /** maxFaces the current/last 8th Wall engine was created with (multiFace.ts). */
 let xr8MaxFaces = 1;
 /** A surface has asked for tracking at least once (nothing loads before that). */
@@ -567,6 +569,7 @@ function startXr8(): void {
       }
       xr8 = engine;
       xr8Status = 'ready';
+      applyEarsWanted();
       cancelBackupPrefetch();
     })
     .catch((e) => {
@@ -756,12 +759,16 @@ export interface TrackingQuality {
   fallbacks: number;
   /** Mean age of the locked picture, ms. null = never locked. */
   lagMs: number | null;
+  /** The most faces tracked at once. */
+  maxFaces: number;
+  /** Share of poses (0-100) with more than one face: a group shot costs the tracker more. */
+  groupPct: number;
 }
 
 /** How tracking held up since the last call, then starts over. null = no locked face was drawn. Observes only. */
 export function takeTrackingQuality(): TrackingQuality | null {
-  const { ms, poses, draws, liveDraws, lagSum, fallbacks } = quality;
-  Object.assign(quality, { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: lockGuard.fallbacks });
+  const { ms, poses, draws, liveDraws, lagSum, fallbacks, groupPoses, maxFaces } = quality;
+  Object.assign(quality, { ms: 0, poses: 0, draws: 0, liveDraws: 0, lagSum: 0, fallbacks: lockGuard.fallbacks, groupPoses: 0, maxFaces: 0 });
   const seconds = ms / 1000;
   if (seconds === 0 || draws === 0) return null;
   const locked = draws - liveDraws;
@@ -772,6 +779,8 @@ export function takeTrackingQuality(): TrackingQuality | null {
     livePct: Math.round((100 * liveDraws) / draws),
     fallbacks: lockGuard.fallbacks - fallbacks,
     lagMs: locked > 0 ? Math.round(lagSum / locked) : null,
+    maxFaces,
+    groupPct: poses > 0 ? Math.round((100 * groupPoses) / poses) : 0,
   };
 }
 
@@ -806,10 +815,15 @@ export function faceMeshAvailable(): boolean {
  * a mesh parented to the tracked head group lands on the face. The buffer is
  * the engine's own, overwritten in place every frame — copy to keep. null in
  * MediaPipe mode, after a fallback, or before the first sample.
+ * `slot` 1..2 = an extra face (multi-face); null while nobody is in that slot.
  */
-export function getTrackedFaceMesh(): { vertices: Float32Array; t: number } | null {
+export function getTrackedFaceMesh(slot = 0): { vertices: Float32Array; t: number } | null {
   if (!faceMeshAvailable()) return null;
   try {
+    if (slot > 0) {
+      const e = getExtraFaces().find((x) => x.slot === slot);
+      return e !== undefined && e.vertices !== undefined ? (e as { vertices: Float32Array; t: number }) : null;
+    }
     return (xr8 as MeshSource).getLatestFaceMesh?.() ?? null;
   } catch {
     return null;
@@ -848,7 +862,29 @@ export function getMediapipeFaceLandmarks(): MediapipeLandmarks | null {
 
 /** The xr8 engine's optional ear surface (structural, like MeshSource). */
 interface EarSource {
-  getEarEstimate?(): EarEstimate | null;
+  getEarEstimate?(slot?: number): EarEstimate | null;
+  setEarsWanted?(on: boolean): void;
+}
+
+function applyEarsWanted(): void {
+  try { (xr8 as EarSource | null)?.setEarsWanted?.(earHolders > 0); } catch { /* ears are only a refinement */ }
+}
+
+/**
+ * Something on screen hangs from an ear, so 8th Wall should look for the real ones. Returns
+ * the release. Without a holder its ear model stays off: it is two thirds of the tracker's
+ * work per face, and only earrings use it.
+ */
+export function retainEarTracking(): () => void {
+  earHolders++;
+  applyEarsWanted();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    earHolders = Math.max(0, earHolders - 1);
+    applyEarsWanted();
+  };
 }
 
 /**
@@ -857,11 +893,12 @@ interface EarSource {
  * per-guest estimate (tracked ears, averaged — see earPoints.ts); otherwise
  * (MediaPipe mode, a fallback, no face yet, the studio's orbit view) it is the
  * measured default, so a caller always gets a usable point.
+ * `slot` 1..2 = an extra face's own ears.
  */
-export function getTrackedEars(): EarEstimate {
+export function getTrackedEars(slot = 0): EarEstimate {
   if (faceMeshAvailable()) {
     try {
-      const e = (xr8 as EarSource).getEarEstimate?.();
+      const e = (xr8 as EarSource).getEarEstimate?.(slot);
       if (e) return e;
     } catch {
       /* fall through to the default */
@@ -1032,7 +1069,12 @@ export function pollFaceEngine(video: HTMLVideoElement, now: number): FacePoll {
     lastPoseT = _poll.pose.t;
     lastPoseFrameMs = _poll.pose.frameMs ?? _poll.pose.t;
     headMotion.push(_poll.pose);
-    if (_poll.pose.matrix !== null) quality.poses++;
+    if (_poll.pose.matrix !== null) {
+      const faces = 1 + getExtraFaces().length;
+      quality.poses++;
+      if (faces > 1) quality.groupPoses++;
+      if (faces > quality.maxFaces) quality.maxFaces = faces;
+    }
   }
   return _poll;
 }

@@ -54,6 +54,7 @@ export default function FaceOccluder({
   scale = 1,
   debug = false,
   live = false,
+  faceSlot = 0,
   mirror = false,
 }: {
   /** Head-size calibration multiplier (studio settings headScale). */
@@ -64,6 +65,8 @@ export default function FaceOccluder({
    *  Only a TRACKED head group may set this (FaceRig) — never the studio's
    *  orbit mannequin, whose head is not where the camera's face is. */
   live?: boolean;
+  /** Multi-face: whose mesh. 0 = the primary face, 1..2 = an extra one. */
+  faceSlot?: number;
   /** The head group renders the mirrored pose (faceRig reflects it), so the
    *  live vertices are reflected in x to land on the guest's real face. */
   mirror?: boolean;
@@ -87,7 +90,7 @@ export default function FaceOccluder({
       const t = getTrackedFaceMeshTopology();
       if (t) setTopology({ points: t.pointsPerDetection, indices: t.indices });
     }
-    const mesh = liveGeo ? getTrackedFaceMesh() : null;
+    const mesh = liveGeo ? getTrackedFaceMesh(faceSlot) : null;
     const fresh = mesh !== null && performance.now() - mesh.t <= STALE_MESH_MS;
     if (fresh && liveGeo) {
       const attr = liveGeo.getAttribute('position') as THREE.BufferAttribute;

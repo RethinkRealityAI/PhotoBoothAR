@@ -175,9 +175,9 @@ interface Props {
   /**
    * MULTI-FACE: also render the HEAD pieces on every extra face 8th Wall tracks
    * (faceEngine extraFaceSlotCount — 0 on legacy, in MediaPipe mode and after a
-   * fallback, so this is a no-op there). Hand pieces, face paint, power-FX
-   * emitters and the asset callbacks stay on the primary face only. Off by
-   * default: only the platform booth opts in.
+   * fallback, so this is a no-op there), and paint those faces too. Hand pieces,
+   * power-FX emitters and the asset callbacks stay on the primary face only.
+   * Off by default: only the platform booth opts in.
    */
   multiFace?: boolean;
   /**
@@ -405,7 +405,7 @@ export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'b
             if (p.facePaint !== undefined) {
               return (
                 <Suspense key={i} fallback={null}>
-                  <FacePaintLayer spec={p.facePaint} videoId={videoId} mirror={mirror} reacts={paintReacts} onVisibilityChange={i === 0 ? onFaceVisible : undefined} />
+                  <FacePaintLayer spec={p.facePaint} videoId={videoId} mirror={mirror} reacts={paintReacts} extraFaces={extraSlots} onVisibilityChange={i === 0 ? onFaceVisible : undefined} />
                 </Suspense>
               );
             }
@@ -468,7 +468,7 @@ export default function Overlay3D({ assetUrl, proceduralId, anchor, videoId = 'b
         {/* MULTI-FACE: the same head pieces again on each extra tracked face,
             AFTER the primary rigs so the primary's poll (which hands the extras
             over) runs first in the frame. Each extra rig carries the static
-            occluder (no live mesh) when the primary scene occludes. */}
+            occluder when the primary scene occludes. */}
         {slots.map((slot) =>
           headPieces ? (
             headPieces.map((p, i) =>
