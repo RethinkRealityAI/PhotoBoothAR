@@ -2796,8 +2796,10 @@ export default function Booth() {
         onTick: publishRecordingMs,
         onMaxReached: () => stopRecording(rec),
         onError: (e) => failRecording(rec, e),
-        // `?sound=raw` keeps the sound exactly as recorded, to compare on a phone.
-        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') !== 'raw',
+        // OFF for guests since Jan 1 2027: the clean-up took music and room sound
+        // out of real clips as if they were noise. Clips keep the sound as
+        // recorded; `?sound=clean` runs the clean-up, to test on a phone.
+        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') === 'clean',
       });
       recorderRef.current = rec;
       rec.start(recStream);
