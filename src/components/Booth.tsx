@@ -177,11 +177,11 @@ import { resolveFrameText } from '../lib/frameText';
 import { StreamRecorder, buildRecordStream, liveAudioTrack, primeEncoderInfo, recordingSupported } from '../lib/recorder';
 import { audioDelayForPicture, audioSyncDefaultOn, createAudioSync, parseAvSyncUrl, type AudioSync } from '../lib/audioSync';
 import { boothPictureClock, smoothedPictureAgeMs } from '../lib/pictureClock';
-import { acquireMicTrack, cameraBusyCopy } from '../lib/camera';
+import { acquireMicTrack, cameraBusyCopy, micSettings } from '../lib/camera';
 import { resolveCameraTuning } from '../lib/cameraTuning';
 import { useEntitlements } from '../lib/entitlements';
 import { useGesturesFlag } from '../lib/gesturesFlag';
-import { videoBitsPerSecondFor } from '../lib/plans';
+import { VIDEO_AUDIO_BPS, videoBitsPerSecondFor } from '../lib/plans';
 import { dataUrlToBlob } from './booth/capture';
 import { challengeNeedsCheck, validateChallengePhoto } from '../lib/challengeValidation';
 import { reportError } from '../lib/errorReport';
@@ -2792,9 +2792,12 @@ export default function Booth() {
       const rec = new StreamRecorder({
         maxMs: VIDEO_MAX_MS,
         videoBitsPerSecond: videoBitsPerSecondFor(entitlements.videoMaxSec),
+        audioBitsPerSecond: source === 'db' ? VIDEO_AUDIO_BPS : undefined,
         onTick: publishRecordingMs,
         onMaxReached: () => stopRecording(rec),
         onError: (e) => failRecording(rec, e),
+        // `?sound=raw` keeps the sound exactly as recorded, to compare on a phone.
+        polishSound: source === 'db' && new URLSearchParams(window.location.search).get('sound') !== 'raw',
       });
       recorderRef.current = rec;
       rec.start(recStream);
@@ -2842,7 +2845,15 @@ export default function Booth() {
     setCapturedDurationMs(clipMs);
     capturedMediaTypeRef.current = 'video';
     capturedFunnelMediaRef.current = 'video';
-    if (source === 'db') track(...photoCaptured('video', clipMs));
+    if (source === 'db') {
+      track(...photoCaptured('video', clipMs));
+      // How clips really sound per phone, in numbers only (lib/soundPolish.ts).
+      const s = rec.sound;
+      const mic = micSettings(liveAudioTrack(streamRef.current?.getAudioTracks() ?? []));
+      track('clip_sound', s === null
+        ? { polished: false, tidy: rec.lastTidy, ...mic }
+        : { polished: true, tidy: rec.lastTidy, ...mic, air_db: Math.round(s.airDb), hiss: Math.round(s.hiss * 100) / 100, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
+    }
     setRecording(false);
     publishRecordingMs(0);
     setPhase('review');

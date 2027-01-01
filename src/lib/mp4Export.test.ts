@@ -86,6 +86,13 @@ describe('toShareableMp4', () => {
     expect(r.blob).toBe(src);
   });
 
+  it('still converts, with the sound as recorded, where the clean-up cannot run', async () => {
+    // node has no audio decoder, like an older iPhone
+    const r = await toShareableMp4(fixture('frag-h264-aac.mp4', 'video/mp4'), { level: 'remux', polish: true });
+    expect(r.outcome).toBe('converted');
+    expect(r.sound).toBeUndefined();
+  });
+
   it('hands back the original bytes when the file cannot be read', async () => {
     const junk = new Blob([new Uint8Array(4096).fill(7)], { type: 'video/mp4' });
     const r = await toShareableMp4(junk, { level: 'remux' });

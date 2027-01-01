@@ -161,7 +161,7 @@ export async function getCameraStream(opts: CameraOptions = {}): Promise<MediaSt
         : { facingMode: facing, ...tier };
       if (askMic) {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video, audio: BOOTH_MIC_CONSTRAINTS });
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: micConstraints() });
           // Granted. Photo mode must not hold a live microphone (indicator on);
           // a booth that keeps one for clips takes this very track instead.
           if (!keepPrimedMic) for (const t of stream.getAudioTracks()) { stream.removeTrack(t); t.stop(); }
@@ -230,7 +230,9 @@ export async function applyExposureTuning(
  * the voice-call source, which on some phones (Samsung) hands a page that also
  * holds the camera a silent track. That is what a Nov 2026 platform clip
  * shows: an audio stream that is 97% exact zeros. Phone camera apps record
- * without that processing too. Gain control stays on, so a guest at arm's
+ * without that processing too. (In Chromium's Android code echo cancellation
+ * alone picks the voice-call source; without it the phone's normal one is used.)
+ * Noise is taken out after recording instead, lib/soundDenoise.ts. Gain control stays on, so a guest at arm's
  * length still records at a usable level.
  */
 export const BOOTH_MIC_CONSTRAINTS: MediaTrackConstraints = {
@@ -239,10 +241,28 @@ export const BOOTH_MIC_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: true,
 };
 
+/** What the booth asks for. `?agc=0` (testers) drops the gain control, to hear on a phone whether it adds hiss. */
+function micConstraints(): MediaTrackConstraints {
+  const off = typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').get('agc') === '0';
+  return off ? { ...BOOTH_MIC_CONSTRAINTS, autoGainControl: false } : BOOTH_MIC_CONSTRAINTS;
+}
+
+/** What the phone really gave, in plain values for a log. */
+export function micSettings(track: MediaStreamTrack | null): Record<string, number | boolean | string> {
+  const s = (typeof track?.getSettings === 'function' ? track.getSettings() : {}) as MediaTrackSettings;
+  const out: Record<string, number | boolean | string> = {};
+  if (s.sampleRate !== undefined) out.mic_rate = s.sampleRate;
+  if (s.channelCount !== undefined) out.mic_channels = s.channelCount;
+  if (s.autoGainControl !== undefined) out.mic_agc = s.autoGainControl;
+  if (s.noiseSuppression !== undefined) out.mic_ns = s.noiseSuppression;
+  if (s.echoCancellation !== undefined) out.mic_ec = s.echoCancellation;
+  return out;
+}
+
 /** One microphone track, or null when the mic is refused or missing. Never throws. */
 export async function acquireMicTrack(): Promise<MediaStreamTrack | null> {
   try {
-    const mic = await navigator.mediaDevices.getUserMedia({ audio: BOOTH_MIC_CONSTRAINTS });
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
     return mic.getAudioTracks()[0] ?? null;
   } catch (e) {
     console.warn('[camera] microphone unavailable — recording without audio', e);

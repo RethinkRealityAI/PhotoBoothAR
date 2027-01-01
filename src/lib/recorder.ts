@@ -6,7 +6,7 @@
  * (typically `canvas.captureStream()` for the filtered composite, plus an
  * optional audio track) to a single Blob, with a hard max-duration cap.
  */
-import { convertMp4, isMp4Type, prewarmMp4 } from './mp4Export';
+import { convertMp4, isMp4Type, prewarmMp4, type CleanPlan } from './mp4Export';
 
 /**
  * Pick the best-supported recording container/codec for this browser.
@@ -128,12 +128,16 @@ export interface RecorderOptions {
   /** Default 5 Mbps — quality/size balance (~18 MB per 30s clip; 10 Mbps
    *  doubled that, painful on guests' cellular uploads). */
   videoBitsPerSecond?: number;
+  /** Browser's own choice when absent (128 kbps in Chrome). */
+  audioBitsPerSecond?: number;
   onTick?: (elapsedMs: number) => void;
   onMaxReached?: () => void;
   /** MediaRecorder emitted an error mid-recording — without this the recording
    *  just silently truncates. Optional and additive: callers that don't pass it
    *  keep the old behavior. */
   onError?: (e: Event) => void;
+  /** Clean up the clip's sound after Stop (lib/soundPolish.ts). Default off. */
+  polishSound?: boolean;
 }
 
 /**
@@ -162,6 +166,7 @@ export class StreamRecorder {
     this.chunks = [];
     const options: MediaRecorderOptions = {
       videoBitsPerSecond: this.opts.videoBitsPerSecond ?? 5_000_000,
+      ...(this.opts.audioBitsPerSecond !== undefined ? { audioBitsPerSecond: this.opts.audioBitsPerSecond } : {}),
     };
     if (this.mimeType) options.mimeType = this.mimeType;
     this.rec = new MediaRecorder(stream, options);
@@ -174,7 +179,7 @@ export class StreamRecorder {
       this.opts.onError?.(e);
     };
     this.rec.start(250); // gather chunks periodically so we never lose data
-    prewarmMp4(this.mimeType);
+    prewarmMp4(this.mimeType, this.opts.polishSound);
     this.startTs = performance.now();
 
     this.tickTimer = setInterval(() => {
@@ -199,13 +204,17 @@ export class StreamRecorder {
     const raw = await this.stopRaw();
     if (!isMp4Type(raw.type) || raw.size === 0) return raw;
     const t0 = performance.now();
-    const r = await convertMp4(raw, { level: 'remux' });
+    const r = await convertMp4(raw, { level: 'remux', polish: this.opts.polishSound });
+    this.sound = r.sound ?? null;
     this.lastTidy = `${r.outcome} in ${Math.round(performance.now() - t0)} ms`;
     return r.blob;
   }
 
   /** "converted in 240 ms" — what stop() did to the last clip (tester readout / logs). */
   lastTidy = '';
+
+  /** What the sound clean-up did to the last clip, or null when its sound is as recorded. */
+  sound: CleanPlan | null = null;
 
   private stopRaw(): Promise<Blob> {
     return new Promise((resolve) => {
