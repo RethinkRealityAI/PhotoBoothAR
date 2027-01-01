@@ -2852,7 +2852,7 @@ export default function Booth() {
       const mic = micSettings(liveAudioTrack(streamRef.current?.getAudioTracks() ?? []));
       track('clip_sound', s === null
         ? { polished: false, tidy: rec.lastTidy, ...mic }
-        : { polished: true, tidy: rec.lastTidy, ...mic, air_db: Math.round(s.airDb), hiss: Math.round(s.hiss * 100) / 100, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
+        : { polished: true, tidy: rec.lastTidy, ...mic, air_db: Math.round(s.airDb), hiss: Math.round(s.hiss * 100) / 100, noise_db: Math.round(s.noiseDb), lost_db: Math.round(s.lostDb * 10) / 10, room: Math.round(s.room * 100) / 100, input_lufs: Math.round(s.inputLufs), gain_db: Math.round(s.gainDb), low_db: Math.round(s.lowDb), presence_db: Math.round(s.presenceDb) });
     }
     setRecording(false);
     publishRecordingMs(0);
