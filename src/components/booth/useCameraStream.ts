@@ -21,7 +21,7 @@ import {
 } from '../../lib/camera';
 import type { CameraTuning } from '../../lib/cameraTuning';
 import {
-  cameraHealthVerdict, deniedReopenDelayMs, reopenNeedsTap, muteClockAfterTick, shouldResumePaused, RESUMED_AFTER_FRAMES, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
+  cameraHealthVerdict, deniedReopenDelayMs, canAskAgain, reopenNeedsTap, muteClockAfterTick, shouldResumePaused, RESUMED_AFTER_FRAMES, tickIsTrustworthy, FRESH_STREAM_MS, STALL_PLAY_MS, type CameraReacquireReason,
 } from '../../lib/cameraHealth';
 import { createMicKeeper, type MicKeeper } from '../../lib/micKeeper';
 
@@ -68,6 +68,8 @@ interface UseCameraStream {
   error: CameraError | null;
   /** `error` is a refused re-open that one tap on `retry` can cure (retryDeniedReopen only). */
   needsTap: boolean;
+  /** `error` is a refused first ask, and a tap on `retry` may bring the question back (retryDeniedReopen only). */
+  askAgain: boolean;
   retry: () => void;
   facingMode: Facing;
   flipCamera: () => void;
@@ -166,7 +168,8 @@ export function useCameraStream(
   readyRef.current = ready;
   const [error, setError] = useState<CameraError | null>(null);
   const [needsTap, setNeedsTap] = useState(false);
-  /** Where a refused re-open stands with the guest: a tap was asked for, then given. */
+  const [askAgain, setAskAgain] = useState(false);
+  /** Where a refused ask or re-open stands with the guest: a tap was asked for, then given. */
   const tapRef = useRef<'none' | 'asked' | 'tapped'>('none');
   const [facingMode, setFacingMode] = useState<Facing>(opts.source?.facing ?? opts.initialFacing ?? 'user');
   const [canFlip, setCanFlip] = useState(false);
@@ -313,13 +316,14 @@ export function useCameraStream(
         }
         wayBackRef.current = false;
         if (!src) {
+          const openedBefore = cameraGrantedThisPage;
           cameraGrantedThisPage = true;
           if (deniedRetriesRef.current > 0) {
             onIncidentRef.current?.({
               kind: 'reacquire', reason: 'denied', attempt: deniedRetriesRef.current, detail: { phase: 'recovered' },
             });
             deniedRetriesRef.current = 0;
-          } else if (tapRef.current === 'tapped') {
+          } else if (tapRef.current === 'tapped' && openedBefore) {
             onIncidentRef.current?.({ kind: 'reacquire', reason: 'denied', attempt: 1, detail: { phase: 'tap_recovered' } });
           }
           tapRef.current = 'none';
@@ -403,10 +407,13 @@ export function useCameraStream(
         // hardware, camera-held-by-another-app (NotReadable), overconstrained,
         // and the typed webview/insecure-context pre-flight throw — each gets
         // its own copy on the error screen instead of a generic retry.
-        const askForTap = retryDeniedRef.current && !sourceRef.current
-          && reopenNeedsTap(failure, { grantedThisPage: cameraGrantedThisPage, tapRefused: tapRef.current === 'tapped' });
-        if (askForTap) tapRef.current = 'asked';
+        const tappable = retryDeniedRef.current && !sourceRef.current;
+        const denied = { grantedThisPage: cameraGrantedThisPage, tapRefused: tapRef.current === 'tapped' };
+        const askForTap = tappable && reopenNeedsTap(failure, denied);
+        const again = tappable && canAskAgain(failure, denied);
+        if (askForTap || again) tapRef.current = 'asked';
         setNeedsTap(askForTap);
+        setAskAgain(again);
         setError(failure);
       }
     }
@@ -700,5 +707,5 @@ export function useCameraStream(
     if (keepMicRef.current) micKeeperRef.current?.adopt(track);
   }, []);
 
-  return { videoRef, stream, micTrack, ready, error, needsTap, retry, facingMode, flipCamera, canFlip, switchFailed, wide, adoptMic };
+  return { videoRef, stream, micTrack, ready, error, needsTap, askAgain, retry, facingMode, flipCamera, canFlip, switchFailed, wide, adoptMic };
 }
