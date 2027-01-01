@@ -455,6 +455,22 @@ Everything ships OFF. In this order:
 - [ ] Resend's free plan sends 100 emails a day in total, sign-up confirmations and other businesses' mail included.
       Host emails stop at 40 a day by themselves (`dailyMax` in `platform_settings.host_journey`).
 
+## 4j. Protection against automated attacks (added 2027-01-01, migration 073)
+
+What it is and how to undo it: docs/SECURITY.md. In this order:
+
+- [ ] Run `supabase/migrations/073_security_watch.sql` and record it in `schema_migrations`.
+- [ ] Deploy `security-watch` (`index.ts`, `alerts.ts`, `deno.json`), verify_jwt **OFF**. Probe: a POST answers `{"ok":true}`.
+- [ ] THEN deploy `submit-post` (verify_jwt as it is), `validate-challenge-photo`, `photo-ai` and `find-place`. They call
+      `bump_guest_quota` from 073: deployed before it, every guest upload fails.
+- [ ] Merge, open https://beamwall.app/admin and press "Send a test alert". The email arrives within five minutes.
+- [ ] Turnstile widget (Managed) for `beamwall.app`: https://dash.cloudflare.com/?to=/:account/turnstile . The SITE key
+      becomes `VITE_TURNSTILE_SITE_KEY` in Netlify (Builds scope), then deploy and check that sign-in still works.
+- [ ] LAST: captcha on in Supabase with the SECRET key
+      (https://supabase.com/dashboard/project/zrtftliozslrjomxbfrr/auth/protection). Before the step above, this locks
+      everyone out of password sign-in. Scripts of ours that sign in with a password stop working too.
+- [ ] Same page: leaked password protection on.
+
 ## 5. Keepsake MP4 film — HeyGen HyperFrames (Deluxe add-on)
 
 Ships **disabled** by default (`card-render` returns `render_not_configured`,
