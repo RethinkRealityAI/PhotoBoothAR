@@ -23,6 +23,7 @@ const db = (x: Float32Array, when: (i: number) => boolean) => {
 const middle = (i: number, on: 0 | 1) => talking(i) === on && Math.abs((i % (RATE * 0.4)) - RATE * 0.2) < RATE * 0.1;
 
 describe('denoise', () => {
+  const noise9 = hiss(RATE * 9, 0.002);
   const clean = voice(RATE * 4, 0.05);
   const noise = hiss(clean.length, 0.01);
   const noisy = clean.map((v, i) => v + noise[i]);
@@ -44,6 +45,18 @@ describe('denoise', () => {
   it('never takes out more than it is allowed to', () => {
     const y = denoise(noisy, RATE, CROWD_REDUCTION_DB);
     expect(db(noisy, (i) => middle(i, 0)) - db(y, (i) => middle(i, 0))).toBeLessThan(CROWD_REDUCTION_DB + 0.5);
+  });
+
+  it('does not take a sound that lasts for noise: a song or a crowd is louder for longer than a pause is quiet', () => {
+    // a chord held 2.5 s, half a second of quiet, again and again, over a little hiss
+    const held = (i: number) => (i % (RATE * 3) < RATE * 2.5 ? 1 : 0);
+    const song = Float32Array.from({ length: RATE * 9 }, (_, i) =>
+      held(i) * 0.05 * (Math.sin(i * 0.03) + 0.6 * Math.sin(i * 0.045) + 0.4 * Math.sin(i * 0.09)));
+    const clip = song.map((v, i) => v + noise9[i]);
+    const y = denoise(clip, RATE, HISS_REDUCTION_DB);
+    const inChord = (i: number) => held(i) === 1 && i % (RATE * 3) > RATE * 0.5 && i % (RATE * 3) < RATE * 2;
+    expect(Math.abs(db(clip, inChord) - db(y, inChord))).toBeLessThan(0.5);
+    expect(db(clip, (i) => held(i) === 0) - db(y, (i) => held(i) === 0)).toBeGreaterThan(10);
   });
 
   it('survives silence and very short clips', () => {

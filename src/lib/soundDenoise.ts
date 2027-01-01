@@ -21,16 +21,21 @@
  */
 
 /** The most any pitch is turned down (dB): in a room with only hiss and hum under the voice, and in a crowd. */
-export const HISS_REDUCTION_DB = 20;
+export const HISS_REDUCTION_DB = 24;
 export const CROWD_REDUCTION_DB = 6;
 
 const SIZE = 1024; // 21 ms at 48 kHz: short enough that a clap does not smear
 const HOP = SIZE / 4;
 const BINS = SIZE / 2 + 1;
-/** How far around a moment the noise is learnt (s). Longer than a breath between words. */
-const LEARN_SEC = 1.5;
+/**
+ * How far around a moment the noise is learnt (s): the whole of most clips.
+ * It was 1.5 s until Jan 1 2027, and then a crowd or a song that lasted longer
+ * than that counted as noise: 3 to 5 dB came out of the LOUD moments of real
+ * party clips. Hiss is the same all clip long; a party is not.
+ */
+const LEARN_SEC = 6;
 /** The quietest share of that window taken as noise. */
-const QUIET = 0.15;
+const QUIET = 0.1;
 
 /* ── Fourier transform ──────────────────────────────────────────────── */
 
@@ -105,7 +110,7 @@ const lift = (v: number): number => (v >= E1_MAX ? 1 : E1[Math.max(0, Math.round
  * power around that moment. One estimate per STRIDE frames.
  */
 function noiseUnder(power: Float32Array, frames: number, rate: number): { at: Float32Array; stride: number; count: number } {
-  const stride = Math.max(1, Math.round((0.25 * rate) / HOP));
+  const stride = Math.max(1, Math.round(((LEARN_SEC / 6) * rate) / HOP));
   const reach = Math.round((LEARN_SEC * rate) / HOP);
   const count = Math.ceil(frames / stride);
   const at = new Float32Array(count * BINS);
@@ -128,7 +133,7 @@ function noiseUnder(power: Float32Array, frames: number, rate: number): { at: Fl
       const view = pick.subarray(0, want);
       view.set(mean.subarray(from, from + want));
       view.sort();
-      at[i * BINS + b] = view[Math.floor(want * QUIET)] * 1.35; // a low share reads under the average
+      at[i * BINS + b] = view[Math.floor(want * QUIET)] * 2; // a low share reads under the average (2.3 times, for noise)
     }
   }
   return { at, stride, count };
@@ -165,6 +170,41 @@ export function hissStrength(x: Float32Array, rate: number): number {
   const quiet = (v: Float32Array) => v.sort()[Math.floor(frames * 0.1)];
   const apart = 10 * Math.log10((quiet(mid) + 1e-12) / (quiet(high) + 1e-12));
   return Math.min(1, Math.max(0, (33 - apart) / 11));
+}
+
+/* ── A ring at the top ──────────────────────────────────────────────── */
+
+/**
+ * How far 10.5 to 14.5 kHz stands above 6.5 to 9 kHz (dB, per Hz) in the
+ * louder half of a clip. A real top end is level or falls (-1 to +5 on Dec 31
+ * 2026 clips, cymbals and all); the ring of a raw phone microphone stands 10
+ * to 23 dB up (lib/soundPolish.ts airDb). 0 when the clip has no such range.
+ */
+export function topRise(x: Float32Array, rate: number): number {
+  const frames = Math.floor(x.length / SIZE);
+  if (frames < 4 || rate < 32_000) return 0;
+  const re = new Float32Array(SIZE);
+  const im = new Float32Array(SIZE);
+  const band = (from: number, to: number) => {
+    let sum = 0;
+    for (let b = Math.round((from * SIZE) / rate); b < (to * SIZE) / rate; b++) sum += re[b] * re[b] + im[b] * im[b];
+    return sum;
+  };
+  const voice = new Float32Array(frames);
+  const sharp = new Float32Array(frames);
+  const air = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    for (let i = 0; i < SIZE; i++) { re[i] = x[f * SIZE + i] * WINDOW[i] * WINDOW[i]; im[i] = 0; }
+    fft(re, im);
+    voice[f] = band(300, 3000);
+    sharp[f] = band(6500, 9000);
+    air[f] = band(10_500, 14_500);
+  }
+  const from = voice.slice().sort()[Math.floor(frames / 2)];
+  let below = 0;
+  let above = 0;
+  for (let f = 0; f < frames; f++) if (voice[f] >= from) { below += sharp[f]; above += air[f]; }
+  return 10 * Math.log10((above + 1e-12) / (below + 1e-12)) - 10 * Math.log10((14_500 - 10_500) / (9000 - 6500));
 }
 
 /* ── The call mp4Export makes ───────────────────────────────────────── */

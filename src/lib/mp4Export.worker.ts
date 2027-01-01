@@ -12,7 +12,7 @@ import { toShareableMp4, warmMp4, type CleanPlan, type Mp4Level, type Mp4Outcome
 
 export type Mp4WorkerRequest =
   /** Load the converter (and the AAC encoder if `aac`) while the guest records. */
-  | { kind: 'warm'; aac: boolean; polish?: boolean }
+  | { kind: 'warm'; aac: boolean }
   | { kind: 'convert'; blob: Blob; level: Mp4Level; polish?: boolean };
 
 export type Mp4WorkerMessage =
@@ -28,7 +28,7 @@ const scope = self as unknown as WorkerScope;
 scope.onmessage = (e) => {
   const msg = e.data;
   if (msg.kind === 'warm') {
-    void warmMp4(msg.aac, msg.polish);
+    void warmMp4(msg.aac);
     return;
   }
   const { blob, level, polish } = msg;
