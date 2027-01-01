@@ -86,6 +86,9 @@ as $$
       and (u.banned_until is null or u.banned_until < now())
       and split_part(lower(u.email), '@', 2) not in ('mailinator.com', 'example.com', 'resend.app', 'resend.dev')
       and not public.is_platform_admin(u.id)
+      -- Guests who only signed up to keep their photos (074) are not hosts.
+      and (coalesce(u.raw_user_meta_data->>'signup_intent', '') <> 'guest'
+           or exists (select 1 from public.orgs o where o.owner_id = u.id))
       and not exists (select 1 from public.host_email_prefs x where x.user_id = u.id and x.unsubscribed_at is not null)
       and (exists (select 1 from public.orgs o where o.owner_id = u.id)
            or not exists (select 1 from public.org_members m where m.user_id = u.id))

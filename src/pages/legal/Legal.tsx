@@ -43,6 +43,7 @@ const PRIVACY: Section[] = [
     heading: 'What we collect',
     body: [
       'Host accounts: your name, email address, and the password or Google sign-in you use to log in, plus the events, settings and designs you create. We may email hosts tips about setting up and running their events; every one has a link that stops them.',
+      'Guest accounts: a guest can choose to create a free account to keep their photos. We store their name, email address and sign-in, and which photos are theirs. It is always optional, and a photo is only saved to an account when they ask for it.',
       'Event content: when a guest captures a photo or video, records a guestbook message, or signs a card, that content — and any caption or name they add — is stored so it can appear on the event wall and in the host’s gallery.',
       'Guest keepsake email: a guest can choose to leave an email address at a booth so the host can send them their photos afterwards. It is always optional — booths work exactly the same without it — and it is used for one email per event, linking that event’s photos. Every one of those emails carries an unsubscribe link, and we don’t use the address for marketing.',
       'Payments: if you purchase a plan or credits, payment is handled by Stripe. We receive confirmation and billing metadata (amount, plan, status) but never your full card number.',
@@ -87,6 +88,7 @@ const PRIVACY: Section[] = [
       'What Photo AI noted about a photo (its search words, its check and its caption ideas) is stored with the photo and is deleted when the photo is.',
       'Photos and videos stay available for at least the period included in the event’s plan (30 days on Free, 1 year with an Event Pass or Beamwall Plus, and longer on some older plans). Hosts can moderate and remove captures, or delete the whole event, at any time, and can request deletion of an event’s data by contacting us.',
       'Hosts can update their account details or ask us to delete their account. Guests who want a capture removed should ask the event host or contact us.',
+      'Photos kept in a guest account are the event’s own copies, so they stay for as long as the event keeps them. Guests can take a photo out of their account, or delete one they took, from My photos at any time.',
       `A guest email given at a booth is kept only for that event’s keepsake email and goes when that event’s data goes. Unsubscribing — there’s a link in every one of those emails — stops us sending to it, and you can ask us to delete it at any time by emailing ${CONTACT}.`,
       `To exercise any data right — access, correction or deletion — email ${CONTACT}.`,
     ],

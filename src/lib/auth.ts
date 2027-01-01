@@ -25,7 +25,8 @@ const HOST_REDIRECT = () => authRedirectUrl('/host', window.location);
  * With Supabase's default email confirmation on, the returned session is null
  * until the user clicks the confirmation link.
  */
-export async function signUpWithEmail(email: string, password: string, displayName: string, promoCode?: string) {
+export async function signUpWithEmail(email: string, password: string, displayName: string, promoCode?: string, guest?: { code: string | null }) {
+  // `guest`: here to keep their photos, not to host (lib/keepPhotos guestMeta).
   const code = promoCode?.trim();
   const res = await supabase.auth.signUp({
     email,
@@ -33,12 +34,13 @@ export async function signUpWithEmail(email: string, password: string, displayNa
     options: {
       // promo_code rides in user metadata → handle_new_user copies it to the
       // profile → handle_new_org redeems it when the org is created.
-      data: { display_name: displayName, ...(code ? { promo_code: code } : {}) },
+      data: { display_name: displayName, ...(code ? { promo_code: code } : {}),
+        ...(guest ? { signup_intent: 'guest', photo_code: guest.code } : {}) },
       emailRedirectTo: HOST_REDIRECT(),
     },
   });
   // Funnel: the method only — never the address or name.
-  if (res.error === null) track(...hostSignedUp('email'));
+  if (res.error === null && !guest) track(...hostSignedUp('email'));
   return res;
 }
 

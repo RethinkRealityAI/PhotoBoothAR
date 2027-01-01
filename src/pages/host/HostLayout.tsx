@@ -10,9 +10,11 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ALargeSmall, BookOpen, Briefcase, CalendarRange, Coins, CreditCard, Download, LifeBuoy, LogOut, MoreHorizontal, Plus, Sparkles } from 'lucide-react';
+import { ALargeSmall, BookOpen, Briefcase, CalendarRange, Coins, CreditCard, Download, Images, LifeBuoy, LogOut, MoreHorizontal, Plus, Sparkles } from 'lucide-react';
 import { useSession, signOut } from '../../lib/auth';
-import { fetchMyOrg, fetchCreditBalance } from '../../lib/host';
+import { fetchMyOrgResult, fetchCreditBalance } from '../../lib/host';
+import { guestMeta } from '../../lib/keepPhotos';
+import { landsOnPhotos } from '../../lib/keepPhotosClient';
 import { fetchMyUnreadCount } from '../../lib/support';
 import { isSalesMember } from '../../lib/crmApi';
 import { SALES_HUB_PATH } from '../../lib/salesTypes';
@@ -72,6 +74,7 @@ export default function HostLayout() {
   /** Partners on the sales team (041 sales_team) get the Partnerships hub in
    *  their rail. Hidden for everyone else, and on any failed check. */
   const [salesHub, setSalesHub] = useState(false);
+  const [guestOnly, setGuestOnly] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [textSize, setTextSize] = useState<TextSize>(() => readTextSize(textSizeStore()));
   /** Phone-only "More" menu: New / Events / Support stay on the bar, the rest
@@ -165,8 +168,11 @@ export default function HostLayout() {
   useEffect(() => {
     if (!session) return;
     let alive = true;
-    fetchMyOrg().then(async (org) => {
-      if (!alive || !org) return;
+    fetchMyOrgResult().then(async ({ org, failed }) => {
+      if (!alive) return;
+      // A guest account with no events: their photos are their home.
+      if (!org && !failed && guestMeta(session.user.user_metadata).guest) setGuestOnly(true);
+      if (!org) return;
       setOrgName(org.name);
       setOrgId(org.orgId);
       const balance = await fetchCreditBalance(org.orgId);
@@ -191,6 +197,9 @@ export default function HostLayout() {
   if (!session) {
     return <Navigate to="/login" replace state={{ from: `${pathname}${search}` }} />;
   }
+  // Google and the confirmation email always come back here (authRedirect);
+  // someone who signed in to keep their photos goes on to them.
+  if (pathname === '/host' && (guestOnly || landsOnPhotos(session.user))) return <Navigate to="/photos" replace />;
 
   const handleSignOut = async () => {
     await signOut();
@@ -335,6 +344,13 @@ export default function HostLayout() {
               </Link>
               </Tooltip>
             )}
+            {/* Photos they kept as a guest at any event: outside this layout too. */}
+            <Tooltip label="My photos" side="right" disabled={!c}>
+            <Link to="/photos" onClick={() => haptic('tap')} aria-label="My photos" className={`${deskOnly} ${railState(false)}`}>
+              <Images className="w-[18px] h-[18px] shrink-0" />
+              <span className={lbl}>My photos</span>
+            </Link>
+            </Tooltip>
             <Tooltip label="Guides" side="right" disabled={!c}>
             <Link
               to="/guides"
@@ -444,6 +460,9 @@ export default function HostLayout() {
               <Briefcase className="w-[18px] h-[18px] text-[color:var(--color-accent)]" aria-hidden /> Partnerships hub
             </Link>
             )}
+            <Link role="menuitem" tabIndex={-1} to="/photos" className={menuItem}>
+              <Images className="w-[18px] h-[18px]" aria-hidden /> My photos
+            </Link>
             <Link role="menuitem" tabIndex={-1} to="/guides" className={menuItem}>
               <BookOpen className="w-[18px] h-[18px]" aria-hidden /> Guides
             </Link>

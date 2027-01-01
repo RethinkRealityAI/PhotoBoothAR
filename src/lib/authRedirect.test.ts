@@ -38,10 +38,11 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath('/host/billing?tab=credits')).toBe('/host/billing?tab=credits');
     expect(safeReturnPath('/admin/support')).toBe('/admin/support');
     expect(safeReturnPath('/host')).toBe('/host');
+    expect(safeReturnPath('/photos')).toBe('/photos');
   });
 
   it('falls back to the dashboard for anything else', () => {
-    for (const bad of [undefined, null, 42, '', '/', '/e/party/booth', '//evil.com/host', '/\\evil.com', 'https://evil.com/host', '/hosting', '/host /x', '/login']) {
+    for (const bad of [undefined, null, 42, '', '/', '/e/party/booth', '//evil.com/host', '/\\evil.com', 'https://evil.com/host', '/hosting', '/photosx', '/host /x', '/login']) {
       expect(safeReturnPath(bad)).toBe('/host');
     }
   });

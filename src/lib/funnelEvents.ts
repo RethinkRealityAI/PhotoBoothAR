@@ -28,6 +28,9 @@ export const GUEST_FUNNEL = [
   'album_optin_shown',
   'album_optin_submitted',
   'post_handoff_opened',
+  'keep_offered',
+  'keep_started',
+  'keep_saved',
 ] as const;
 
 /** Host side. */
@@ -110,6 +113,18 @@ export function albumOptinSubmitted(surface: OptInSurface, ok: boolean, error?: 
 export type HandoffState = 'ready' | 'missing' | 'failed';
 export function postHandoffOpened(state: HandoffState): FunnelCall {
   return ['post_handoff_opened', { state }];
+}
+
+/** "Keep in my account" on My photos: shown, tapped while signed out, and done. */
+export function keepOffered(signedIn: boolean): FunnelCall {
+  return ['keep_offered', { signed_in: signedIn }];
+}
+export function keepStarted(): FunnelCall {
+  return ['keep_started', {}];
+}
+/** event = the card · signin = on arriving from sign-in · asked = "Are these yours?" */
+export function keepSaved(how: 'event' | 'signin' | 'asked', ok: boolean, saved: number, taken: number): FunnelCall {
+  return ['keep_saved', { how, ok, saved, taken }];
 }
 
 export function hostSignedUp(method: 'email'): FunnelCall {
