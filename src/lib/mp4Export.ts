@@ -31,7 +31,9 @@
  *
  * mediabunny is loaded lazily, so the booth's first paint never pays for it.
  */
-import { analyseSound, createPolisher, createTimekeeper, type SoundPlan } from './soundPolish';
+import { CROWD_REDUCTION_DB, HISS_REDUCTION_DB, denoise, hissStrength } from './soundDenoise';
+import { SILENCE_LUFS, analyseSound, createPolisher, createTimekeeper, loudness, type SoundPlan } from './soundPolish';
+import { KEEP_DB, VOICE_RATE, loadVoiceFilter } from './voiceFilter';
 
 export type Mp4Level = 'remux' | 'full';
 
@@ -46,7 +48,7 @@ export interface ToMp4Options {
 }
 
 /** The clean-up gets this long; past it the guest gets the clip with its sound as recorded. */
-export const POLISH_TIMEOUT_MS = 8_000;
+export const POLISH_TIMEOUT_MS = 12_000;
 /** Mono voices at 48 kHz; the extra room is because this is the sound's second encode. */
 const POLISHED_AAC_BPS = 192_000;
 
@@ -57,11 +59,14 @@ export type Mp4Outcome =
   | 'no-video'       // nothing to convert
   | 'failed';        // anything went wrong: the original is returned
 
+/** What the clean-up did; `hiss` = how hard the noise removal worked, 0 to 1 (lib/soundDenoise.ts). */
+export type CleanPlan = SoundPlan & { hiss: number };
+
 export interface Mp4Result {
   blob: Blob;
   outcome: Mp4Outcome;
   /** What the sound clean-up did; absent when it did not run. */
-  sound?: SoundPlan;
+  sound?: CleanPlan;
 }
 
 /** The decision, separated from mediabunny so it is testable in node. */
@@ -95,8 +100,13 @@ async function registerAac(): Promise<void> {
   try { await aacRegistered; } catch (e) { aacRegistered = null; throw e; }
 }
 
-/** Load mediabunny (and the WASM AAC encoder when the sound will be encoded and the browser has none). Best-effort. */
-export async function warmMp4(aac: boolean): Promise<void> {
+/**
+ * Load mediabunny, the WASM AAC encoder when the sound will be encoded (`aac`)
+ * and the browser has none, and the voice filter when it will be cleaned
+ * (`polish`). Best-effort.
+ */
+export async function warmMp4(aac: boolean, polish = false): Promise<void> {
+  if (polish) void loadVoiceFilter().catch(() => undefined);
   try {
     const mb = await import('mediabunny');
     if (aac && !(await mb.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48_000 }).catch(() => false))) await registerAac();
@@ -122,7 +132,7 @@ export function prewarmMp4(recordingMime: string, polish = false): void {
   if (!isMp4Type(recordingMime) || warmWorker || typeof Worker === 'undefined') return;
   try {
     warmWorker = newMp4Worker();
-    warmWorker.postMessage({ kind: 'warm', aac: polish || !/mp4a|aac/i.test(recordingMime) });
+    warmWorker.postMessage({ kind: 'warm', aac: polish || !/mp4a|aac/i.test(recordingMime), polish });
   } catch {
     warmWorker = null;
   }
@@ -159,27 +169,56 @@ async function packetTimes(mb: Mediabunny, track: AudioTrack): Promise<number[]>
   return out;
 }
 
-/** Decode the whole sound track (mixed to mono) and work out what it needs. */
-async function planSound(mb: Mediabunny, track: AudioTrack, stopped: () => boolean): Promise<SoundPlan | null> {
-  const parts: Float32Array[] = [];
+/** Past this (ms) a slow phone skips the voice filter: the hiss removal before it did most of the work. */
+const VOICE_FILTER_BUDGET_MS = 2_500;
+
+interface CleanSound {
+  plan: CleanPlan;
+  /** The whole track without its noise, one array per different channel (one for both when they are the same). */
+  channels: Float32Array[];
+}
+
+/** Decode the whole sound track, take its noise out and work out what level and tone it needs. */
+async function cleanSound(mb: Mediabunny, track: AudioTrack, stopped: () => boolean): Promise<CleanSound | null> {
+  const began = performance.now();
+  const parts: Float32Array[][] = [];
   let length = 0;
   for await (const sample of new mb.AudioSampleSink(track).samples()) {
     const ch = planes(sample);
     sample.close();
     if (stopped()) return null;
-    const mono = ch[0];
-    for (let i = 0; i < mono.length; i++) {
-      let sum = 0;
-      for (const c of ch) sum += c[i];
-      mono[i] = sum / ch.length;
-    }
-    parts.push(mono);
-    length += mono.length;
+    parts.push(ch);
+    length += ch[0].length;
   }
-  const all = new Float32Array(length);
-  let at = 0;
-  for (const p of parts) { all.set(p, at); at += p.length; }
-  return analyseSound(all, track.sampleRate);
+  if (length === 0) return null;
+  const join = (c: number) => {
+    const all = new Float32Array(length);
+    let at = 0;
+    for (const p of parts) { all.set(p[c], at); at += p[c].length; }
+    return all;
+  };
+  // A phone's one microphone is written to both channels: clean it once.
+  const count = parts[0].length;
+  const same = parts.every((p) => p.slice(1).every((c) => { for (let i = 0; i < c.length; i++) if (c[i] !== p[0][i]) return false; return true; }));
+  const recorded = Array.from({ length: same ? 1 : count }, (_, c) => join(c));
+  const mono = (ch: readonly Float32Array[]) => (ch.length === 1 ? ch[0] : ch[0].map((_, i) => ch.reduce((sum, c) => sum + c[i], 0) / ch.length));
+
+  const before = mono(recorded);
+  const rate = track.sampleRate;
+  const lufs = loudness(before, rate);
+  if (!Number.isFinite(lufs) || lufs < SILENCE_LUFS) return null;
+  const strength = hissStrength(before, rate);
+  let channels: Float32Array[] = recorded.map((c) => denoise(c, rate, CROWD_REDUCTION_DB + (HISS_REDUCTION_DB - CROWD_REDUCTION_DB) * strength));
+  if (strength > 0 && rate === VOICE_RATE && performance.now() - began < VOICE_FILTER_BUDGET_MS) {
+    try {
+      const filter = await loadVoiceFilter();
+      channels = channels.map((c) => filter(c, KEEP_DB * strength));
+    } catch (e) {
+      console.warn('[mp4Export] no voice filter, hiss removal only', e);
+    }
+  }
+  const plan = analyseSound(mono(channels), rate, before);
+  return plan && { plan: { ...plan, hiss: strength }, channels };
 }
 
 async function convertOnce(blob: Blob, opts: ToMp4Options): Promise<Mp4Result> {
@@ -206,17 +245,17 @@ async function convertOnce(blob: Blob, opts: ToMp4Options): Promise<Mp4Result> {
     const plan = planMp4(video.codec, opts.level, canH264);
     if (plan === 'skip') return { blob, outcome: 'kept-webm' };
 
-    let sound: SoundPlan | null = null;
+    let sound: CleanSound | null = null;
     if (opts.polish && audio) {
       if (!(await audio.canDecode())) return { blob, outcome: 'failed' }; // no decoder here: the plain pass copies the sound
-      const planned = await Promise.race([planSound(mb, audio, () => late), timedOut]);
+      const planned = await Promise.race([cleanSound(mb, audio, () => late), timedOut]);
       if (planned === 'timeout') {
         console.warn('[mp4Export] sound clean-up too slow, keeping the sound as recorded');
         return { blob, outcome: 'failed' };
       }
       sound = planned;
     }
-    const polisher = sound && audio ? createPolisher(sound, audio.sampleRate, audio.numberOfChannels) : null;
+    const polisher = sound && audio ? createPolisher(sound.plan, audio.sampleRate, audio.numberOfChannels) : null;
     const keepTime = polisher && audio ? createTimekeeper(await packetTimes(mb, audio), audio.sampleRate) : null;
 
     // Sound has to become AAC. Use the browser's encoder when it has one,
@@ -241,11 +280,20 @@ async function convertOnce(blob: Blob, opts: ToMp4Options): Promise<Mp4Result> {
         if (polisher) {
           /** Where the next block goes, in seconds. */
           let at: number | null = null;
+          let taken = 0;
           return {
             codec: 'aac',
             quality: new mb.Quality({ bitrate: POLISHED_AAC_BPS }),
             process: (sample) => {
-              const ch = planes(sample);
+              // The same block again, from the cleaned track.
+              const from = taken;
+              taken += sample.numberOfFrames;
+              const ch = Array.from({ length: sample.numberOfChannels }, (_, c) => {
+                const block = new Float32Array(sample.numberOfFrames);
+                const clean = sound?.channels[c] ?? sound?.channels[0];
+                if (clean) block.set(clean.subarray(from, taken));
+                return block;
+              });
               polisher(ch);
               const rate = sample.sampleRate;
               at ??= sample.timestamp;
@@ -288,7 +336,7 @@ async function convertOnce(blob: Blob, opts: ToMp4Options): Promise<Mp4Result> {
     }
     const buf = target.buffer;
     if (!buf || buf.byteLength === 0) return { blob, outcome: 'failed' };
-    return { blob: new Blob([buf], { type: 'video/mp4' }), outcome: 'converted', ...(sound ? { sound } : {}) };
+    return { blob: new Blob([buf], { type: 'video/mp4' }), outcome: 'converted', ...(sound ? { sound: sound.plan } : {}) };
   } catch (err) {
     console.warn('[mp4Export] conversion failed, keeping original', err);
     return { blob, outcome: 'failed' };
@@ -332,7 +380,7 @@ export function convertMp4(blob: Blob, opts: ToMp4Options): Promise<Mp4Result> {
       console.warn('[mp4Export] worker timed out, keeping original');
       finish({ blob, outcome: 'failed' });
     }, timeoutMs);
-    worker.onmessage = (e: MessageEvent<{ kind: 'progress'; progress: number } | { kind: 'done'; blob: Blob; outcome: Mp4Outcome; sound?: SoundPlan }>) => {
+    worker.onmessage = (e: MessageEvent<{ kind: 'progress'; progress: number } | { kind: 'done'; blob: Blob; outcome: Mp4Outcome; sound?: CleanPlan }>) => {
       const m = e.data;
       if (m.kind === 'progress') opts.onProgress?.(m.progress);
       else finish({ blob: m.blob, outcome: m.outcome, sound: m.sound });

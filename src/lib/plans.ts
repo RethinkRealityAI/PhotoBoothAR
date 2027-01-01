@@ -206,7 +206,8 @@ export function formatRetention(retentionDays: number | null): string {
  */
 export const VIDEO_CLIP_BYTE_BUDGET = 48 * 1024 * 1024;
 const VIDEO_MAX_BPS = 5_000_000;
-const VIDEO_AUDIO_BPS = 128_000;
+/** Sound of a recording (bits/s). It is encoded once more after its clean-up, so it starts with room to spare. */
+export const VIDEO_AUDIO_BPS = 192_000;
 
 /** Video bitrate (bits/s) for a clip of up to `videoMaxSec` seconds. */
 export function videoBitsPerSecondFor(videoMaxSec: number): number {

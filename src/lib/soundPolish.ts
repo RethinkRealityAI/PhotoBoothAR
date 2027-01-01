@@ -41,6 +41,13 @@ export interface SoundPlan {
   lowDb: number;
   /** Wide lift around 3.2 kHz, 0 or positive: where words become clear. */
   presenceDb: number;
+  /**
+   * High shelf from 9.5 kHz, 0 or negative. Raw phone microphones ring up
+   * there: on Dec 31 2026 clips 10 to 15 kHz stood 10 to 20 dB ABOVE 6 to 9,
+   * which no voice does. It follows the voice, so noise removal cannot tell it
+   * from sound, and turned up with the rest it is heard as hiss.
+   */
+  airDb: number;
   gainDb: number;
   /** Loudness measured before, for logs. */
   inputLufs: number;
@@ -119,10 +126,11 @@ function filtered(x: Float32Array, chain: readonly Coeffs[]): Float32Array {
 /** Two cascaded sections = 24 dB/octave: rumble, wind and handling noise go. */
 const rumbleCut = (rate: number): Coeffs[] => [highpass(RUMBLE_HZ, 0.541, rate), highpass(RUMBLE_HZ, 1.307, rate)];
 
-const toneChain = (plan: Pick<SoundPlan, 'lowDb' | 'presenceDb'>, rate: number): Coeffs[] => [
+const toneChain = (plan: Pick<SoundPlan, 'lowDb' | 'presenceDb' | 'airDb'>, rate: number): Coeffs[] => [
   ...rumbleCut(rate),
   ...(plan.lowDb !== 0 ? [shelf('low', 180, plan.lowDb, rate)] : []),
   ...(plan.presenceDb !== 0 ? [peak(3200, 0.7, plan.presenceDb, rate)] : []),
+  ...(plan.airDb !== 0 ? [shelf('high', 9500, plan.airDb, rate)] : []),
 ];
 
 /* ── Loudness ───────────────────────────────────────────────────────── */
@@ -145,7 +153,7 @@ function blockPowers(x: Float32Array, rate: number, sec = 0.1): number[] {
  * moments: the quietest 40% are pauses and the top 5% are often a thumb on the
  * microphone, which would otherwise decide the level of everything else.
  */
-function loudness(mono: Float32Array, rate: number): number {
+export function loudness(mono: Float32Array, rate: number): number {
   const weighted = filtered(mono, [shelf('high', 1500, 4, rate), highpass(38, 0.5, rate)]);
   const blocks = blockPowers(weighted, rate).sort((a, b) => a - b);
   if (blocks.length === 0) return -Infinity;
@@ -277,10 +285,15 @@ function stretch(x: Float32Array, by: number): Float32Array<ArrayBuffer> {
 
 /* ── The calls mp4Export makes ──────────────────────────────────── */
 
-/** Listen to a whole clip and decide what it needs. null = leave it alone (silent, or nothing there). */
-export function analyseSound(mono: Float32Array, rate: number): SoundPlan | null {
+/**
+ * Listen to a whole clip and decide what it needs. null = leave it alone (silent, or nothing there).
+ * `recorded`: the same clip before its noise was removed. Whether a clip is a
+ * voice or an empty room is judged on that one: without its hum even a room
+ * rises and falls like someone talking, and would be turned all the way up.
+ */
+export function analyseSound(mono: Float32Array, rate: number, recorded: Float32Array = mono): SoundPlan | null {
   if (mono.length < rate * 0.2) return null;
-  const before = loudness(mono, rate);
+  const before = loudness(recorded, rate);
   if (!Number.isFinite(before) || before < SILENCE_LUFS) return null;
 
   // Balance of the clip's louder half: boom (75-200 Hz) against voice (300-3000)
@@ -288,21 +301,29 @@ export function analyseSound(mono: Float32Array, rate: number): SoundPlan | null
   const clean = filtered(mono, rumbleCut(rate));
   const band = (chain: Coeffs[]): number[] => blockPowers(filtered(clean, chain), rate);
   const low = band([lowpass(200, 0.707, rate)]);
-  const voice = band([highpass(300, 0.707, rate), lowpass(3000, 0.707, rate)]);
+  const voiceBand = [highpass(300, 0.707, rate), lowpass(3000, 0.707, rate)];
+  const voice = band(voiceBand);
   const clear = band([highpass(3000, 0.707, rate), highpass(3000, 0.707, rate), lowpass(6000, 0.707, rate)]);
+  const sharp = band([highpass(6000, 0.707, rate), highpass(6000, 0.707, rate), lowpass(9000, 0.707, rate), lowpass(9000, 0.707, rate)]);
+  const air = band([highpass(10500, 0.707, rate), highpass(10500, 0.707, rate)]);
   const loudFrom = voice.slice().sort((a, b) => a - b)[Math.floor(voice.length / 2)];
   const sum = (b: number[]) => powerDb(b.reduce((p, c, i) => (voice[i] >= loudFrom ? p + c : p), 0) / voice.length);
   const voiceDb = sum(voice);
   const tone = {
     lowDb: -clamp(sum(low) - voiceDb - 3, 0, 12),
     presenceDb: clamp(voiceDb - sum(clear) - 20, 0, 6),
+    airDb: -clamp(sum(air) - sum(sharp) + 6, 0, 18),
   };
 
   // Level: gain to the target, then again for what the compressor took.
   const shaped = filtered(mono, toneChain(tone, rate));
   const now = loudness(shaped, rate);
   // (at the least, what the filters took: a clip never comes out fainter than it went in, unless it was too loud)
-  const most = Math.max(gainLimitDb(now, voiceSpread(voice)), Math.min(MAX_GAIN_DB, before - now));
+  const same = recorded === mono;
+  const most = Math.max(gainLimitDb(
+    same ? now : loudness(filtered(recorded, toneChain(tone, rate)), rate),
+    voiceSpread(same ? voice : blockPowers(filtered(recorded, [...rumbleCut(rate), ...voiceBand]), rate)),
+  ), Math.min(MAX_GAIN_DB, (same ? before : loudness(mono, rate)) - now));
   let gainDb = clamp(TARGET_LUFS - now, -12, most);
   for (let round = 0; round < 2 && gainDb < most; round++) {
     const trial = shaped.slice();

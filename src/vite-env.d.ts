@@ -10,3 +10,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// The package ships no types; lib/voiceFilter.ts narrows the module itself.
+declare module '@jitsi/rnnoise-wasm/dist/rnnoise.js' {
+  const create: (opts: { locateFile?: () => string; wasmBinary?: ArrayBuffer | Uint8Array }) => Promise<unknown>;
+  export default create;
+}

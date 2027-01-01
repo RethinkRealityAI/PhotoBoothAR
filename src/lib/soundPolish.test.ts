@@ -74,10 +74,27 @@ describe('soundPolish', () => {
     expect(gainLimitDb(-25, 2)).toBe(MAX_GAIN_DB); // steady but not faint: music
   });
 
+  it('turns down the ring of a raw microphone above 10 kHz, and only where it stands out', () => {
+    const talk = voice(4, 0.1);
+    const ringing = mix(talk, tone(4, 12_500, 0.01));
+    expect(planned(talk).airDb).toBeGreaterThan(-18);
+    expect(planned(ringing).airDb).toBeLessThan(-12);
+    expect(planned(mix(ringing, tone(4, 7_500, 0.05))).airDb).toBeCloseTo(0);
+  });
+
+  it('judges voice or empty room on the clip as it was recorded', () => {
+    const room = tone(4, 400, 0.002);
+    const cleaned = room.map((v, i) => v * (i % RATE < RATE / 2 ? 1 : 0.05)); // what noise removal can leave
+    const alone = analyseSound(cleaned, RATE);
+    const known = analyseSound(cleaned, RATE, room);
+    expect(alone?.gainDb).toBeGreaterThan(15);
+    expect(known?.gainDb).toBeLessThanOrEqual(MAX_ROOM_GAIN_DB + 1);
+  });
+
   it('adds no delay, so the lips still match', () => {
     const x = new Float32Array(RATE);
     x[10_000] = 0.5;
-    const out = polish(x, { lowDb: -12, presenceDb: 6, gainDb: 0, inputLufs: -30 });
+    const out = polish(x, { lowDb: -12, presenceDb: 6, airDb: -12, gainDb: 0, inputLufs: -30 });
     const loudest = out.reduce((best, v, i) => (Math.abs(v) > Math.abs(out[best]) ? i : best), 0);
     expect(loudest).toBe(10_000);
   });

@@ -6,8 +6,7 @@
  * (typically `canvas.captureStream()` for the filtered composite, plus an
  * optional audio track) to a single Blob, with a hard max-duration cap.
  */
-import { convertMp4, isMp4Type, prewarmMp4 } from './mp4Export';
-import type { SoundPlan } from './soundPolish';
+import { convertMp4, isMp4Type, prewarmMp4, type CleanPlan } from './mp4Export';
 
 /**
  * Pick the best-supported recording container/codec for this browser.
@@ -129,6 +128,8 @@ export interface RecorderOptions {
   /** Default 5 Mbps — quality/size balance (~18 MB per 30s clip; 10 Mbps
    *  doubled that, painful on guests' cellular uploads). */
   videoBitsPerSecond?: number;
+  /** Browser's own choice when absent (128 kbps in Chrome). */
+  audioBitsPerSecond?: number;
   onTick?: (elapsedMs: number) => void;
   onMaxReached?: () => void;
   /** MediaRecorder emitted an error mid-recording — without this the recording
@@ -165,6 +166,7 @@ export class StreamRecorder {
     this.chunks = [];
     const options: MediaRecorderOptions = {
       videoBitsPerSecond: this.opts.videoBitsPerSecond ?? 5_000_000,
+      ...(this.opts.audioBitsPerSecond !== undefined ? { audioBitsPerSecond: this.opts.audioBitsPerSecond } : {}),
     };
     if (this.mimeType) options.mimeType = this.mimeType;
     this.rec = new MediaRecorder(stream, options);
@@ -212,7 +214,7 @@ export class StreamRecorder {
   lastTidy = '';
 
   /** What the sound clean-up did to the last clip, or null when its sound is as recorded. */
-  sound: SoundPlan | null = null;
+  sound: CleanPlan | null = null;
 
   private stopRaw(): Promise<Blob> {
     return new Promise((resolve) => {
