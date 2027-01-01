@@ -46,6 +46,9 @@ export interface ExtraFace {
   slot: number;
   t: number;
   matrix: Float32Array;
+  /** This face's own tracked mesh, head-local cm like the primary's (Xr8FaceMesh.vertices).
+   *  The engine's buffer, overwritten in place: copy to keep. */
+  vertices?: Float32Array;
 }
 
 export interface FaceEngine {

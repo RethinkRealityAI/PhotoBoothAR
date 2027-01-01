@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createEarState, observeEars, estimateEars, resetEarState,
-  EAR_LOBE_DEFAULT, CANAL_TO_LOBE, EDGE_TO_LOBE_X, EAR_FORGET_AFTER_MS,
+  EAR_LOBE_DEFAULT, CANAL_TO_LOBE, EDGE_TO_LOBE_X, EAR_FORGET_AFTER_MS, EAR_SEARCH_SAMPLES, earsNeedModel,
   type EarSideObservation,
 } from './earPoints';
 
@@ -35,6 +35,26 @@ describe('earPoints', () => {
     observeEars(s, 1000, { lobe: [8.5, -2.1, -4.0], canal: null, edge: null }, none);
     for (let i = 1; i < 10; i++) observeEars(s, 1000 + i * 50, none, none);
     expect(estimateEars(s).left).toEqual([8.5, -2.1, -4.0]);
+  });
+
+  it('asks for the ear model until BOTH ears are known, and again for a new guest', () => {
+    const s = createEarState();
+    const seen: EarSideObservation = { lobe: [8.6, -2, -4.1], canal: null, edge: null };
+    const right: EarSideObservation = { lobe: [-8.6, -2, -4.1], canal: null, edge: null };
+    for (let i = 0; i < 30; i++) { observeEars(s, 1000 + i * 50, seen, none); s.searched++; }
+    expect(earsNeedModel(s)).toBe(true); // one ear only: the guest may still turn
+    for (let i = 30; i < 60; i++) { observeEars(s, 1000 + i * 50, seen, right); s.searched++; }
+    expect(earsNeedModel(s)).toBe(false);
+    resetEarState(s);
+    expect(earsNeedModel(s)).toBe(true);
+  });
+
+  it('stops asking for the ear model when the ears never show (hair, a hijab)', () => {
+    const s = createEarState();
+    s.searched = EAR_SEARCH_SAMPLES - 1;
+    expect(earsNeedModel(s)).toBe(true);
+    s.searched++;
+    expect(earsNeedModel(s)).toBe(false);
   });
 
   it('only the canal found: the lobe is the canal plus the measured step, toward the head on each side', () => {

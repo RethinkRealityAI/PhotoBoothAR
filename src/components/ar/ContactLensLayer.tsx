@@ -130,7 +130,13 @@ void main() {
 
 interface IrisState { ox: number; oy: number; r: number; primed: boolean }
 
-export default function ContactLensLayer({ spec, videoId, mirror = true }: { spec: ContactLensSpec; videoId: string; mirror?: boolean }) {
+export default function ContactLensLayer({ spec, videoId, mirror = true, faceSlot = 0 }: {
+  spec: ContactLensSpec;
+  videoId: string;
+  mirror?: boolean;
+  /** Multi-face: whose eyes. 0 = the primary face, 1..2 = an extra one. */
+  faceSlot?: number;
+}) {
   const style = CONTACT_STYLE_MAP[spec.style];
   const size = useThree((st) => st.size);
   const camera = useThree((st) => st.camera);
@@ -357,7 +363,7 @@ export default function ContactLensLayer({ spec, videoId, mirror = true }: { spe
     const t = reducedMotion.current ? 0 : st.clock.elapsedTime;
     material.uniforms.uTime.value = t;
     haloMaterial.uniforms.uTime.value = t;
-    const mesh = style ? getTrackedFaceMesh() : null;
+    const mesh = style ? getTrackedFaceMesh(faceSlot) : null;
     const pos = built.position.array as Float32Array;
     const irises = material.uniforms.uIris.value as THREE.Vector4[];
     let ok = mesh !== null;
@@ -389,6 +395,7 @@ export default function ContactLensLayer({ spec, videoId, mirror = true }: { spe
     if (!ok) {
       irisState.current[0].primed = false;
       irisState.current[1].primed = false;
+      if (faceSlot > 0) refState.current = { lum: -1, at: 0 }; // the next person here has their own eyes
       return;
     }
     built.position.needsUpdate = true;

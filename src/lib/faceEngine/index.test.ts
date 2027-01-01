@@ -32,6 +32,10 @@ const h = vi.hoisted(() => {
     /** What the fake engines hand over as their analysed frame. */
     mpFrame: { width: 1080, height: 1920, tag: 'mp' } as unknown,
     xr8Frame: { width: 1280, height: 720, tag: 'xr8' } as unknown,
+    /** Faces beside the primary that the fake 8th Wall hands over. */
+    xr8Extras: [] as { id: number; slot: number; t: number; matrix: Float32Array; vertices?: Float32Array }[],
+    /** Every setEarsWanted() the manager sent. */
+    xr8Ears: [] as boolean[],
     xr8Mesh: { vertices: new Float32Array(478 * 3), t: 5 },
     /** Videos handed to the 8th Wall engine's prewarm(), and whether init had started. */
     xr8Prewarms: [] as { video: unknown; beforeInit: boolean }[],
@@ -63,7 +67,7 @@ const sample = (t: number, blend: Record<string, number> | null = {}): FaceSampl
 });
 
 vi.mock('./xr8Engine', () => ({
-  createXr8Engine: (): FaceEngine & { getLatestFaceMesh(): unknown; getFaceMeshTopology(): unknown; prewarm(v: HTMLVideoElement): void } => {
+  createXr8Engine: (): FaceEngine & { getLatestFaceMesh(): unknown; getFaceMeshTopology(): unknown; prewarm(v: HTMLVideoElement): void; setEarsWanted(on: boolean): void; getExtraFaces(): unknown } => {
     const s = h.state;
     s.xr8Created++;
     s.xr8Alive++;
@@ -91,6 +95,8 @@ vi.mock('./xr8Engine', () => ({
       prewarm: (v: HTMLVideoElement) => { s.xr8Prewarms.push({ video: v, beforeInit: !initCalled }); },
       getAnalysedFrame: () => (ready ? (s.xr8Frame as HTMLCanvasElement) : null),
       getLatestFaceMesh: () => (ready ? s.xr8Mesh : null),
+      getExtraFaces: () => (ready ? s.xr8Extras : []),
+      setEarsWanted: (on: boolean) => { s.xr8Ears.push(on); },
       getFaceMeshTopology: () => (ready ? s.xr8Topology : null),
       dispose: () => {
         s.xr8Disposed++;
@@ -204,7 +210,7 @@ beforeEach(async () => {
     mpInits: 0, mpInit: 'resolve', mpCtl: [], mpReady: false, mpPolls: 0, mpBlendPolls: 0, mpPoseFirst: false,
     mpPlatform: null, mpSnapshot: false, mpOnLost: null,
     mpFrame: { width: 1080, height: 1920, tag: 'mp' }, xr8Frame: { width: 1280, height: 720, tag: 'xr8' },
-    xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity, xr8FrameAge: 0,
+    xr8Extras: [], xr8Ears: [], xr8Prewarms: [], xr8Infers: false, xr8LastInf: -Infinity, xr8FrameAge: 0,
     reports: [], reportCtx: [], gl: null, glProbes: 0, prefetchHang: false, dl: null,
   });
   setSearch('');
@@ -475,6 +481,27 @@ describe('face-engine manager', () => {
     expect(m.getMediapipeFaceLandmarks()).toBeNull(); // legacy output stays byte-identical
   });
 
+  it('multi-face: each slot hands over its own mesh, and an empty slot hands over nothing', async () => {
+    await m.initFaceEngine();
+    const friend = { id: 7, slot: 1, t: 5, matrix: new Float32Array(16), vertices: new Float32Array(478 * 3) };
+    h.state.xr8Extras = [friend];
+    expect(m.getTrackedFaceMesh(0)).toBe(h.state.xr8Mesh);
+    expect(m.getTrackedFaceMesh(1)?.vertices).toBe(friend.vertices);
+    expect(m.getTrackedFaceMesh(2)).toBeNull();
+  });
+
+  it('the ear model is asked for only while something hangs from an ear', async () => {
+    const early = m.retainEarTracking(); // an earring picked before 8th Wall is up
+    await m.initFaceEngine();
+    expect(h.state.xr8Ears.at(-1)).toBe(true);
+    const second = m.retainEarTracking();
+    early();
+    early(); // releasing twice must not drop the other earring
+    expect(h.state.xr8Ears.at(-1)).toBe(true);
+    second();
+    expect(h.state.xr8Ears.at(-1)).toBe(false);
+  });
+
   describe('frame-lock', () => {
     it('is OFF until a compositor retains it, then follows the 8th Wall pose engine', async () => {
       await m.initFaceEngine();
@@ -527,8 +554,21 @@ describe('face-engine manager', () => {
         m.pollFaceEngine(video, t);
         m.getTrackedFrame();
       }
-      expect(m.takeTrackingQuality()).toEqual({ engine: 'xr8', seconds: 1, posesPerSec: 10, livePct: 50, fallbacks: 1, lagMs: 100 });
+      expect(m.takeTrackingQuality()).toEqual({ engine: 'xr8', seconds: 1, posesPerSec: 10, livePct: 50, fallbacks: 1, lagMs: 100, maxFaces: 1, groupPct: 0 });
       expect(m.takeTrackingQuality()).toBeNull();
+    });
+
+    it('takeTrackingQuality says how many faces shared the picture', async () => {
+      await m.initFaceEngine();
+      m.retainFrameLock();
+      m.pollFaceEngine(video, 1000);
+      m.takeTrackingQuality();
+      for (let t = 1100; t <= 1400; t += 100) {
+        h.state.xr8Extras = t > 1300 ? [{ id: 7, slot: 1, t, matrix: new Float32Array(16) }] : [];
+        m.pollFaceEngine(video, t);
+        m.getTrackedFrame();
+      }
+      expect(m.takeTrackingQuality()).toMatchObject({ maxFaces: 2, groupPct: 25 });
     });
 
     it('MediaPipe pose: off by default (one constant flips it); ?framelock=1 turns it on and only THEN does MediaPipe snapshot', async () => {
