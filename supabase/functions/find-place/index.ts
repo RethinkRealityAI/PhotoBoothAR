@@ -76,20 +76,13 @@ type Client = ReturnType<typeof serviceClient>;
 
 const PUBLIC_COLS = 'id, name, city, country, cc, lat, lng, approx, emoji, blurb, picture_url, model_url';
 
-/* ── limits: fixed windows in guest_quota, as submit-post keeps them ── */
-async function within(sb: Client, slug: string, key: string, windowMs: number, max: number): Promise<boolean> {
-  const { data, error } = await sb.from('guest_quota').select('window_start, post_count').eq('event_id', slug).eq('session_id', key).maybeSingle();
+/* ── limits: fixed windows in guest_quota, counted in one statement in the database (migration 073) ── */
+async function within(sb: Client, slug: string, key: string, windowMs: number, max: number, totalMax: number | null = null): Promise<boolean> {
+  const { data, error } = await sb.rpc('bump_guest_quota', {
+    p_event: slug, p_key: key, p_window_ms: windowMs, p_max: max, p_total_max: totalMax,
+  });
   if (error) throw error;
-  const fresh = !data || Date.now() - new Date(data.window_start as string).getTime() > windowMs;
-  if (!fresh && (data.post_count as number) >= max) return false;
-  const { error: upErr } = await sb.from('guest_quota').upsert(
-    fresh
-      ? { event_id: slug, session_id: key, window_start: new Date().toISOString(), post_count: 1 }
-      : { event_id: slug, session_id: key, window_start: data.window_start, post_count: (data.post_count as number) + 1 },
-    { onConflict: 'event_id,session_id' },
-  );
-  if (upErr) throw upErr;
-  return true;
+  return data === true;
 }
 
 /* ── finding ── */
@@ -145,7 +138,7 @@ async function find(sb: Client, req: Request, body: Record<string, unknown>): Pr
   // Fails CLOSED, unlike the photo check: without the count this is an open tap on a paid API.
   const ok = (await within(sb, slug, who, MINUTE, 6))
     && (await within(sb, slug, `fpiph:${ip}`, 60 * MINUTE, 60))
-    && (await within(sb, slug, 'fpday', DAY, 400));
+    && (await within(sb, slug, 'fpday', DAY, 400, 2000));
   if (!ok) return json(429, { error: 'rate_limited' });
 
   const [answer, list] = await Promise.all([askGemini(key, query, near), cities()]);

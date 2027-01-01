@@ -71,6 +71,7 @@ const VC_SESSION_WINDOW_MS = 60 * 1000; // ... per minute
 const VC_IP_MAX = 60;                   // per client IP (venue-NAT shared!)
 const VC_IP_WINDOW_MS = 60 * 60 * 1000; // ... per hour
 const VC_DAY_MAX = 1000;                // per event, absolute daily ceiling
+const VC_DAY_TOTAL_MAX = 5000;          // ... and over all events together
 const VC_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function json(status: number, body: unknown): Response {
@@ -97,8 +98,9 @@ function clientIp(req: Request): string {
 }
 
 /**
- * Fixed-window counter in guest_quota, keyed (event_id, key) — same pattern as
- * submit-post's bumpQuota. Returns true when the bump stayed within `max`.
+ * Fixed-window counter in guest_quota, keyed (event_id, key), counted in one
+ * statement in the database (migration 073). Returns true when the bump stayed
+ * within `max`, and within `totalMax` for the same key over all events.
  */
 async function bumpQuota(
   sb: Client,
@@ -106,42 +108,13 @@ async function bumpQuota(
   key: string,
   windowMs: number,
   max: number,
+  totalMax: number | null = null,
 ): Promise<boolean> {
-  const { data: quota, error } = await sb
-    .from('guest_quota')
-    .select('window_start, post_count')
-    .eq('event_id', eventSlug)
-    .eq('session_id', key)
-    .maybeSingle();
+  const { data, error } = await sb.rpc('bump_guest_quota', {
+    p_event: eventSlug, p_key: key, p_window_ms: windowMs, p_max: max, p_total_max: totalMax,
+  });
   if (error) throw error;
-
-  if (!quota) {
-    const { error: insErr } = await sb
-      .from('guest_quota')
-      .upsert(
-        { event_id: eventSlug, session_id: key, window_start: new Date().toISOString(), post_count: 1 },
-        { onConflict: 'event_id,session_id' },
-      );
-    if (insErr) throw insErr;
-    return true;
-  }
-  if (Date.now() - new Date(quota.window_start).getTime() > windowMs) {
-    const { error: resetErr } = await sb
-      .from('guest_quota')
-      .update({ window_start: new Date().toISOString(), post_count: 1 })
-      .eq('event_id', eventSlug)
-      .eq('session_id', key);
-    if (resetErr) throw resetErr;
-    return true;
-  }
-  if (quota.post_count >= max) return false;
-  const { error: bumpErr } = await sb
-    .from('guest_quota')
-    .update({ post_count: quota.post_count + 1 })
-    .eq('event_id', eventSlug)
-    .eq('session_id', key);
-  if (bumpErr) throw bumpErr;
-  return true;
+  return data === true;
 }
 
 interface InlineImage { mimeType: string; data: string }
@@ -393,13 +366,14 @@ Deno.serve(async (req: Request) => {
       return json(429, { error: 'rate_limited' });
     }
     const day = new Date().toISOString().slice(0, 10);
-    if (!(await bumpQuota(sb, eventSlug, `vday:${day}`, VC_DAY_WINDOW_MS, VC_DAY_MAX))) {
+    if (!(await bumpQuota(sb, eventSlug, `vday:${day}`, VC_DAY_WINDOW_MS, VC_DAY_MAX, VC_DAY_TOTAL_MAX))) {
       return json(429, { error: 'rate_limited' });
     }
   } catch (e) {
-    // Rate-limit BOOKKEEPING failure is an infrastructure error, not a
-    // rejection — log and continue unmetered rather than blocking the guest.
+    // Without the count this is an open tap on a paid API, so no check is run.
+    // The guest is not held up: the booth posts the photo on any error here.
     console.error('[validate-challenge-photo] rate-limit bookkeeping failed', e);
+    return json(503, { error: 'limits_unavailable' });
   }
 
   const reference = await fetchReferenceInline(v.referenceImageUrl);

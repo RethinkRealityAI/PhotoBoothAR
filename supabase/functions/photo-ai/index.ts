@@ -94,24 +94,13 @@ function later(p: Promise<unknown>): void {
   if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(p);
 }
 
-/** Fixed-window counter in guest_quota (the same table and pattern as submit-post). */
+/** Fixed-window counter in guest_quota, counted in one statement in the database (migration 073). */
 async function bumpQuota(sb: Client, eventSlug: string, key: string, windowMs: number, max: number): Promise<boolean> {
-  const { data: q, error } = await sb.from('guest_quota').select('window_start, post_count')
-    .eq('event_id', eventSlug).eq('session_id', key).maybeSingle();
+  const { data, error } = await sb.rpc('bump_guest_quota', {
+    p_event: eventSlug, p_key: key, p_window_ms: windowMs, p_max: max,
+  });
   if (error) throw error;
-  if (!q || Date.now() - new Date(q.window_start).getTime() > windowMs) {
-    const { error: e } = await sb.from('guest_quota').upsert(
-      { event_id: eventSlug, session_id: key, window_start: new Date().toISOString(), post_count: 1 },
-      { onConflict: 'event_id,session_id' },
-    );
-    if (e) throw e;
-    return true;
-  }
-  if (q.post_count >= max) return false;
-  const { error: e } = await sb.from('guest_quota').update({ post_count: q.post_count + 1 })
-    .eq('event_id', eventSlug).eq('session_id', key);
-  if (e) throw e;
-  return true;
+  return data === true;
 }
 
 interface Features { safety: boolean; search: boolean; highlights: boolean; captions: boolean; story: boolean }
