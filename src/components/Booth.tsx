@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertCircle, ChevronUp, Eye, Hand, Images, Pencil, RotateCcw, ScanFace, SwitchCamera, Upload, X } from 'lucide-react';
+import { AlertCircle, ChevronUp, Eye, Hand, Images, Loader2, Pencil, RotateCcw, ScanFace, SwitchCamera, Upload, X } from 'lucide-react';
 
 import EventBackground from './ui/EventBackground';
 import { Emblem } from './ui/EventLogo';
@@ -1025,6 +1025,9 @@ export default function Booth() {
   const micCheckPendingRef = useRef(false);
   const [recording, setRecording] = useState(false);
   recordingNowRef.current = recording;
+  /** The recorder whose clip is being finished (1 to 5 s on a phone): it is stopped once. */
+  const finishingRef = useRef<StreamRecorder | null>(null);
+  const [clipFinishing, setClipFinishing] = useState(false);
   /**
    * This clip keeps frame-lock (props drawn on the exact frame they were
    * measured on). True when its sound runs through the lip-sync delay, which
@@ -2562,6 +2565,8 @@ export default function Booth() {
   const shutterEventRef = useRef<(ev: HoldEvent) => void>(() => {});
   useEffect(() => { shutterEventRef.current = shutterEvent; });
   function shutterEvent(ev: HoldEvent) {
+    // The clip is being finished: this tap has nothing left to stop.
+    if (finishingRef.current) { clearHoldTimer(); holdStateRef.current = 'idle'; setShutterPressed(false); return; }
     const step = holdStep(holdStateRef.current, ev, {
       videoAllowed,
       recording: recorderRef.current !== null || micCheckPendingRef.current,
@@ -2817,14 +2822,24 @@ export default function Booth() {
 
   async function stopRecording(recOverride?: StreamRecorder) {
     const rec = recOverride ?? recorderRef.current;
-    if (!rec) return;
+    // One clip, one review screen. A second pass through here used to reopen
+    // the review after the guest had already sent the clip, and it went twice.
+    if (!rec || finishingRef.current) return;
+    finishingRef.current = rec;
+    setClipFinishing(true);
     // Clip length is measured at the tap: stop() then spends a moment turning
     // the recording into a plain MP4 (lib/mp4Export.ts).
     const stoppedAt = performance.now();
     lightsOut();
-    const blob = await rec.stop();
-    rec.dispose();
-    recorderRef.current = null;
+    let blob: Blob;
+    try {
+      blob = await rec.stop();
+    } finally {
+      finishingRef.current = null;
+      setClipFinishing(false);
+      rec.dispose();
+      if (recorderRef.current === rec) recorderRef.current = null;
+    }
     const clipMs = Math.max(0, Math.round(stoppedAt - recordStartRef.current));
 
     // A release a moment after the hold became a recording made 53 ms and
@@ -3332,6 +3347,7 @@ export default function Booth() {
               // Keyboards have no double tap to wait for: Enter / Space take a photo, or stop a clip.
               if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
                 e.preventDefault();
+                if (finishingRef.current) return;
                 if (recorderRef.current) { haptic('toggle'); void stopRecording(); }
                 else { haptic('capture'); handleShutterPress(); }
               }
@@ -3340,18 +3356,21 @@ export default function Booth() {
             transition={{ type: 'spring', stiffness: 520, damping: 26 }}
             className="bw-shutter select-none"
             style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
-            aria-label={recording
+            aria-busy={clipFinishing}
+            aria-label={clipFinishing ? 'Finishing your video' : recording
               ? 'Recording — let go, or tap, to stop'
               : videoAllowed ? 'Take photo. Press and hold, or double tap, to record a video' : 'Take photo'}
           >
             <ShutterFace />
             {recording && (
               <span aria-hidden className="absolute inset-0 z-10 flex items-center justify-center">
-                <span className="h-7 w-7 rounded-lg bg-red-500 glow-soft" />
+                {clipFinishing
+                  ? <Loader2 className="h-7 w-7 animate-spin text-white" />
+                  : <span className="h-7 w-7 rounded-lg bg-red-500 glow-soft" />}
               </span>
             )}
           </motion.button>
-          {recording && canFlipInClip && (
+          {recording && !clipFinishing && canFlipInClip && (
             <button
               type="button"
               // On the press, not the click: a second finger (the first one is
@@ -3416,11 +3435,13 @@ export default function Booth() {
       )}
       {(mediaMode === 'video' || source === 'db') && recording && (
         <span className={source === 'db'
-          ? 'pointer-events-none absolute -top-7 rounded-full bg-black/45 px-2 py-0.5 font-label text-[10px] uppercase tracking-wide text-white/85'
+          ? 'pointer-events-none absolute -top-7 whitespace-nowrap rounded-full bg-black/45 px-2 py-0.5 font-label text-[10px] uppercase tracking-wide text-white/85'
           : 'absolute -bottom-5 font-label text-[8px] uppercase tracking-wide text-brand-muted/60'}>
-          <RecordingClock subs={recordingMsSubsRef}>
-            {(ms) => <>{Math.ceil((VIDEO_MAX_MS - ms) / 1000)}s left</>}
-          </RecordingClock>
+          {clipFinishing && source === 'db' ? 'Finishing your video' : (
+            <RecordingClock subs={recordingMsSubsRef}>
+              {(ms) => <>{Math.ceil((VIDEO_MAX_MS - ms) / 1000)}s left</>}
+            </RecordingClock>
+          )}
         </span>
       )}
     </div>

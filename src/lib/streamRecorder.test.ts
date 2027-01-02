@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { StreamRecorder } from './recorder';
+import { convertMp4 } from './mp4Export';
+
+vi.mock('./mp4Export', async (orig) => ({
+  ...(await orig<typeof import('./mp4Export')>()),
+  prewarmMp4: vi.fn(),
+  convertMp4: vi.fn(async (blob: Blob) => ({ blob, outcome: 'converted' })),
+}));
 
 // StreamRecorder wiring tests (gate-0: default bitrate 10→5 Mbps + onError
 // surfacing). pickVideoMimeType selection itself is covered in recorder.test.ts;
@@ -93,5 +100,50 @@ describe('StreamRecorder onError', () => {
   it('stays safe (old behavior) when no onError callback is given', () => {
     const rec = startRecorder();
     expect(() => rec.onerror?.({ type: 'error' })).not.toThrow();
+  });
+});
+
+describe('StreamRecorder.stop', () => {
+  beforeEach(() => {
+    FakeMediaRecorder.supported = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4'];
+    vi.mocked(convertMp4).mockClear();
+  });
+  const record = (opts?: ConstructorParameters<typeof StreamRecorder>[0]) => {
+    const fake = startRecorder(opts);
+    const r = live[live.length - 1];
+    fake.ondataavailable?.({ data: new Blob(['clip']) });
+    return r;
+  };
+
+  it('finishes a clip once, however often Stop is tapped', async () => {
+    const r = record();
+    const [a, b, c] = await Promise.all([r.stop(), r.stop(), r.stop()]);
+    expect(a.size).toBe(4);
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+    expect(convertMp4).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes a clip once when it reaches the length limit', async () => {
+    vi.useFakeTimers();
+    try {
+      let clip: Promise<Blob> | null = null;
+      const r: StreamRecorder = record({ maxMs: 1000, onMaxReached: () => { clip = r.stop(); } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await clip!).size).toBe(4);
+      expect(convertMp4).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('makes a new clip when the recorder is started again', async () => {
+    const r = record();
+    const first = await r.stop();
+    r.start(fakeStream);
+    FakeMediaRecorder.instances[FakeMediaRecorder.instances.length - 1].ondataavailable?.({ data: new Blob(['another']) });
+    const second = await r.stop();
+    expect(second).not.toBe(first);
+    expect(second.size).toBe(7);
   });
 });
