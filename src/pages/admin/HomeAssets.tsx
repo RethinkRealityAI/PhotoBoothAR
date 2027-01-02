@@ -70,7 +70,7 @@ function fileLabel(url: string): string {
 function tileThumb(l: HomeLook): string | undefined {
   if (l.thumb !== undefined) return l.thumb;
   if (l.category === 'frame') return lookThumb(l) ?? l.url;
-  if (l.category === 'prop') return l.url.startsWith('/models/') ? (lookThumb(l) ?? undefined) : undefined;
+  if (l.category === 'prop') return /^\/(models|events)\//.test(l.url) ? (lookThumb(l) ?? undefined) : undefined;
   return /\.(webp|png|jpe?g)$/i.test(l.url) ? l.url : undefined;
 }
 

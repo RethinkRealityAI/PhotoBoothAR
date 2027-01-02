@@ -2867,3 +2867,69 @@
   from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: none; }
 }
+
+/* ── Real moments (components/beamy/WildSection): prints from real guests ── */
+[data-brand="2"] .bw-print {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(26, 23, 64, 0.35);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 28px 60px -28px rgba(8, 6, 36, 0.85);
+}
+[data-brand="2"] .bw-print img,
+[data-brand="2"] .bw-print video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-brand="2"] .bw-hand {
+  --w: clamp(190px, 17vw, 248px);
+  position: relative;
+  height: calc(var(--w) * 16 / 9 + 34px);
+  margin-top: 26px;
+  max-width: 640px;
+}
+[data-brand="2"] .bw-wild.is-phone .bw-hand { --w: min(54vw, 232px); max-width: none; margin-inline: -20px; overflow-x: clip; overflow-y: visible; }
+[data-brand="2"] .bw-hand-card {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  width: var(--w);
+  margin-left: calc(var(--w) / -2);
+  border-radius: 18px;
+  cursor: pointer;
+  transition: transform 620ms var(--bw-ease), filter 420ms ease;
+  animation: bw-deal 620ms var(--bw-ease) backwards;
+}
+[data-brand="2"] .bw-hand-card[data-at="0"] { z-index: 3; transform: none; cursor: default; }
+[data-brand="2"] .bw-hand-card[data-at="1"] { z-index: 2; transform: translate3d(78%, 5%, 0) rotate(7deg) scale(0.84); filter: brightness(0.8); animation-delay: 90ms; }
+[data-brand="2"] .bw-hand-card[data-at="2"] { z-index: 1; transform: translate3d(-78%, 5%, 0) rotate(-7deg) scale(0.84); filter: brightness(0.8); animation-delay: 160ms; }
+[data-brand="2"] .bw-hand-card:not([data-at="0"]):hover { filter: brightness(1); }
+@keyframes bw-deal { from { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); } }
+[data-brand="2"] .bw-hand-sticker {
+  position: absolute;
+  z-index: 4;
+  left: calc(50% + var(--w) * 0.3);
+  bottom: -14px;
+  width: calc(var(--w) * 0.56);
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 18px rgba(8, 6, 36, 0.5));
+  animation: bw-deal 700ms var(--bw-ease) 260ms backwards;
+}
+[data-brand="2"] .bw-hand-place {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 640px;
+  margin-top: 18px;
+  font-size: 15px;
+  font-weight: 560;
+  color: var(--bw-ink);
+}
+[data-brand="2"] .bw-party-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); margin-top: 24px; }
+@media (max-width: 1023px) {
+  [data-brand="2"] .bw-party-row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 18px; }
+  [data-brand="2"] .bw-party-row > li { flex: 0 0 min(42vw, 190px); scroll-snap-align: center; }
+}
+[data-brand="2"][data-content-motion="soft"] .bw-hand-card,
+[data-brand="2"][data-content-motion="soft"] .bw-hand-sticker { animation: bw-fade 320ms linear backwards; transition-duration: 200ms; }

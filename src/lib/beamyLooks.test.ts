@@ -5,13 +5,13 @@ import { BEAMY_LOOKS, fitPair, fitProp, nextLook, preloadUrl, wornPlacement } fr
 import { EMOJI_RE } from './brandLanding';
 
 describe('beamyLooks', () => {
-  it('opens on the Christmas look (Holiday cover + antlers), then real platform assets that exist in public/', () => {
-    // The owner (v9): he lands already dressed for Christmas, the frame around
-    // him and the antlers on, and that is the selfie the wall receives.
+  it('opens on the New Year look (Cheers Frame + hat), then real platform assets that exist in public/', () => {
+    // The owner (v9): he lands already dressed up, the frame around him and
+    // the prop on (New Year since 2027-01-02), and that is the selfie the wall receives.
     const first = BEAMY_LOOKS[0];
     expect(first.kind).toBe('frame');
-    expect(first.url).toMatch(/christmas-santa-cover\.png$/);
-    expect(first.prop?.url).toMatch(/reindeer-antlers\.glb$/);
+    expect(first.url).toMatch(/newyear\/frames\/cheers\.webp$/);
+    expect(first.prop?.url).toMatch(/new-year-hat-black-gold\.glb$/);
     expect(first.opening).toBeDefined();
     expect(BEAMY_LOOKS.length).toBeGreaterThanOrEqual(4);
     for (const l of BEAMY_LOOKS) {
@@ -20,12 +20,12 @@ describe('beamyLooks', () => {
       if (l.prop !== undefined) expect(existsSync(resolve(__dirname, '../../public', `.${l.prop.url}`)), l.prop.url).toBe(true);
       if (l.kind === 'prop') expect(l.fit, l.id).toBeDefined();
     }
-    // Kept by the owner: the antlers. Dropped (they read grey): the Santa hat,
+    // The antlers went with Christmas (owner, 2027-01-02). Dropped (they read grey): the Santa hat,
     // the Royal crown, and the material-less tiara. The neon glasses were
     // retired from everything public on 2026-11-23 (owner: "tacky"); the gold
     // masquerade took their slot.
     const urls = BEAMY_LOOKS.flatMap((l) => [l.url, l.prop?.url]);
-    for (const keep of ['beamy-masquerade.glb', 'reindeer-antlers.glb']) expect(urls.some((u) => u?.endsWith(keep)), keep).toBe(true);
+    for (const keep of ['beamy-masquerade.glb']) expect(urls.some((u) => u?.endsWith(keep)), keep).toBe(true);
     for (const gone of ['santa-hat.glb', 'royal-crown.glb', 'queens-tiara.glb', 'halo-ring.glb', 'neon-shades.glb']) expect(urls.some((u) => u?.endsWith(gone)), gone).toBe(false);
     expect(new Set(BEAMY_LOOKS.map((l) => l.id)).size).toBe(BEAMY_LOOKS.length);
   });
@@ -45,7 +45,7 @@ describe('beamyLooks', () => {
     for (const l of BEAMY_LOOKS) expect(l.line, l.line).not.toMatch(/\bclick/i);
   });
 
-  it('cycles through every look, the Christmas one included', () => {
+  it('cycles through every look, the New Year one included', () => {
     const n = BEAMY_LOOKS.length;
     const seen = [0];
     let i = 0;

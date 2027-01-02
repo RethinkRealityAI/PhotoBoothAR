@@ -53,7 +53,7 @@ const crown: BeamyProp = { url: '/models/props/royal-crown.glb', name: 'Royal cr
 // HD pieces only (2026-11-23 showcase cleanup retired the wire tiara, the
 // plain halo ring and the neon shutter shades from everything public).
 const tiara: BeamyProp = { url: '/models/props/snowflake-tiara.glb', name: 'Tiara' };
-const santa: BeamyProp = { url: '/models/props/santa-hat-hd.glb', name: 'Santa hat' };
+const captain: BeamyProp = { url: '/events/voyage/models/captains-cap.glb', name: 'Captain’s cap' };
 const halo: BeamyProp = { url: '/models/props/top-hat.glb', name: 'Top hat' };
 const shades: BeamyProp = { url: '/models/props/aviator-glasses.glb', name: 'Aviators' };
 
@@ -129,18 +129,18 @@ export const AUDIENCES: Audience[] = [
   {
     id: 'team',
     title: 'Company team',
-    hint: 'Holiday parties, offsites',
+    hint: 'Kick-offs, offsites, staff parties',
     icon: 'Gift',
     hue: '#E5484D',
-    kit: 'christmas',
-    prop: santa,
-    gets: ['Ready-made holiday looks', 'Team photo challenges', 'A live wall for the office screen', 'Set up in minutes'],
+    kit: 'newyear',
+    prop: captain,
+    gets: ['Ready-made party looks', 'Team photo challenges', 'A live wall for the office screen', 'Set up in minutes'],
     lines: {
-      intro: 'Team party time! Pick a holiday look and share one QR code.',
-      snap: 'Try the holiday booth. Snap it and I’ll beam it to the office wall!',
-      prop: 'Ho ho ho! Every guest can wear one of these.',
+      intro: 'Team party time! Pick a look and share one QR code.',
+      snap: 'Try the New Year booth. Snap it and I’ll beam it to the office wall!',
+      prop: 'Captain of the team! Every guest can wear one.',
       deliver: 'No IT tickets, no setup. Here’s how.',
-      go: 'Let’s make this year’s party the best one yet!',
+      go: 'Let’s make this year’s first party the best one yet!',
     },
   },
 ];

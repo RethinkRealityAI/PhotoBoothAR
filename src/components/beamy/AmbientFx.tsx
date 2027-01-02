@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * AmbientFx — the hero's ambient decor: soft snow for Christmas looks,
+ * AmbientFx — the hero's ambient decor: soft snow for winter looks,
  * slow glints for party looks (lib/ambientFx holds the math). One small 2D
  * canvas, a few dozen motes at most, sized to the device pixel ratio
  * (capped at 2). It never takes a tap (pointer-events none), draws nothing

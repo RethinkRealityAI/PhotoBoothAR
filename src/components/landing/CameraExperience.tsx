@@ -36,7 +36,7 @@ import {
   getActiveFaceEngineInfo, initFaceEngine, resolveSurfaceFaceMode, setFaceTrackingMode, subscribeFaceEngine,
 } from '../../lib/faceEngine';
 import TrackingReadout from '../ar/TrackingReadout';
-import { demoKit, type DemoKit } from '../../lib/demoKits';
+import { KIT_PROPS, demoKit, type DemoKit } from '../../lib/demoKits';
 import { StreamRecorder, buildRecordStream, recordingSupported } from '../../lib/recorder';
 
 /* ── The seven-hue brand spectrum, shared by the whole showcase. ──────── */
@@ -231,7 +231,8 @@ export interface CameraExperienceProps {
 const THEME_PILLS: { kit: string | null; label: string; hue: string }[] = [
   { kit: null, label: 'Beam', hue: '#5B8CFF' },
   { kit: 'wedding', label: 'Wedding', hue: '#D4AF37' },
-  { kit: 'christmas', label: 'Christmas', hue: '#E5484D' },
+  { kit: 'newyear', label: 'New Year', hue: '#E8C766' },
+  { kit: 'travel', label: 'Travel', hue: '#34D399' },
   { kit: 'party', label: 'Birthday', hue: '#F2A7B8' },
 ];
 
@@ -419,12 +420,12 @@ export default function CameraExperience({
     setShot(null); // the host takes over the ceremony
   }, [shot, onBeam]);
 
-  const prop = propId !== null ? BUNDLED_PROP_MAP[propId] ?? null : null;
-  // v1 placement, exactly as the props were tuned against the tracked face.
+  const prop = propId !== null ? BUNDLED_PROP_MAP[propId] ?? KIT_PROPS[propId] ?? null : null;
+  // Bundled props keep the v1 placement they were tuned with; the kits' own are v2.
   const anchor = useMemo(() => (prop !== null ? { anchor: prop.anchor, ...propAnchorConfig(prop) } : null), [prop]);
   const propPieces = useMemo(
-    () => (prop !== null && anchor !== null ? [{ assetUrl: prop.url, anchor, finish: prop.finish, occlude: prop.occlude === true }] : null),
-    [prop, anchor],
+    () => (prop !== null && anchor !== null ? [{ assetUrl: prop.url, anchor, finish: prop.finish, occlude: prop.occlude === true, ...(propId !== null && propId in KIT_PROPS ? { anchorVersion: 2 as const } : {}) }] : null),
+    [prop, anchor, propId],
   );
   // Curated demo effects are real built-ins; fall back to none if renamed.
   const activeEffect = effectId !== null && SHADER_MAP[effectId] ? effectId : 'none';

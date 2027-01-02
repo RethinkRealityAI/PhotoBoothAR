@@ -393,7 +393,7 @@ export function planCards(now: Date = new Date()): PlanCard[] {
       unit: 'per event, one payment',
       ...(pass.wasCents !== null && pass.saleEnds !== null ? {
         deal: {
-          label: 'Holiday deal',
+          label: 'New Year deal',
           wasPrice: formatUsd(pass.wasCents),
           savePct: Math.round((1 - pass.cents / pass.wasCents) * 100),
           endsAt: pass.saleEnds.toISOString(),

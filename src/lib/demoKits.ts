@@ -4,14 +4,16 @@
  *
  * Themed "try it" kits for the sales decks' live demo (/try/:kit). Each kit is
  * a curated set of real platform assets: 2D frames from the public guide pack
- * (public/guides/frames, transparent 1080×1920), built-in shader effects and
- * the HD bundled 3D props (studio/bundledProps — never a procedural piece or
- * a retired prop: these booths are what prospects judge us on). Pure data, so
+ * (public/guides/frames, transparent 1080×1920) or made for our own events, built-in shader effects and
+ * the HD 3D props (studio/bundledProps or KIT_PROPS below — never a procedural
+ * piece or a retired prop: these booths are what prospects judge us on). Pure data, so
  * a test can check every id resolves.
  *
  * Nothing a prospect captures in a kit leaves their device: the demo never
  * posts, uploads or stores a photo.
  */
+
+import type { BundledProp } from './studio/bundledProps';
 
 export interface DemoKitFrame {
   id: string;
@@ -41,7 +43,7 @@ export interface DemoKit {
   frames: DemoKitFrame[];
   /** SHADER_MAP ids. */
   effects: DemoKitChoice[];
-  /** BUNDLED_PROP_MAP ids (studio/bundledProps). */
+  /** BUNDLED_PROP_MAP (studio/bundledProps) or KIT_PROPS ids. */
   props: DemoKitChoice[];
 }
 
@@ -60,6 +62,31 @@ const F = (id: string, name: string, hue: string): DemoKitFrame => ({
   src: `/guides/frames/${id}.png`,
   thumb: `/guides/frames/thumb/${id}.webp`,
 });
+
+/** A Frame made for one of our events (public/events/<set>/frames, with its -thumb). */
+const E = (set: string, id: string, name: string, hue: string): DemoKitFrame => ({
+  id: `${set}-${id}`,
+  name,
+  hue,
+  src: `/events/${set}/frames/${id}.webp`,
+  thumb: `/events/${set}/frames/${id}-thumb.webp`,
+});
+
+/**
+ * Textured HD Props made for real events, offered in the demo kits only (the
+ * shared library's bundled list stays as it is). Placements are the ones the
+ * live events use, so they are v2 anchors (`anchorVersion: 2`).
+ */
+export interface KitProp extends BundledProp { hue: string; }
+const kp = (id: string, name: string, hue: string, url: string, thumb: string, anchor: BundledProp['anchor'], offset: BundledProp['offset'], rotX: number, scale: number): KitProp =>
+  ({ id: `kit-${id}`, name, hue, url, thumb, anchor, offset, rotation: [rotX, 0, 0], scale, finish: 'original', occlude: true });
+export const KIT_PROPS: Record<string, KitProp> = Object.fromEntries([
+  kp('new-year-hat', 'New Year hat', '#D4AF37', '/events/newyear/models/new-year-hat-black-gold.glb', '/events/newyear/models/new-year-hat.webp', 'crown', [0, -2.2, -1.2], -0.16, 1),
+  kp('captains-cap', 'Captain’s cap', '#EEF3FF', '/events/voyage/models/captains-cap.glb', '/events/voyage/models/captains-cap.webp', 'crown', [0, 1.4, -1], -0.08, 0.92),
+  kp('sunset-aviators', 'Sunset aviators', '#FB923C', '/events/voyage/models/sunset-aviators.glb', '/events/voyage/models/sunset-aviators.webp', 'noseBridge', [0, -1.6, 0], 0, 0.97),
+  kp('lion-dance', 'Lion dance', '#E5484D', '/events/voyage/models/lion-dance.glb', '/events/voyage/models/lion-dance.webp', 'crown', [0, 0.4, -3], -0.08, 0.97),
+].map((p) => [p.id, p]));
+const K = (id: string, name: string): DemoKitChoice => ({ id: `kit-${id}`, name, hue: KIT_PROPS[`kit-${id}`].hue, thumb: KIT_PROPS[`kit-${id}`].thumb });
 
 export const DEMO_KITS: Record<string, DemoKit> = {
   wedding: {
@@ -103,6 +130,48 @@ export const DEMO_KITS: Record<string, DemoKit> = {
       P('santa-hat-hd', 'Santa', '#D7142F'),
       P('reindeer-antlers', 'Antlers', '#B45309'),
       P('elf-ears', 'Elf', '#1F6B34'),
+    ],
+  },
+  newyear: {
+    id: 'newyear',
+    label: 'New Year party',
+    blurb: 'Kick off 2027. Pick a look and take a photo.',
+    frames: [
+      E('newyear', 'cheers', 'Cheers', '#E8C766'),
+      E('newyear', 'disco', 'Disco', '#C084FC'),
+      E('newyear', 'skyline', 'Skyline', '#38BDF8'),
+      E('newyear', 'midnight', 'Midnight', '#D4AF37'),
+    ],
+    effects: [
+      { id: 'champagne-sparkle', name: 'Sparkle', hue: '#E8C766' },
+      { id: 'prismatic-holo', name: 'Prismatic', hue: '#38BDF8' },
+      { id: 'laser-sparkle', name: 'Laser', hue: '#22D3EE' },
+    ],
+    props: [
+      K('new-year-hat', 'Hat'),
+      K('captains-cap', 'Captain'),
+      P('royal-crown', 'Crown', '#D4AF37'),
+    ],
+  },
+  travel: {
+    id: 'travel',
+    label: 'Travel',
+    blurb: 'Trips, cruises, destination parties. Pick a look and take a photo.',
+    frames: [
+      E('voyage', 'halong3d', 'Ha Long', '#34D399'),
+      E('voyage', 'samui3d', 'Samui', '#38BDF8'),
+      E('voyage', 'hongkong3d', 'Hong Kong', '#E879F9'),
+      E('voyage', 'singapore3d', 'Singapore', '#C084FC'),
+    ],
+    effects: [
+      { id: 'golden-hour-bloom', name: 'Golden', hue: '#FB923C' },
+      { id: 'aurora-lumina', name: 'Aurora', hue: '#34D399' },
+      { id: 'velvet-film', name: 'Film', hue: '#E879F9' },
+    ],
+    props: [
+      K('sunset-aviators', 'Aviators'),
+      K('lion-dance', 'Lion'),
+      K('captains-cap', 'Captain'),
     ],
   },
   party: {

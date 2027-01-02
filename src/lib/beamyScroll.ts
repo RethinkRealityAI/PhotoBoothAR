@@ -35,7 +35,7 @@ export interface Box { left: number; top: number; width: number; height: number;
 
 export type Side = 'left' | 'right' | 'centre';
 
-export type StopId = 'hero' | 'story' | 'pick' | 'try' | 'pricing' | 'faq' | 'start';
+export type StopId = 'hero' | 'story' | 'wild' | 'pick' | 'try' | 'pricing' | 'faq' | 'start';
 
 export interface StopDef {
   id: StopId;
@@ -52,6 +52,8 @@ export const STOPS: StopDef[] = [
   { id: 'hero', label: 'Hello', side: 'centre', night: 0.15 },
   // He stands centred in the pinned story; its six scenes stand round him.
   { id: 'story', label: 'How it works', side: 'centre', night: 0.85 },
+  // Real guest photos and clips (2027-01-02): the proof, right after how it works.
+  { id: 'wild', label: 'Out there', side: 'right', night: 1 },
   { id: 'pick', label: 'For you', side: 'left', night: 1 },
   { id: 'try', label: 'Try it', side: 'centre', night: 0.9 },
   { id: 'pricing', label: 'Pricing', side: 'right', night: 0.6 },

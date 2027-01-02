@@ -4,9 +4,11 @@ import { BEAMY_LOOKS } from './beamyLooks';
 import { seededRandom } from './brandLanding';
 
 describe('ambient decor', () => {
-  it('snows on every Christmas hero look and glints on the rest', () => {
-    expect(ambientFor('holiday')).toBe('snow');
-    expect(ambientFor('glasses')).toBe('glint');
+  it('snows on a listed winter look and glints on the rest', () => {
+    expect(ambientFor('winter', ['winter'])).toBe('snow');
+    expect(ambientFor('glasses', ['winter'])).toBe('glint');
+    // After the holidays nothing on the page snows.
+    for (const l of BEAMY_LOOKS) expect(ambientFor(l.id), l.id).toBe('glint');
     expect(ambientFor(undefined)).toBe('glint');
     // Every snow id is a real hero look (a renamed look would silently stop snowing).
     const ids = BEAMY_LOOKS.map((l) => l.id);

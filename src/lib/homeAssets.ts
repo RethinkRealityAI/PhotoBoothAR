@@ -24,8 +24,8 @@
  * these over the defaults.
  *
  * Every URL is validated HERE, at normalize time (resolveAssetUrl): https on a
- * Supabase public-object path, or a same-origin bundled file under /models/ or
- * /guides/. Anything else is DROPPED, so the page can hand any surviving URL
+ * Supabase public-object path, or a same-origin bundled file under /models/,
+ * /guides/ or /events/. Anything else is DROPPED, so the page can hand any surviving URL
  * straight to <img> or the GLB loader. The page's films are not here: they
  * live on /guides now.
  */
@@ -94,14 +94,14 @@ const PUBLIC_OBJECT = '/storage/v1/object/public/';
 const VIDEO_EXT = /\.(mp4|webm)$/i;
 const MODEL_EXT = /\.glb$/i;
 const IMAGE_EXT = /\.(png|webp|jpe?g|gif|avif)$/i;
-/** A same-origin bundled file: the props under /models/, the frame pack under /guides/. */
-const BUNDLED_PATH = /^\/(models|guides)\/[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
+/** A same-origin bundled file: the props under /models/, the frame pack under /guides/, event sets under /events/. */
+const BUNDLED_PATH = /^\/(models|guides|events)\/[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
 
 /**
  * `candidate` when it is safe to hand to <img>/<video>/the GLB loader as a
  * `kind` asset, else undefined. Accepts ONLY https: URLs on a Supabase
  * public-object path (uploads, Studio library copies) and plain root-relative
- * bundled paths under /models/ or /guides/ (no `//`, no `..`). The extension
+ * bundled paths under /models/, /guides/ or /events/ (no `//`, no `..`). The extension
  * must match the kind: storage serves whatever was uploaded, so it is the only
  * pre-flight signal there is.
  */

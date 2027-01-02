@@ -48,7 +48,9 @@ import ParticleBeam from '../../components/landing/ParticleBeam';
 import ReportIssueButton from '../../components/support/ReportIssueButton';
 import ErrorBoundary from '../../components/ui/ErrorBoundary';
 import { canUseWebgl } from '../../components/wall/wallHooks';
-import LiveWall, { WALL_POOL, type Pin } from '../../components/beamy/LiveWall';
+import { WildCta, WildParties, WildTrip } from '../../components/beamy/WildSection';
+import { WILD_COPY } from '../../lib/realMoments';
+import LiveWall, { HOME_WALL_POOL, type Pin } from '../../components/beamy/LiveWall';
 import { SELFIE_CARD_FACE_STYLE, SELFIE_CARD_STYLE, flashGradient } from '../../components/beamy/selfieFx';
 import { usePageMeta, usePageTitle } from '../../lib/usePageTitle';
 import type { Rect } from '../../lib/beamGeometry';
@@ -398,7 +400,7 @@ export default function BeamyPage() {
      owner's published overrides (/admin/home-assets) once they load. */
   const A = useBeamyAssets();
   /** The live walls' photos: an override needs more than one wall's worth. */
-  const PHOTO_POOL = A.wallPhotos.length > 9 ? A.wallPhotos : WALL_POOL;
+  const PHOTO_POOL = A.wallPhotos.length > 9 ? A.wallPhotos : HOME_WALL_POOL;
   /** The AR step's picker, in category order. */
   const AR_LOOKS = useMemo(() => arOrder(A.arLooks), [A.arLooks]);
   /** The hero's try-on tour (the first is what he lands in and takes his selfie wearing). */
@@ -478,7 +480,7 @@ export default function BeamyPage() {
   const arCarRef = useRef<HTMLDivElement | null>(null);
   /** Whether the AR stage has scaled his prop (so leaving the step puts it back to 1). */
   const arScaled = useRef(false);
-  /** The frame look he wears in the hero (the Christmas look), placed around him every frame; null = none. */
+  /** The frame look he wears in the hero (the New Year look), placed around him every frame; null = none. */
   const heroFrame = useRef<BeamyLook | null>(null);
   /** The hero look worn now (index into BEAMY_LOOKS; -1 = none) and whether the intro put it on. */
   const lastWorn = useRef(-1);
@@ -628,6 +630,7 @@ export default function BeamyPage() {
     switch (id) {
       case 'hero': return looksRef.current[lookIxRef.current]?.line ?? HELLO;
       case 'story': return STORY_COPY.heading;
+      case 'wild': return WILD_COPY.beamy;
       case 'pick': return GREETING;
       case 'try': return a.lines.snap;
       case 'pricing': return pricingSection().line;
@@ -811,7 +814,7 @@ export default function BeamyPage() {
         storyAt.rect = { left: s0.x - (s0.heightPx * 1.1) / 2, top: s0.y - s0.heightPx, width: s0.heightPx * 1.1, height: s0.heightPx };
         storyAt.pose.fit = 1;
       }
-      // Laptops, the hero's frame look (the Holiday cover): the frame fills
+      // Laptops, the hero's frame look (the Cheers Frame): the frame fills
       // the gap between the copy and the wall and he shrinks to stand INSIDE
       // its window (lib/beamyAssets standInFrame), his antlers free to pop
       // above it. Phones/tablets place the frame on him instead (below).
@@ -877,7 +880,7 @@ export default function BeamyPage() {
         phone: isPhone,
         scroll: Math.min(sc.scrollTop, heroRef.current?.offsetHeight ?? vh),
       };
-      // The hero's frame look (the Christmas one) stands around him, placed
+      // The hero's frame look (the New Year one) stands around him, placed
       // like the AR step's (lib/beamyAssets frameOnBeamy: whole frame in its
       // box, his face in the window, the antlers shrunk into it if they must)
       // but from his slot's settled stand, so a hop or the selfie never swings
@@ -1152,7 +1155,7 @@ export default function BeamyPage() {
       card.style.height = `${ch.toFixed(1)}px`;
       card.style.transform = `translate3d(${(x - cw / 2).toFixed(1)}px, ${(y - ch / 2).toFixed(1)}px, 0) rotate(${st.tiltDeg.toFixed(2)}deg) scale(${Math.max(0.001, st.scale).toFixed(3)})`;
       cardBox = { left: x - cw / 2, top: y - ch / 2, width: cw, height: ch };
-    }, { shades: false }); // the intro selfie shows the Christmas look only
+    }, { shades: false }); // the intro selfie shows the New Year look only
     if (!played) logStep('selfie:stopped');
     if (!launched) hideSelfieFx();
   }, [hideSelfieFx, launchSelfie]);
@@ -1178,7 +1181,7 @@ export default function BeamyPage() {
         return;
       }
       say(HELLO);
-      // Christmas first: the Holiday cover goes up around him and the antlers
+      // The New Year look first: the Cheers Frame goes up around him and the hat
       // pop on, then he takes the selfie in them (that photo goes to the wall).
       const first = looksRef.current[0];
       if (first !== undefined && first.kind !== 'none') {
@@ -1199,7 +1202,7 @@ export default function BeamyPage() {
   }, [ready]);
   useEffect(() => {
     const id = window.setTimeout(() => setSlowModel(true), 4000);
-    // Warm the Christmas look so it is on him the moment he lands.
+    // Warm the first look so it is on him the moment he lands.
     const first = BEAMY_LOOKS[0];
     if (first?.prop !== undefined) void preloadModel(first.prop.url);
     else if (first?.kind === 'prop' && first.url !== undefined) void preloadModel(first.url);
@@ -1622,7 +1625,7 @@ export default function BeamyPage() {
         <div className="bw-glass" aria-hidden />
         <div aria-hidden className="bw-hero-back" style={{ borderRadius: radius }} />
         <div aria-hidden className="bw-hero-floor" style={{ borderRadius: `0 0 ${radius}px ${radius}px` }} />
-        {/* Ambient decor for the look he wears: snow for Christmas, glints for a party (never takes a tap). */}
+        {/* Ambient decor for the look he wears: snow for a winter look, glints for the rest (never takes a tap). */}
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ borderRadius: radius }}>
           <AmbientFx kind={ambientFor(BEAMY_LOOKS[lookIx]?.id)} reduced={reduced} className="block h-full w-full" />
         </div>
@@ -1783,6 +1786,24 @@ export default function BeamyPage() {
     </section>
   );
 
+  /* ── Out in the wild: real guests' photos and clips ────────────────── */
+  const wild = (
+    <section id="real" data-stop="wild" aria-labelledby="h-wild" className={sectionClass}>
+      {split('right', stand('wild', -0.42, 'h-[min(380px,50vh)] w-full max-w-[280px]'), (
+        <>
+          <div className="bw-in">
+            <p className="bw-eyebrow">{WILD_COPY.eyebrow}</p>
+            <h2 id="h-wild" className="bw-h2 mt-2">{WILD_COPY.heading}</h2>
+            <p className="bw-body mt-3 max-w-[48ch]">{WILD_COPY.line}</p>
+          </div>
+          <div className="mt-6"><WildTrip reduced={reduced} phone={phone} /></div>
+          <div className="bw-in mt-6 flex max-w-[640px] justify-center"><WildCta /></div>
+        </>
+      ))}
+      <WildParties phone={phone} />
+    </section>
+  );
+
   /* ── What applies to you? ──────────────────────────────────────────── */
   const pickAudience = async (a: Audience, el: HTMLElement) => {
     const alive = begin();
@@ -1906,7 +1927,7 @@ export default function BeamyPage() {
           const body = (
             <div
               className={`relative flex h-full flex-col overflow-hidden p-7 ${deal !== undefined ? 'rounded-[26px]' : 'bw-glass-card bw-plan'}`}
-              style={deal !== undefined ? { background: 'linear-gradient(165deg, #5a1630 0%, #2a1650 55%, #1d2260 100%)' } : undefined}
+              style={deal !== undefined ? { background: 'linear-gradient(165deg, #4a2f86 0%, #2c1d62 55%, #1d2260 100%)' } : undefined}
               data-popular={t.popular === true && deal === undefined ? 'true' : undefined}
             >
               {deal !== undefined && <FestiveDecor />}
@@ -2222,6 +2243,7 @@ export default function BeamyPage() {
       <main ref={mainRef} className="relative z-10">
         {hero}
         {story}
+        {wild}
         {pick}
         {tryIt}
         {pricingSec}

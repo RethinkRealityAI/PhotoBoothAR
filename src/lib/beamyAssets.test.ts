@@ -27,7 +27,9 @@ describe('beamyAssets', () => {
     expect(frames.length).toBeGreaterThan(0);
     for (const l of frames) {
       const f = frameImage(String(l.url));
-      expect(f.src, l.id).toMatch(/\/web\/[a-z0-9-]+\.webp$/);
+      // The guide pack's webp twin, or an event Frame's own webp: never a PNG.
+      expect(f.src, l.id).toMatch(/\/(web|events\/[a-z0-9-]+\/frames)\/[a-z0-9-]+\.webp$/);
+      expect(f.srcSet, l.id).toBeDefined();
       expect(existsSync(pub(f.src)), f.src).toBe(true);
       for (const part of String(f.srcSet).split(',')) {
         const u = part.trim().split(' ')[0];
@@ -167,6 +169,12 @@ describe('beamyAssets', () => {
     expect(carousel(0, 1)).toEqual({ prev: null, next: null, after: null });
   });
 
+  it('wears nothing from Christmas once the season is over', () => {
+    const d = HOME_ASSET_DEFAULTS;
+    const urls = [...d.heroLooks, ...d.arLooks].flatMap((l) => [l.url, l.with ?? '']).concat(d.sceneProps);
+    for (const u of urls) expect(u, u).not.toMatch(/christmas|santa|reindeer|elf-|tree-hat|holly|bauble/);
+  });
+
   it('labels the props tab "3D props", and offers 4 to 6 real photo-booth effects (no beam, no dance)', () => {
     expect(AR_CATEGORIES.find((c) => c.id === 'prop')?.label).toBe('3D props');
     expect(NONE_TITLE.prop).toBe('No 3D prop');
@@ -214,10 +222,11 @@ describe('beamyAssets', () => {
     const frames = HOME_ASSET_DEFAULTS.arLooks.filter((l) => l.category === 'frame');
     const want: Record<string, string> = {
       'ar-wedding-cover': 'Wedding', 'ar-sangeet': 'Indian wedding', 'ar-birthday': 'Birthday',
-      'ar-countdown': 'New Year’s Eve', 'ar-asoebi': 'Nigerian wedding', 'ar-gala': 'Gala',
+      'ar-countdown': 'New Year’s Eve', 'ar-travel': 'Travel', 'ar-beach': 'Beach party',
+      'ar-asoebi': 'Nigerian wedding', 'ar-gala': 'Masked ball', 'ar-city': 'City night',
     };
     for (const f of frames) expect(arTitle('frame', f), f.id).toBe(want[f.id]);
-    expect(arTitle('frame', HOME_ASSET_DEFAULTS.heroLooks[0])).toBe('Christmas');
+    expect(arTitle('frame', HOME_ASSET_DEFAULTS.heroLooks[0])).toBe('New Year');
     // No occasion (or a blank one, as a CMS row may carry): the frame's name.
     expect(arTitle('frame', { ...frames[0], occasion: undefined })).toBe(frames[0].name);
     expect(arTitle('frame', { ...frames[0], occasion: '  ' })).toBe(frames[0].name);
