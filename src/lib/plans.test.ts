@@ -175,7 +175,7 @@ describe('holiday deal on the plan cards', () => {
   it('the Event Pass card carries the deal while the sale runs, and drops it after', () => {
     const during = planCards(new Date('2026-12-10T12:00:00Z')).find((c) => c.name === 'Event Pass');
     expect(during?.price).toBe('$19');
-    expect(during?.deal).toEqual({ label: 'Holiday deal', wasPrice: '$29', savePct: 34, endsAt: '2027-01-07T05:00:00.000Z' });
+    expect(during?.deal).toEqual({ label: 'New Year deal', wasPrice: '$29', savePct: 34, endsAt: '2027-01-07T05:00:00.000Z' });
     const after = planCards(new Date('2027-01-07T05:00:00Z')).find((c) => c.name === 'Event Pass');
     expect(after?.price).toBe('$29');
     expect(after?.deal).toBeUndefined();

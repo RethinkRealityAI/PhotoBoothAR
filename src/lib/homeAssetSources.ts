@@ -13,7 +13,7 @@
  * new default row shows up here without a second list to update. homeAssets.ts
  * rides the classic landing page's bundle, so it must not pull that in.
  */
-import { HOME_ASSET_DEFAULTS, type HomeLook, type LookCategory } from './beamyAssets';
+import { HOME_ASSET_DEFAULTS, lookThumb, type HomeLook, type LookCategory } from './beamyAssets';
 import {
   FX_IDS, guessAnchor, lookUrlKind, normalizeLook, normalizeLooks, presetFit, resolveAssetUrl,
   HERO_CATEGORIES, LOOK_CATEGORIES, HERO_LOOKS_MAX, AR_LOOKS_MAX, type AnchorId,
@@ -106,8 +106,7 @@ function defaultFiles(category: 'prop' | 'frame'): BuiltinAsset[] {
     for (const u of urls) {
       if (u === undefined || resolveAssetUrl(u, category === 'prop' ? 'model' : 'image') === undefined) continue;
       const name = l.category === category ? l.name : (u.split('/').pop() ?? u).replace(/\.\w+$/, '').replace(/-/g, ' ');
-      const i = u.lastIndexOf('/');
-      const thumb = category === 'prop' ? u.replace(/\.glb$/, '.webp') : `${u.slice(0, i)}/thumb/${u.slice(i + 1).replace(/\.png$/, '.webp')}`;
+      const thumb = lookThumb({ url: u }) ?? u;
       out.push({ name, category, url: u, thumb });
     }
   }

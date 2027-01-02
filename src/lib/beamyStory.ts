@@ -7,7 +7,7 @@
  * this is their copy, the looks the AR step cycles, and the scan code art.
  */
 import type { BeamyLook } from './beamyLooks';
-import { AR_FRAME_GEO, HOME_ASSET_DEFAULTS, arOrder, toBeamyLook } from './beamyAssets';
+import { AR_FRAME_GEO, HOME_ASSET_DEFAULTS, arOrder, lookThumb as assetThumb, toBeamyLook } from './beamyAssets';
 import { sequence, type Sequence } from './beamyMotion';
 import { VC_SEQ } from './beamyVirtual';
 
@@ -83,12 +83,9 @@ export const AR_COPY = {
   next: 'Next',
 } as const;
 
-/** A look's small picture: the library's own .webp beside a prop, the guide pack's thumb for a frame. */
+/** A look's small picture: the library's own .webp beside a prop, the frame's own thumb (lib/beamyAssets lookThumb). */
 export function lookThumb(l: BeamyLook): string | null {
-  if (l.url === undefined) return null;
-  if (l.kind === 'prop') return l.url.replace(/\.glb$/, '.webp');
-  const i = l.url.lastIndexOf('/');
-  return `${l.url.slice(0, i)}/thumb/${l.url.slice(i + 1).replace(/\.png$/, '.webp')}`;
+  return assetThumb({ url: l.url });
 }
 
 /**

@@ -18,6 +18,7 @@
  *     plans is DERIVED from plans.ts / beta.ts so the page cannot promise a
  *     limit the product does not have.
  */
+import { WILD_COPY } from './realMoments';
 import {
   ENTITLEMENTS, FAIR_USE_LINE, PLANS_BUSINESS_LINE, formatPostCap, formatRetention, planCards as sharedPlanCards,
   type PlanCard,
@@ -265,12 +266,13 @@ export const TRY_COPY = {
   privacy: 'Nothing leaves your device.',
 } as const;
 
-/** The demo's look pills (same four sets as the landing's in-phone pills);
+/** The demo's look pills (lib/demoKits; the seasonal ones change through the year);
  *  `kit` is a lib/demoKits id, null = the default Beam set. */
 export const LOOKS: { kit: string | null; label: string }[] = [
   { kit: null, label: 'Beam' },
   { kit: 'wedding', label: 'Wedding' },
-  { kit: 'christmas', label: 'Christmas' },
+  { kit: 'newyear', label: 'New Year' },
+  { kit: 'travel', label: 'Travel' },
   { kit: 'party', label: 'Birthday' },
 ];
 
@@ -343,6 +345,7 @@ export function landingCopy(): string[] {
   return [
     ...Object.values(HERO), HERO_HEADLINE, WALL_LABEL, ...NAV_LINKS.map((n) => n.label),
     ...Object.values(STORY_COPY), ...STORY_STEPS.flatMap((x) => [x.title, x.body]),
+    ...Object.values(WILD_COPY),
     ...Object.values(FILMS_COPY), ...FILMS.flatMap((f) => [f.eyebrow, f.title, f.line, f.beamy]),
     ...Object.values(PICK_COPY), ...Object.values(TRY_COPY), ...Object.values(START_COPY),
     s.heading, s.line, ...s.bullets, ...FOOTER_LINKS.map((f) => f.label),

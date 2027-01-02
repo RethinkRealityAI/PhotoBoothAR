@@ -120,7 +120,7 @@ export const SHOWCASE_EVENTS: readonly ShowcaseEvent[] = [
     image: 'event-voyage',
     rgb: '233, 199, 123',
     realGuests: true,
-    proof: 'A concept we built to pitch a cruise line, now in use on the real sailing (Dec 18 to Jan 2): 124 photos and clips by Dec 28, 113 from one phone. The wall link opens the photo map. No cruise line logo.',
+    proof: 'A concept we built to pitch a cruise line, now in use on the real sailing (Dec 18 to Jan 2): 264 photos and clips by Jan 2 from 6 phones, most from one. Its clips are on our homepage. The wall link opens the photo map. No cruise line logo.',
     links: platformLinks('solstice-voyage'),
   },
   {

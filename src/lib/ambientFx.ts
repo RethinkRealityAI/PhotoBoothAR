@@ -3,18 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Ambient decor for the homepage hero, as pure math (components/beamy/
- * AmbientFx draws it): soft snow while Beamy wears a Christmas look, slow
- * twinkling glints while he wears a party one. Low counts that scale with
+ * AmbientFx draws it): soft snow while Beamy wears a winter look, slow
+ * twinkling glints while he wears any other. Low counts that scale with
  * the box, nothing under reduced motion.
  */
 
 export type AmbientKind = 'snow' | 'glint';
 
-/** The hero looks that snow (lib/beamyAssets heroLooks ids); every other look glints. */
-export const SNOW_LOOKS: readonly string[] = ['holiday', 'santa', 'tree', 'antlers'];
+/** The hero looks that snow (lib/beamyAssets heroLooks ids); every other look glints. Empty outside winter sets. */
+export const SNOW_LOOKS: readonly string[] = [];
 
-export function ambientFor(lookId: string | undefined): AmbientKind {
-  return lookId !== undefined && SNOW_LOOKS.includes(lookId) ? 'snow' : 'glint';
+export function ambientFor(lookId: string | undefined, snow: readonly string[] = SNOW_LOOKS): AmbientKind {
+  return lookId !== undefined && snow.includes(lookId) ? 'snow' : 'glint';
 }
 
 /** How many motes for a box of w x h CSS px: about one per 16k px² of snow, a third as many glints. */

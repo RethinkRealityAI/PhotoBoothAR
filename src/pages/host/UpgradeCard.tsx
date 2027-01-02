@@ -179,7 +179,7 @@ export function UpgradeModal({
                 <p className="font-label uppercase tracking-luxe text-[11px] text-brand-muted/70">{PLAN_LABEL.premium}</p>
                 {pass.wasCents !== null ? (
                   <span className="holiday-shimmer rounded-full px-2.5 py-1 font-label uppercase tracking-luxe text-[10px] font-bold text-[#1a0b10]">
-                    Holiday deal · Save {Math.round((1 - pass.cents / pass.wasCents) * 100)}%
+                    New Year deal · Save {Math.round((1 - pass.cents / pass.wasCents) * 100)}%
                   </span>
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-accent-2" aria-hidden />
@@ -197,7 +197,7 @@ export function UpgradeModal({
                 One payment, this event only
                 {/* The sale ends at midnight Eastern, so its LAST day is the day before
                     (Jan 6, as every other surface says), not the instant's date. */}
-                {pass.saleEnds !== null && ` · holiday price until ${new Date(pass.saleEnds.getTime() - 1).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
+                {pass.saleEnds !== null && ` · New Year price until ${new Date(pass.saleEnds.getTime() - 1).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}`}
               </p>
               {saleLeft !== null && (
                 <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[rgba(255,200,87,0.14)] px-2.5 py-1 font-sans text-[11px] font-semibold text-[#FFD98A]">

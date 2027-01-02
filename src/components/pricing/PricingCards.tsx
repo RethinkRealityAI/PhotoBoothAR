@@ -7,16 +7,17 @@
  *
  * Data is plans.ts planCards(): this file is presentation only. The card that
  * carries a `deal` (the Event Pass during the holiday sale) gets the festive
- * treatment — red/gold ribbon, struck-through list price, "save 34%", a live
- * countdown to the end of the sale and a few drifting snowflakes. When the sale
+ * treatment — gold ribbon, struck-through list price, "save 34%", a live
+ * countdown to the end of the sale and a few drifting gold glints (snowflakes until
+ * the New Year refresh, 2027-01-02). When the sale
  * ends planCards() stops sending `deal` and the card falls back to the plain
  * recommended style on its own: nothing here has a date in it.
  *
- * Snow and the shimmer are decorative: both stop under prefers-reduced-motion
- * (index.css), and the snowflakes are aria-hidden.
+ * The glints and the shimmer are decorative: both stop under prefers-reduced-motion
+ * (index.css), and the glints are aria-hidden.
  */
 import { Link } from 'react-router-dom';
-import { Check, Gift, Infinity as InfinityIcon, PartyPopper, Snowflake, Ticket, Timer } from 'lucide-react';
+import { Check, Gift, Infinity as InfinityIcon, PartyPopper, Sparkle, Ticket, Timer } from 'lucide-react';
 import type { PlanCard } from '../../lib/plans';
 import { useSaleCountdown } from './useSaleCountdown';
 
@@ -26,7 +27,7 @@ export const PLAN_ICONS: Record<string, typeof Gift> = {
   'Beamwall Plus': InfinityIcon,
 };
 
-/** Positions for the decorative snowflakes on the deal card (left %, delay s, size px, duration s). */
+/** Positions for the drifting glints on the deal card (left %, delay s, size px, duration s). */
 const FLAKES: [number, number, number, number][] = [
   [8, 0, 12, 9], [22, 3.2, 9, 11], [41, 1.4, 11, 10], [58, 5.1, 8, 12], [73, 2.2, 13, 9.5], [88, 4.4, 10, 10.5],
 ];
@@ -37,19 +38,19 @@ export function DealCountdown({ endsAt }: { endsAt: string }) {
   return (
     <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[rgba(255,200,87,0.14)] px-3 py-1.5 text-[12px] font-semibold text-[#FFD98A]">
       <Timer className="h-3.5 w-3.5" aria-hidden />
-      <span>Holiday price ends in <span className="tabular-nums">{left}</span></span>
+      <span>New Year price ends in <span className="tabular-nums">{left}</span></span>
     </p>
   );
 }
 
-/** Drifting snowflakes and red/gold glows behind the deal card's content. */
+/** Drifting gold glints and rose/gold glows behind the deal card's content. */
 export function FestiveDecor() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {FLAKES.map(([left, delay, size, dur], k) => (
-        <Snowflake
+        <Sparkle
           key={k}
-          className="pricing-snow absolute -top-4 text-white/70"
+          className="pricing-snow absolute -top-4 fill-current text-[#FFD98A]/70"
           style={{ left: `${left}%`, width: size, height: size, animationDelay: `${delay}s`, animationDuration: `${dur}s` }}
         />
       ))}
@@ -90,7 +91,7 @@ export default function PricingCards({ cards, ctaFor }: { cards: PlanCard[]; cta
           <div
             className={`relative flex h-full flex-col overflow-hidden rounded-[26px] p-7 text-left ${
               deal !== undefined
-                ? 'bg-[linear-gradient(165deg,rgba(64,18,34,0.92),rgba(18,12,30,0.94)_55%,rgba(14,22,30,0.94))]'
+                ? 'bg-[linear-gradient(165deg,rgba(62,40,104,0.94),rgba(26,18,58,0.95)_55%,rgba(16,13,40,0.95))]'
                 : 'liquid-glass'
             }`}
           >

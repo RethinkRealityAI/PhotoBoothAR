@@ -95,28 +95,34 @@ export const AR_CATEGORIES: { id: LookCategory; label: string }[] = [
 
 const P = '/models/props/';
 const F = '/guides/frames/';
+/** The New Year 2027 set and the travel set (Frames + Props made for real events). */
+const NY = '/events/newyear/';
+const V = '/events/voyage/';
 
 export const HOME_ASSET_DEFAULTS: HomeAssets = {
   films: { booth: {}, wall: {}, challenges: {}, cards: {} },
   heroLooks: [
-    // Christmas first: he lands, puts on the Holiday cover and the antlers, and
+    // New Year first (2027-01-02, the Christmas set is retired): he lands, the
+    // "Cheers to 2027" Frame goes up around him with the New Year hat on, and
     // that dressed-up selfie is the photo he beams to the wall.
-    { id: 'holiday', name: 'Holiday cover + antlers', category: 'frame', occasion: 'Christmas', url: `${F}christmas-santa-cover.png`, opening: { top: 0.186, bottom: 0.907, left: 0.086, right: 0.916 }, with: `${P}reindeer-antlers.glb`, fit: { width: 0.58, at: [0, 0.33, -0.02], align: 'base' }, line: 'Tap me to see more!' },
+    { id: 'newyear', name: 'Cheers to 2027 + hat', category: 'frame', occasion: 'New Year', url: `${NY}frames/cheers.webp`, opening: { top: 0.02, bottom: 0.772, left: 0.02, right: 0.98 }, with: `${NY}models/new-year-hat-black-gold.glb`, fit: { width: 0.36, at: [0, 0.345, -0.01], align: 'base', tilt: -0.08 }, line: 'Tap me to see more!' },
+    { id: 'lion', name: 'Lion dance head', category: 'prop', url: `${V}models/lion-dance.glb`, fit: { width: 0.56, at: [0, 0.27, -0.03], align: 'base' }, line: 'Real 3D Props, right in the browser.' },
+    { id: 'captain', name: 'Captain’s cap', category: 'prop', url: `${V}models/captains-cap.glb`, fit: { width: 0.45, at: [0, 0.31, 0], align: 'base', tilt: -0.08 }, line: 'Scroll to see what I can do.' },
     // The gold masquerade (baked for him; its fit is the one it had on the AR
-    // panel before the Venetian mask took that slot). The neon shutter shades
-    // that were here were retired from everything public 2026-11-23.
-    { id: 'glasses', name: 'Gold masquerade', category: 'prop', url: `${P}beamy-masquerade.glb`, fit: { width: 0.574, at: [0, 0.267, 0.102], align: 'centre' }, line: 'Real 3D filters, right in the browser.' },
-    { id: 'santa', name: 'Santa hat', category: 'prop', url: `${P}santa-hat-hd.glb`, fit: { width: 0.36, at: [0, 0.31, -0.01], align: 'base', tilt: -0.1 }, line: 'Scroll to see what I can do.' },
-    { id: 'tree', name: 'Christmas tree hat', category: 'prop', url: `${P}tree-hat.glb`, fit: { width: 0.27, at: [0, 0.33, 0], align: 'base' }, line: 'Snapchat and Instagram in one, right in the browser.' },
-    { id: 'antlers', name: 'Reindeer antlers', category: 'prop', url: `${P}reindeer-antlers.glb`, fit: { width: 0.58, at: [0, 0.33, -0.02], align: 'base' }, line: 'Tap me for another look!' },
+    // panel before the Venetian mask took that slot).
+    { id: 'glasses', name: 'Gold masquerade', category: 'prop', url: `${P}beamy-masquerade.glb`, fit: { width: 0.574, at: [0, 0.267, 0.102], align: 'centre' }, line: 'Snapchat and Instagram in one, right in the browser.' },
+    { id: 'skyline', name: 'Skyline crown', category: 'prop', url: `${V}models/skyline-crown.glb`, fit: { width: 0.4, at: [0, 0.31, 0], align: 'base' }, line: 'Tap me for another look!' },
   ],
   arLooks: [
     { id: 'ar-wedding-cover', name: 'Wedding cover', category: 'frame', occasion: 'Wedding', url: `${F}wedding-magazine-cover.png`, opening: { top: 0.242, bottom: 0.91, left: 0.13, right: 0.87 } },
     { id: 'ar-sangeet', name: 'Sangeet arch', category: 'frame', occasion: 'Indian wedding', url: `${F}cultural-mehndi-arch.png`, opening: { top: 0.172, bottom: 0.889, left: 0.071, right: 0.929 } },
     { id: 'ar-birthday', name: 'Birthday monogram', category: 'frame', occasion: 'Birthday', url: `${F}birthday-monogram-corner.png`, opening: { top: 0.056, bottom: 0.946, left: 0.093, right: 0.915 } },
-    { id: 'ar-countdown', name: 'New Year countdown', category: 'frame', occasion: 'New Year’s Eve', url: `${F}nye-countdown.png`, opening: { top: 0.212, bottom: 0.812, left: 0.144, right: 0.863 } },
+    { id: 'ar-countdown', name: 'Disco 2027', category: 'frame', occasion: 'New Year’s Eve', url: `${NY}frames/disco.webp`, opening: { top: 0.256, bottom: 0.749, left: 0.02, right: 0.98 } },
+    { id: 'ar-travel', name: 'Ha Long Bay', category: 'frame', occasion: 'Travel', url: `${V}frames/halong3d.webp`, opening: { top: 0.073, bottom: 0.647, left: 0.13, right: 0.87 } },
+    { id: 'ar-beach', name: 'Island time', category: 'frame', occasion: 'Beach party', url: `${V}frames/samui3d.webp`, opening: { top: 0.074, bottom: 0.655, left: 0.111, right: 0.888 } },
     { id: 'ar-asoebi', name: 'Aso ebi arch', category: 'frame', occasion: 'Nigerian wedding', url: `${F}cultural-asoebi-arch.png`, opening: { top: 0.177, bottom: 0.89, left: 0, right: 1 } },
-    { id: 'ar-gala', name: 'Gala cover', category: 'frame', occasion: 'Gala', url: `${F}gala-magazine-cover.png`, opening: { top: 0.318, bottom: 0.906, left: 0.074, right: 0.926 } },
+    { id: 'ar-gala', name: 'Masked ball', category: 'frame', occasion: 'Masked ball', url: `${V}frames/hko-gala.webp`, opening: { top: 0.119, bottom: 0.707, left: 0.02, right: 0.98 } },
+    { id: 'ar-city', name: 'Hong Kong nights', category: 'frame', occasion: 'City night', url: `${V}frames/hongkong3d.webp`, opening: { top: 0.075, bottom: 0.584, left: 0.12, right: 0.86 } },
     // One premium piece per kind a host can add: crown, hat, necklace,
     // earrings, glasses, mask, face paint. Every one carries real materials
     // (beamyAssets.test.ts reads each GLB). Library pieces are fitted to his
@@ -136,10 +142,10 @@ export const HOME_ASSET_DEFAULTS: HomeAssets = {
     // How it works step yaws him about 26 degrees).
     { id: 'ar-crown', name: 'Royal crown', category: 'prop', url: `${P}silver-crown.glb`, fit: { width: 0.4, at: [0, 0.29, 0], align: 'base' } },
     // Smaller than the hero's: at full size it hid most of a cover frame's masthead on phones.
-    { id: 'ar-tophat', name: 'Top hat', category: 'prop', url: `${P}top-hat.glb`, fit: { width: 0.27, at: [0, 0.4, 0], align: 'base', tilt: -0.06 } },
+    { id: 'ar-tophat', name: 'Midnight top hat', category: 'prop', url: `${V}models/midnight-top-hat.glb`, fit: { width: 0.27, at: [0, 0.4, 0], align: 'base', tilt: -0.06 } },
     { id: 'ar-necklace', name: 'Emerald necklace', category: 'prop', url: `${P}beamy-necklace.glb`, fit: { width: 0.545, at: [0, 0.132, 0.015], align: 'centre' } },
     { id: 'ar-earrings', name: 'Garnet earrings', category: 'prop', url: `${P}garnet-earrings.glb`, fit: { width: 0.042, pair: 0.4, at: [0, 0.15, 0.135], align: 'centre' } },
-    { id: 'ar-aviators', name: 'Aviators', category: 'prop', url: `${P}aviator-glasses.glb`, fit: { width: 0.42, at: [0, 0.235, -0.01], align: 'centre' } },
+    { id: 'ar-aviators', name: 'Sunset aviators', category: 'prop', url: `${V}models/sunset-aviators.glb`, fit: { width: 0.42, at: [0, 0.235, -0.01], align: 'centre' } },
     // The id stays (the picker's selection and the tests key on it); the piece is now a full-face mask.
     { id: 'ar-masquerade', name: 'Venetian mask', category: 'prop', url: `${P}beamy-mask.glb`, fit: { width: 0.431, at: [0, 0.231, 0.126], align: 'centre' } },
     { id: 'ar-facepaint', name: 'Butterfly face paint', category: 'prop', url: `${P}beamy-face-paint.glb`, fit: { width: 0.54, at: [0, 0.255, 0.09], align: 'centre' } },
@@ -148,7 +154,7 @@ export const HOME_ASSET_DEFAULTS: HomeAssets = {
     { id: 'ar-neon', name: 'Neon pulse', category: 'filter', url: 'tint:#E879F9' },
     { id: 'ar-golden', name: 'Golden hour', category: 'filter', url: 'tint:#FFB547' },
     // Photo-booth effects the platform sells: sparkles (the stage's own),
-    // snowfall (the Christmas pack), confetti and hearts (the booth's
+    // snowfall (the winter pack), confetti and hearts (the booth's
     // trigger bursts), music notes and stage lights for a party.
     { id: 'ar-sparkles', name: 'Sparkle burst', category: 'effect', url: 'fx:sparkles' },
     { id: 'ar-snow', name: 'Snowfall', category: 'effect', url: 'fx:snow' },
@@ -157,10 +163,9 @@ export const HOME_ASSET_DEFAULTS: HomeAssets = {
     { id: 'ar-notes', name: 'Music notes', category: 'effect', url: 'fx:notes' },
     { id: 'ar-spotlight', name: 'Stage lights', category: 'effect', url: 'fx:spotlight' },
   ],
-  // Full-colour library props around the hero (the old crown/halo/tiara GLBs
-  // carry no material at all, so they rendered grey): a holly wreath, a
-  // Christmas tree, the HD Santa hat (the old elf hat was retired 2026-11-30).
-  sceneProps: ['holly-crown', 'holly-crown', 'tree-hat', 'santa-hat-hd', 'holly-crown', 'santa-hat-hd', 'tree-hat'].map((n) => `${P}${n}.glb`),
+  // Full-colour party pieces around the hero, one per CRYSTALS spot in
+  // BeamyStage (corner, corner, front of his stand, behind it, floating, two small).
+  sceneProps: ['disco-ball', 'star-gold', 'champagne', 'star-gold', 'star-gold', 'disco-ball', 'star-gold'].map((n) => `/models/garnish/${n}.glb`),
   wallPhotos: [],
   demoEventSlug: 'demo',
   keepsakePhotos: [],
@@ -171,6 +176,9 @@ export function lookFit(l: HomeLook): PropFit {
   return l.fit ?? DEFAULT_FIT_BY_CATEGORY[l.category];
 }
 
+/** A Frame made for one of our events: a 1080w webp with a small `-thumb` beside it. */
+const EVENT_FRAME = /^(\/events\/[a-z0-9-]+\/frames\/)([a-z0-9-]+)\.webp$/;
+
 /**
  * How the homepage SHOWS a frame. A bundled frame (/guides/frames/<id>.png,
  * 1-2 MB lossless, kept as the download) is drawn from its 1080w webp twin
@@ -178,6 +186,8 @@ export function lookFit(l: HomeLook): PropFit {
  * that is drawn small. Any other URL (a CMS override) is used as it is.
  */
 export function frameImage(url: string): { src: string; srcSet?: string } {
+  const own = EVENT_FRAME.exec(url);
+  if (own !== null) return { src: url, srcSet: `${own[1]}${own[2]}-thumb.webp ${own[1] === `${NY}frames/` ? 432 : 540}w, ${url} 1080w` };
   const m = /^\/guides\/frames\/([a-z0-9-]+)\.png$/.exec(url);
   if (m === null) return { src: url };
   const web = `${F}web/${m[1]}.webp`;
@@ -189,6 +199,8 @@ export function lookThumb(l: { url?: string; thumb?: string; category?: LookCate
   if (l.thumb !== undefined && l.thumb !== '') return l.thumb;
   const url = l.url;
   if (url === undefined) return null;
+  const own = EVENT_FRAME.exec(url);
+  if (own !== null) return `${own[1]}${own[2]}-thumb.webp`;
   if (/\.(webp|jpe?g|gif|avif)$/i.test(url)) return url;
   if (url.endsWith('.glb')) return url.replace(/\.glb$/, '.webp');
   if (url.endsWith('.png')) {

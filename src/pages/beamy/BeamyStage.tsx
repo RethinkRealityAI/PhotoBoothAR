@@ -580,12 +580,16 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
    *  renders black. Built on first use for this renderer; every other prop
    *  is left exactly as it was. */
   const propEnv = useRef<THREE.Texture | null>(null);
-  const litProps = (master: THREE.Object3D) => {
+  const litProps = (master: THREE.Object3D, url: string) => {
+    // Pieces made for the booth (which has an environment) ask for nothing:
+    // their metals get the same studio reflections here.
+    const booth = /^\/(events|models\/garnish)\//.test(url);
     master.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        const k: unknown = (m as THREE.Material).userData.beamyEnv;
-        if (typeof k !== 'number' || !(m instanceof THREE.MeshStandardMaterial)) continue;
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        const k: unknown = m.userData.beamyEnv ?? (booth && m.metalness > 0.3 ? 1.1 : undefined);
+        if (typeof k !== 'number') continue;
         if (propEnv.current === null) {
           const pm = new THREE.PMREMGenerator(gl);
           propEnv.current = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -954,7 +958,7 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
         propAt.current = atGet;
         const at = atGet();
         return loadModel(url).then((master) => new Promise<void>((resolve) => {
-          litProps(master);
+          litProps(master, url);
           const obj = master.clone(true);
           const box = new THREE.Box3().setFromObject(obj);
           const dims = box.getSize(new THREE.Vector3());
@@ -1169,7 +1173,7 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
         if (look === null || look.kind === 'none' || look.url === undefined) return Promise.resolve();
         const url = look.url;
         if (look.kind === 'frame') {
-          // A frame may bring a prop with it (the Christmas look: Holiday cover + antlers).
+          // A frame may bring a prop with it (the hero's New Year look: Cheers Frame + hat).
           const prop = look.prop !== undefined ? wearProp(look.prop.url, look.prop.fit, tok) : Promise.resolve();
           const frame = loadFrameTexture(url).then((tex) => {
             if (tok !== wearToken.current) return;
@@ -1190,7 +1194,7 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
     const wearProp = (url: string, fit: PropFit, tok: number): Promise<void> =>
       loadModel(url).then((master) => {
         if (tok !== wearToken.current) return;
-        litProps(master);
+        litProps(master, url);
         // The body bone carries every clip (hop, dance, the party spin).
         const bone = bodyBone.current;
         if (bone === null) return;
@@ -1403,6 +1407,7 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
           const holder = crystalRefs.current[i];
           if (!live || holder === null || holder === undefined || holder.userData.propUrl === url) return;
           holder.clear();
+          litProps(master, url);
           holder.add(unitClone(master));
           holder.userData.propUrl = url;
         }, () => undefined);
@@ -1794,7 +1799,7 @@ function Scene({ apiRef, layoutRef, bubbleRef, hitRef, decorRef, startHidden = f
         peekUrls.current[i] = url;
         holder.clear();
         void loadModel(url).then((master) => {
-          if (peekUrls.current[i] === url && holder.children.length === 0) { litProps(master); holder.add(peekClone(master)); }
+          if (peekUrls.current[i] === url && holder.children.length === 0) { litProps(master, url); holder.add(peekClone(master)); }
         }, () => undefined);
       }
       holder.visible = holder.children.length > 0;
