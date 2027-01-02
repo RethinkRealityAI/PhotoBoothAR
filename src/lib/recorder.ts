@@ -151,6 +151,8 @@ export class StreamRecorder {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private maxTimer: ReturnType<typeof setTimeout> | null = null;
   private stopResolve: ((b: Blob) => void) | null = null;
+  /** The one finished clip of this recording, from the first stop() on. */
+  private finished: Promise<Blob> | null = null;
   readonly mimeType: string;
 
   constructor(private opts: RecorderOptions = {}) {
@@ -164,6 +166,7 @@ export class StreamRecorder {
   start(stream: MediaStream) {
     if (!recordingSupported()) throw new Error('Recording not supported in this browser');
     this.chunks = [];
+    this.finished = null;
     const options: MediaRecorderOptions = {
       videoBitsPerSecond: this.opts.videoBitsPerSecond ?? 5_000_000,
       ...(this.opts.audioBitsPerSecond !== undefined ? { audioBitsPerSecond: this.opts.audioBitsPerSecond } : {}),
@@ -199,8 +202,16 @@ export class StreamRecorder {
    * copied, so picture/sound timing is untouched); if that fails for any
    * reason the recording comes back exactly as the browser wrote it.
    * Measure the clip's length BEFORE awaiting this: the tidy takes time.
+   *
+   * Every call gets the same clip: a second tap on Stop, or the length limit
+   * (which stops here and through onMaxReached), must not run the tidy again.
    */
-  async stop(): Promise<Blob> {
+  stop(): Promise<Blob> {
+    this.finished ??= this.finish();
+    return this.finished;
+  }
+
+  private async finish(): Promise<Blob> {
     const raw = await this.stopRaw();
     if (!isMp4Type(raw.type) || raw.size === 0) return raw;
     const t0 = performance.now();
