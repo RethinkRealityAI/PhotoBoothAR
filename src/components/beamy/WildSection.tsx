@@ -66,6 +66,12 @@ export function WildTrip({ reduced, phone }: { reduced: boolean; phone: boolean 
     const id = window.setTimeout(() => { setCity((c) => (c + 1) % TRIP.length); setFront(0); }, CITY_MS);
     return () => window.clearTimeout(id);
   }, [city, taken, reduced, seen]);
+  // The next city's prints are fetched while this one shows, so a change never deals empty cards.
+  useEffect(() => {
+    if (!seen) return;
+    const next = TRIP[(city + 1) % TRIP.length];
+    for (const src of [...next.moments.map((mo) => mo.photo), next.sticker]) new Image().src = src;
+  }, [city, seen]);
   const stop = TRIP[city];
   return (
     <div ref={box} className={`bw-wild ${phone ? 'is-phone' : ''}`}>

@@ -16,8 +16,8 @@ const WALL_SEED = ['event-wedding', 'event-birthday', 'event-gala', 'event-activ
 /** The wall's photos: the landing's hero-carousel illustrations + the event cards (13, so 4 spares). */
 export const WALL_POOL = [...HERO_SLOT_IMAGES, ...WALL_SEED.map((k) => salesImage(k)?.src ?? '')].filter((s) => s !== '');
 
-/** The homepage's walls: real guests' shots and the party pictures, mixed. */
-export const HOME_WALL_POOL = [...REAL_WALL, ...HERO_SLOT_IMAGES];
+/** The homepage's walls: real guests' shots only. */
+export const HOME_WALL_POOL = REAL_WALL;
 
 /** A photo pinned to a tile (Beamy's selfie, a visitor's shots): frozen out of the rotation. */
 export interface Pin { src: string; key: string; mine: boolean; }
